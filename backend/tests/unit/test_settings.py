@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from noam.settings import ENV_FILE, REPO_ROOT, Settings
+
+ENV_VARS = ("DATA_ROOT", "DB_URL", "LOG_LEVEL")
+
+
+@pytest.fixture(autouse=True)
+def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+
+
+def load(env_file: Path | None = None) -> Settings:
+    """Load settings from the environment (and `env_file`), never from the developer's `.env`."""
+    return Settings(_env_file=env_file)  # pyright: ignore[reportCallIssue]
+
+
+def test_env_file_is_at_repository_root() -> None:
+    assert ENV_FILE.parent == REPO_ROOT
+    assert (REPO_ROOT / "CLAUDE.md").is_file()
+
+
+def test_data_root_is_required() -> None:
+    with pytest.raises(ValidationError, match="data_root"):
+        load()
+
+
+def test_data_root_must_be_absolute(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATA_ROOT", "relative/data")
+    with pytest.raises(ValidationError, match="absolute"):
+        load()
+
+
+def test_reads_environment_and_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    settings = load()
+    assert settings.data_root == tmp_path
+    assert settings.log_level == "INFO"
+    assert settings.db_url == f"sqlite:///{(tmp_path / 'db' / 'noam.sqlite').as_posix()}"
+
+
+def test_explicit_values_override_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("DB_URL", "sqlite:///:memory:")
+    monkeypatch.setenv("LOG_LEVEL", "DEBUG")
+    settings = load()
+    assert settings.db_url == "sqlite:///:memory:"
+    assert settings.log_level == "DEBUG"
+
+
+def test_invalid_log_level_is_rejected(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOG_LEVEL", "VERBOSE")
+    with pytest.raises(ValidationError, match="log_level"):
+        load()
+
+
+def test_reads_dotenv_file(tmp_path: Path) -> None:
+    data_root = tmp_path / "data"
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"DATA_ROOT={data_root}\nLOG_LEVEL=WARNING\n", encoding="utf-8")
+    settings = load(env_file)
+    assert settings.data_root == data_root
+    assert settings.log_level == "WARNING"
+
+
+def test_loading_performs_no_io_on_data_root(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    data_root = tmp_path / "does_not_exist"
+    monkeypatch.setenv("DATA_ROOT", str(data_root))
+    load()
+    assert not data_root.exists()
