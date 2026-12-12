@@ -4,8 +4,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
 
+from fixtures.cli_runner import USAGE_ERROR, Cli
 from fixtures.fake_sources import FakeHttp, FakeObjectStore
 from fixtures.ingest_factory import (
     build_raw_archive,
@@ -14,17 +14,15 @@ from fixtures.ingest_factory import (
     nyse_sessions,
     snapshot_tree,
 )
-from noam.cli import app
 from noam.core.clock import FixedClock
 from noam.data import cli as data_cli
 
-runner = CliRunner()
 JAN_2024 = nyse_sessions("2024-01-02", "2024-01-31")
 
 
-def test_verify_ok_prints_report_and_exits_zero(isolated_settings: Path) -> None:
+def test_verify_ok_prints_report_and_exits_zero(cli: Cli, isolated_settings: Path) -> None:
     build_raw_archive(isolated_settings, JAN_2024)
-    result = runner.invoke(app, ["data", "verify", "--workers", "1"])
+    result = cli(["data", "verify", "--workers", "1"])
     assert result.exit_code == 0, result.output
     assert "RÉSULTAT : OK" in result.output
     assert "Rapport enregistré :" in result.output
@@ -32,29 +30,29 @@ def test_verify_ok_prints_report_and_exits_zero(isolated_settings: Path) -> None
     assert len(list((isolated_settings / "logs").glob("data_verify_*.log"))) == 1
 
 
-def test_verify_full_single_dataset(isolated_settings: Path) -> None:
+def test_verify_full_single_dataset(cli: Cli, isolated_settings: Path) -> None:
     build_raw_archive(isolated_settings, JAN_2024)
-    result = runner.invoke(app, ["data", "verify", "--full", "--dataset", "minute"])
+    result = cli(["data", "verify", "--full", "--dataset", "minute"])
     assert result.exit_code == 0, result.output
     assert "[minute] période" in result.output
     assert "[day]" not in result.output
     assert "gzip contrôlés : 21 ; illisibles : 0" in result.output
 
 
-def test_verify_problems_exit_one(isolated_settings: Path) -> None:
+def test_verify_problems_exit_one(cli: Cli, isolated_settings: Path) -> None:
     archive = build_raw_archive(isolated_settings, JAN_2024)
     archive.path("day", JAN_2024[0]).unlink()
-    result = runner.invoke(app, ["data", "verify", "--workers", "1"])
+    result = cli(["data", "verify", "--workers", "1"])
     assert result.exit_code == 1
     assert "manquants : 1" in result.output
     assert "PROBLÈMES À CORRIGER" in result.output
 
 
 def test_verify_missing_data_root_is_a_clean_error(
-    isolated_settings: Path, monkeypatch: pytest.MonkeyPatch
+    cli: Cli, isolated_settings: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("DATA_ROOT", str(isolated_settings / "absent"))
-    result = runner.invoke(app, ["data", "verify"])
+    result = cli(["data", "verify"])
     assert result.exit_code == 1
     assert "DATA_ROOT introuvable" in result.output
     assert "Traceback" not in result.output
@@ -73,20 +71,18 @@ def fake_store(monkeypatch: pytest.MonkeyPatch) -> FakeObjectStore:
     return store
 
 
-def test_download_requires_source(isolated_settings: Path) -> None:
-    result = runner.invoke(app, ["data", "download"])
-    assert result.exit_code != 0
-    assert "--source" in result.output
+def test_download_requires_source(cli: Cli, isolated_settings: Path) -> None:
+    result = cli(["data", "download"])
+    assert result.exit_code == USAGE_ERROR, result.output
+    assert "Missing option '--source'" in result.output
 
 
 def test_download_simulation_writes_nothing(
-    isolated_settings: Path, fake_store: FakeObjectStore
+    cli: Cli, isolated_settings: Path, fake_store: FakeObjectStore
 ) -> None:
     build_raw_archive(isolated_settings, JAN_2024[:10], with_side_sources=False)
     before = snapshot_tree(isolated_settings)
-    result = runner.invoke(
-        app, ["data", "download", "--source", "flatfiles", "--dataset", "day", "--simulation"]
-    )
+    result = cli(["data", "download", "--source", "flatfiles", "--dataset", "day", "--simulation"])
     assert result.exit_code == 0, result.output
     assert "21 fichiers, 10 déjà présents, 11 à télécharger" in result.output
     assert "Simulation : aucun fichier téléchargé" in result.output
@@ -95,19 +91,19 @@ def test_download_simulation_writes_nothing(
 
 
 def test_download_real_run_then_verify_ok(
-    isolated_settings: Path, fake_store: FakeObjectStore
+    cli: Cli, isolated_settings: Path, fake_store: FakeObjectStore
 ) -> None:
-    result = runner.invoke(app, ["data", "download", "--source", "flatfiles"])
+    result = cli(["data", "download", "--source", "flatfiles"])
     assert result.exit_code == 0, result.output
     assert len(fake_store.downloads) == 2 * len(JAN_2024)
-    verify = runner.invoke(app, ["data", "verify", "--workers", "1"])
+    verify = cli(["data", "verify", "--workers", "1"])
     assert verify.exit_code == 0, verify.output
     # side sources are absent in this archive but they do not fail the check (as in the kit)
     assert "RÉSULTAT : OK" in verify.output
 
 
-def test_download_missing_keys_is_a_clean_error(isolated_settings: Path) -> None:
-    result = runner.invoke(app, ["data", "download", "--source", "flatfiles", "--simulation"])
+def test_download_missing_keys_is_a_clean_error(cli: Cli, isolated_settings: Path) -> None:
+    result = cli(["data", "download", "--source", "flatfiles", "--simulation"])
     assert result.exit_code == 1
     assert (
         "clés manquantes dans .env : MASSIVE_S3_ACCESS_KEY, MASSIVE_S3_SECRET_KEY" in result.output
@@ -116,41 +112,43 @@ def test_download_missing_keys_is_a_clean_error(isolated_settings: Path) -> None
 
 
 def test_download_access_denied_is_a_clean_error(
-    isolated_settings: Path, monkeypatch: pytest.MonkeyPatch
+    cli: Cli, isolated_settings: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = FakeObjectStore({}, deny_all=True)
     monkeypatch.setattr(data_cli, "object_store_factory", lambda _settings: store)
-    result = runner.invoke(app, ["data", "download", "--source", "flatfiles", "--simulation"])
+    result = cli(["data", "download", "--source", "flatfiles", "--simulation"])
     assert result.exit_code == 1
     assert "accès refusé par Massive" in result.output
     assert "Traceback" not in result.output
 
 
-def test_download_rejects_bad_dates(isolated_settings: Path, fake_store: FakeObjectStore) -> None:
-    result = runner.invoke(
-        app, ["data", "download", "--source", "flatfiles", "--start", "2024-13-01"]
-    )
+def test_download_rejects_bad_dates(
+    cli: Cli, isolated_settings: Path, fake_store: FakeObjectStore
+) -> None:
+    result = cli(["data", "download", "--source", "flatfiles", "--start", "2024-13-01"])
     assert result.exit_code == 1
     assert "--start doit être une date AAAA-MM-JJ" in result.output
 
 
 def test_download_all_simulation_touches_no_network_for_reference_and_free(
-    isolated_settings: Path, fake_store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+    cli: Cli, isolated_settings: Path, fake_store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def no_http(_settings: object) -> object:
         raise AssertionError("no HTTP client may be built in simulation")
 
     for name in ("massive_http_factory", "sec_http_factory", "cboe_http_factory"):
         monkeypatch.setattr(data_cli, name, no_http)
-    result = runner.invoke(app, ["data", "download", "--source", "all", "--simulation"])
+    result = cli(["data", "download", "--source", "all", "--simulation"])
     assert result.exit_code == 0, result.output
     assert "Référentiel Massive :" in result.output
     assert "Sources gratuites : 4 fichiers prévus" in result.output
     assert list(isolated_settings.iterdir()) == []
 
 
-def test_download_free_without_sec_user_agent_is_a_clean_error(isolated_settings: Path) -> None:
-    result = runner.invoke(app, ["data", "download", "--source", "free"])
+def test_download_free_without_sec_user_agent_is_a_clean_error(
+    cli: Cli, isolated_settings: Path
+) -> None:
+    result = cli(["data", "download", "--source", "free"])
     assert result.exit_code == 1
     assert "SEC_USER_AGENT doit contenir ton nom et ton e-mail" in result.output
     assert "Traceback" not in result.output
@@ -173,10 +171,10 @@ def _patch_sources(monkeypatch: pytest.MonkeyPatch, store: FakeObjectStore, http
     monkeypatch.setattr(data_cli, "clock_factory", lambda: CHECK_CLOCK)
 
 
-def test_check_all_ok(isolated_settings: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_check_all_ok(cli: Cli, isolated_settings: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     http = FakeHttp(json_handler=lambda _url, _params: {"results": [{"x": 1}]})
     _patch_sources(monkeypatch, FakeObjectStore(_check_objects()), http)
-    result = runner.invoke(app, ["data", "check"])
+    result = cli(["data", "check"])
     assert result.exit_code == 0, result.output
     assert "[ÉCHEC]" not in result.output
     assert "années daily : 2017 → 2026" in result.output
@@ -188,7 +186,7 @@ def test_check_all_ok(isolated_settings: Path, monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_check_massive_cancelled_is_clear_without_traceback(
-    isolated_settings: Path, monkeypatch: pytest.MonkeyPatch
+    cli: Cli, isolated_settings: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = FakeObjectStore(_check_objects(), deny_all=True)
     api = "https://api.massive.com"
@@ -196,7 +194,7 @@ def test_check_massive_cancelled_is_clear_without_traceback(
         statuses={f"{api}/v3/reference/tickers": 403, f"{api}/stocks/v1/splits": 403}
     )
     _patch_sources(monkeypatch, store, massive)
-    result = runner.invoke(app, ["data", "check"])
+    result = cli(["data", "check"])
     assert result.exit_code == 1
     assert "Traceback" not in result.output
     assert "[ÉCHEC] Accès S3 — accès refusé par Massive : abonnement résilié" in result.output
@@ -206,11 +204,11 @@ def test_check_massive_cancelled_is_clear_without_traceback(
 
 
 def test_check_missing_keys_reported_per_section(
-    isolated_settings: Path, monkeypatch: pytest.MonkeyPatch
+    cli: Cli, isolated_settings: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(data_cli, "clock_factory", lambda: CHECK_CLOCK)
     monkeypatch.setattr(data_cli, "cboe_http_factory", lambda _s: FakeHttp())
-    result = runner.invoke(app, ["data", "check"])
+    result = cli(["data", "check"])
     assert result.exit_code == 1
     assert "Traceback" not in result.output
     assert "[ÉCHEC] Accès S3 — clés manquantes dans .env" in result.output

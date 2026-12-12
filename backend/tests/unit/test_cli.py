@@ -1,53 +1,52 @@
 from __future__ import annotations
 
 import pytest
-from typer.testing import CliRunner
 
+from fixtures.cli_runner import USAGE_ERROR, Cli
 from noam import __version__
-from noam.cli import app
-
-runner = CliRunner()
 
 SUBCOMMANDS = ("data", "features", "strategy", "funnel", "backtest", "runs", "serve", "worker")
 GROUPS = ("data", "features", "strategy", "runs")
 STUBS = ("funnel", "backtest", "serve", "worker")
 
 
-def test_help_lists_every_subcommand() -> None:
-    result = runner.invoke(app, ["--help"])
+def test_help_lists_every_subcommand(cli: Cli) -> None:
+    result = cli(["--help"])
     assert result.exit_code == 0, result.output
     for name in SUBCOMMANDS:
         assert name in result.output
 
 
-def test_no_arguments_shows_help() -> None:
-    result = runner.invoke(app, [])
+def test_no_arguments_shows_help(cli: Cli) -> None:
+    result = cli([])
+    assert result.exit_code == USAGE_ERROR  # no_args_is_help exits like a usage error
     assert "Usage" in result.output
     assert "funnel" in result.output
 
 
-def test_version() -> None:
-    result = runner.invoke(app, ["--version"])
+def test_version(cli: Cli) -> None:
+    result = cli(["--version"])
     assert result.exit_code == 0
     assert __version__ in result.output
 
 
 @pytest.mark.parametrize("name", SUBCOMMANDS)
-def test_subcommand_help(name: str) -> None:
-    result = runner.invoke(app, [name, "--help"])
+def test_subcommand_help(cli: Cli, name: str) -> None:
+    result = cli([name, "--help"])
     assert result.exit_code == 0, result.output
 
 
 @pytest.mark.parametrize("name", STUBS)
-def test_stub_commands_fail_explicitly(name: str) -> None:
-    result = runner.invoke(app, [name])
+def test_stub_commands_fail_explicitly(cli: Cli, name: str) -> None:
+    result = cli([name])
     assert result.exit_code == 1
     assert "Pas encore implémenté" in result.output
 
 
 @pytest.mark.parametrize("name", GROUPS)
-def test_group_without_command_shows_help(name: str) -> None:
-    result = runner.invoke(app, [name])
+def test_group_without_command_shows_help(cli: Cli, name: str) -> None:
+    result = cli([name])
+    assert result.exit_code == USAGE_ERROR
     assert "Usage" in result.output
 
 
@@ -55,8 +54,8 @@ def test_group_without_command_shows_help(name: str) -> None:
     "args",
     [["--help"], ["data", "--help"], ["data", "verify", "--help"], ["funnel", "--help"]],
 )
-def test_help_option_is_in_french(args: list[str]) -> None:
-    result = runner.invoke(app, args)
+def test_help_option_is_in_french(cli: Cli, args: list[str]) -> None:
+    result = cli(args)
     assert result.exit_code == 0, result.output
     assert "Affiche ce message et quitte." in result.output
     assert "Show this message and exit" not in result.output
