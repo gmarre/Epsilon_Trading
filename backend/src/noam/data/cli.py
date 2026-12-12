@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
+from datetime import date
 from enum import StrEnum
 
 import typer
 from pydantic import ValidationError
 
 from noam.cli_support import FrenchCommand, fail, new_app, settings_error_message
-from noam.core.clock import SystemClock
+from noam.core.clock import Clock, SystemClock
+from noam.data.ingest.errors import ConfigurationError, IngestError
+from noam.data.ingest.flatfiles import run_flatfiles
 from noam.data.ingest.integrity import run_integrity
 from noam.data.ingest.layout import DATASETS, Dataset, RawLayout
+from noam.data.ingest.objectstore import ObjectStore, S3ObjectStore
 from noam.data.ingest.runlog import run_logger
 from noam.settings import Settings, get_settings
 
@@ -72,3 +77,107 @@ def verify(
         )
     typer.echo("\n" + result.text + f"\n\nRapport enregistré : {result.report_path}")
     raise typer.Exit(code=0 if result.ok else 1)
+
+
+class SourceChoice(StrEnum):
+    flatfiles = "flatfiles"
+    all = "all"
+
+
+def make_object_store(settings: Settings) -> ObjectStore:
+    """S3 store of the Massive flat files; ConfigurationError if a key is missing."""
+    missing = [
+        name
+        for name, value in (
+            ("MASSIVE_S3_ACCESS_KEY", settings.massive_s3_access_key),
+            ("MASSIVE_S3_SECRET_KEY", settings.massive_s3_secret_key),
+        )
+        if value is None
+    ]
+    if missing or settings.massive_s3_access_key is None or settings.massive_s3_secret_key is None:
+        raise ConfigurationError("clés manquantes dans .env : " + ", ".join(missing))
+    return S3ObjectStore(
+        endpoint=settings.massive_s3_endpoint,
+        bucket=settings.massive_s3_bucket,
+        access_key=settings.massive_s3_access_key,
+        secret_key=settings.massive_s3_secret_key,
+    )
+
+
+# Factories replaced in tests (no network).
+object_store_factory: Callable[[Settings], ObjectStore] = make_object_store
+clock_factory: Callable[[], Clock] = SystemClock
+
+
+def _parse_date(value: str | None, option: str) -> date | None:
+    if value is None:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        fail(f"{option} doit être une date AAAA-MM-JJ, reçu {value!r}.")
+
+
+@data_app.command("download", cls=FrenchCommand)
+def download(
+    source: SourceChoice = typer.Option(
+        ...,
+        "--source",
+        help="Source à télécharger (obligatoire, pour éviter tout lancement par erreur).",
+    ),
+    dataset: DatasetChoice = typer.Option(
+        DatasetChoice.all, "--dataset", help="Flat files : jeu day, minute ou les deux."
+    ),
+    start: str | None = typer.Option(
+        None, "--start", help="AAAA-MM-JJ (défaut : DATA_START_DATE de .env)."
+    ),
+    end: str | None = typer.Option(None, "--end", help="AAAA-MM-JJ (défaut : aujourd'hui)."),
+    workers: int = typer.Option(6, "--workers", min=1, help="Téléchargements en parallèle."),
+    simulation: bool = typer.Option(
+        False, "--simulation", help="Liste et estime sans rien télécharger ni écrire."
+    ),
+    repair: bool = typer.Option(
+        False, "--repair", help="Remplace les fichiers dont la taille diffère de la source."
+    ),
+) -> None:
+    """Télécharge les données brutes manquantes (idempotent, reprend là où il s'est arrêté)."""
+    settings = _settings()
+    layout = _layout(settings)
+    clock = clock_factory()
+    start_date = _parse_date(start, "--start") or settings.data_start_date
+    end_date = _parse_date(end, "--end") or clock.now().astimezone().date()
+    if end_date < start_date:
+        fail("--end est avant --start.")
+    logs_dir = None if simulation else layout.logs_dir
+    ok = True
+    try:
+        with run_logger("data_download", logs_dir, clock) as log:
+            if simulation:
+                log.info("SIMULATION : lecture seule, rien ne sera téléchargé ni écrit.")
+            if source in (SourceChoice.flatfiles, SourceChoice.all):
+                store = object_store_factory(settings)
+                ok &= run_flatfiles(
+                    layout,
+                    store,
+                    _datasets(dataset),
+                    start=start_date,
+                    end=end_date,
+                    workers=workers,
+                    simulation=simulation,
+                    repair=repair,
+                    clock=clock,
+                    log=log,
+                    bucket_label=settings.massive_s3_bucket,
+                )
+            log.info(
+                "TERMINÉ %s.%s",
+                "sans erreur" if ok else "AVEC ERREURS",
+                "" if simulation else " Lance ensuite noam data verify.",
+            )
+    except IngestError as e:
+        fail(str(e))
+    except KeyboardInterrupt:
+        fail("interrompu. Relance la même commande pour reprendre.", code=130)
+    except Exception as e:  # network or unexpected: clean message, no traceback
+        fail(f"erreur inattendue ({type(e).__name__}) : {e}")
+    raise typer.Exit(code=0 if ok else 1)
