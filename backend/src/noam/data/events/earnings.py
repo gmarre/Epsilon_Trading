@@ -10,7 +10,12 @@ UTC; checked on AAPL, which files at 16:30 New York time):
 - `unknown`: no acceptance time; treated as before the open of the filing date (D31).
 
 `session` is the session of the announcement and `reaction_session` the first session
-whose prices can reflect it. Amendments (8-K/A) are not announcements and are skipped.
+whose prices can reflect it. Amendments (8-K/A, 10-Q/A) are not announcements and are
+skipped.
+
+Approximate dates (`proxy`, earnings_proxy): a 10-Q or 10-K with no 8-K 2.02 of the same
+CIK within 75 days before or 5 days after it stands for the announcement of a company that
+publishes its results without an 8-K 2.02. The guards widen their window around it.
 
 Filings are keyed by CIK and mapped to every instrument that carried this CIK in the
 snapshots (`base/reference/instrument_ciks.parquet`), within the trading life of the
@@ -27,7 +32,7 @@ import time
 import zipfile
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +47,14 @@ from noam.data.reference.classify import security_class_expr
 
 EARNINGS_ITEM = "2.02"
 EARNINGS_FORMS = ("8-K",)
+PERIODIC_FORMS = ("10-Q", "10-K")
+# A 10-Q / 10-K is an approximate date (earnings_proxy) when the CIK has no 8-K 2.02 within
+# [filing - PROXY_LOOKBACK, filing + PROXY_LOOKAHEAD] (gap measured on the real base: ADR 0010).
+PROXY_LOOKBACK = timedelta(days=75)
+PROXY_LOOKAHEAD = timedelta(days=5)
+SOURCE_8K = "8k_202"
+SOURCE_PROXY = "10q_proxy"
+SOURCES = (SOURCE_8K, SOURCE_PROXY)
 TIMINGS = ("before_open", "during_session", "after_close", "unknown")
 
 FILING_COLUMNS = {
@@ -50,6 +63,7 @@ FILING_COLUMNS = {
     "form": pl.String,
     "filing_date": pl.Date,
     "accepted_at": pl.Datetime("us", "UTC"),
+    "source": pl.String,
 }
 
 
@@ -75,7 +89,11 @@ def _page_rows(cik: str, page: dict[str, Any], since: date) -> list[dict[str, An
     rows: list[dict[str, Any]] = []
     for i, form in enumerate(forms):
         items = str((page.get("items") or [""] * len(forms))[i] or "").split(",")
-        if form not in EARNINGS_FORMS or EARNINGS_ITEM not in items:
+        if form in EARNINGS_FORMS and EARNINGS_ITEM in items:
+            source = SOURCE_8K
+        elif form in PERIODIC_FORMS:
+            source = SOURCE_PROXY
+        else:
             continue
         filed = date.fromisoformat(page["filingDate"][i])
         if filed < since:
@@ -88,13 +106,14 @@ def _page_rows(cik: str, page: dict[str, Any], since: date) -> list[dict[str, An
                 "form": form,
                 "filing_date": filed,
                 "accepted_at": _parse_accepted(accepted),
+                "source": source,
             }
         )
     return rows
 
 
 def read_filings(archive: Path, ciks: Iterable[str], since: date) -> pl.DataFrame:
-    """8-K item 2.02 filings since `since` for the CIKs (recent page and older pages).
+    """8-K item 2.02, 10-Q and 10-K filings since `since` for the CIKs (all pages).
 
     Members are read in archive order: a large saving on a USB hard disk.
     """
@@ -118,6 +137,35 @@ def read_filings(archive: Path, ciks: Iterable[str], since: date) -> pl.DataFram
         for cik, info in sorted(extra, key=lambda item: item[1].header_offset):
             rows += _page_rows(cik, json.loads(z.read(info)), since)
     return pl.DataFrame(rows, schema=FILING_COLUMNS).unique("accession", keep="first")
+
+
+def select_announcements(filings: pl.DataFrame) -> pl.DataFrame:
+    """8-K 2.02 filings, plus the 10-Q / 10-K filings with no 8-K 2.02 of the same CIK
+    within [filing - PROXY_LOOKBACK, filing + PROXY_LOOKAHEAD] (approximate dates)."""
+    eight = filings.filter(pl.col("source") == SOURCE_8K)
+    periodic = filings.filter(pl.col("source") == SOURCE_PROXY).sort("filing_date")
+    dates = eight.select("cik", pl.col("filing_date").alias("near")).sort("near")
+    before = periodic.join_asof(
+        dates,
+        left_on="filing_date",
+        right_on="near",
+        by="cik",
+        strategy="backward",
+        check_sortedness=False,
+    ).rename({"near": "before"})
+    around = before.join_asof(
+        dates,
+        left_on="filing_date",
+        right_on="near",
+        by="cik",
+        strategy="forward",
+        check_sortedness=False,
+    ).rename({"near": "after"})
+    covered = ((pl.col("filing_date") - pl.col("before")) <= PROXY_LOOKBACK).fill_null(False) | (
+        (pl.col("after") - pl.col("filing_date")) <= PROXY_LOOKAHEAD
+    ).fill_null(False)
+    proxies = around.filter(~covered).select(filings.columns)
+    return pl.concat([eight, proxies])
 
 
 def place_on_calendar(filings: pl.DataFrame, calendar: TradingCalendar) -> pl.DataFrame:
@@ -166,6 +214,7 @@ class EarningsResult:
     per_year: list[tuple[int, int, int, int]] = field(default_factory=list)
     # (year, announcements, instruments with one, universe instruments)
     timing: dict[str, int] = field(default_factory=dict)
+    sources: dict[str, int] = field(default_factory=dict)
     seconds: float = 0.0
 
 
@@ -189,13 +238,17 @@ def build_earnings(data_root: Path, years: Sequence[int], *, log: logging.Logger
     since = date(min(years), 1, 1)
     ciks = links["cik"].unique().to_list()
     log.info("Lecture de %s pour %d CIK…", archives[-1].name, len(ciks))
-    filings = place_on_calendar(read_filings(archives[-1], ciks, since), xnys())
+    filings = place_on_calendar(
+        select_announcements(read_filings(archives[-1], ciks, since)), xnys()
+    )
     earnings = (
         filings.join(
             links.select("cik", "instrument_id", "first_session", "last_session"), on="cik"
         )
         .filter(pl.col("session").is_between(pl.col("first_session"), pl.col("last_session")))
-        .sort("instrument_id", "session", "accepted_at", nulls_last=True)
+        .with_columns(proxy=pl.col("source") != SOURCE_8K)
+        # One row per (instrument, session): an 8-K 2.02 wins over an approximate date.
+        .sort("instrument_id", "session", "proxy", "accepted_at", nulls_last=True)
         .unique(["instrument_id", "session"], keep="first", maintain_order=True)
         .select(EARNINGS_SCHEMA.names)
     )
@@ -226,6 +279,7 @@ def build_earnings(data_root: Path, years: Sequence[int], *, log: logging.Logger
         rows=earnings.height,
         per_year=per_year,
         timing=dict(earnings.group_by("timing").len().iter_rows()),
+        sources=dict(earnings.group_by("source").len().iter_rows()),
         seconds=time.monotonic() - started,
     )
     return result
@@ -233,9 +287,14 @@ def build_earnings(data_root: Path, years: Sequence[int], *, log: logging.Logger
 
 def render_earnings_report(result: EarningsResult) -> str:
     lines = [
-        f"Earnings (8-K item {EARNINGS_ITEM}, {result.archive}) : {result.filings:,} dépôts "
+        f"Earnings (8-K item {EARNINGS_ITEM} et repli 10-Q/10-K, {result.archive}) : "
+        f"{result.filings:,} dépôts "
         f"pour {result.ciks:,} CIK, {result.rows:,} annonces par instrument",
         "Moment : " + ", ".join(f"{k} {result.timing.get(k, 0):,}" for k in TIMINGS),
+        "Source : "
+        + ", ".join(f"{k} {result.sources.get(k, 0):,}" for k in SOURCES)
+        + f" (dates approchées, earnings_proxy : 10-Q/10-K sans 8-K 2.02 à -{PROXY_LOOKBACK.days}"
+        f"/+{PROXY_LOOKAHEAD.days} jours)",
         f"{'Année':<6} {'Annonces':>9} {"Titres de l'univers avec annonce":>33} {'Univers':>8} "
         f"{'Couverture':>10}",
     ]

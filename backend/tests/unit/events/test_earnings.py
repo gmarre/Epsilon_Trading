@@ -34,6 +34,13 @@ FILINGS: dict[int, list[tuple[str, str, str, str | None]]] = {
         ("8-K", "9.01", "2019-09-03", "2019-09-03T12:00:00.000Z"),  # not item 2.02
         ("8-K", "2.02", "2016-05-02", "2016-05-02T11:00:00.000Z"),  # before the period
     ],
+    9: [
+        ("10-Q", "", "2019-05-08", "2019-05-08T20:10:00.000Z"),  # no 8-K 2.02: approximate
+        ("10-Q", "", "2019-08-07", "2019-08-07T20:10:00.000Z"),  # 8-K 2.02 3 days after: covered
+        ("8-K", "2.02", "2019-08-10", "2019-08-09T20:05:00.000Z"),
+        ("10-K", "", "2019-10-21", "2019-10-21T12:00:00.000Z"),  # 8-K 72 days before: covered
+        ("10-Q/A", "", "2019-11-12", "2019-11-12T12:00:00.000Z"),  # amendment: skipped
+    ],
     23: [("8-K", "2.02", "2019-05-01", "2019-05-01T20:30:00.000Z")],  # Knight Co
     24: [("8-K", "2.02", "2020-02-03", "2020-02-03T21:30:00.000Z")],  # Knight Swift Co
 }
@@ -92,5 +99,18 @@ def test_linked_successor_gets_the_earnings_of_both_issuers(
         ("0000000023", date(2019, 5, 1)),
         ("0000000024", date(2020, 2, 3)),
     ]
-    assert table.height == 7
-    assert "after_close 3" in report
+    assert table.height == 9
+    assert "after_close 5" in report
+    assert "8k_202 8, 10q_proxy 1" in report
+
+
+def test_periodic_report_without_8k_is_an_approximate_date(
+    earnings: tuple[Path, pl.DataFrame, str],
+) -> None:
+    _, table, _ = earnings
+    bar = table.filter(pl.col("instrument_id") == "figi:S9").sort("session")
+    assert bar.select("session", "form", "source", "proxy").rows() == [
+        (date(2019, 5, 8), "10-Q", "10q_proxy", True),
+        (date(2019, 8, 9), "8-K", "8k_202", False),
+    ]
+    assert table.filter(pl.col("instrument_id") == "figi:S1")["proxy"].sum() == 0

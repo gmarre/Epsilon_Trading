@@ -50,3 +50,23 @@ def test_2024_earnings_sample(ticker: str) -> None:
         assert earnings.height == 4
     after = quarterly.filter(pl.col("timing") == AFTER)
     assert (after["reaction_session"] > after["session"]).all()
+
+
+def test_2024_approximate_dates_from_periodic_reports() -> None:
+    """Catalyst Pharmaceuticals files no 8-K 2.02: its 10-Q / 10-K stand for the results."""
+    root = get_settings().data_root
+    listings = pl.read_parquet(reference_dir(root) / "listings.parquet")
+    earnings = pl.read_parquet(earnings_path(root)).filter(pl.col("session").dt.year() == 2024)
+    cprx = earnings.join(
+        listings.filter(pl.col("ticker") == "CPRX").select("instrument_id").unique(),
+        on="instrument_id",
+    ).sort("session")
+    assert cprx.select("form", "proxy").rows() == [
+        ("10-K", True),
+        ("10-Q", True),
+        ("10-Q", True),
+        ("10-Q", True),
+    ]
+    assert [f"{d:%m-%d}" for d in cprx["session"]] == ["02-28", "05-08", "08-07", "11-06"]
+    sample = listings.filter(pl.col("ticker").is_in(sorted(SAMPLE)))["instrument_id"].unique()
+    assert earnings.filter(pl.col("instrument_id").is_in(sample.to_list()))["proxy"].sum() == 0

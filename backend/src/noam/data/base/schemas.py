@@ -228,7 +228,7 @@ PROXIES_SCHEMA = pa.schema(
 )
 
 # --- events/ (P1-05) ----------------------------------------------------------------------
-EVENTS_SCHEMA_VERSION = 1
+EVENTS_SCHEMA_VERSION = 2
 
 # Earnings announcements (8-K item 2.02), one row per (instrument, announcement session).
 EARNINGS_SCHEMA = pa.schema(
@@ -240,7 +240,9 @@ EARNINGS_SCHEMA = pa.schema(
         pa.field("timing", pa.string(), nullable=False),  # before_open|during_session|...
         pa.field("accepted_at", pa.timestamp("us", tz="UTC"), nullable=True),
         pa.field("filing_date", pa.date32(), nullable=False),
-        pa.field("form", pa.string(), nullable=False),
+        pa.field("form", pa.string(), nullable=False),  # 8-K | 10-Q | 10-K
         pa.field("accession", pa.string(), nullable=False),
+        pa.field("source", pa.string(), nullable=False),  # 8k_202 | 10q_proxy
+        pa.field("proxy", pa.bool_(), nullable=False),  # approximate date (earnings_proxy)
     ]
 )
