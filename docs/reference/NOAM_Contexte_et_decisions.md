@@ -1,6 +1,6 @@
 # NOAM — Contexte et journal des décisions
 
-Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 12 décembre 2026 (r7).
+Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 12 décembre 2026 (r8).
 
 ## 1. Le projet
 
@@ -26,7 +26,7 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 
 | Rang | Document | Version | Emplacement projet |
 |---|---|---|---|
-| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 12/12/2026 r7 | `claude/NOAM_Contexte_et_decisions.md` |
+| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 12/12/2026 r8 | `claude/NOAM_Contexte_et_decisions.md` |
 | 1 | **Spécification fonctionnelle v1.1** : 83 exigences (dont scans SCN-001 à SCN-007), cas V01 à V32 ; intègre DEC 01–06 et D07–D37 | v1.1 r4 du 12/12/2026 | `claude/Specification_Trading_Automatise_v1_1.md` |
 | 2 | Dossier d'architecture IBKR | v1.0 du 22/10/2026 | `Dossier_Architecture_Trading_Automatise_IBKR_v1_0.docx` |
 | 2bis | Kit Claude Code : CLAUDE.md, ARCHITECTURE, STRATEGY_TEMPLATE, BACKLOG_P1, NOAM_RULES (correspondance SPEC → YAML) | v0.2 du 12/12/2026 | `claude/app/` |
@@ -51,7 +51,7 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 | 30/10 | DEC 05 | « On achète avant la surextension » : filtre d'extension < 5 (formule DEC 01). Remplace MOM-004 (X50 > 5). |
 | 30/10 | DEC 06 | Coûts : les coûts fixes lourds sur 10 kUSD sont acceptés ; la stratégie vise à terme des portefeuilles plus gros. |
 | 11/12 | D07 | Application web + mobile en **Flutter**, backend **Python**, développement avec Claude Code. L'interface Streamlit prévue au S6 est abandonnée. |
-| 11/12 | D08 | Déploiement **incrémental** : P1 = backtest seul, en local, sur les données du SSD. Puis un **VPS uniquement pour le trading auto des stratégies validées**. |
+| 11/12 | D08 | Déploiement **incrémental** : P1 = backtest seul, en local, sur les données du disque externe (DATA_ROOT = N:\Epsilon_Trading\NOAM_DATA, disque dur USB WD Elements 500 Go). Puis un **VPS uniquement pour le trading auto des stratégies validées**. |
 | 11/12 | D09 | Mobile : suivi des positions et alertes, kill switch, consultation des résultats et des listes. Pas d'édition ni de lancement de backtest sur mobile. |
 | 11/12 | D10 | **Hard rules** (voir D25 pour la liste définitive) : règles de compte indépendantes des stratégies, paramétrables, appelées « hard rules ». |
 | 11/12 | D11 | Les règles de Noam sont consolidées dans la SPEC (v1.1, voir D38), relue en détail par le propriétaire. Le format de stratégie est indépendant du moteur, idéalement exportable. |
@@ -89,6 +89,8 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 | 12/12 | D43 | **Validité des scans quotidiens** : Gap = la séance du gap uniquement ; Power Consolidation = 5 séances (jonction avec le recalcul Weekly et l'hystérésis). |
 | 12/12 | D44 | **Source du daily** (mesure P1-02 étape B sur 2018-01 et 2026-11, titres liquides) : les OHLC de day_aggs Massive sont ceux de la séance normale avec la clôture officielle (H et L identiques à la séance dans 99 % des cas). → OHLC de day_aggs jusqu'au 2026-12-04 ; reconstruction depuis la minute à partir du 2026-12-07 (clôture approchée par l'Open de la barre de 16:00, sinon le close de 15:59 ; environ 25 séances concernées, source signalée). |
 | 12/12 | D45 | **Volumes** : le volume de day_aggs est consolidé sur toute la journée (≥ volume 04:00–20:00, de 9 à 20 % au-dessus de la séance). On garde V (consolidé, comme TC2000) pour les scans, AVGVn, AVGV90 > 500 000, V > 90 000 et le volume en dollars ; et V_RTH (somme minute 09:30–16:00) pour le dénominateur du RVOL, dont le numérateur est le volume de séance cumulé. La barre minute de 16:00 (fixing + after-hours) reste stockée mais ne sert ni aux signaux ni aux stops intraday. |
+| 12/12 | D46 | **V_RTH inclut la barre de 16:00** : l'enchère de clôture fait partie de la séance normale (poids médian 0,4 % du volume de séance). |
+| 12/12 | D47 | **Disque de données** : N: est un disque dur USB (~30 Mo/s), pas un SSD. Critère de lecture de 200 tickers d'une séance assoupli à < 2 s à froid et < 0,1 s en cache ; pré-lecture de la séance suivante prévue dans la passe B (P1-09). Si les backtests sont trop lents, `base/` passera sur un SSD externe USB-C. |
 
 ## 3bis. Avancement
 
@@ -101,11 +103,13 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
   - Conséquence : avec des données à partir du 03/01/2017 et 252 séances d'échauffement, les premiers signaux complets sont possibles début janvier 2018, ce qui correspond au début de la période d'exploration (D23).
 - **12/12** — Kit Claude Code livré (`claude/app/`, v0.2) : CLAUDE.md, ARCHITECTURE.md, STRATEGY_TEMPLATE.md, BACKLOG_P1.md, NOAM_RULES.md, fiche short QQQ.
 - **12/12** — **SPEC v1.1** livrée puis révisée (r3) : toutes les questions de règles fermées (D39 à D43).
+- **12/12** — **P1-00 à P1-02 terminés** (dépôt `Epsilon_Trading`) : monorepo, CLI `noam`, CI ; ingestion portée (`noam data download|verify|check`), archive à jour jusqu'au 11/12/2026 (2 500 séances) ; base Parquet : minute de séance 52 Go (3,53 Md barres), `daily_raw` 24,9 M lignes. Symboles de test repérés (ATEST.G, ZXZZT, IBO ?) à exclure en P1-03.
 
 ## 4. Points ouverts
 
 - **SPEC v1.1 r4** : plus aucun point ouvert de règle (section 20 fermée le 12/12).
 - **Effet des coûts sur petit capital** (SPEC § 15 et EXE-004) : avec 10 000 USD et 1,5 USD par ordre, tout budget de risque < 30 USD interdit le montage à trois stops (règle coûts ≤ 20 % du risque). À observer dans les premiers résultats.
+- **Sauvegarde** : copier `raw/` (~48 Go) sur un autre support avant la résiliation de Massive ; le disque de données est un disque dur unique.
 - **Abonnement Massive Developer** : couper le renouvellement automatique ; garder l'accès jusqu'à la fin de la période payée pour faire P1-03 (référentiel point-in-time) et compléter éventuellement par l'API (événements de changement de ticker, détails des titres radiés).
 - CR-01 à CR-08 du backlog ; protection des 3 stops avec fills partiels chez IBKR (CR-05) ; historique causal des earnings (CR-06).
 
