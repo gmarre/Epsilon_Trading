@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 import pytest
 
@@ -13,7 +14,7 @@ from noam.settings import get_settings
 
 pytestmark = pytest.mark.data
 
-EXPECTED_SESSIONS = 2495  # 2017-01-03 → 2026-12-04, kit S1 report of 2026-12-11
+MIN_SESSIONS = 2495  # 2017-01-03 → 2026-12-04, kit S1 report of 2026-12-11; grows with updates
 
 
 def test_raw_archive_quick_integrity() -> None:
@@ -27,5 +28,7 @@ def test_raw_archive_quick_integrity() -> None:
         write_report=False,
     )
     assert result.ok, result.text
-    assert result.text.count(f"fichiers chez Massive : {EXPECTED_SESSIONS} ;") == 2
+    listed = [int(n) for n in re.findall(r"fichiers chez Massive : (\d+) ;", result.text)]
+    assert len(listed) == 2
+    assert all(n >= MIN_SESSIONS for n in listed)
     assert result.text.count("séances NYSE sans fichier chez Massive : 0 ") == 2
