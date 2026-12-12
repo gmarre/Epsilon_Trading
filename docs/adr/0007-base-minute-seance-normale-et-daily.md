@@ -27,7 +27,8 @@ La comparaison de P1-02 (étape B, `noam data compare-daily`, 2018-01 et 2026-11
 
 ## Conséquences
 
-- Base minute d'environ 50 Go pour 10 ans ; lecture de 200 tickers d'une séance par filtrage sur le ticker (critère P1-02 : < 1 s).
+- Base minute de 52,3 Go pour 2 500 séances (3,53 milliards de barres) ; `daily_raw` de 0,66 Go (24,9 M lignes).
+- Lecture de 200 tickers d'une séance (`read_minute_bars`, scan Polars filtré sur le ticker) : environ 0,05 s quand la partition est en cache, de 0,5 à 1,3 s à froid sur le support actuel. Les 200 titres les plus liquides sont répartis dans tout l'alphabet : presque tous les row groups sont lus, et le temps à froid est celui du disque. `DATA_ROOT` est sur un **disque dur USB** (WD Elements 500 Go, environ 30 Mo/s en lecture à froid), pas sur un SSD : le critère P1-02 (< 1 s) n'y est pas garanti à froid.
 - Les environ 25 séances reconstruites depuis la minute (du 2026-12-07 à la fin de l'abonnement) ont une clôture approchée et un V sous-estimé de 7 à 17 % ; leur `source` le signale.
 - Le moteur (passe B) et le runtime live filtrent `is_close_bar` avant toute évaluation de signal ou de stop.
 - `TODO(RULE?)` : V_RTH inclut la barre de 16:00 (fenêtre de la base, part médiane du volume 0,4 %) ; paramètre `VOLUME_RTH_INCLUDES_CLOSE_BAR` dans `data/base/daily_raw.py`.
