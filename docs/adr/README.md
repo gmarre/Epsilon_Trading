@@ -12,6 +12,7 @@ Format des fichiers : `NNNN-titre-en-kebab-case.md`.
 | [0004](0004-strategies-yaml-expressions-blocs.md) | Stratégies en YAML + langage d'expressions TC2000-like + blocs Python | Acceptée |
 | [0005](0005-hard-rules-globales.md) | Hard rules globales, durcissables mais jamais assouplissables | Acceptée |
 | [0006](0006-prix-bruts-et-ajustes.md) | Prix bruts pour l'exécution, ajustés pour les indicateurs | Acceptée |
+| [0007](0007-base-minute-seance-normale-et-daily.md) | Base minute en séance normale, source du daily, deux volumes | Acceptée |
 
 ## Modèle
 

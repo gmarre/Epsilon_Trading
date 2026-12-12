@@ -45,9 +45,9 @@ DATA_ROOT/
     cboe/                      VIX
     sec/                       companyfacts, submissions
   base/                        régénérable depuis raw/
-    daily_raw/   year=AAAA/part.parquet        OHLCV bruts, séance normale, tous titres
+    daily_raw/   year=AAAA/part.parquet        OHLC bruts de séance normale, V consolidé, V_RTH, source (ADR 0007)
     daily_adj/   year=AAAA/part.parquet        ajustés des splits (séries analytiques)
-    minute/      date=AAAA-MM-JJ/part.parquet  barres 1 min, RTH + flag ext, triées par ticker
+    minute/      date=AAAA-MM-JJ/part.parquet  barres 1 min de séance normale, 16:00 incluse (is_close_bar), triées par ticker
     reference/   instruments.parquet, listings.parquet (intervalles de cotation datés), splits.parquet
     market/      vix.parquet, proxies.parquet (SPY, QQQ, IWM, ETF sectoriels)
   events/        earnings.parquet (EDGAR 8-K 2.02), macro_calendar.csv (FOMC, CPI, PCE, Jackson Hole)
@@ -65,7 +65,9 @@ DATA_ROOT/
 - **Prix** : on conserve les bruts. Les indicateurs utilisent `daily_adj`. La simulation utilise les prix bruts négociables et applique les splits aux positions détenues (EXE-006) : c'est ce qui se passe en réel.
 - **Identifiant stable** : `instrument_id` interne, relié au FIGI/CIK et aux symboles datés. Un changement de symbole ne casse pas l'historique.
 - **Univers point-in-time** : `universe(date)` renvoie les instruments cotés ce jour-là (radiés inclus jusqu'à leur radiation), filtrés par type (actions ordinaires + ADR, D13).
-- **Overnight Massive** (à partir du 07/12/2026) : vérifier en P1-02 que le daily récent ne mélange pas la session de nuit ; sinon reconstruire le daily RTH depuis la minute.
+- **Séance normale** (ADR 0007) : `minute` ne garde que [ouverture, clôture] XNYS, clôture incluse. La barre de clôture (`is_close_bar`, enchère + after-hours de la minute) est stockée mais exclue des signaux et des déclenchements de stop intraday (D45).
+- **Source du daily** (D44) : `day_aggs` jusqu'au 2026-12-04 (OHLC de séance, clôture officielle) ; reconstruction depuis la minute à partir du 2026-12-07 (Massive y inclut la session overnight), colonne `source`.
+- **Deux volumes** (D45) : `volume` (V, consolidé sur la journée) pour les scans, AVGVn et le volume en dollars ; `volume_rth` (V_RTH, somme minute de séance) pour le dénominateur du RVOL.
 
 ### 2.3 Événements
 

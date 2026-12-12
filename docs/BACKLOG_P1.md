@@ -19,10 +19,11 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - **Acceptation** : `noam data verify --full` reproduit le rapport du kit sur le SSD.
 
 ### P1-02 Base Parquet 🟢
-- `daily_raw` (séance normale) depuis `day_aggs`, `minute` par date (RTH + drapeau ext, tri par ticker, row groups ~50 000) depuis `minute_aggs`.
-- Idempotent et reprenable (une partition déjà valide n'est pas refaite). Schémas dans `data/base/schemas.py`.
-- Contrôle du changement Massive du 07/12/2026 (barre daily débutant la veille à 21 h) : si le daily récent est affecté, reconstruire le daily RTH depuis la minute.
-- **Acceptation** : rapport par année (séances, titres par séance, lignes) ; lecture des barres minute de 200 tickers d'une séance en < 1 s.
+- `minute` par date depuis `minute_aggs` : séance normale seulement, [ouverture, clôture] incluse (barre de 16:00 marquée `is_close_bar`, exclue des signaux et des stops), tri par ticker, row groups ~50 000 (`noam data build-minute`).
+- `daily_raw` par année (`noam data build-daily`) : O, H, L, C, V de `day_aggs` jusqu'au 2026-12-04, reconstruction depuis la minute à partir du 2026-12-07 (D44) ; colonnes `volume_rth`, `n_bars`, `source` (D45).
+- Idempotent et reprenable (une partition déjà valide n'est pas refaite). Schémas dans `data/base/schemas.py`. Décisions : ADR 0007.
+- Contrôle du changement Massive du 07/12/2026 : fait (`noam data compare-daily`, étape B).
+- **Acceptation** : rapport par année (séances, titres par séance, lignes ; `noam data base-report`) ; lecture des barres minute de 200 tickers d'une séance en < 1 s (`tests/data/test_base_read.py`).
 
 ### P1-03 Référentiel et univers point-in-time 🟢
 - `instruments` (id interne stable, FIGI/CIK, type, place), `listings` (intervalles de cotation par symbole, radiations), `splits`.

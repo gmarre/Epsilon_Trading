@@ -1,6 +1,6 @@
 # Ingestion des données brutes (`noam data`)
 
-Version 0.1 du 12/12/2026 (tâche P1-01). Le code du kit S1 est intégré dans `backend/src/noam/data/ingest/` et exposé par la CLI. Le kit lui-même n'est plus nécessaire.
+Version 0.2 du 12/12/2026 (tâches P1-01 et P1-02). Le code du kit S1 est intégré dans `backend/src/noam/data/ingest/` et exposé par la CLI. Le kit lui-même n'est plus nécessaire.
 
 ## Commandes
 
@@ -25,7 +25,7 @@ uv run noam data verify --full                           # intégrité : décomp
 | `03_telecharger_referentiel.py [--sans-instantanes]` | `noam data download --source reference [--no-snapshots]` |
 | `04_telecharger_sources_gratuites.py [--sans-sec]` | `noam data download --source free [--no-sec]` |
 | `05_verifier_integrite.py [--complet]` | `noam data verify [--full]` |
-| `06_construire_daily_parquet*.py` | tâche P1-02 (base Parquet) |
+| `06_construire_daily_parquet*.py` | `noam data build-daily` (voir « Base Parquet ») |
 
 ## Configuration (`.env`, ignoré par git)
 
@@ -72,4 +72,19 @@ Après la résiliation (prévue vers le 8 janvier), `noam data check` et `noam d
 - Les fichiers bruts sont conservés tels quels (`raw/` immuable).
 - `noam data download` l'écrit en avertissement dans le journal dès qu'il télécharge un daily concerné.
 - La note figure aussi dans `DATA_ROOT/raw/README.md`.
-- **P1-02** : à partir de cette date, le daily RTH doit être reconstruit depuis les barres minute (séance 09:30–16:00 ET).
+- **P1-02** : à partir de cette date, `base/daily_raw` reconstruit la barre depuis les barres minute (`source = "minute"`, D44, ADR 0007).
+
+## Base Parquet (`base/`, tâche P1-02)
+
+Depuis `backend/`, après le téléchargement :
+
+```powershell
+uv run noam data build-minute --from 2017-01-03 --to 2026-12-11   # base/minute (~40 min, ~50 Go)
+uv run noam data build-daily                                      # base/daily_raw, une partition par année
+uv run noam data base-report                                      # rapport par année (lecture seule)
+uv run noam data compare-daily --month 2018-01 --month 2026-11    # contrôle day_aggs / minute (étape B)
+```
+
+- `build-minute` : séance normale seulement, [ouverture, clôture] XNYS incluse (391 barres, 211 un jour écourté) ; la barre de clôture est marquée `is_close_bar`. `--workers 3` par défaut (7,3 Go de RAM) ; une partition valide (même fichier source, même taille, même version de schéma) est sautée ; `--force` refait tout.
+- `build-daily` : O, H, L, C, V de `day_aggs` jusqu'au 2026-12-04, reconstruction depuis la minute ensuite ; `volume_rth` et `n_bars` depuis `base/minute` (D44, D45). Une année n'est refaite que si ses fichiers d'entrée changent. Code de sortie 1 si une séance du calendrier manque.
+- Les journaux vont dans `DATA_ROOT/logs/` ; `raw/` n'est jamais modifié. Détails et chiffres : ADR 0007.
