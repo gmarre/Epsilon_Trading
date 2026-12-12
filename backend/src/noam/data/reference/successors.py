@@ -195,6 +195,13 @@ def evaluate(
     """
     if pairs.is_empty():
         return pl.DataFrame(schema=SUCCESSOR_COLUMNS)
+    involved = pl.concat([pairs["instrument_a"], pairs["instrument_b"]]).unique().to_list()
+    # A few hundred instruments: filter first, the joins below then stay small (a join on
+    # the 25 M trades hashes the large side: minutes and gigabytes on a 7 GB machine).
+    trades = trades.filter(pl.col("instrument_id").cast(pl.String).is_in(involved)).with_columns(
+        pl.col("instrument_id").cast(pl.String)
+    )
+    snapshots = snapshots.filter(pl.col("instrument_id").is_in(involved))
     ordered = snapshots.sort("snap_date")
     attrs = ["name", "type", "exchange", "cik"]
     last_a = ordered.group_by("instrument_id").agg(pl.col(attrs).last())

@@ -40,6 +40,7 @@ from noam.data.base.schemas import (
 )
 from noam.data.ingest.layout import RawLayout
 from noam.data.ingest.runlog import human_duration
+from noam.data.memory import describe_peak_memory
 from noam.data.reference import sources, successors
 from noam.data.reference.attribution import attribute, switch_boundaries
 from noam.data.reference.classify import (
@@ -265,6 +266,7 @@ def build_reference(
             stats[year].unattributed_rows,
         )
     listings = _merge_listings(pl.concat(listing_parts))
+    log.info("  %s", describe_peak_memory())
     all_trades = pl.concat(trades).with_columns(
         pl.col("ticker").cast(pl.String), pl.col("instrument_id").cast(pl.String)
     )
@@ -298,6 +300,7 @@ def build_reference(
         decisions.height,
         dict(sorted(decisions.group_by("decision").len().iter_rows())),
     )
+    log.info("  %s", describe_peak_memory())
 
     # pass 2: splits
     log.info("Passe 2 : splits…")
@@ -306,6 +309,7 @@ def build_reference(
     steps = factor_steps(checked)
     status_counts = dict(checked.group_by("status").len().iter_rows())
     log.info("  %s : %s", split_path.name, status_counts)
+    log.info("  %s", describe_peak_memory())
 
     # instruments and SIC
     ciks = snaps["cik"].drop_nulls().unique().to_list()
