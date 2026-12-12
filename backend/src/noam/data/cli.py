@@ -482,6 +482,35 @@ def build_market_cmd(
     raise typer.Exit(code=0 if result.ok else 1)
 
 
+@data_app.command("build-earnings", cls=FrenchCommand)
+def build_earnings_cmd(
+    from_year: int | None = typer.Option(
+        None, "--from-year", help="Première année (défaut : année de data_start_date)."
+    ),
+    to_year: int | None = typer.Option(
+        None, "--to-year", help="Dernière année (défaut : année en cours)."
+    ),
+) -> None:
+    """Construit events/earnings.parquet depuis les 8-K item 2.02 de SEC submissions (D31)."""
+    from noam.data.events.earnings import build_earnings, render_earnings_report
+
+    settings = _settings()
+    layout = _layout(settings)
+    clock = clock_factory()
+    first = from_year if from_year is not None else settings.data_start_date.year
+    last = to_year if to_year is not None else clock.now().year
+    if last < first:
+        fail("--to-year est avant --from-year.")
+    with run_logger("data_build_earnings", layout.logs_dir, clock) as log:
+        try:
+            result = build_earnings(settings.data_root, list(range(first, last + 1)), log=log)
+        except FileNotFoundError as exc:
+            fail(str(exc))
+        for line in render_earnings_report(result).splitlines():
+            log.info("%s", line)
+        log.info("%s", describe_peak_memory())
+
+
 @data_app.command("base-report", cls=FrenchCommand)
 def base_report_cmd() -> None:
     """Rapport par année de base/minute et base/daily_raw (lecture seule)."""

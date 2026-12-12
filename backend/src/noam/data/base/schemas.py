@@ -226,3 +226,21 @@ PROXIES_SCHEMA = pa.schema(
         pa.field("close_raw", pa.float64(), nullable=False),
     ]
 )
+
+# --- events/ (P1-05) ----------------------------------------------------------------------
+EVENTS_SCHEMA_VERSION = 1
+
+# Earnings announcements (8-K item 2.02), one row per (instrument, announcement session).
+EARNINGS_SCHEMA = pa.schema(
+    [
+        pa.field("instrument_id", pa.string(), nullable=False),
+        pa.field("cik", pa.string(), nullable=False),
+        pa.field("session", pa.date32(), nullable=False),  # session of the announcement
+        pa.field("reaction_session", pa.date32(), nullable=False),  # first session to react
+        pa.field("timing", pa.string(), nullable=False),  # before_open|during_session|...
+        pa.field("accepted_at", pa.timestamp("us", tz="UTC"), nullable=True),
+        pa.field("filing_date", pa.date32(), nullable=False),
+        pa.field("form", pa.string(), nullable=False),
+        pa.field("accession", pa.string(), nullable=False),
+    ]
+)
