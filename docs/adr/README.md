@@ -1,0 +1,28 @@
+# Décisions d'architecture (ADR)
+
+Une ADR consigne une décision technique structurante : contexte, décision, conséquences. Une ADR acceptée n'est pas réécrite : on en crée une nouvelle qui la remplace (statut « Remplacée par NNNN »).
+
+Format des fichiers : `NNNN-titre-en-kebab-case.md`.
+
+| ADR | Sujet | Statut |
+|---|---|---|
+| [0001](0001-monorepo-uv-python-flutter.md) | Monorepo, `uv`, Python 3.12, Flutter | Acceptée |
+| [0002](0002-parquet-duckdb-polars-sqlite.md) | Parquet + DuckDB + Polars ; SQLite pour les métadonnées | Acceptée |
+| [0003](0003-moteur-trois-passes.md) | Moteur en trois passes et mode de référence événementiel | Acceptée |
+| [0004](0004-strategies-yaml-expressions-blocs.md) | Stratégies en YAML + langage d'expressions TC2000-like + blocs Python | Acceptée |
+| [0005](0005-hard-rules-globales.md) | Hard rules globales, durcissables mais jamais assouplissables | Acceptée |
+| [0006](0006-prix-bruts-et-ajustes.md) | Prix bruts pour l'exécution, ajustés pour les indicateurs | Acceptée |
+
+## Modèle
+
+```markdown
+# NNNN — Titre
+
+- Statut : Proposée | Acceptée | Remplacée par NNNN
+- Date : AAAA-MM-JJ
+
+## Contexte
+## Décision
+## Conséquences
+## Alternatives écartées
+```
