@@ -511,6 +511,22 @@ def build_earnings_cmd(
         log.info("%s", describe_peak_memory())
 
 
+@data_app.command("build-macro", cls=FrenchCommand)
+def build_macro_cmd() -> None:
+    """Valide config/macro_calendar.csv (FOMC, CPI, PCE, Jackson Hole) et le copie dans events/."""
+    from noam.data.events.macro import MacroCalendarError, build_macro, render_macro_report
+
+    settings = _settings()
+    layout = _layout(settings)
+    with run_logger("data_build_macro", layout.logs_dir, clock_factory()) as log:
+        try:
+            result = build_macro(settings.data_root, log=log)
+        except (FileNotFoundError, MacroCalendarError) as exc:
+            fail(str(exc))
+        for line in render_macro_report(result).splitlines():
+            log.info("%s", line)
+
+
 @data_app.command("base-report", cls=FrenchCommand)
 def base_report_cmd() -> None:
     """Rapport par année de base/minute et base/daily_raw (lecture seule)."""
