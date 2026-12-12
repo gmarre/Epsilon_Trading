@@ -1,0 +1,24 @@
+{
+  "include": ["backend/src", "backend/tests"],
+  "exclude": [
+    "NOAM_DATA",
+    "**/NOAM_DATA",
+    "app",
+    "**/.venv",
+    "**/__pycache__",
+    "**/node_modules"
+  ],
+  "venvPath": "backend",
+  "venv": ".venv",
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "standard",
+  "strict": [
+    "backend/src/noam/core",
+    "backend/src/noam/engine",
+    "backend/src/noam/guards",
+    "backend/src/noam/strategy",
+    "backend/src/noam/settings.py",
+    "backend/src/noam/cli.py"
+  ],
+  "reportMissingModuleSource": "none"
+}

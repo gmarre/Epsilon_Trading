@@ -1,0 +1,32 @@
+# Ruff configuration for the whole repository (CLI from any folder and the
+# VS Code extension opened on the root both resolve to this file).
+target-version = "py312"
+line-length = 100
+src = ["backend/src", "backend/tests"]
+
+# NOAM_DATA holds tens of GB of market data: never traverse it.
+extend-exclude = ["NOAM_DATA", "**/NOAM_DATA", "app"]
+
+[lint]
+select = [
+    "E", "W",  # pycodestyle
+    "F",       # pyflakes
+    "I",       # isort
+    "B",       # bugbear
+    "UP",      # pyupgrade
+    "SIM",     # simplify
+    "C4",      # comprehensions
+    "DTZ",     # naive datetimes (time is always tz-aware)
+    "PTH",     # pathlib over os.path
+    "RUF",
+]
+ignore = [
+    "B008",    # Typer declares options through default arguments
+]
+
+[lint.isort]
+known-first-party = ["noam"]
+
+[format]
+quote-style = "double"
+line-ending = "lf"

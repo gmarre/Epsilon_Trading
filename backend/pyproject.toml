@@ -1,0 +1,52 @@
+[project]
+name = "noam"
+version = "0.1.0"
+description = "NOAM: funnel-based backtesting and automation platform for US equities."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "typer>=0.15",
+]
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.120",
+    "pre-commit>=4.0",
+    "pyright>=1.1.390",
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/noam"]
+
+# backend/ is the uv workspace root. Future members (e.g. the P3 live
+# service) are added here.
+[tool.uv.workspace]
+members = []
+
+[tool.uv]
+# Only use Python interpreters installed by uv (UV_PYTHON_INSTALL_DIR),
+# never a system Python.
+python-preference = "only-managed"
+
+# Ruff and Pyright are configured at the repository root (ruff.toml,
+# pyrightconfig.json) so that editors opened on the root share the same
+# settings and exclusions (NOAM_DATA).
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+# NOAM_DATA (market data, tens of GB) must never be collected or traversed.
+norecursedirs = ["NOAM_DATA", ".*", "build", "dist", "*.egg-info", "node_modules"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+markers = [
+    "data: reads real data under DATA_ROOT (skipped when DATA_ROOT is unset or missing)",
+]
+xfail_strict = true
