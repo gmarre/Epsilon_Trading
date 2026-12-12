@@ -1,6 +1,6 @@
 # NOAM — Contexte et journal des décisions
 
-Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 12 décembre 2026 (r10).
+Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 12 décembre 2026 (r11).
 
 ## 1. Le projet
 
@@ -26,8 +26,8 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 
 | Rang | Document | Version | Emplacement projet |
 |---|---|---|---|
-| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 12/12/2026 r10 | `claude/NOAM_Contexte_et_decisions.md` |
-| 1 | **Spécification fonctionnelle v1.1** : 83 exigences (dont scans SCN-001 à SCN-007), cas V01 à V32 ; intègre DEC 01–06 et D07–D37 | v1.1 r4 du 12/12/2026 | `claude/Specification_Trading_Automatise_v1_1.md` |
+| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 12/12/2026 r11 | `claude/NOAM_Contexte_et_decisions.md` |
+| 1 | **Spécification fonctionnelle v1.1** : 83 exigences (dont scans SCN-001 à SCN-007), cas V01 à V32 ; intègre DEC 01–06 et D07–D37 | v1.1 r5 du 12/12/2026 | `claude/Specification_Trading_Automatise_v1_1.md` |
 | 2 | Dossier d'architecture IBKR | v1.0 du 22/10/2026 | `Dossier_Architecture_Trading_Automatise_IBKR_v1_0.docx` |
 | 2bis | Kit Claude Code : CLAUDE.md, ARCHITECTURE, STRATEGY_TEMPLATE, BACKLOG_P1, NOAM_RULES (correspondance SPEC → YAML) | v0.2 du 12/12/2026 | `claude/app/` |
 | 3 | Dossier de réalisation (backlog ChatGPT) | v1.0 du 23/10/2026 | `claude/Dossier_Realisation_Backlog_v1_0.md` |
@@ -95,6 +95,9 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 | 12/12 | D49 | **Identité** : instrument_id ancré sur le share_class_figi, sinon composite_figi, sinon CIK, sinon (symbole, première séance) (ADR 0008). Titre successeur sous le même symbole avec FIGI différent (holding, changement de domicile, nouveau CUSIP) : relié au même instrument si la cotation est ininterrompue et le prix continu (saut ≤ 50 %) ou si le saut s'explique par un split validé ; sinon, deux instruments. |
 | 12/12 | D50 | **Prix ajustés** : à une date t, les indicateurs voient les prix ajustés des seuls splits déjà survenus (« prix à l'échelle du jour t », ADR 0009). Les splits contredits par les prix bruts sont rejetés et listés. |
 | 12/12 | D51 | **SPAC** : exclues avant fusion par heuristique (SIC 6770, nom, unités et warrants associés), impact quasi nul (une SPAC ne passe pas ADR > 4 %). **SIC** : Massive ne fournit pas de SIC daté ; SIC actuel utilisé, limite documentée, sans impact en V1 (tous les trades sont SWING). |
+| 12/12 | D52 | **Earnings inconnus** (couverture EDGAR 71 à 77 % de l'univers, manques surtout sur les ADR qui déposent des 6-K) : dans le profil de référence, un titre sans date d'annonce connue **n'est pas bloqué** à l'achat (option C) ; le trade est marqué `earnings_unknown` et rapporté séparément. Variante « inconnu → bloqué » conservée. Heuristique sur les 6-K des émetteurs étrangers (option B) mesurée, non activée sans accord. Contrepartie acceptée : ces titres peuvent traverser une annonce sans protection HR-04 ni HR-05. |
+| 12/12 | D53 | Annonce horodatée **pendant la séance** : traitée comme une annonce avant l'ouverture pour HR-05 (sortie à la clôture de la veille). |
+| 12/12 | D54 | Calendrier macro : seuls les événements **programmés** et connus à l'avance (FOMC réguliers, CPI, PCE, Jackson Hole) ; pas les réunions d'urgence. Source officielle sur chaque ligne. |
 
 ## 3bis. Avancement
 
@@ -109,6 +112,7 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 - **12/12** — **SPEC v1.1** livrée puis révisée (r3) : toutes les questions de règles fermées (D39 à D43).
 - **12/12** — **P1-00 à P1-02 terminés** (dépôt `Epsilon_Trading`) : monorepo, CLI `noam`, CI ; ingestion portée (`noam data download|verify|check`), archive à jour jusqu'au 11/12/2026 (2 500 séances) ; base Parquet : minute de séance 52 Go (3,53 Md barres), `daily_raw` 24,9 M lignes. Symboles de test repérés (ATEST.G, ZXZZT, IBO ?) à exclure en P1-03.
 - **12/12** — **P1-03 terminé** : dernier téléchargement de l'API Massive fait (détails, changements de symbole, splits, 454 510 dividendes depuis 2016) ; 25 086 instruments ; univers point-in-time validé (CELG, FB → META, AAPL/TSLA/NVDA/IBO, SPY exclu).
+- **12/12** — **P1-04 terminé** (calendrier XNYS, VIX, SPY, QQQ, IWM, 11 ETF sectoriels) ; **P1-05** : 168 352 annonces de résultats EDGAR ; calendrier macro en cours (accès web autorisé).
 
 ## 4. Points ouverts
 

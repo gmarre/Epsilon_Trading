@@ -1,4 +1,4 @@
-Version 1.1 révision 4 | 12 décembre 2026 | SPEC MOM US 001 | Référence fonctionnelle pour développement et backtest
+Version 1.1 révision 5 | 12 décembre 2026 | SPEC MOM US 001 | Référence fonctionnelle pour développement et backtest
 
 # Objet du document
 
@@ -147,6 +147,8 @@ Le profil de référence active : la sélection par scans (section 4bis) avec r�
 | D43 | Validité des scans quotidiens : Gap = la séance du gap uniquement ; Power Consolidation = 5 séances. |
 | D44 | Source du daily : OHLC de day_aggs jusqu'au 2026-12-04 (conformes à la séance normale et à la clôture officielle, vérifié sur 2018-01 et 2026-11) ; reconstruction depuis la minute à partir du 2026-12-07. |
 | D45 | Deux volumes : V consolidé (day_aggs) pour les scans, AVGVn et le volume en dollars ; V_RTH (minute) pour le RVOL. La barre minute de 16:00 n'est pas utilisée pour les signaux ni les déclenchements de stop intraday. |
+| D52 | Titre sans date d'earnings connue : entrée non bloquée (marquée earnings_unknown) ; variante bloquante pour comparaison. |
+| D53 | Annonce horodatée pendant la séance : traitée comme avant l'ouverture pour HR-05. |
 
 # 4 Exigences Marché
 
@@ -534,13 +536,13 @@ Les exigences EXP-001 à EXP-005 sont les **hard rules HR-01 à HR-05** (D25). E
 
 **Hiérarchie** Hard rules > Événements > Earnings avant entrée
 
-**Description** Le système **doit** interdire une nouvelle entrée si une annonce de résultats est prévue dans les 3 jours calendaires, jour courant inclus. En backtest, il **doit** utiliser les dates réelles d'annonce issues d'EDGAR (8-K item 2.02) ; une date inconnue **doit** bloquer l'entrée.
+**Description** Le système **doit** interdire une nouvelle entrée si une annonce de résultats est prévue dans les 3 jours calendaires, jour courant inclus. En backtest, il **doit** utiliser les dates réelles d'annonce issues d'EDGAR (8-K item 2.02). Pour un titre sans aucune date d'annonce connue (cas fréquent des ADR, dont les émetteurs déposent des 6-K non classés), l'entrée **n'est pas bloquée** dans le profil de référence (D52) : le trade est marqué `earnings_unknown` dans le journal et ses résultats sont rapportés séparément. La variante « date inconnue → entrée bloquée » reste disponible pour comparaison.
 
-**Paramètres variables** earnings_blackout : jours calendaires = 3 ; boundary : intervalle fermé [maintenant, maintenant + 3 jours] ; source_backtest : EDGAR 8-K 2.02 ; unknown_date_blocks : vrai.
+**Paramètres variables** earnings_blackout : jours calendaires = 3 ; boundary : intervalle fermé [maintenant, maintenant + 3 jours] ; source_backtest : EDGAR 8-K 2.02 (6-K des émetteurs étrangers : heuristique à l'étude, inactive) ; unknown_date_blocks : faux (D52 ; variante vrai) ; unknown_flag : earnings_unknown.
 
 **Timeframe et évaluation** Préentrée.
 
-**Source et statut** S1 Hard rule 4 ; v1.1 : D25, D31. | V
+**Source et statut** S1 Hard rule 4 ; v1.1 : D25, D31 ; r5 : D52. | V
 
 **Vérification** Une annonce dans 48 heures bloque l'entrée. Limite connue : la date réelle peut différer de celle annoncée à l'époque (CR-06), approximation acceptée.
 
@@ -548,13 +550,13 @@ Les exigences EXP-001 à EXP-005 sont les **hard rules HR-01 à HR-05** (D25). E
 
 **Hiérarchie** Hard rules > Événements > Earnings en portefeuille
 
-**Description** Le système **doit** conserver une position au-delà d'une annonce de résultats si et seulement si son gain latent depuis l'entrée, en pourcentage, est ≥ 3 × ADR20 de D−1. Sinon, il **doit** la clôturer avant l'annonce, à la dernière fenêtre de cotation qui la précède. Une heure d'annonce inconnue **doit** être traitée comme avant l'ouverture.
+**Description** Le système **doit** conserver une position au-delà d'une annonce de résultats si et seulement si son gain latent depuis l'entrée, en pourcentage, est ≥ 3 × ADR20 de D−1. Sinon, il **doit** la clôturer avant l'annonce, à la dernière fenêtre de cotation qui la précède. Une heure d'annonce inconnue, ou un dépôt horodaté pendant la séance, **doit** être traité comme une annonce avant l'ouverture : sortie à la clôture de la veille (D53). Un titre sans date d'annonce connue ne peut pas déclencher cette règle ; c'est la contrepartie de D52, mesurée dans les résultats.
 
-**Paramètres variables** earnings_cushion_adr : 3 ; review_before_close : minutes = 15 ; adr_reference : ADR20 de D−1 ; unknown_time : avant ouverture.
+**Paramètres variables** earnings_cushion_adr : 3 ; review_before_close : minutes = 15 ; adr_reference : ADR20 de D−1 ; unknown_time : avant ouverture ; intraday_filing : avant ouverture (D53).
 
 **Timeframe et évaluation** Avant clôture de D−1 pour une annonce avant ouverture de D ; avant clôture de D pour une annonce après clôture de D.
 
-**Source et statut** S1 Hard rule 5 ; v1.1 : D25, D31. | V
+**Source et statut** S1 Hard rule 5 ; v1.1 : D25, D31 ; r5 : D53. | V
 
 **Vérification** ADR = 4 % et gain = 11 % imposent la sortie ; gain = 12 % permet le maintien.
 
@@ -1345,5 +1347,6 @@ Aucun. Tous les points ouverts de la v1.1 sont fermés :
 | r2 | Hystérésis intégrée au profil de référence (D39) ; définition de SC-W05 (D40) ; ADR strict > 4 (D41). |
 | r3 | Deux formules d'extension conservées (D42) ; validité Gap = 1 séance, Power = 5 séances (D43). |
 | r4 | Source du daily (D44) ; volume consolidé pour les scans et volume de séance pour le RVOL (D45). |
+| r5 | Earnings inconnus non bloquants (D52) ; annonces pendant la séance traitées comme avant l'ouverture (D53). |
 
 Toute nouvelle question de règle passe par le journal des décisions, puis par une nouvelle révision de ce document.
