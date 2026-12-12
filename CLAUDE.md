@@ -81,6 +81,8 @@ uv sync
 uv run pytest -q                      # tous les tests
 uv run pytest tests/golden -q         # cas de référence de la SPEC
 uv run ruff check . ; uv run ruff format . ; uv run pyright
+uv run pre-commit install             # une fois : active les hooks git
+uv run pre-commit run --all-files     # tous les hooks (dont refus des fichiers de données et secrets)
 uv run noam --help                    # CLI : data, funnel, backtest, runs, serve
 uv run noam serve                     # API sur http://127.0.0.1:8000 (+ worker de jobs)
 
