@@ -13,9 +13,9 @@ EXE-006 demande des indicateurs calculés sur des séries ajustées des « split
 ## Décision
 
 1. Chaque split est rattaché à l'instrument négocié sous ce symbole à sa première séance ≥ date d'exécution (fenêtre de 7 jours), puis confronté aux prix bruts (clôture de la séance précédente / ouverture de la séance du split = q, ratio r = split_to / split_from) :
-   - `validated` si |ln q − ln r| < ½ |ln r| ; appliqué ;
+   - `validated` si |ln q − ln r| < ½ |ln r| ; appliqué. La date Massive est parfois décalée (date d'annonce ou d'enregistrement) : si la séance du split ne convient pas, le saut est cherché à ±2 séances (même critère, meilleur écart), puis à ±15 séances avec un critère strict (|ln q − ln r| < 0,2 |ln r|, une seule séance candidate). Le split est alors appliqué à la séance du saut (colonne `offset`, en séances). Le second palier ne récupère que HEI et HEI.A (5:4 daté du 2018-01-02, exécuté le 2018-01-18) ;
    - `small` si |ln r| < ln 1,25 (dividendes en actions, indiscernables d'un mouvement de prix) ; appliqué ;
-   - `rejected` si les prix le contredisent ; non appliqué, listé dans le rapport ;
+   - `rejected` si les prix le contredisent, même décalés ; non appliqué, listé dans le rapport (erreurs Massive : ratios aberrants comme TOT 87:1, splits de warrants ou d'unités, doublons inverses) ;
    - `unmapped` hors de la base (avant la première séance, après la dernière, ou symbole sans séance proche).
 2. `base/daily_adj` stocke, pour chaque séance s d'un instrument, F(s) = produit de 1/r sur les splits appliqués postérieurs à s (F = 1 à la dernière séance de la base), les prix ajustés à l'échelle de la dernière séance (brut × F(s)), les volumes ajustés (brut / F(s)) et la clôture brute.
 3. **Convention « prix à l'échelle du jour t »** : la couche features ramène une série vue à la date t à l'échelle de t en multipliant par F(s) / F(t). Seuls les splits exécutés entre s et t interviennent : aucun split postérieur à t ne modifie un niveau en dollars à t. Les ratios (rendements, RS, % d'extension) n'en dépendent pas.
