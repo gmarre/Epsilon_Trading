@@ -97,6 +97,7 @@ class SourceChoice(StrEnum):
     reference = "reference"
     reference_api = "reference-api"
     free = "free"
+    sec_6k = "sec-6k"
     all = "all"
 
 
@@ -181,6 +182,9 @@ def download(
         False, "--no-snapshots", help="Référentiel : sans les instantanés mensuels."
     ),
     no_sec: bool = typer.Option(False, "--no-sec", help="Sources gratuites : sans la SEC."),
+    rate: float = typer.Option(
+        5.0, "--rate", min=0.1, max=5.0, help="6-K : requêtes par seconde (5 au plus)."
+    ),
 ) -> None:
     """Télécharge les données brutes manquantes (idempotent, reprend là où il s'est arrêté)."""
     settings = _settings()
@@ -241,6 +245,19 @@ def download(
                     sec_http=None if simulation or no_sec else sec_http_factory(settings),
                     today=today,
                     include_sec=not no_sec,
+                    simulation=simulation,
+                    log=log,
+                )
+            if source is SourceChoice.sec_6k:  # not in "all": needs base/ (filters, universe)
+                from noam.data.events.sixk import sixk_plan
+                from noam.data.ingest.sec_6k import run_sec_6k
+
+                years = list(range(start_date.year, end_date.year + 1))
+                ok &= run_sec_6k(
+                    layout,
+                    None if simulation else sec_http_factory(settings),
+                    sixk_plan(settings.data_root, years, log=log),
+                    rate=rate,
                     simulation=simulation,
                     log=log,
                 )
