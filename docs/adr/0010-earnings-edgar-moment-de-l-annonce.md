@@ -19,7 +19,8 @@ Les hard rules interdisent un achat si des résultats tombent dans les 3 jours e
 - Sur 2017–2026 : 168 352 annonces, toutes horodatées (aucune `unknown`) ; 57 % après la clôture, 36 % avant l'ouverture, 6 % pendant la séance. 71 à 77 % des titres de l'univers ont au moins une annonce dans l'année : les émetteurs étrangers (la plupart des ADR) déposent des 6-K sans items, et les fonds fermés typés CS ne publient pas de résultats.
 - Contrôle par échantillon 2024 (10 sociétés, `tests/data/test_events_real.py`) : dates et moments conformes au calendrier publié (Apple, Microsoft, Nvidia, Amazon, Alphabet, Tesla après la clôture ; JPMorgan, Exxon, Walmart, Coca-Cola avant l'ouverture).
 - Tout 8-K item 2.02 compte : Tesla y dépose aussi ses livraisons trimestrielles, d'autres sociétés des résultats préliminaires. C'est plus prudent pour la règle des 3 jours.
-- `during_session` : l'heure est celle du dépôt, souvent postérieure au communiqué de presse publié avant l'ouverture. La règle de sortie « avant l'annonce » devra en tenir compte (garde-fous, P1-11).
+- `during_session` : l'heure est celle du dépôt, souvent postérieure au communiqué de presse publié avant l'ouverture. Pour HR-05, une telle annonce est traitée comme avant l'ouverture : sortie à la clôture de la veille (D53, `intraday_filing: before_open`).
+- Titre sans aucune date connue (D52) : pas bloqué à l'achat (`unknown_date_blocks: false`) ; trades marqués `earnings_unknown` et rapportés à part ; variante bloquante conservée. Ces titres peuvent traverser une annonce sans protection HR-04 ni HR-05.
 - Limite connue (CR-06) : la date réelle peut différer de la date annoncée à l'avance ; approximation acceptée (D31).
 
 ## Alternatives écartées

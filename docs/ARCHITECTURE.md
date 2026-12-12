@@ -75,7 +75,8 @@ DATA_ROOT/
 ### 2.3 Événements
 
 - **Earnings** (ADR 0010) : dates réelles des 8-K item 2.02 (EDGAR submissions), placées sur le calendrier par l'heure d'acceptation : `before_open`, `during_session`, `after_close`, `unknown` (traitée comme avant l'ouverture, D31) ; `reaction_session` = première séance qui réagit. Rattachées par CIK à chaque instrument qui l'a porté (`instrument_ciks`). Limite connue : la date réelle peut différer de la date annoncée à l'époque (CR-06) ; approximation acceptée (D31).
-- **Macro** : `macro_calendar.csv` versionné dans le dépôt (`config/macro_calendar.csv`) et copié dans `events/` ; colonnes `date, time_et, type, source_url`.
+- **Earnings inconnus** (D52) : un titre sans aucune date d'annonce connue n'est pas bloqué à l'achat (`unknown_date_blocks: false` dans HR-04, variante `true` conservée) ; ses trades sont marqués `earnings_unknown` dans le journal des décisions et rapportés à part. Pour HR-05, une annonce `during_session` est traitée comme `before_open` (`intraday_filing: before_open`, D53).
+- **Macro** (ADR 0011) : `macro_calendar.csv` versionné dans le dépôt (`config/macro_calendar.csv`), validé et copié dans `events/` par `noam data build-macro` ; colonnes `date, time_et, type, source_url, note` ; événements programmés seulement (D54) ; `reaction_session` = la date si c'est une séance, sinon la suivante.
 
 ## 3. Features et langage d'expressions
 
