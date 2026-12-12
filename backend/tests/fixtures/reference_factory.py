@@ -20,7 +20,8 @@ trading last on 2019-09-27 and B first on 2019-09-30 (next session):
 - BKR  same name and CIK, continuous, but an 8-K item 1.03 in 2019: not linked;
 - JMP  price jump of 2.5 without split: not linked;
 - NWC  name and CIK change: not linked;
-- ADX  ADR replaced by common shares (type change): not linked.
+- ADX  ADR replaced by common shares (type change): not linked;
+- KNT  merger keeping the symbol, new CIK, same first name word: linked, two CIKs.
 
 Split dates off in Massive: OFS 2:1 dated 2019-02-01, executed 2 sessions later; HEX 5:4
 dated 2019-03-01, executed 11 sessions later (HEI 2018).
@@ -113,6 +114,7 @@ SUCCESSORS = [  # (ticker, (name, type, cik) of A, (name, type, cik) of B)
     ("JMP", ("Jump Inc", "CS", 17), ("Jump Inc", "CS", 17)),
     ("NWC", ("Old Name Corp", "CS", 18), ("Brand Co", "CS", 19)),
     ("ADX", ("Adx Ltd", "ADRC", 20), ("Adx Inc", "CS", 20)),
+    ("KNT", ("Knight Co", "CS", 23), ("Knight Swift Co", "CS", 24)),
 ]
 for symbol, (name_a, type_a, cik_a), (name_b, type_b, cik_b) in SUCCESSORS:
     LISTINGS.append(

@@ -76,7 +76,7 @@ DAILY_RAW_ROW_GROUP_SIZE = 100_000
 
 # --- base/reference/ and base/daily_adj/ (P1-03, ADR 0008, ADR 0009) -------------------------
 # instrument_id: stable id independent of the symbol (ADR 0008), e.g. "figi:BBG001SQCQC5".
-REFERENCE_SCHEMA_VERSION = 2
+REFERENCE_SCHEMA_VERSION = 3
 
 INSTRUMENTS_SCHEMA = pa.schema(
     [
@@ -127,6 +127,17 @@ SPLITS_SCHEMA = pa.schema(
         pa.field("price_ratio", pa.float64(), nullable=True),  # prev_close / open
         pa.field("status", pa.string(), nullable=False),  # validated|small|rejected|unmapped
         pa.field("applied", pa.bool_(), nullable=False),
+    ]
+)
+
+# Every (instrument, CIK) pair seen in the snapshots, with the first and last snapshot:
+# a linked successor can carry the CIK of each issuer (SEC events are keyed by CIK).
+INSTRUMENT_CIKS_SCHEMA = pa.schema(
+    [
+        pa.field("instrument_id", pa.string(), nullable=False),
+        pa.field("cik", pa.string(), nullable=False),
+        pa.field("first_snapshot", pa.date32(), nullable=False),
+        pa.field("last_snapshot", pa.date32(), nullable=False),
     ]
 )
 

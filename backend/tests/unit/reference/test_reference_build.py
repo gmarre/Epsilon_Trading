@@ -233,6 +233,7 @@ def test_successor_securities_are_linked_unless_a_clue_says_otherwise(
         "JMP": "price_jump",
         "NWC": "name_change",
         "ADX": "type_change",
+        "KNT": "linked_continuous",
     }
     before, after = date(2019, 9, 27), date(2019, 9, 30)
     for ticker, linked in (("SUC", True), ("RVS", True), ("BKR", False), ("JMP", False)):
@@ -271,3 +272,11 @@ def test_split_dated_a_few_sessions_off_is_applied_where_the_price_jumps(
     for ticker, level in (("OFS", 50.0), ("HEX", 80.0)):
         closes = adj.filter(pl.col("ticker") == ticker)["close"].unique().to_list()
         assert closes == [pytest.approx(level)], ticker
+
+
+def test_linked_successor_keeps_the_cik_of_each_issuer(built: tuple[Path, BuildResult]) -> None:
+    root, _ = built
+    ciks = pl.read_parquet(reference_dir(root) / "instrument_ciks.parquet")
+    knight = ciks.filter(pl.col("instrument_id") == "figi:SKNTA")
+    assert knight["cik"].to_list() == ["0000000023", "0000000024"]
+    assert knight["last_snapshot"].to_list() == [date(2019, 8, 31), date(2020, 12, 31)]

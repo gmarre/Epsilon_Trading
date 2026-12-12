@@ -29,6 +29,7 @@ from noam.data.base.minute import write_partition
 from noam.data.base.schemas import (
     DAILY_ADJ_ROW_GROUP_SIZE,
     DAILY_ADJ_SCHEMA,
+    INSTRUMENT_CIKS_SCHEMA,
     INSTRUMENTS_SCHEMA,
     LISTINGS_SCHEMA,
     META_PREFIX,
@@ -398,6 +399,7 @@ def build_reference(
     _write(listings, LISTINGS_SCHEMA, out / "listings.parquet", meta)
     _write(checked, SPLITS_SCHEMA, out / "splits.parquet", meta)
     _write(decisions, SUCCESSORS_SCHEMA, out / "successors.parquet", meta)
+    _write(_instrument_ciks(snaps), INSTRUMENT_CIKS_SCHEMA, out / "instrument_ciks.parquet", meta)
     _write(
         sic, pa.schema([pa.field(c, pa.string()) for c in sic.columns]), out / "sic.parquet", meta
     )
@@ -488,6 +490,18 @@ def _universe_year(
         .select("session", "instrument_id", "ticker", "exchange", "security_class")
     )
     return members, excluded, spac_sessions
+
+
+def _instrument_ciks(snaps: pl.DataFrame) -> pl.DataFrame:
+    return (
+        snaps.filter(pl.col("cik").is_not_null())
+        .group_by("instrument_id", "cik")
+        .agg(
+            pl.col("snap_date").min().alias("first_snapshot"),
+            pl.col("snap_date").max().alias("last_snapshot"),
+        )
+        .sort("instrument_id", "first_snapshot")
+    )
 
 
 def _instruments(
