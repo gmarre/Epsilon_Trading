@@ -40,6 +40,7 @@ Les instantanés couvrent 99,8 à 100 % des lignes daily (symbole présent dans 
 
 ## Conséquences
 
+- `base/reference/instrument_ciks` garde chaque paire (instrument, CIK) vue dans les instantanés : les événements SEC (earnings, ADR 0010) d'un titre successeur relié sont pris sous ses deux CIK.
 - Les tables `base/daily_adj`, `base/reference/universe` et `base/reference/listings` sont indexées par `instrument_id` ; les données minute restent par symbole, la table `listings` fait le lien à une date.
 - Un symbole absent de tout instantané (test, when-issued, unités d'un jour) n'est jamais dans l'univers ; ces lignes sont comptées dans le rapport (« non attribuées »).
 - Un nouvel instantané qui apporterait un FIGI à un instrument qui n'en avait pas changerait son identifiant (`cik:` → `figi:`) : les runs enregistrent la version des données (règle d'or 6).

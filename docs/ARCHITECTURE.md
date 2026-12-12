@@ -48,7 +48,7 @@ DATA_ROOT/
     daily_raw/   year=AAAA/part.parquet        OHLC bruts de séance normale, V consolidé, V_RTH, source (ADR 0007)
     daily_adj/   year=AAAA/part.parquet        par instrument_id, ajustés des splits à l'échelle de la dernière séance, facteur F(s) (ADR 0009)
     minute/      date=AAAA-MM-JJ/part.parquet  barres 1 min de séance normale, 16:00 incluse (is_close_bar), triées par ticker
-    reference/   instruments, listings (intervalles de cotation datés), splits (contrôlés), sic ; universe/year=AAAA/ (MAR-001, ADR 0008)
+    reference/   instruments, listings (intervalles de cotation datés), instrument_ciks, successors, splits (contrôlés), sic ; universe/year=AAAA/ (MAR-001, ADR 0008)
     market/      vix.parquet, proxies.parquet (SPY, QQQ, IWM, ETF sectoriels)
   events/        earnings.parquet (EDGAR 8-K 2.02), macro_calendar.csv (FOMC, CPI, PCE, Jackson Hole)
   fundamentals/  facts_pit.parquet (P2)
@@ -74,7 +74,7 @@ DATA_ROOT/
 
 ### 2.3 Événements
 
-- **Earnings** : dates réelles des 8-K item 2.02 (EDGAR submissions). Heure inconnue → traitée comme avant l'ouverture (sortie la veille). Limite connue : la date réelle peut différer de la date annoncée à l'époque (CR-06) ; approximation acceptée (D31).
+- **Earnings** (ADR 0010) : dates réelles des 8-K item 2.02 (EDGAR submissions), placées sur le calendrier par l'heure d'acceptation : `before_open`, `during_session`, `after_close`, `unknown` (traitée comme avant l'ouverture, D31) ; `reaction_session` = première séance qui réagit. Rattachées par CIK à chaque instrument qui l'a porté (`instrument_ciks`). Limite connue : la date réelle peut différer de la date annoncée à l'époque (CR-06) ; approximation acceptée (D31).
 - **Macro** : `macro_calendar.csv` versionné dans le dépôt (`config/macro_calendar.csv`) et copié dans `events/` ; colonnes `date, time_et, type, source_url`.
 
 ## 3. Features et langage d'expressions
