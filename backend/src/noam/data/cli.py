@@ -304,3 +304,39 @@ def build_minute_cmd(
     except KeyboardInterrupt:
         fail("interrompu. Relance la même commande : les partitions valides seront sautées.", 130)
     raise typer.Exit(code=0 if summary.ok else 1)
+
+
+@data_app.command("compare-daily", cls=FrenchCommand)
+def compare_daily_cmd(
+    months: list[str] = typer.Option(
+        ..., "--month", help="Mois AAAA-MM à comparer (répétable). base/minute doit exister."
+    ),
+) -> None:
+    """Compare day_aggs Massive aux agrégats de la minute (séance, séance + 16:00, journée)."""
+    import calendar
+
+    import polars as pl
+
+    from noam.data.base.daily_compare import build_comparison, render_report, xnys_sessions
+
+    settings = _settings()
+    layout = _layout(settings)
+    periods: dict[str, list[date]] = {}
+    for month in months:
+        try:
+            year, mon = (int(x) for x in month.split("-"))
+        except ValueError:
+            fail(f"--month doit être AAAA-MM, reçu {month!r}.")
+        last = calendar.monthrange(year, mon)[1]
+        periods[month] = xnys_sessions(date(year, mon, 1), date(year, mon, last))
+    sessions = [s for ss in periods.values() for s in ss]
+    clock = clock_factory()
+    with run_logger("data_compare_daily", layout.logs_dir, clock) as log:
+        log.info("Comparaison sur %d séances…", len(sessions))
+        df = build_comparison(settings.data_root, sessions)
+        text = render_report(df, periods)
+    stamp = clock.now().astimezone().strftime("%Y%m%d_%H%M%S")
+    path = layout.logs_dir / f"comparaison_daily_{stamp}.txt"
+    path.write_text(text, encoding="utf-8")
+    with pl.Config(tbl_width_chars=200):
+        typer.echo("\n" + text + f"\n\nRapport enregistré : {path}")
