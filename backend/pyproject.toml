@@ -60,3 +60,6 @@ markers = [
     "data: reads real data under DATA_ROOT (skipped when DATA_ROOT is unset or missing)",
 ]
 xfail_strict = true
+# Process pools use spawn (noam.data.process_pool): a fork() in a multi-threaded process
+# must fail the tests (Linux CI) instead of printing a DeprecationWarning.
+filterwarnings = ['error:.*use of fork\(\) may lead to deadlocks:DeprecationWarning']

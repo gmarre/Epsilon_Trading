@@ -15,7 +15,7 @@ import hashlib
 import logging
 import time
 from collections.abc import Sequence
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import as_completed
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -40,6 +40,7 @@ from noam.data.base.schemas import (
 )
 from noam.data.ingest.flatfiles import OVERNIGHT_DAILY_FROM
 from noam.data.ingest.runlog import human_duration
+from noam.data.process_pool import process_pool
 
 SOURCE_DAY_AGGS = "day_aggs"
 SOURCE_MINUTE = "minute"
@@ -281,7 +282,7 @@ def build_daily_raw(
         for t in tasks:
             record(_build_task(t))
     else:
-        with ProcessPoolExecutor(max_workers=workers) as pool:
+        with process_pool(workers) as pool:
             for future in as_completed([pool.submit(_build_task, t) for t in tasks]):
                 record(future.result())
     results.sort(key=lambda r: r.year)

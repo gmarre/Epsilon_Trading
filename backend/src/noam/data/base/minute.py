@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Sequence
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import as_completed
 from dataclasses import dataclass, field
 from datetime import date
 from functools import lru_cache
@@ -38,6 +38,7 @@ from noam.data.base.schemas import (
 )
 from noam.data.ingest.layout import RawLayout
 from noam.data.ingest.runlog import human_duration, human_size
+from noam.data.process_pool import process_pool
 
 # pyarrow.compute functions are generated at import time: invisible to type checkers.
 pc: Any = _pc
@@ -286,7 +287,7 @@ def build_minute(
         for i, task in enumerate(tasks, 1):
             record(_convert_task(task), i)
     else:
-        with ProcessPoolExecutor(max_workers=workers) as pool:
+        with process_pool(workers) as pool:
             futures = [pool.submit(_convert_task, t) for t in tasks]
             for i, future in enumerate(as_completed(futures), 1):
                 record(future.result(), i)

@@ -19,7 +19,6 @@ import time
 import zlib
 from collections import defaultdict
 from collections.abc import Sequence
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
@@ -28,6 +27,7 @@ from noam.core.clock import Clock
 from noam.data.ingest.layout import DATASETS, Dataset, RawLayout
 from noam.data.ingest.listing import RemoteObject, latest_listing, read_listing
 from noam.data.ingest.runlog import human_duration, human_size
+from noam.data.process_pool import process_pool
 
 EXPECTED_COLUMNS = frozenset(
     {"ticker", "volume", "open", "close", "high", "low", "window_start", "transactions"}
@@ -211,7 +211,7 @@ def _check_files(
                 errors.append((p.session, err))
             progress(i)
     else:
-        with ProcessPoolExecutor(max_workers=workers) as pool:
+        with process_pool(workers) as pool:
             results = pool.map(_check_task, tasks, chunksize=4)
             for i, (p, err) in enumerate(zip(files, results, strict=True), 1):
                 if err:
