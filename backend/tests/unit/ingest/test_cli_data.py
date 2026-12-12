@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -169,6 +170,9 @@ def _patch_sources(monkeypatch: pytest.MonkeyPatch, store: FakeObjectStore, http
     for name in ("massive_http_factory", "sec_http_factory", "cboe_http_factory"):
         monkeypatch.setattr(data_cli, name, lambda _s: http)
     monkeypatch.setattr(data_cli, "clock_factory", lambda: CHECK_CLOCK)
+    # the free-space check must not depend on the disk holding the test's tmp directory
+    usage = shutil._ntuple_diskusage(500 * 10**9, 100 * 10**9, 400 * 10**9)  # pyright: ignore[reportPrivateUsage]
+    monkeypatch.setattr(shutil, "disk_usage", lambda _path: usage)
 
 
 def test_check_all_ok(cli: Cli, isolated_settings: Path, monkeypatch: pytest.MonkeyPatch) -> None:
