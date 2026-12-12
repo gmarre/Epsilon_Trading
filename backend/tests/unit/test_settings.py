@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -7,7 +8,19 @@ from pydantic import ValidationError
 
 from noam.settings import ENV_FILE, REPO_ROOT, Settings
 
-ENV_VARS = ("DATA_ROOT", "DB_URL", "LOG_LEVEL")
+ENV_VARS = (
+    "DATA_ROOT",
+    "DB_URL",
+    "LOG_LEVEL",
+    "DATA_START_DATE",
+    "MASSIVE_API_KEY",
+    "MASSIVE_S3_ACCESS_KEY",
+    "MASSIVE_S3_SECRET_KEY",
+    "MASSIVE_S3_ENDPOINT",
+    "MASSIVE_S3_BUCKET",
+    "MASSIVE_API_BASE",
+    "SEC_USER_AGENT",
+)
 
 
 @pytest.fixture(autouse=True)
@@ -77,3 +90,37 @@ def test_loading_performs_no_io_on_data_root(
     monkeypatch.setenv("DATA_ROOT", str(data_root))
     load()
     assert not data_root.exists()
+
+
+def test_ingestion_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    settings = load()
+    assert settings.data_start_date == date(2017, 1, 1)
+    assert settings.massive_api_key is None
+    assert settings.massive_s3_access_key is None
+    assert settings.sec_user_agent is None
+    assert settings.massive_s3_endpoint == "https://files.massive.com"
+    assert settings.massive_s3_bucket == "flatfiles"
+    assert settings.massive_api_base == "https://api.massive.com"
+
+
+def test_secrets_are_never_rendered(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("MASSIVE_API_KEY", "api-sentinel-123")
+    monkeypatch.setenv("MASSIVE_S3_ACCESS_KEY", "s3-access-sentinel")
+    monkeypatch.setenv("MASSIVE_S3_SECRET_KEY", "s3-secret-sentinel")
+    monkeypatch.setenv("SEC_USER_AGENT", "Jane Doe jane@example.org")
+    monkeypatch.setenv("MASSIVE_API_BASE", "https://api.example.org/")
+    settings = load()
+    rendered = repr(settings) + str(settings) + settings.model_dump_json()
+    for sentinel in ("api-sentinel-123", "s3-access-sentinel", "s3-secret-sentinel", "jane@"):
+        assert sentinel not in rendered
+    assert settings.massive_api_key is not None
+    assert settings.massive_api_key.get_secret_value() == "api-sentinel-123"
+    assert settings.massive_api_base == "https://api.example.org"
+
+
+def test_blank_secret_is_none(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("MASSIVE_API_KEY", "   ")
+    assert load().massive_api_key is None

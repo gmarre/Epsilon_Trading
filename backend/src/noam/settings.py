@@ -6,11 +6,12 @@ checked here. Commands that need the data tree validate it themselves.
 
 from __future__ import annotations
 
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import ValidationInfo, field_validator
+from pydantic import SecretStr, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/src/noam/settings.py -> repository root
@@ -38,6 +39,44 @@ class Settings(BaseSettings):
 
     log_level: LogLevel = "INFO"
     """LOG_LEVEL: logging level."""
+
+    # --- Data ingestion (kit S1). Secrets are SecretStr: never shown in repr or logs.
+    data_start_date: date = date(2017, 1, 1)
+    """DATA_START_DATE: first date of the raw history (Massive Developer = 10 rolling years)."""
+
+    massive_api_key: SecretStr | None = None
+    """MASSIVE_API_KEY: Massive REST API key."""
+
+    massive_s3_access_key: SecretStr | None = None
+    """MASSIVE_S3_ACCESS_KEY: Massive flat files (S3) access key id."""
+
+    massive_s3_secret_key: SecretStr | None = None
+    """MASSIVE_S3_SECRET_KEY: Massive flat files (S3) secret access key."""
+
+    massive_s3_endpoint: str = "https://files.massive.com"
+    massive_s3_bucket: str = "flatfiles"
+    massive_api_base: str = "https://api.massive.com"
+
+    sec_user_agent: SecretStr | None = None
+    """SEC_USER_AGENT: name and e-mail required by SEC EDGAR (personal data: kept secret)."""
+
+    @field_validator(
+        "massive_api_key",
+        "massive_s3_access_key",
+        "massive_s3_secret_key",
+        "sec_user_agent",
+        mode="after",
+    )
+    @classmethod
+    def _empty_secret_is_none(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or not value.get_secret_value().strip():
+            return None
+        return SecretStr(value.get_secret_value().strip())
+
+    @field_validator("massive_api_base", mode="after")
+    @classmethod
+    def _strip_trailing_slash(cls, value: str) -> str:
+        return value.rstrip("/")
 
     @field_validator("data_root", mode="after")
     @classmethod
