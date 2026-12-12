@@ -21,7 +21,10 @@ SESSIONS = [
     (date(2017, 1, 3), date(2017, 1, 4)),
     (date(2018, 12, 4), date(2018, 12, 6)),  # 2018-12-05 closed
     (date(2020, 3, 13), date(2020, 3, 16)),  # Covid crash volumes
+    (date(2019, 5, 14), date(2019, 5, 15)),
+    (date(2022, 9, 13), date(2022, 9, 14)),
     (date(2023, 6, 14), date(2023, 6, 15)),
+    (date(2025, 4, 8), date(2025, 4, 9)),  # tariff-pause rally, record volumes
     (date(2026, 11, 27), date(2026, 11, 30)),
     (date(2026, 12, 10), date(2026, 12, 11)),
 ]
@@ -44,9 +47,9 @@ def test_read_200_tickers_of_a_session_under_one_second(previous: date, session:
     tickers = _top_tickers(previous)
     assert len(tickers) == N_TICKERS
     started = time.perf_counter()
-    table = read_minute_bars(root, session, tickers)
+    bars = read_minute_bars(root, session, tickers)
     elapsed = time.perf_counter() - started
-    print(f"{session}: {table.num_rows:,} barres de {N_TICKERS} titres en {elapsed:.3f} s")
-    assert len(set(table.column("ticker").to_pylist())) >= N_TICKERS - 5  # a few may not trade
-    assert table.num_rows > N_TICKERS * 300
+    print(f"{session}: {bars.height:,} barres de {N_TICKERS} titres en {elapsed:.3f} s")
+    assert bars["ticker"].n_unique() >= N_TICKERS - 5  # a few may not trade that session
+    assert bars.height > N_TICKERS * 300
     assert elapsed < MAX_SECONDS

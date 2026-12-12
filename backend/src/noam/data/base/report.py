@@ -90,19 +90,19 @@ def render_base_report(data_root: Path) -> str:
         "",
         "base/daily_raw (titres par séance : min / médiane / max ; avec V_RTH = titres ayant",
         "au moins une barre minute de séance ; source minute à partir du 2026-12-07) :",
-        f"{'année':<7}{'séances':>9}{'première':>12}{'dernière':>12}{'titres/séance':>22}"
+        f"{'année':<7}{'séances':>9}{'première':>12}{'dernière':>12}{'titres/séance':>26}"
         f"{'avec V_RTH':>12}{'lignes':>13}{'src minute':>12}{'sans V_RTH':>12}{'taille':>11}",
     ]
     for r in daily.iter_rows(named=True):
         spread = f"{r['tickers_min']:,} / {r['tickers_median']:,.0f} / {r['tickers_max']:,}"
         lines.append(
-            f"{r['year']:<7}{r['sessions']:>9}{r['first']!s:>12}{r['last']!s:>12}{spread:>22}"
+            f"{r['year']:<7}{r['sessions']:>9}{r['first']!s:>12}{r['last']!s:>12}{spread:>26}"
             f"{r['with_rth_median']:>12,.0f}{r['rows']:>13,}{r['rows_minute_source']:>12,}"
             f"{r['rows_without_rth']:>12,}{human_size(r['bytes']):>11}"
         )
     if daily.height:
         lines.append(
-            f"{'total':<7}{daily['sessions'].sum():>9}{'':>12}{'':>12}{'':>22}{'':>12}"
+            f"{'total':<7}{daily['sessions'].sum():>9}{'':>12}{'':>12}{'':>26}{'':>12}"
             f"{daily['rows'].sum():>13,}{daily['rows_minute_source'].sum():>12,}"
             f"{daily['rows_without_rth'].sum():>12,}{human_size(int(daily['bytes'].sum())):>11}"
         )

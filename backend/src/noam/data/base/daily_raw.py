@@ -57,8 +57,8 @@ def daily_partition(data_root: Path, year: int) -> Path:
     return daily_raw_dir(data_root) / f"year={year}" / PART_NAME
 
 
-def _minute(data_root: Path, session: date) -> pl.DataFrame:
-    df = pl.read_parquet(minute_partition(data_root, session))
+def _minute(data_root: Path, session: date, columns: list[str] | None = None) -> pl.DataFrame:
+    df = pl.read_parquet(minute_partition(data_root, session), columns=columns)
     return df.with_columns(pl.col("ticker").cast(pl.String))
 
 
@@ -75,7 +75,8 @@ def from_day_aggs(
 ) -> tuple[pl.DataFrame, int]:
     """Day bars from day_aggs plus V_RTH; also returns the number of minute-only tickers."""
     day = read_day_aggs(data_root, session)
-    rth = _rth_volumes(_minute(data_root, session), include_close_bar)
+    columns = ["ticker", "volume", "is_close_bar"]
+    rth = _rth_volumes(_minute(data_root, session, columns), include_close_bar)
     minute_only = rth.join(day, on="ticker", how="anti").height
     out = day.join(rth, on="ticker", how="left").with_columns(
         pl.col("n_bars").fill_null(0), pl.lit(SOURCE_DAY_AGGS).alias("source")

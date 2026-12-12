@@ -23,6 +23,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+import polars as pl
 import pyarrow as pa
 import pyarrow.compute as _pc
 import pyarrow.csv as pacsv
@@ -314,10 +315,16 @@ def build_minute(
     return summary
 
 
-def read_minute_bars(data_root: Path, session: date, tickers: Sequence[str]) -> pa.Table:
-    """Regular-session minute bars of `tickers` for one session (row-group pruning on ticker)."""
-    import pyarrow.dataset as ds
+def read_minute_bars(data_root: Path, session: date, tickers: Sequence[str]) -> pl.DataFrame:
+    """Regular-session minute bars of `tickers` for one session, sorted by (ticker, ts).
 
-    dataset = ds.dataset(minute_partition(data_root, session), format="parquet")
-    wanted = pa.array(sorted(set(tickers)), type=pa.string())
-    return dataset.to_table(filter=ds.field("ticker").isin(wanted))
+    Lazy Polars scan: the ticker filter is pushed down to the Parquet reader (row-group
+    statistics, then row filter). Tickers absent that session are simply missing.
+    """
+    wanted = sorted(set(tickers))
+    return (
+        pl.scan_parquet(minute_partition(data_root, session))
+        .with_columns(pl.col("ticker").cast(pl.String))
+        .filter(pl.col("ticker").is_in(wanted))
+        .collect()
+    )

@@ -129,9 +129,11 @@ def test_close_falls_back_to_last_bar_before_the_close(tmp_path: Path) -> None:
 def test_read_minute_bars_filters_tickers(tmp_path: Path) -> None:
     write_raw_minute(tmp_path, D1)
     convert_session(tmp_path, D1)
-    table = read_minute_bars(tmp_path, D1, ["NA", "ZZZ", "UNKNOWN"])
-    assert table.num_rows == 2 * 391
-    assert sorted(set(table.column("ticker").to_pylist())) == ["NA", "ZZZ"]
+    bars = read_minute_bars(tmp_path, D1, ["NA", "ZZZ", "UNKNOWN"])
+    assert bars.height == 2 * 391
+    assert bars["ticker"].unique().sort().to_list() == ["NA", "ZZZ"]
+    assert bars.select("ticker", "ts").equals(bars.select("ticker", "ts").sort("ticker", "ts"))
+    assert bars.filter(pl.col("is_close_bar")).height == 2
 
 
 def test_base_report(tmp_path: Path) -> None:
