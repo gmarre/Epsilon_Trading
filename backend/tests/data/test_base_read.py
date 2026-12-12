@@ -15,7 +15,10 @@ from noam.settings import get_settings
 pytestmark = pytest.mark.data
 
 N_TICKERS = 200
-MAX_SECONDS = 1.0
+# DATA_ROOT is on a USB hard disk (~30 MB/s cold): a cold read is bounded by the disk,
+# a cached one by decoding (ADR 0007).
+MAX_COLD_SECONDS = 2.0
+MAX_CACHED_SECONDS = 0.1
 # (previous session, session) across the history, both sources of daily_raw
 SESSIONS = [
     (date(2017, 1, 3), date(2017, 1, 4)),
@@ -41,15 +44,23 @@ def _top_tickers(previous: date) -> list[str]:
 
 
 @pytest.mark.parametrize(("previous", "session"), SESSIONS, ids=[str(s) for _, s in SESSIONS])
-def test_read_200_tickers_of_a_session_under_one_second(previous: date, session: date) -> None:
+def test_read_200_tickers_of_a_session(previous: date, session: date) -> None:
     root = get_settings().data_root
     assert minute_partition(root, session).is_file()
     tickers = _top_tickers(previous)
     assert len(tickers) == N_TICKERS
     started = time.perf_counter()
     bars = read_minute_bars(root, session, tickers)
-    elapsed = time.perf_counter() - started
-    print(f"{session}: {bars.height:,} barres de {N_TICKERS} titres en {elapsed:.3f} s")
+    cold = time.perf_counter() - started
+    started = time.perf_counter()
+    again = read_minute_bars(root, session, tickers)
+    cached = time.perf_counter() - started
+    print(
+        f"{session}: {bars.height:,} barres de {N_TICKERS} titres "
+        f"en {cold:.3f} s (froid), {cached:.3f} s (cache)"
+    )
     assert bars["ticker"].n_unique() >= N_TICKERS - 5  # a few may not trade that session
     assert bars.height > N_TICKERS * 300
-    assert elapsed < MAX_SECONDS
+    assert again.equals(bars)
+    assert cold < MAX_COLD_SECONDS
+    assert cached < MAX_CACHED_SECONDS
