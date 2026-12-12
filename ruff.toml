@@ -27,7 +27,7 @@ ignore = [
 ]
 
 [lint.isort]
-known-first-party = ["noam"]
+known-first-party = ["noam", "fixtures"]
 
 [format]
 quote-style = "double"

@@ -1,7 +1,6 @@
 """`noam` command-line interface (Typer).
 
-P1-00 only declares the command tree. Each subcommand is implemented by the
-backlog task named in its help text.
+Each subcommand is implemented by the backlog task named in its help text.
 """
 
 from __future__ import annotations
@@ -9,24 +8,19 @@ from __future__ import annotations
 import typer
 
 from noam import __version__
+from noam.cli_support import FrenchCommand, new_app, use_utf8_output
+from noam.data.cli import data_app
 
-app = typer.Typer(
+app = new_app(
+    "NOAM : backtest et automatisation de stratégies en entonnoir (actions US).",
     name="noam",
-    help="NOAM : backtest et automatisation de stratégies en entonnoir (actions US).",
-    no_args_is_help=True,
     add_completion=False,
     pretty_exceptions_show_locals=False,
 )
 
-
-def _group(help_text: str) -> typer.Typer:
-    return typer.Typer(help=help_text, no_args_is_help=True)
-
-
-data_app = _group("Données : téléchargement, vérification, base Parquet (P1-01 à P1-05).")
-features_app = _group("Indicateurs et langage d'expressions (P1-06).")
-strategy_app = _group("Stratégies YAML : validation, schéma (P1-07).")
-runs_app = _group("Registre des runs : liste, détail, comparaison (P1-13).")
+features_app = new_app("Indicateurs et langage d'expressions (P1-06).")
+strategy_app = new_app("Stratégies YAML : validation, schéma (P1-07).")
+runs_app = new_app("Registre des runs : liste, détail, comparaison (P1-13).")
 
 app.add_typer(data_app, name="data")
 app.add_typer(features_app, name="features")
@@ -58,25 +52,25 @@ def _root(
     """NOAM : backtest et automatisation de stratégies en entonnoir (actions US)."""
 
 
-@app.command()
+@app.command(cls=FrenchCommand)
 def funnel() -> None:
     """Passe A : exécute l'entonnoir d'une stratégie sur une période (P1-08)."""
     _not_implemented("P1-08")
 
 
-@app.command()
+@app.command(cls=FrenchCommand)
 def backtest() -> None:
     """Lance un backtest complet et enregistre le run (P1-13)."""
     _not_implemented("P1-13")
 
 
-@app.command()
+@app.command(cls=FrenchCommand)
 def serve() -> None:
     """Démarre l'API locale sur 127.0.0.1 et le worker de jobs (P1-14)."""
     _not_implemented("P1-14")
 
 
-@app.command()
+@app.command(cls=FrenchCommand)
 def worker() -> None:
     """Démarre seul le worker de jobs (P1-14)."""
     _not_implemented("P1-14")
@@ -84,4 +78,5 @@ def worker() -> None:
 
 def main() -> None:
     """Console-script entry point."""
+    use_utf8_output()
     app()

@@ -49,3 +49,14 @@ def test_stub_commands_fail_explicitly(name: str) -> None:
 def test_group_without_command_shows_help(name: str) -> None:
     result = runner.invoke(app, [name])
     assert "Usage" in result.output
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["--help"], ["data", "--help"], ["data", "verify", "--help"], ["funnel", "--help"]],
+)
+def test_help_option_is_in_french(args: list[str]) -> None:
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert "Affiche ce message et quitte." in result.output
+    assert "Show this message and exit" not in result.output

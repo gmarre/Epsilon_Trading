@@ -11,6 +11,7 @@
   "venvPath": "backend",
   "venv": ".venv",
   "pythonVersion": "3.12",
+  "extraPaths": ["backend/tests"],
   "typeCheckingMode": "standard",
   "strict": [
     "backend/src/noam/core",
