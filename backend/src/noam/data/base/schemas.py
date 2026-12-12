@@ -183,3 +183,35 @@ DAILY_ADJ_SCHEMA = pa.schema(
     ]
 )
 DAILY_ADJ_ROW_GROUP_SIZE = 100_000
+
+# --- base/market/ (P1-04) -----------------------------------------------------------------
+MARKET_SCHEMA_VERSION = 1
+
+# CBOE VIX index, one row per XNYS session (sessions missing from the CBOE file are absent).
+VIX_SCHEMA = pa.schema(
+    [
+        pa.field("session", pa.date32(), nullable=False),
+        pa.field("open", pa.float64(), nullable=True),
+        pa.field("high", pa.float64(), nullable=True),
+        pa.field("low", pa.float64(), nullable=True),
+        pa.field("close", pa.float64(), nullable=False),
+    ]
+)
+
+# Reference ETFs (SPY, QQQ, IWM, SPDR sector ETFs) from daily_adj: split-adjusted at the
+# scale of the last session (ADR 0009), raw close kept.
+PROXIES_SCHEMA = pa.schema(
+    [
+        pa.field("session", pa.date32(), nullable=False),
+        pa.field("ticker", pa.string(), nullable=False),
+        pa.field("instrument_id", pa.string(), nullable=False),
+        pa.field("open", pa.float64(), nullable=False),
+        pa.field("high", pa.float64(), nullable=False),
+        pa.field("low", pa.float64(), nullable=False),
+        pa.field("close", pa.float64(), nullable=False),
+        pa.field("volume", pa.float64(), nullable=False),
+        pa.field("volume_rth", pa.float64(), nullable=True),
+        pa.field("adj_factor", pa.float64(), nullable=False),
+        pa.field("close_raw", pa.float64(), nullable=False),
+    ]
+)

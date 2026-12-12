@@ -453,6 +453,35 @@ def build_reference_cmd(
     raise typer.Exit(code=0 if all(c.ok for c in checks) else 1)
 
 
+@data_app.command("build-market", cls=FrenchCommand)
+def build_market_cmd(
+    from_year: int | None = typer.Option(
+        None, "--from-year", help="Première année (défaut : année de data_start_date)."
+    ),
+    to_year: int | None = typer.Option(
+        None, "--to-year", help="Dernière année (défaut : année en cours)."
+    ),
+) -> None:
+    """Construit base/market (VIX CBOE, SPY, QQQ, IWM, ETF sectoriels) et contrôle les trous."""
+    from noam.data.market.build import build_market, render_market_report
+
+    settings = _settings()
+    layout = _layout(settings)
+    clock = clock_factory()
+    first = from_year if from_year is not None else settings.data_start_date.year
+    last = to_year if to_year is not None else clock.now().year
+    if last < first:
+        fail("--to-year est avant --from-year.")
+    with run_logger("data_build_market", layout.logs_dir, clock) as log:
+        try:
+            result = build_market(settings.data_root, list(range(first, last + 1)), log=log)
+        except FileNotFoundError as exc:
+            fail(str(exc))
+        for line in render_market_report(result).splitlines():
+            log.info("%s", line)
+    raise typer.Exit(code=0 if result.ok else 1)
+
+
 @data_app.command("base-report", cls=FrenchCommand)
 def base_report_cmd() -> None:
     """Rapport par année de base/minute et base/daily_raw (lecture seule)."""
