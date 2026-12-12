@@ -11,6 +11,7 @@ uv run noam data check                                   # configuration, disque
 uv run noam data download --source flatfiles --simulation   # ce qui manque, sans rien écrire
 uv run noam data download --source flatfiles             # day + minute manquants
 uv run noam data download --source reference             # référentiel Massive (types, tickers, splits, instantanés)
+uv run noam data download --source reference-api         # référentiel API complet, une fois avant la résiliation (P1-03)
 uv run noam data download --source free                  # VIX (CBOE) + SEC EDGAR
 uv run noam data verify                                  # intégrité : daily complet, minute par échantillon
 uv run noam data verify --full                           # intégrité : décompresse aussi toute la minute (~47 Go)
@@ -45,6 +46,7 @@ Les secrets sont des `SecretStr` : ils n'apparaissent ni dans les journaux, ni d
 - **Écriture atomique** : téléchargement dans `<nom>.part`, puis renommage.
 - **Listings S3** : chaque téléchargement réel ajoute `raw/massive/<jeu>/_listings/listing_<AAAAMMJJTHHMMSSZ>.csv` (format du kit : `cle,taille,date`). Le `_listing_s3.csv` du kit n'est **jamais réécrit**. `verify` lit le listing le plus récent, ou à défaut celui du kit.
 - **Référentiel et sources gratuites** : fichiers datés du jour (`ticker_types_<date>`, `<date>_VIX_History.csv`…) ; un fichier déjà présent n'est ni retéléchargé ni réécrit.
+- **Référentiel API (`--source reference-api`, P1-03)** : téléchargé une fois avant la fin de l'abonnement Massive, dans `raw/massive/reference/api_<date>/` : listes du jour (titres cotés et radiés, instantané, splits, dividendes depuis 2016), détails de chaque titre de type action (CS, ADR, OS, sans type) à sa dernière date de cotation connue (`details/`, SIC, date d'introduction, actions en circulation), et changements de symbole par FIGI (`events/`). Les listes de requêtes sont figées dans `manifest_*.jsonl.gz` ; écriture par lots de 500, reprise du dossier inachevé, `complete.json` à la fin ; 404 enregistré, 401/403 arrêtent. Au plus 4 requêtes en parallèle. Non compris dans `--source all`.
 - **`--simulation`** : lit seulement (listing S3 pour les flat files, aucun appel réseau pour le référentiel et les sources gratuites) ; aucun fichier, aucun dossier, aucun journal n'est écrit.
 - **Journaux et rapports** : dans `DATA_ROOT/logs/` (`data_download_<horodatage>.log`, `data_verify_<horodatage>.log`, `rapport_integrite_<horodatage>.txt`).
 

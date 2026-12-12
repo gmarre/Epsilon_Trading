@@ -26,6 +26,7 @@ from noam.data.ingest.integrity import run_integrity
 from noam.data.ingest.layout import DATASETS, Dataset, RawLayout
 from noam.data.ingest.objectstore import ObjectStore, S3ObjectStore
 from noam.data.ingest.reference import run_reference
+from noam.data.ingest.reference_api import run_reference_api
 from noam.data.ingest.runlog import run_logger
 from noam.settings import Settings, get_settings
 
@@ -93,6 +94,7 @@ def verify(
 class SourceChoice(StrEnum):
     flatfiles = "flatfiles"
     reference = "reference"
+    reference_api = "reference-api"
     free = "free"
     all = "all"
 
@@ -217,6 +219,17 @@ def download(
                     today=today,
                     start=start_date,
                     snapshots=not no_snapshots,
+                    simulation=simulation,
+                    log=log,
+                )
+            if source is SourceChoice.reference_api:  # not in "all": one-off, ~25,000 calls
+                ok &= run_reference_api(
+                    layout,
+                    None if simulation else (lambda: massive_http_factory(settings)),
+                    api_base=settings.massive_api_base,
+                    today=today,
+                    start=start_date,
+                    workers=min(workers, 4),
                     simulation=simulation,
                     log=log,
                 )
