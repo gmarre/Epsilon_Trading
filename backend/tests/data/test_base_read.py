@@ -18,7 +18,7 @@ N_TICKERS = 200
 # DATA_ROOT is on a USB hard disk (~30 MB/s cold): a cold read is bounded by the disk,
 # a cached one by decoding (ADR 0007).
 MAX_COLD_SECONDS = 2.0
-MAX_CACHED_SECONDS = 0.1
+MAX_CACHED_SECONDS = 0.2  # measured 0.05-0.085 s: room for a busy machine
 # (previous session, session) across the history, both sources of daily_raw
 SESSIONS = [
     (date(2017, 1, 3), date(2017, 1, 4)),
