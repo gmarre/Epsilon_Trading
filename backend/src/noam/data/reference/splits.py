@@ -7,7 +7,12 @@ execution date (within 7 days).
 
 Status of each split:
 - `validated`: previous close / open of the execution session is nearer r than 1 (log
-  distance below half of |ln r|);
+  distance below half of |ln r|). Massive dates are sometimes off (record or announcement
+  date): when the execution session does not match, the jump is looked for within 2
+  sessions (same test, best match), then within 15 sessions with a strict test (log
+  distance below 0.2 |ln r|, a single matching session: HEI 5:4 of 2018 is dated
+  2018-01-02 and executed 2018-01-18). `offset` is the shift in sessions and `session`
+  the session where the split is applied;
 - `small`: |ln r| < ln 1.25 (stock dividends): cannot be told from a price move, applied;
 - `rejected`: the raw prices contradict it (not applied, listed in the report);
 - `unmapped`: no session of the symbol near the date, or a date outside the base.
@@ -24,9 +29,13 @@ import math
 from datetime import date, timedelta
 
 import polars as pl
+import polars.selectors as cs
 
 SMALL_LOG_RATIO = math.log(1.25)
 MAPPING_WINDOW = timedelta(days=7)
+NEAR_SESSIONS = 2
+FAR_SESSIONS = 15
+FAR_TOLERANCE = 0.2
 APPLIED = ("validated", "small")
 
 RAW_SPLIT_SCHEMA = {
@@ -57,13 +66,22 @@ def map_and_check(splits: pl.DataFrame, trades: pl.DataFrame) -> pl.DataFrame:
     first, last = trades["session"].min(), trades["session"].max()
     ratio = (pl.col("split_to") / pl.col("split_from")).alias("ratio")
     tickers = splits["ticker"].unique().to_list()
-    own = trades.filter(pl.col("ticker").is_in(tickers)).sort("instrument_id", "session")
-    own = own.with_columns(prev_close=pl.col("close").shift(1).over("instrument_id"))
+    instruments = trades.filter(pl.col("ticker").is_in(tickers))["instrument_id"].unique()
+    own = (
+        trades.filter(pl.col("instrument_id").is_in(instruments.to_list()))
+        .sort("instrument_id", "session")
+        .with_columns(
+            prev_close=pl.col("close").shift(1).over("instrument_id"),
+            k=pl.int_range(pl.len()).over("instrument_id"),
+        )
+    )
     mapped = (
         splits.with_columns(ratio)
         .sort("execution_date")
         .join_asof(
-            own.select("session", "ticker", "instrument_id", "open", "prev_close").sort("session"),
+            own.select("session", "ticker", "instrument_id", "open", "prev_close", "k").sort(
+                "session"
+            ),
             left_on="execution_date",
             right_on="session",
             by="ticker",
@@ -71,9 +89,10 @@ def map_and_check(splits: pl.DataFrame, trades: pl.DataFrame) -> pl.DataFrame:
             check_sortedness=False,  # sorted just above
             tolerance=MAPPING_WINDOW,
         )
+        .with_row_index("_split")
     )
     log_r = pl.col("ratio").log().abs()
-    log_q = (pl.col("prev_close") / pl.col("open")).log()
+    fits = ((pl.col("prev_close") / pl.col("open")).log() - pl.col("ratio").log()).abs()
     status = (
         pl.when(
             pl.col("instrument_id").is_null()
@@ -85,13 +104,76 @@ def map_and_check(splits: pl.DataFrame, trades: pl.DataFrame) -> pl.DataFrame:
         .then(pl.lit("small"))
         .when(pl.col("prev_close").is_null())
         .then(pl.lit("unmapped"))
-        .when((log_q - pl.col("ratio").log()).abs() < 0.5 * log_r)
+        .when(fits < 0.5 * log_r)
         .then(pl.lit("validated"))
         .otherwise(pl.lit("rejected"))
     )
-    return mapped.with_columns(
-        price_ratio=pl.col("prev_close") / pl.col("open"), status=status
-    ).with_columns(applied=pl.col("status").is_in(APPLIED))
+    checked = mapped.with_columns(
+        status=status, offset=pl.when(pl.col("k").is_not_null()).then(pl.lit(0, pl.Int32))
+    )
+    shifted = _shifted(checked.filter(pl.col("status") == "rejected"), own)
+    if shifted.height:
+        checked = (
+            checked.join(shifted, on="_split", how="left")
+            .with_columns(
+                *[
+                    pl.coalesce(f"_new_{c}", c).alias(c)
+                    for c in ("session", "open", "prev_close", "offset")
+                ],
+                status=pl.when(pl.col("_new_offset").is_not_null())
+                .then(pl.lit("validated"))
+                .otherwise(pl.col("status")),
+            )
+            .drop(cs.starts_with("_new_"))
+        )
+    return (
+        checked.drop("_split", "k")
+        .with_columns(price_ratio=pl.col("prev_close") / pl.col("open"))
+        .with_columns(applied=pl.col("status").is_in(APPLIED))
+    )
+
+
+def _shifted(rejected: pl.DataFrame, own: pl.DataFrame) -> pl.DataFrame:
+    """Rejected splits whose price jump is a few sessions away from the Massive date."""
+    if rejected.is_empty():
+        return pl.DataFrame()
+    log_r = pl.col("ratio").log().abs()
+    near = (
+        rejected.select("_split", "instrument_id", "k", "ratio")
+        .join(
+            own.select(
+                "instrument_id",
+                pl.col("k").alias("_k"),
+                pl.col("session").alias("_new_session"),
+                pl.col("open").alias("_new_open"),
+                pl.col("prev_close").alias("_new_prev_close"),
+            ),
+            on="instrument_id",
+        )
+        .with_columns(_new_offset=(pl.col("_k") - pl.col("k")).cast(pl.Int32))
+        .filter((pl.col("_new_offset") != 0) & (pl.col("_new_offset").abs() <= FAR_SESSIONS))
+        .with_columns(
+            _err=(
+                (pl.col("_new_prev_close") / pl.col("_new_open")).log() - pl.col("ratio").log()
+            ).abs()
+        )
+    )
+    columns = ["_split", "_new_session", "_new_open", "_new_prev_close", "_new_offset"]
+    close = (
+        near.filter((pl.col("_new_offset").abs() <= NEAR_SESSIONS) & (pl.col("_err") < 0.5 * log_r))
+        .sort("_split", "_err")
+        .unique("_split", keep="first")
+        .select(columns)
+    )
+    far = (
+        near.filter(
+            ~pl.col("_split").is_in(close["_split"].to_list())
+            & (pl.col("_err") < FAR_TOLERANCE * log_r)
+        )
+        .filter(pl.len().over("_split") == 1)
+        .select(columns)
+    )
+    return pl.concat([close, far])
 
 
 def factor_steps(checked: pl.DataFrame) -> pl.DataFrame:

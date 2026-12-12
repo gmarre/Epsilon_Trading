@@ -52,15 +52,62 @@ def render_build_report(result: BuildResult) -> str:
         + ", ".join(f"{k} {v:,} lignes" for k, v in result.smoothed.items()),
         "Splits : " + ", ".join(f"{k} {v:,}" for k, v in sorted(result.splits_status.items())),
     ]
-    rejected = result.rejected_splits
-    if rejected is not None and rejected.height:
-        lines.append("Splits rejetés (prix bruts contraires), les 15 premiers :")
-        for r in rejected.sort("execution_date").head(15).iter_rows(named=True):
+    shifted = result.shifted_splits
+    if shifted is not None and shifted.height:
+        lines.append(f"Splits validés à quelques séances de la date Massive : {shifted.height}")
+        for r in shifted.sort("execution_date").iter_rows(named=True):
             lines.append(
                 f"  {r['ticker']:<8} {r['execution_date']} ratio {r['ratio']:.4g} ; "
-                f"clôture veille / ouverture {r['price_ratio']:.4g}"
+                f"appliqué le {r['session']} ({r['offset']:+d} séances)"
+            )
+    lines += _successor_lines(result.successors)
+    rejected = result.rejected_splits
+    if rejected is not None and rejected.height:
+        lines.append(
+            f"Splits rejetés (prix bruts contraires, aucun saut à ±15 séances) : {rejected.height}"
+        )
+        for r in rejected.sort("execution_date").iter_rows(named=True):
+            ratio = r["price_ratio"]
+            observed = "inconnue" if ratio is None else f"{ratio:.4g}"
+            lines.append(
+                f"  {r['ticker']:<8} {r['execution_date']} ratio {r['ratio']:.4g} ; "
+                f"clôture veille / ouverture {observed}"
             )
     return "\n".join(lines)
+
+
+DECISION_LABELS = {
+    "linked_continuous": "reliés (prix continu)",
+    "linked_split": "reliés (saut expliqué par un split)",
+    "bankruptcy_filing": "bloqués : faillite (8-K item 1.03)",
+    "type_change": "bloqués : type changé",
+    "otc": "bloqués : hors bourse",
+    "reorganized_name": "bloqués : nom « réorganisé »",
+    "name_change": "bloqués : nom et CIK changés",
+    "price_jump": "non reliés : saut de prix",
+    "price_unknown": "non reliés : prix inconnu",
+}
+
+
+def _successor_lines(decisions: pl.DataFrame | None, examples: int = 10) -> list[str]:
+    if decisions is None:
+        return []
+    equity = decisions.filter(pl.col("decision") != "not_equity")
+    counts = dict(equity.group_by("decision").len().iter_rows())
+    lines = [
+        f"Titres successeurs sous le même symbole (actions des deux côtés) : {equity.height}",
+        *[f"  {label} : {counts.get(key, 0)}" for key, label in DECISION_LABELS.items()],
+    ]
+    linked = equity.filter(pl.col("decision").str.starts_with("linked")).sort("first_session_b")
+    if linked.height:
+        step = max(linked.height // examples, 1)
+        lines.append(f"  {min(examples, linked.height)} exemples reliés :")
+        for r in linked.gather_every(step).head(examples).iter_rows(named=True):
+            lines.append(
+                f"    {r['first_session_b']} {r['ticker']:<6} {r['name_a']} -> {r['name_b']} "
+                f"(clôture / ouverture {r['jump']:.3f})"
+            )
+    return lines
 
 
 @dataclass(frozen=True)

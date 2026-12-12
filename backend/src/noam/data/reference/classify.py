@@ -40,8 +40,8 @@ _TEST_RE = re.compile(TEST_PATTERN)
 # Heuristic accepted by the owner (not an exchange flag); exclusions per year are reported.
 # When-issued trading before a spin-off or a share distribution: Massive suffixes the symbol
 # with a lowercase "w" (POSTw, BRBRw, KVUEw), typed CS like the regular-way share.
-# TODO(RULE?): MAR-001 lists security types only; are when-issued shares part of the
-# universe? Excluded by default (not yet issued, settlement deferred), parameter kept.
+# Excluded (decision D48 of 12/12/2026: duplicates of the regular-way share, not yet
+# issued), parameter --include-when-issued kept.
 INCLUDE_WHEN_ISSUED = False
 
 

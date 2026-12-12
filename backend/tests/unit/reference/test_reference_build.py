@@ -19,6 +19,7 @@ from noam.data.reference.build import (
 from noam.data.reference.classify import is_test_symbol, security_class, spac_name
 from noam.data.reference.identity import assign_instruments, smooth_transient
 from noam.data.reference.snapshots import SNAPSHOT_COLUMNS, load_snapshots
+from noam.data.reference.successors import same_name
 
 LOG = logging.getLogger("test")
 
@@ -162,7 +163,7 @@ def test_splits_are_checked_and_adjusted_series_are_continuous(
     built: tuple[Path, BuildResult],
 ) -> None:
     root, result = built
-    assert result.splits_status == {"validated": 2, "rejected": 1, "unmapped": 1}
+    assert result.splits_status == {"validated": 5, "rejected": 1, "unmapped": 1}
     splits = pl.read_parquet(reference_dir(root) / "splits.parquet")
     assert splits.filter(pl.col("ticker") == "TSM")["status"].to_list() == ["rejected"]
     adj = pl.concat([pl.read_parquet(daily_adj_partition(root, y)) for y in YEARS])
@@ -207,3 +208,66 @@ def test_exchanges_parameter_can_add_nyse_american(tmp_path: Path) -> None:
     build_reference_fixture(tmp_path)
     build_reference(tmp_path, YEARS, exchanges=("XNYS", "XNAS", "XASE"), log=LOG)
     assert "AMX" in members(tmp_path, date(2018, 6, 1))
+
+
+def test_names_are_compared_on_their_first_distinctive_word() -> None:
+    assert same_name("Xerox Corp", "Xerox Holdings Corporation Common Stock")
+    assert same_name("Exxon Mobil Corporation", "ExxonMobil Holdings Corporation")
+    assert same_name("Delel Us Holdings", "Delek US Holdings, Inc.")  # provider typo
+    assert same_name("Broadcom Limited Ordinary Shares", "Broadcom Inc. Common Stock")
+    assert not same_name("Owens Illinois Inc.", "O-I Glass, Inc.")
+    assert not same_name("Avidity Biosciences, Inc.", "Atrium Therapeutics, Inc.")
+    assert not same_name(None, "Atrium Therapeutics, Inc.")
+
+
+def test_successor_securities_are_linked_unless_a_clue_says_otherwise(
+    built: tuple[Path, BuildResult],
+) -> None:
+    root, _ = built
+    decisions = pl.read_parquet(reference_dir(root) / "successors.parquet")
+    by_ticker = dict(decisions.select("ticker", "decision").iter_rows())
+    assert by_ticker == {
+        "SUC": "linked_continuous",
+        "RVS": "linked_split",
+        "BKR": "bankruptcy_filing",
+        "JMP": "price_jump",
+        "NWC": "name_change",
+        "ADX": "type_change",
+    }
+    before, after = date(2019, 9, 27), date(2019, 9, 30)
+    for ticker, linked in (("SUC", True), ("RVS", True), ("BKR", False), ("JMP", False)):
+        same = members(root, before)[ticker] == members(root, after)[ticker]
+        assert same is linked, ticker
+    assert members(root, date(2020, 6, 1))["SUC"] == "figi:SSUCA"
+
+
+def test_reverse_split_of_a_linked_successor_is_validated_and_adjusted(
+    built: tuple[Path, BuildResult],
+) -> None:
+    root, _ = built
+    splits = pl.read_parquet(reference_dir(root) / "splits.parquet")
+    rvs = splits.filter(pl.col("ticker") == "RVS").row(0, named=True)
+    assert (rvs["status"], rvs["instrument_id"]) == ("validated", "figi:SRVSA")
+    adj = pl.concat([pl.read_parquet(daily_adj_partition(root, y)) for y in YEARS])
+    closes = adj.filter(pl.col("ticker") == "RVS").sort("session")["close"].to_list()
+    assert closes == [10.0, 10.0, 10.0, 10.0]
+
+
+def test_split_dated_a_few_sessions_off_is_applied_where_the_price_jumps(
+    built: tuple[Path, BuildResult],
+) -> None:
+    root, result = built
+    splits = pl.read_parquet(reference_dir(root) / "splits.parquet")
+    shifted = {
+        r["ticker"]: (r["status"], r["offset"], r["session"])
+        for r in splits.filter(pl.col("ticker").is_in(["OFS", "HEX"])).iter_rows(named=True)
+    }
+    assert shifted == {
+        "OFS": ("validated", 2, date(2019, 2, 5)),  # near: within 2 sessions
+        "HEX": ("validated", 11, date(2019, 3, 18)),  # far: strict and unique jump
+    }
+    assert result.shifted_splits is not None and result.shifted_splits.height == 2
+    adj = pl.concat([pl.read_parquet(daily_adj_partition(root, y)) for y in YEARS])
+    for ticker, level in (("OFS", 50.0), ("HEX", 80.0)):
+        closes = adj.filter(pl.col("ticker") == ticker)["close"].unique().to_list()
+        assert closes == [pytest.approx(level)], ticker

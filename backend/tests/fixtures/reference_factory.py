@@ -11,6 +11,19 @@ Listings (snapshot validity by month-end, trades by session):
 - UNT  untyped; AMX common on NYSE American; ZXZZT test symbol (never in a snapshot);
 - FND  closed-end fund typed CS in two snapshots only (provider glitch, smoothed);
 - WIw  when-issued trading (excluded by default).
+
+Successor securities, all switching from the 2019-08-31 to the 2019-09-30 snapshot, A
+trading last on 2019-09-27 and B first on 2019-09-30 (next session):
+
+- SUC  holding reorganisation, same CIK, continuous price: linked;
+- RVS  1:10 reverse split with a new FIGI, explained by a Massive split: linked;
+- BKR  same name and CIK, continuous, but an 8-K item 1.03 in 2019: not linked;
+- JMP  price jump of 2.5 without split: not linked;
+- NWC  name and CIK change: not linked;
+- ADX  ADR replaced by common shares (type change): not linked.
+
+Split dates off in Massive: OFS 2:1 dated 2019-02-01, executed 2 sessions later; HEX 5:4
+dated 2019-03-01, executed 11 sessions later (HEI 2018).
 """
 
 from __future__ import annotations
@@ -26,6 +39,7 @@ from typing import Any
 import polars as pl
 import pyarrow.parquet as pq
 
+from noam.data.base.daily_compare import xnys_sessions
 from noam.data.base.daily_raw import daily_partition
 from noam.data.base.schemas import DAILY_RAW_SCHEMA
 from noam.data.ingest.layout import RawLayout
@@ -90,6 +104,37 @@ LISTINGS = [
         last=date(2018, 5, 31),
     ),
 ]
+SWITCH_A, SWITCH_B = date(2019, 8, 31), date(2019, 9, 30)
+LAST_A, FIRST_B = date(2019, 9, 27), date(2019, 9, 30)
+SUCCESSORS = [  # (ticker, (name, type, cik) of A, (name, type, cik) of B)
+    ("SUC", ("Succ Corp", "CS", 14), ("Succ Holdings Inc", "CS", 14)),
+    ("RVS", ("Rev Inc", "CS", 16), ("Rev Inc", "CS", 16)),
+    ("BKR", ("Bust Co", "CS", 15), ("Bust Co", "CS", 15)),
+    ("JMP", ("Jump Inc", "CS", 17), ("Jump Inc", "CS", 17)),
+    ("NWC", ("Old Name Corp", "CS", 18), ("Brand Co", "CS", 19)),
+    ("ADX", ("Adx Ltd", "ADRC", 20), ("Adx Inc", "CS", 20)),
+]
+for symbol, (name_a, type_a, cik_a), (name_b, type_b, cik_b) in SUCCESSORS:
+    LISTINGS.append(
+        Listing(
+            symbol,
+            name_a,
+            type_a,
+            "XNYS",
+            cik(cik_a),
+            f"C{symbol}A",
+            f"S{symbol}A",
+            date(2019, 1, 31),
+            SWITCH_A,
+        )
+    )
+    LISTINGS.append(
+        Listing(symbol, name_b, type_b, "XNYS", cik(cik_b), f"C{symbol}B", f"S{symbol}B", SWITCH_B)
+    )
+LISTINGS += [
+    Listing("OFS", "Offset Inc", "CS", "XNYS", cik(21), "C21", "S21", date(2019, 1, 31)),
+    Listing("HEX", "Hex Co", "CS", "XNYS", cik(22), "C22", "S22", date(2019, 1, 31)),
+]
 # provider glitch: the fund is typed CS in two snapshots only
 GLITCHES = {("FND", date(2019, 4, 30)): "CS", ("FND", date(2019, 5, 31)): "CS"}
 
@@ -126,6 +171,30 @@ TRADES: dict[str, list[tuple[date, float, float]]] = {  # ticker -> (session, op
     "FND": [(S(2018, 1, 2), 9, 9), (S(2019, 5, 1), 9, 9), (S(2020, 6, 1), 9, 9)],
     "WIw": [(S(2018, 5, 30), 15, 15), (S(2018, 5, 31), 15, 15)],
 }
+SUCCESSOR_PRICES = {"SUC": (30, 30.3), "RVS": (1, 10), "BKR": (5, 5), "JMP": (10, 25)}
+for symbol, *_ in SUCCESSORS:
+    close_a, open_b = SUCCESSOR_PRICES.get(symbol, (20, 20.2))
+    TRADES[symbol] = [
+        (S(2019, 2, 1), close_a, close_a),
+        (LAST_A, close_a, close_a),
+        (FIRST_B, open_b, open_b),
+        (S(2020, 6, 1), open_b, open_b),
+    ]
+_SESSIONS = xnys_sessions(date(2019, 1, 25), date(2019, 3, 29))
+_OFS = _SESSIONS.index(date(2019, 2, 1))
+TRADES["OFS"] = [  # jump on the 2nd session after the Massive date
+    (day, price, price)
+    for i, day in enumerate(_SESSIONS)
+    for price in [100.0 if i < _OFS + 2 else 50.0]
+    if abs(i - _OFS) <= 4
+]
+_HEX = _SESSIONS.index(date(2019, 3, 1))
+TRADES["HEX"] = [  # jump on the 11th session after the Massive date
+    (day, price, price)
+    for i, day in enumerate(_SESSIONS)
+    for price in [100.0 if i < _HEX + 11 else 80.0]
+    if _HEX - 16 <= i <= _HEX + 16
+]
 
 SPLITS = [
     {
@@ -163,8 +232,30 @@ SPLITS = [
         "split_to": 2,
         "adjustment_type": "forward_split",
     },  # outside the base
+    {
+        "ticker": "RVS",
+        "execution_date": "2019-09-30",
+        "split_from": 10,
+        "split_to": 1,
+        "adjustment_type": "reverse_split",
+    },  # on the first session of the successor
+    {
+        "ticker": "OFS",
+        "execution_date": "2019-02-01",
+        "split_from": 1,
+        "split_to": 2,
+        "adjustment_type": "forward_split",
+    },
+    {
+        "ticker": "HEX",
+        "execution_date": "2019-03-01",
+        "split_from": 4,
+        "split_to": 5,
+        "adjustment_type": "forward_split",
+    },
 ]
 SIC = {1: "3571", 3: "7370", 9: "6770", 11: "3674"}
+BANKRUPTCY_FILINGS = {15: "2019-05-01"}  # 8-K item 1.03 of BKR
 
 
 def month_ends() -> list[date]:
@@ -225,8 +316,18 @@ def write_sec(layout: RawLayout) -> None:
     layout.sec_dir.mkdir(parents=True, exist_ok=True)
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as z:
-        for n, sic in SIC.items():
-            z.writestr(f"CIK{n:010d}.json", json.dumps({"sic": sic, "sicDescription": "x"}))
+        for n in sorted(set(SIC) | set(BANKRUPTCY_FILINGS)):
+            data: dict[str, Any] = {"sic": SIC.get(n), "sicDescription": "x"}
+            if n in BANKRUPTCY_FILINGS:
+                data["filings"] = {
+                    "recent": {
+                        "form": ["10-Q", "8-K"],
+                        "items": ["", "1.03,9.01"],
+                        "filingDate": ["2019-04-15", BANKRUPTCY_FILINGS[n]],
+                    },
+                    "files": [],
+                }
+            z.writestr(f"CIK{n:010d}.json", json.dumps(data))
     (layout.sec_dir / "2020-12-31_submissions.zip").write_bytes(buffer.getvalue())
 
 

@@ -112,6 +112,52 @@ SIC_SCHEMA = {
 }
 
 
+BANKRUPTCY_ITEM = "1.03"  # Form 8-K item 1.03: Bankruptcy or Receivership
+
+
+def _bankruptcy_dates(filings: dict[str, Any]) -> list[str]:
+    forms = filings.get("form") or []
+    items = filings.get("items") or []
+    dates = filings.get("filingDate") or []
+    return [
+        day
+        for form, item, day in zip(forms, items, dates, strict=False)
+        if str(form).startswith("8-K") and BANKRUPTCY_ITEM in str(item or "").split(",")
+    ]
+
+
+def sec_bankruptcy_filings(layout: RawLayout, ciks: Iterable[str]) -> pl.DataFrame:
+    """(cik, filing_date) of the 8-K filings with item 1.03, from the SEC submissions archive.
+
+    Reads the recent filings and the older pages (`CIK…-submissions-NNN.json`) of each CIK.
+    Foreign private issuers file 6-K reports without items: they are never found here.
+    """
+    schema = {"cik": pl.String, "filing_date": pl.String}
+    archives = sorted(layout.sec_dir.glob("*_submissions.zip"))
+    records: list[tuple[str, str]] = []
+    if archives:
+        with zipfile.ZipFile(archives[-1]) as z:
+            names = set(z.namelist())
+            for cik in sorted(set(ciks)):
+                key = f"{int(cik):010d}"
+                entry = f"CIK{key}.json"
+                if entry not in names:
+                    continue
+                data = json.loads(z.read(entry))
+                filings = data.get("filings") or {}
+                pages = [filings.get("recent") or {}]
+                for extra in filings.get("files") or []:
+                    if extra.get("name") in names:
+                        pages.append(json.loads(z.read(extra["name"])))
+                records += [(key, day) for page in pages for day in _bankruptcy_dates(page)]
+    return (
+        pl.DataFrame(records, schema=schema, orient="row")
+        .with_columns(pl.col("filing_date").str.to_date(strict=False))
+        .drop_nulls()
+        .unique()
+    )
+
+
 def sec_sic(layout: RawLayout, ciks: Iterable[str]) -> pl.DataFrame:
     """Current SIC per CIK from the latest SEC submissions archive (not point-in-time)."""
     archives = sorted(layout.sec_dir.glob("*_submissions.zip"))

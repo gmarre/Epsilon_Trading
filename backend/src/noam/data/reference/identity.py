@@ -8,9 +8,10 @@ Rules, applied to the monthly snapshot rows:
    not conflict (no pair of different non-null CIK/FIGI) and at least one identifier or,
    failing that, the name is equal: a symbol reused by another company starts another
    instrument;
-   TODO(RULE?): a successor security under the same symbol (holding reorganisation,
-   redomiciliation, reverse split with a new CUSIP) gets a new share-class FIGI and is
-   therefore a new instrument; should it continue the old one (ADR 0008, open question)?
+   a successor security under the same symbol (holding reorganisation, redomiciliation,
+   reverse split with a new CUSIP) gets a new share-class FIGI and is therefore a new
+   instrument here; it is linked to the old one later, from the prices (`successors`,
+   rule 5 of ADR 0008);
 4. without FIGI, a symbol that disappears is continued by a symbol that appears in the next
    snapshot when both carry the same CIK, which has no other listing changing that month.
 

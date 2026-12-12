@@ -2,7 +2,8 @@
 
 Three passes over daily_raw, one year at a time (memory):
 
-1. attribute every (session, symbol) to an instrument (snapshots, ADR 0008);
+1. attribute every (session, symbol) to an instrument (snapshots, ADR 0008), then link the
+   successor securities that take a symbol over on the next session (rule 5);
 2. map and check the splits against the attributed raw prices; cumulative factors F(s);
 3. write daily_adj (ADR 0009) and the MAR-001 universe, year by year.
 
@@ -33,11 +34,12 @@ from noam.data.base.schemas import (
     META_PREFIX,
     REFERENCE_SCHEMA_VERSION,
     SPLITS_SCHEMA,
+    SUCCESSORS_SCHEMA,
     UNIVERSE_SCHEMA,
 )
 from noam.data.ingest.layout import RawLayout
 from noam.data.ingest.runlog import human_duration
-from noam.data.reference import sources
+from noam.data.reference import sources, successors
 from noam.data.reference.attribution import attribute, switch_boundaries
 from noam.data.reference.classify import (
     DEFAULT_CLASSES,
@@ -93,6 +95,8 @@ class BuildResult:
     smoothed: dict[str, int] = field(default_factory=dict)
     splits_status: dict[str, int] = field(default_factory=dict)
     rejected_splits: pl.DataFrame | None = None
+    successors: pl.DataFrame | None = None
+    shifted_splits: pl.DataFrame | None = None
     seconds: float = 0.0
 
 
@@ -143,6 +147,23 @@ def _read_meta(path: Path) -> dict[str, str]:
 def _read_daily(data_root: Path, year: int) -> pl.DataFrame:
     return pl.read_parquet(daily_partition(data_root, year), columns=DAILY_COLUMNS).with_columns(
         pl.col("ticker").cast(pl.String)
+    )
+
+
+def _merge_listings(parts: pl.DataFrame) -> pl.DataFrame:
+    """One row per (instrument, symbol) from partial (instrument, symbol) spans."""
+    return (
+        parts.sort("first_session")
+        .group_by("instrument_id", "ticker")
+        .agg(
+            pl.col("first_session").min(),
+            pl.col("last_session").max(),
+            pl.col("n_sessions").sum().cast(pl.Int32),
+            pl.col("exchange").last(),
+            pl.col("type").last(),
+            pl.col("name").last(),
+        )
+        .sort("instrument_id", "first_session")
     )
 
 
@@ -242,29 +263,44 @@ def build_reference(
             attributed.height,
             stats[year].unattributed_rows,
         )
-    listings = (
-        pl.concat(listing_parts)
-        .sort("first_session")
-        .group_by("instrument_id", "ticker")
-        .agg(
-            pl.col("first_session").min(),
-            pl.col("last_session").max(),
-            pl.col("n_sessions").sum().cast(pl.Int32),
-            pl.col("exchange").last(),
-            pl.col("type").last(),
-            pl.col("name").last(),
-        )
-        .sort("instrument_id", "first_session")
-    )
-
-    # pass 2: splits
-    log.info("Passe 2 : splits…")
-    split_path, split_rows = sources.latest_splits(layout)
+    listings = _merge_listings(pl.concat(listing_parts))
     all_trades = pl.concat(trades).with_columns(
         pl.col("ticker").cast(pl.String), pl.col("instrument_id").cast(pl.String)
     )
     del trades
-    checked = map_and_check(raw_splits(split_rows), all_trades)
+    split_path, split_rows = sources.latest_splits(layout)
+    splits = raw_splits(split_rows)
+
+    # successor securities under the same symbol (ADR 0008, rule 5)
+    log.info("Titres successeurs sous le même symbole…")
+    sessions = xnys_sessions(date(min(years), 1, 1), date(max(years), 12, 31))
+    pairs = successors.candidates(listings, sessions)
+    pair_ids = pl.concat([pairs["instrument_a"], pairs["instrument_b"]]).to_list()
+    pair_ciks = snaps.filter(
+        pl.col("instrument_id").is_in(pair_ids)
+        & security_class_expr("type").is_in(["common", "adr"])
+    )["cik"].drop_nulls()
+    decisions = successors.evaluate(
+        pairs,
+        snaps,
+        all_trades,
+        splits.with_columns(ratio=pl.col("split_to") / pl.col("split_from")),
+        sources.sec_bankruptcy_filings(layout, pair_ciks.unique().to_list()),
+        sessions,
+    )
+    mapping = successors.links(decisions)
+    snaps = successors.remap(snaps, mapping)
+    all_trades = successors.remap(all_trades, mapping)
+    listings = _merge_listings(successors.remap(listings, mapping))
+    log.info(
+        "  %d candidats ; %s",
+        decisions.height,
+        dict(sorted(decisions.group_by("decision").len().iter_rows())),
+    )
+
+    # pass 2: splits
+    log.info("Passe 2 : splits…")
+    checked = map_and_check(splits, all_trades)
     del all_trades
     steps = factor_steps(checked)
     status_counts = dict(checked.group_by("status").len().iter_rows())
@@ -361,6 +397,7 @@ def build_reference(
 
     _write(listings, LISTINGS_SCHEMA, out / "listings.parquet", meta)
     _write(checked, SPLITS_SCHEMA, out / "splits.parquet", meta)
+    _write(decisions, SUCCESSORS_SCHEMA, out / "successors.parquet", meta)
     _write(
         sic, pa.schema([pa.field(c, pa.string()) for c in sic.columns]), out / "sic.parquet", meta
     )
@@ -376,6 +413,8 @@ def build_reference(
         smoothed=smoothed,
         splits_status=status_counts,
         rejected_splits=checked.filter(pl.col("status") == "rejected"),
+        successors=decisions,
+        shifted_splits=checked.filter(pl.col("offset").fill_null(0) != 0),
         seconds=time.monotonic() - started,
     )
 

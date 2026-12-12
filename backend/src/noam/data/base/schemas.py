@@ -76,7 +76,7 @@ DAILY_RAW_ROW_GROUP_SIZE = 100_000
 
 # --- base/reference/ and base/daily_adj/ (P1-03, ADR 0008, ADR 0009) -------------------------
 # instrument_id: stable id independent of the symbol (ADR 0008), e.g. "figi:BBG001SQCQC5".
-REFERENCE_SCHEMA_VERSION = 1
+REFERENCE_SCHEMA_VERSION = 2
 
 INSTRUMENTS_SCHEMA = pa.schema(
     [
@@ -120,12 +120,36 @@ SPLITS_SCHEMA = pa.schema(
         pa.field("adjustment_type", pa.string(), nullable=True),
         pa.field("ratio", pa.float64(), nullable=False),  # split_to / split_from
         pa.field("instrument_id", pa.string(), nullable=True),
-        pa.field("session", pa.date32(), nullable=True),  # first session on/after execution
+        pa.field("session", pa.date32(), nullable=True),  # session where the split applies
+        pa.field("offset", pa.int32(), nullable=True),  # sessions from the Massive date
         pa.field("open", pa.float64(), nullable=True),
         pa.field("prev_close", pa.float64(), nullable=True),
         pa.field("price_ratio", pa.float64(), nullable=True),  # prev_close / open
         pa.field("status", pa.string(), nullable=False),  # validated|small|rejected|unmapped
         pa.field("applied", pa.bool_(), nullable=False),
+    ]
+)
+
+# Successor securities under the same symbol (ADR 0008, rule 5): one row per candidate.
+SUCCESSORS_SCHEMA = pa.schema(
+    [
+        pa.field("ticker", pa.string(), nullable=False),
+        pa.field("instrument_a", pa.string(), nullable=False),
+        pa.field("instrument_b", pa.string(), nullable=False),
+        pa.field("last_session_a", pa.date32(), nullable=False),
+        pa.field("first_session_b", pa.date32(), nullable=False),
+        pa.field("name_a", pa.string(), nullable=True),
+        pa.field("name_b", pa.string(), nullable=True),
+        pa.field("type_a", pa.string(), nullable=True),
+        pa.field("type_b", pa.string(), nullable=True),
+        pa.field("cik_a", pa.string(), nullable=True),
+        pa.field("cik_b", pa.string(), nullable=True),
+        pa.field("close_a", pa.float64(), nullable=True),
+        pa.field("open_b", pa.float64(), nullable=True),
+        pa.field("jump", pa.float64(), nullable=True),  # close_a / open_b
+        pa.field("split_ratio", pa.float64(), nullable=True),  # split explaining the jump
+        pa.field("bankruptcy_filing", pa.date32(), nullable=True),  # 8-K item 1.03
+        pa.field("decision", pa.string(), nullable=False),  # linked_* or the blocking clue
     ]
 )
 
