@@ -5,7 +5,7 @@ Version 0.1 du 12/12/2026. Document de référence technique. Les règles métie
 ## 1. Vue d'ensemble
 
 ```
-                ┌──────────────────────────── SSD (DATA_ROOT) ─────────────────────────────┐
+                ┌───────────────────── disque dur USB (DATA_ROOT) ─────────────────────────┐
  Massive S3 ──► │ raw/ (immuable) ──► base/ (Parquet) ──► features/ (cache) ──► runs/      │
  SEC EDGAR ──►  │                     events/ (earnings, macro)   db/noam.sqlite            │
  CBOE VIX  ──►  └──────────────────────────────────────────────────────────────────────────┘
@@ -67,7 +67,7 @@ DATA_ROOT/
 - **Univers point-in-time** : `universe(date)` renvoie les instruments cotés ce jour-là (radiés inclus jusqu'à leur radiation), filtrés par type (actions ordinaires + ADR, D13).
 - **Séance normale** (ADR 0007) : `minute` ne garde que [ouverture, clôture] XNYS, clôture incluse. La barre de clôture (`is_close_bar`, enchère + after-hours de la minute) est stockée mais exclue des signaux et des déclenchements de stop intraday (D45).
 - **Source du daily** (D44) : `day_aggs` jusqu'au 2026-12-04 (OHLC de séance, clôture officielle) ; reconstruction depuis la minute à partir du 2026-12-07 (Massive y inclut la session overnight), colonne `source`.
-- **Deux volumes** (D45) : `volume` (V, consolidé sur la journée) pour les scans, AVGVn et le volume en dollars ; `volume_rth` (V_RTH, somme minute de séance) pour le dénominateur du RVOL.
+- **Deux volumes** (D45) : `volume` (V, consolidé sur la journée) pour les scans, AVGVn et le volume en dollars ; `volume_rth` (V_RTH, somme minute de séance, barre de 16:00 et enchère de clôture comprises) pour le dénominateur du RVOL.
 
 ### 2.3 Événements
 

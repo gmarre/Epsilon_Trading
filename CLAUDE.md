@@ -12,7 +12,7 @@ Le but n'est **pas** d'optimiser des paramètres : on apporte une stratégie et 
 
 ## Phase en cours
 
-**P1 — backtest local.** Données sur le SSD externe du propriétaire (Windows). Pas de VPS, pas d'IBKR, pas de mobile. Suivre `docs/BACKLOG_P1.md` dans l'ordre.
+**P1 — backtest local.** Données sur le disque dur USB externe du propriétaire (WD Elements 500 Go, Windows). Pas de VPS, pas d'IBKR, pas de mobile. Suivre `docs/BACKLOG_P1.md` dans l'ordre.
 
 ## Documents à lire selon la tâche
 
@@ -72,7 +72,7 @@ noam/
 └─ scripts/           utilitaires PowerShell (setup, lancement)
 ```
 
-`DATA_ROOT` (SSD, hors dépôt) : `raw/`, `base/`, `features/`, `events/`, `runs/`, `db/noam.sqlite`, `logs/`.
+`DATA_ROOT` (disque dur USB externe, hors dépôt) : `raw/`, `base/`, `features/`, `events/`, `runs/`, `db/noam.sqlite`, `logs/`.
 
 ## Commandes
 
@@ -109,7 +109,7 @@ flutter run -d chrome
 - Tout bloc de règle a des tests unitaires, avec les cas de vérification de la SPEC quand ils existent (`tests/golden/test_V01_or_causal.py`, etc.).
 - **Test de causalité** (invariant) : tronquer les données après une date T ne change aucune décision prise jusqu'à T.
 - **Test de rejeu** : deux runs identiques produisent des sorties identiques.
-- Données de test : petits jeux synthétiques dans `tests/fixtures/` ; jamais le SSD dans les tests unitaires (tests marqués `@pytest.mark.data` pour ceux qui lisent `DATA_ROOT`).
+- Données de test : petits jeux synthétiques dans `tests/fixtures/` ; jamais `DATA_ROOT` dans les tests unitaires (tests marqués `@pytest.mark.data` pour ceux qui lisent `DATA_ROOT`).
 
 ## Manière de travailler
 

@@ -5,7 +5,7 @@
 
 ## Contexte
 
-NOAM comprend un backend Python (données, moteur, API), une application Flutter (web puis mobile) et des stratégies en YAML. Un seul développeur, assisté de Claude Code, sur Windows en P1. Le dépôt est public. Les données de marché (dizaines de Go) vivent sur un SSD externe.
+NOAM comprend un backend Python (données, moteur, API), une application Flutter (web puis mobile) et des stratégies en YAML. Un seul développeur, assisté de Claude Code, sur Windows en P1. Le dépôt est public. Les données de marché (dizaines de Go) vivent sur un disque dur USB externe.
 
 ## Décision
 

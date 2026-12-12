@@ -16,18 +16,19 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 ### P1-01 Intégration du kit S1 🟢
 - Déplacer les scripts du kit S1 dans `noam.data.ingest` (téléchargement S3, référentiel, sources gratuites, intégrité) et les exposer en `noam data download|verify`.
 - Conserver la reprise sur erreur et le rapport d'intégrité.
-- **Acceptation** : `noam data verify --full` reproduit le rapport du kit sur le SSD.
+- **Acceptation** : `noam data verify --full` reproduit le rapport du kit sur le disque de données.
 
 ### P1-02 Base Parquet 🟢
 - `minute` par date depuis `minute_aggs` : séance normale seulement, [ouverture, clôture] incluse (barre de 16:00 marquée `is_close_bar`, exclue des signaux et des stops), tri par ticker, row groups ~50 000 (`noam data build-minute`).
 - `daily_raw` par année (`noam data build-daily`) : O, H, L, C, V de `day_aggs` jusqu'au 2026-12-04, reconstruction depuis la minute à partir du 2026-12-07 (D44) ; colonnes `volume_rth`, `n_bars`, `source` (D45).
 - Idempotent et reprenable (une partition déjà valide n'est pas refaite). Schémas dans `data/base/schemas.py`. Décisions : ADR 0007.
 - Contrôle du changement Massive du 07/12/2026 : fait (`noam data compare-daily`, étape B).
-- **Acceptation** : rapport par année (séances, titres par séance, lignes ; `noam data base-report`) ; lecture des barres minute de 200 tickers d'une séance en < 1 s (`tests/data/test_base_read.py`).
+- **Acceptation** : rapport par année (séances, titres par séance, lignes ; `noam data base-report`) ; lecture des barres minute de 200 tickers d'une séance en < 2 s à froid sur le disque dur USB actuel et < 0,1 s en cache (`tests/data/test_base_read.py`, ADR 0007).
 
 ### P1-03 Référentiel et univers point-in-time 🟢
 - `instruments` (id interne stable, FIGI/CIK, type, place), `listings` (intervalles de cotation par symbole, radiations), `splits`.
 - `daily_adj` (ajustement des splits), fonction `universe(date)` (D13 : NYSE + Nasdaq, actions ordinaires + ADR).
+- Exclusion des symboles de test des bourses : `ATEST.G`, `ZXZZT` (vus dans `day_aggs`, sans barre minute), `IBO` (à vérifier), et les motifs de symboles de test NYSE/Nasdaq connus (listes officielles des bourses), avec un test sur fixtures.
 - **Acceptation** : un titre radié en 2019 apparaît dans l'univers de 2018 et plus en 2020 ; un split 2:1 rend la série ajustée continue ; tests sur fixtures.
 
 ### P1-04 Marché et calendrier 🟢
@@ -62,6 +63,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - Barres 5 min dérivées, VWAP (proxy (H+L+C)/3 pondéré), RVOL_DAY, LOD, OR, `minutes_since_open`, gap.
 - Déclencheurs `opening_range_breakout`, `level_breakout` (et versions `breakdown`), `daily_next_open`, `daily_level_break` ; filtres intraday ; stop initial.
 - Modèle d'entrée EXE-003 (limite, proxy de l'Open suivant, non-exécutions).
+- Pré-lecture asynchrone des barres minute de la séance suivante pendant le traitement de la séance courante (lecture à froid de 0,5 à 2 s sur le disque dur USB, ADR 0007).
 - **Acceptation** : cas SPEC V01, V04, V05, V19 en tests golden.
 
 ### P1-10 Gestion des trades (passe B, partie 2) 🟡
