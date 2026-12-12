@@ -34,6 +34,7 @@ from noam.data.base.schemas import (
     LISTINGS_SCHEMA,
     META_PREFIX,
     REFERENCE_SCHEMA_VERSION,
+    SPLIT_JUMPS_SCHEMA,
     SPLITS_SCHEMA,
     SUCCESSORS_SCHEMA,
     UNIVERSE_SCHEMA,
@@ -41,7 +42,7 @@ from noam.data.base.schemas import (
 from noam.data.ingest.layout import RawLayout
 from noam.data.ingest.runlog import human_duration
 from noam.data.memory import describe_peak_memory
-from noam.data.reference import sources, successors
+from noam.data.reference import jumps, sources, successors
 from noam.data.reference.attribution import attribute, switch_boundaries
 from noam.data.reference.classify import (
     DEFAULT_CLASSES,
@@ -99,6 +100,8 @@ class BuildResult:
     rejected_splits: pl.DataFrame | None = None
     successors: pl.DataFrame | None = None
     shifted_splits: pl.DataFrame | None = None
+    split_jumps: pl.DataFrame | None = None
+    split_jump_sessions: int = 0
     seconds: float = 0.0
 
 
@@ -184,6 +187,7 @@ def build_reference(
     exchanges: Sequence[str] = DEFAULT_EXCHANGES,
     classes: Sequence[str] = DEFAULT_CLASSES,
     include_when_issued: bool = INCLUDE_WHEN_ISSUED,
+    split_jump_sessions: int = jumps.EXCLUSION_SESSIONS,
     force: bool = False,
     log: logging.Logger,
 ) -> BuildResult:
@@ -193,7 +197,7 @@ def build_reference(
     print_key = fingerprint(_inputs(layout, years))
     params = (
         f"exchanges={','.join(exchanges)};classes={','.join(classes)};"
-        f"when_issued={include_when_issued}"
+        f"when_issued={include_when_issued};split_jump_sessions={split_jump_sessions}"
     )
     marker = out / "instruments.parquet"
     meta_now = _read_meta(marker)
@@ -333,10 +337,16 @@ def build_reference(
         "splits_source": split_path.name,
     }
     carry = pl.DataFrame()
+    index = jumps.session_index(sessions)
+    jump_carry = pl.DataFrame()
+    found_jumps: list[pl.DataFrame] = []
+    removed: list[pl.DataFrame] = []
     for year in years:
         attributed = attribute(_read_daily(data_root, year), snaps, boundaries).filter(
             pl.col("instrument_id").is_not_null()
         )
+        year_jumps, jump_carry = jumps.detect(attributed, jump_carry)
+        found_jumps.append(jumps.unexplained(year_jumps, checked, index))
         adj = (
             with_factors(attributed, steps)
             .with_columns(
@@ -377,6 +387,27 @@ def build_reference(
         carry = (
             state.sort("session").group_by("instrument_id", "ticker").last().select(state.columns)
         )
+        # Rises at a split ratio without a validated split: out of the universe (jumps.py).
+        out_pairs = jumps.excluded_sessions(
+            pl.concat([f.select("instrument_id", "session", "direction") for f in found_jumps]),
+            index,
+            split_jump_sessions,
+        )
+        dropped = members.join(out_pairs, on=["instrument_id", "session"], how="semi")
+        members = members.join(out_pairs, on=["instrument_id", "session"], how="anti")
+        excluded["saut_split"] = dropped["instrument_id"].n_unique()
+        removed.append(dropped.select("instrument_id", "session"))
+        found_jumps[-1] = (
+            found_jumps[-1]
+            .join(
+                members.select("instrument_id", "session", in_universe=pl.lit(True)).vstack(
+                    dropped.select("instrument_id", "session", in_universe=pl.lit(True))
+                ),
+                on=["instrument_id", "session"],
+                how="left",
+            )
+            .with_columns(pl.col("in_universe").fill_null(False))
+        )
         _write(
             members,
             UNIVERSE_SCHEMA,
@@ -400,6 +431,10 @@ def build_reference(
             s.members_max,
         )
 
+    split_jumps = _jump_table(
+        pl.concat(found_jumps), pl.concat(removed), index, split_jump_sessions
+    )
+    _write(split_jumps, SPLIT_JUMPS_SCHEMA, out / "split_jumps.parquet", meta)
     _write(listings, LISTINGS_SCHEMA, out / "listings.parquet", meta)
     _write(checked, SPLITS_SCHEMA, out / "splits.parquet", meta)
     _write(decisions, SUCCESSORS_SCHEMA, out / "successors.parquet", meta)
@@ -421,7 +456,34 @@ def build_reference(
         rejected_splits=checked.filter(pl.col("status") == "rejected"),
         successors=decisions,
         shifted_splits=checked.filter(pl.col("offset").fill_null(0) != 0),
+        split_jumps=split_jumps,
+        split_jump_sessions=split_jump_sessions,
         seconds=time.monotonic() - started,
+    )
+
+
+def _jump_table(
+    found: pl.DataFrame, removed: pl.DataFrame, index: pl.DataFrame, exclusion_sessions: int
+) -> pl.DataFrame:
+    """Jumps with the number of universe sessions each rise removed."""
+    indexed = found.join(index, on="session", how="left").with_row_index("jump")
+    rises = indexed.filter(pl.col("direction") == "up")
+    counts = (
+        rises.select("jump", "instrument_id", "k_session")
+        .join(removed.join(index, on="session"), on="instrument_id", suffix="_out")
+        .filter(
+            pl.col("k_session_out").is_between(
+                pl.col("k_session"), pl.col("k_session") + exclusion_sessions
+            )
+        )
+        .group_by("jump")
+        .len("excluded_sessions")
+    )
+    return (
+        indexed.join(counts, on="jump", how="left")
+        .with_columns(pl.col("excluded_sessions").fill_null(0).cast(pl.Int32))
+        .sort("session", "instrument_id")
+        .select(SPLIT_JUMPS_SCHEMA.names)
     )
 
 

@@ -25,6 +25,10 @@ trading last on 2019-09-27 and B first on 2019-09-30 (next session):
 
 Split dates off in Massive: OFS 2:1 dated 2019-02-01, executed 2 sessions later; HEX 5:4
 dated 2019-03-01, executed 11 sessions later (HEI 2018).
+
+Split-like jumps without a split: RSX rises x4 on 2019-04-01 with the volume divided by 4
+(excluded from the universe for 252 sessions); DRP falls to 1/3 with the volume x3
+(reported only).
 """
 
 from __future__ import annotations
@@ -136,6 +140,8 @@ for symbol, (name_a, type_a, cik_a), (name_b, type_b, cik_b) in SUCCESSORS:
 LISTINGS += [
     Listing("OFS", "Offset Inc", "CS", "XNYS", cik(21), "C21", "S21", date(2019, 1, 31)),
     Listing("HEX", "Hex Co", "CS", "XNYS", cik(22), "C22", "S22", date(2019, 1, 31)),
+    Listing("RSX", "Rise Co", "CS", "XNAS", cik(25), "C25", "S25"),
+    Listing("DRP", "Drop Co", "CS", "XNAS", cik(26), "C26", "S26"),
 ]
 # provider glitch: the fund is typed CS in two snapshots only
 GLITCHES = {("FND", date(2019, 4, 30)): "CS", ("FND", date(2019, 5, 31)): "CS"}
@@ -190,6 +196,16 @@ TRADES["OFS"] = [  # jump on the 2nd session after the Massive date
     for price in [100.0 if i < _OFS + 2 else 50.0]
     if abs(i - _OFS) <= 4
 ]
+JUMP_DAY = date(2019, 4, 1)
+TRADES["RSX"] = [
+    (S(2018, 1, 2), 2, 2),
+    (S(2019, 3, 29), 2, 2),
+    (JUMP_DAY, 8, 8),
+    (S(2020, 6, 1), 8, 8),
+]
+TRADES["DRP"] = [(S(2018, 1, 2), 30, 30), (S(2019, 3, 29), 30, 30), (JUMP_DAY, 10, 10)]
+TRADES["DRP"] += [(S(2020, 6, 1), 10, 10)]
+VOLUMES = {("RSX", JUMP_DAY): 250.0, ("DRP", JUMP_DAY): 3000.0}  # default 1000
 _HEX = _SESSIONS.index(date(2019, 3, 1))
 TRADES["HEX"] = [  # jump on the 11th session after the Massive date
     (day, price, price)
@@ -299,7 +315,7 @@ def write_daily_raw(data_root: Path) -> None:
                 "high": max(o, c),
                 "low": min(o, c),
                 "close": c,
-                "volume": 1000.0,
+                "volume": VOLUMES.get((ticker, session), 1000.0),
                 "volume_rth": 900.0,
                 "n_bars": 390,
                 "source": "day_aggs",

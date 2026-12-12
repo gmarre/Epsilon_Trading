@@ -19,7 +19,10 @@ EXE-006 demande des indicateurs calculés sur des séries ajustées des « split
    - `unmapped` hors de la base (avant la première séance, après la dernière, ou symbole sans séance proche).
 2. `base/daily_adj` stocke, pour chaque séance s d'un instrument, F(s) = produit de 1/r sur les splits appliqués postérieurs à s (F = 1 à la dernière séance de la base), les prix ajustés à l'échelle de la dernière séance (brut × F(s)), les volumes ajustés (brut / F(s)) et la clôture brute.
 3. **Convention « prix à l'échelle du jour t »** : la couche features ramène une série vue à la date t à l'échelle de t en multipliant par F(s) / F(t). Seuls les splits exécutés entre s et t interviennent : aucun split postérieur à t ne modifie un niveau en dollars à t. Les ratios (rendements, RS, % d'extension) n'en dépendent pas.
-4. L'exécution simulée utilise les prix bruts (`daily_raw`, `minute`) et ajuste les positions détenues aux splits appliqués (passe C).
+4. **Sauts de type split sans split** (contrôle permanent, `reference/jumps.py`) : une séance où la clôture brute / clôture brute précédente de l'instrument est à 2 % près d'un ratio 2, 3, 4, 5, 10 ou de son inverse, avec un volume brut dans le rapport inverse (à un facteur 2 près de 1/k), sans split validé à ±2 séances, est listée dans `base/reference/split_jumps.parquet` et dans le rapport.
+   - Hausse (k > 1, regroupement probablement absent de Massive) : l'instrument sort de l'univers, donc de l'entonnoir, la séance du saut et les 252 suivantes (`--split-jump-sessions`, motif d'exclusion `saut_split`). Le saut est traité comme l'opération qu'il est très probablement, annoncée à l'avance et seulement absente de nos données ; l'exclusion commence donc dès la séance du saut.
+   - Baisse (k < 1) : seulement signalée ; ce sont surtout de vraies chutes (essai clinique, faillite bancaire) ou des scissions.
+5. L'exécution simulée utilise les prix bruts (`daily_raw`, `minute`) et ajuste les positions détenues aux splits appliqués (passe C).
 
 ## Conséquences
 

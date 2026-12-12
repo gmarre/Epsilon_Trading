@@ -413,6 +413,11 @@ def build_reference_cmd(
     include_when_issued: bool = typer.Option(
         False, "--include-when-issued", help="Garde les cotations when-issued (suffixe w)."
     ),
+    split_jump_sessions: int = typer.Option(
+        252,
+        "--split-jump-sessions",
+        help="Séances d'exclusion après une hausse de type split sans split validé.",
+    ),
     force: bool = typer.Option(False, "--force", help="Refait tout même si rien n'a changé."),
 ) -> None:
     """Construit base/reference (instruments, cotations, splits, SIC, univers) et daily_adj."""
@@ -439,6 +444,7 @@ def build_reference_cmd(
                 list(range(first, last + 1)),
                 exchanges=venues,
                 include_when_issued=include_when_issued,
+                split_jump_sessions=split_jump_sessions,
                 force=force,
                 log=log,
             )

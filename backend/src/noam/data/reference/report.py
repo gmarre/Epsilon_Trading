@@ -17,6 +17,7 @@ EXCLUSION_LABELS = {
     "test": "test",
     "when_issued": "when-issued",
     "spac": "SPAC",
+    "saut_split": "saut type split",
 }
 
 
@@ -61,6 +62,7 @@ def render_build_report(result: BuildResult) -> str:
                 f"appliqué le {r['session']} ({r['offset']:+d} séances)"
             )
     lines += _successor_lines(result.successors)
+    lines += _jump_lines(result.split_jumps, result.split_jump_sessions)
     rejected = result.rejected_splits
     if rejected is not None and rejected.height:
         lines.append(
@@ -74,6 +76,45 @@ def render_build_report(result: BuildResult) -> str:
                 f"clôture veille / ouverture {observed}"
             )
     return "\n".join(lines)
+
+
+def _jump_lines(found: pl.DataFrame | None, exclusion_sessions: int) -> list[str]:
+    if found is None:
+        return []
+    seen = found.filter(pl.col("in_universe") | (pl.col("excluded_sessions") > 0))
+    lines = [
+        "Sauts de type split sans split validé à ±2 séances (clôture / veille à 2 % d'un ratio "
+        "2, 3, 4, 5, 10 ou inverse, volume dans le rapport inverse), titres de l'univers :",
+        f"{'Année':<6} {'Hausses':>8} {'Baisses':>8}",
+    ]
+    per_year = (
+        seen.group_by(pl.col("session").dt.year().alias("year"))
+        .agg(
+            up=(pl.col("direction") == "up").sum(),
+            down=(pl.col("direction") == "down").sum(),
+        )
+        .sort("year")
+    )
+    for year, up, down in per_year.iter_rows():
+        lines.append(f"{year:<6} {up:>8,} {down:>8,}")
+    rises = seen.filter(pl.col("direction") == "up").sort("session")
+    lines.append(
+        f"Hausses : titre exclu de l'univers et de l'entonnoir pendant la séance du saut et les "
+        f"{exclusion_sessions} suivantes ({rises.height}) :"
+    )
+    for r in rises.iter_rows(named=True):
+        lines.append(
+            f"  {r['ticker']:<8} {r['session']} x{r['price_ratio']:.3f} (ratio {r['k']:g}), "
+            f"volume x{r['volume_ratio']:.2f} ; {r['excluded_sessions']} séances exclues"
+        )
+    falls = seen.filter(pl.col("direction") == "down").sort("session")
+    lines.append(f"Baisses (signalées seulement) : {falls.height}")
+    for r in falls.iter_rows(named=True):
+        lines.append(
+            f"  {r['ticker']:<8} {r['session']} x{r['price_ratio']:.3f} (ratio 1/{1 / r['k']:g}), "
+            f"volume x{r['volume_ratio']:.2f}"
+        )
+    return lines
 
 
 DECISION_LABELS = {

@@ -76,7 +76,7 @@ DAILY_RAW_ROW_GROUP_SIZE = 100_000
 
 # --- base/reference/ and base/daily_adj/ (P1-03, ADR 0008, ADR 0009) -------------------------
 # instrument_id: stable id independent of the symbol (ADR 0008), e.g. "figi:BBG001SQCQC5".
-REFERENCE_SCHEMA_VERSION = 3
+REFERENCE_SCHEMA_VERSION = 4
 
 INSTRUMENTS_SCHEMA = pa.schema(
     [
@@ -127,6 +127,26 @@ SPLITS_SCHEMA = pa.schema(
         pa.field("price_ratio", pa.float64(), nullable=True),  # prev_close / open
         pa.field("status", pa.string(), nullable=False),  # validated|small|rejected|unmapped
         pa.field("applied", pa.bool_(), nullable=False),
+    ]
+)
+
+# base/reference/split_jumps.parquet: sessions whose raw close moved at a split ratio with
+# the volume in the inverse ratio and no validated split within 2 sessions (jumps.py). Rises
+# exclude the instrument from the universe for `excluded_sessions` universe sessions.
+SPLIT_JUMPS_SCHEMA = pa.schema(
+    [
+        pa.field("instrument_id", pa.string(), nullable=False),
+        pa.field("ticker", pa.string(), nullable=False),
+        pa.field("session", pa.date32(), nullable=False),
+        pa.field("prev_session", pa.date32(), nullable=False),
+        pa.field("prev_close", pa.float64(), nullable=False),
+        pa.field("close", pa.float64(), nullable=False),
+        pa.field("price_ratio", pa.float64(), nullable=False),  # close / prev_close (raw)
+        pa.field("volume_ratio", pa.float64(), nullable=False),  # volume / prev volume (raw)
+        pa.field("k", pa.float64(), nullable=False),  # matched split ratio
+        pa.field("direction", pa.string(), nullable=False),  # up | down
+        pa.field("in_universe", pa.bool_(), nullable=False),  # member on the jump session
+        pa.field("excluded_sessions", pa.int32(), nullable=False),  # universe sessions removed
     ]
 )
 

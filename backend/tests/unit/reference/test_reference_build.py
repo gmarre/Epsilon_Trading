@@ -8,6 +8,7 @@ import polars as pl
 import pytest
 
 from fixtures.reference_factory import YEARS, build_reference_fixture
+from noam.data.base.daily_compare import xnys_sessions
 from noam.data.reference.attribution import attribute, switch_boundaries
 from noam.data.reference.build import (
     BuildResult,
@@ -18,6 +19,7 @@ from noam.data.reference.build import (
 )
 from noam.data.reference.classify import is_test_symbol, security_class, spac_name
 from noam.data.reference.identity import assign_instruments, smooth_transient
+from noam.data.reference.report import render_build_report
 from noam.data.reference.snapshots import SNAPSHOT_COLUMNS, load_snapshots
 from noam.data.reference.successors import same_name
 
@@ -111,7 +113,7 @@ def test_symbol_reused_within_a_month_switches_at_the_event_date() -> None:
 def test_universe_keeps_common_and_adr_on_nyse_and_nasdaq(built: tuple[Path, BuildResult]) -> None:
     root, _ = built
     m = members(root, date(2018, 6, 1))
-    assert set(m) == {"AAA", "DEL", "FB", "RE", "TSM"}  # also listed between trades
+    assert set(m) == {"AAA", "DEL", "FB", "RE", "TSM", "RSX", "DRP"}  # also between trades
     # excluded: SPY (ETF, Arca), FOO (SPAC name + unit), BAR (SIC 6770), UNT (untyped),
     # AMX (NYSE American), ZXZZT (test symbol, never in a snapshot)
 
@@ -193,9 +195,36 @@ def test_report_counts_spac_exclusions_per_year(built: tuple[Path, BuildResult])
     assert by_year[2020].excluded["spac"] == 1  # BAR
     assert by_year[2018].excluded["test"] == 0  # ZXZZT never attributed
     assert by_year[2018].unattributed_rows == 1  # ZXZZT
-    assert by_year[2018].members_max == 5
+    assert by_year[2018].members_max == 7
     assert by_year[2018].excluded["when_issued"] == 1  # WIw
     assert result.smoothed == {"type": 2, "exchange": 0}  # FND, two snapshots
+
+
+def test_split_like_rise_excludes_the_instrument_for_252_sessions(
+    built: tuple[Path, BuildResult],
+) -> None:
+    root, result = built
+    jumps = pl.read_parquet(reference_dir(root) / "split_jumps.parquet").sort("ticker")
+    assert jumps.select("ticker", "session", "k", "direction", "in_universe").rows() == [
+        ("DRP", date(2019, 4, 1), 1 / 3, "down", True),
+        ("RSX", date(2019, 4, 1), 4.0, "up", True),
+    ]
+    # AAA (2:1) and DEL (1:10) jump at a split ratio too, but their splits are validated;
+    # their volume does not move either.
+    sessions = xnys_sessions(date(2019, 4, 1), date(2020, 12, 31))
+    last_out = sessions[252]
+    assert "RSX" in members(root, date(2019, 3, 29))
+    assert "RSX" not in members(root, date(2019, 4, 1))
+    assert "RSX" not in members(root, last_out)
+    assert "RSX" in members(root, sessions[253])
+    assert "DRP" in members(root, date(2019, 4, 1))  # falls are only reported
+    rise = jumps.filter(pl.col("ticker") == "RSX")
+    assert rise["excluded_sessions"].item() == 253  # jump session + 252
+    by_year = {s.year: s for s in result.years}
+    assert by_year[2019].excluded["saut_split"] == 1
+    report = render_build_report(result)
+    assert "RSX      2019-04-01 x4.000 (ratio 4), volume x0.25 ; 253 séances exclues" in report
+    assert "DRP      2019-04-01 x0.333 (ratio 1/3), volume x3.00" in report
 
 
 def test_rebuild_is_skipped_when_inputs_are_unchanged(built: tuple[Path, BuildResult]) -> None:
