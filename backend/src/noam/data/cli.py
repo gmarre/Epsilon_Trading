@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from noam.cli_support import FrenchCommand, fail, new_app, settings_error_message
 from noam.core.clock import Clock, SystemClock
+from noam.data.ingest.connections import run_checks
 from noam.data.ingest.errors import ConfigurationError, IngestError
 from noam.data.ingest.flatfiles import run_flatfiles
 from noam.data.ingest.free_sources import (
@@ -240,3 +241,25 @@ def download(
     except Exception as e:  # network or unexpected: clean message, no traceback
         fail(f"erreur inattendue ({type(e).__name__}) : {e}")
     raise typer.Exit(code=0 if ok else 1)
+
+
+@data_app.command("check", cls=FrenchCommand)
+def check() -> None:
+    """Teste la configuration, le disque et l'accès à Massive, CBOE et SEC (sans téléchargement)."""
+    settings = _settings()
+    layout = _layout(settings)
+    try:
+        report = run_checks(
+            layout,
+            start=settings.data_start_date,
+            api_base=settings.massive_api_base,
+            store_factory=lambda: object_store_factory(settings),
+            massive_http_factory=lambda: massive_http_factory(settings),
+            cboe_http_factory=lambda: cboe_http_factory(settings),
+            sec_http_factory=lambda: sec_http_factory(settings),
+            clock=clock_factory(),
+            echo=typer.echo,
+        )
+    except Exception as e:  # last resort: never a traceback
+        fail(f"erreur inattendue ({type(e).__name__}) : {e}")
+    raise typer.Exit(code=0 if not report.failures else 1)

@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
-from fixtures.fake_sources import FakeObjectStore
+from fixtures.fake_sources import FakeHttp, FakeObjectStore
 from fixtures.ingest_factory import (
     build_raw_archive,
     csv_gz,
@@ -14,6 +15,7 @@ from fixtures.ingest_factory import (
     snapshot_tree,
 )
 from noam.cli import app
+from noam.core.clock import FixedClock
 from noam.data import cli as data_cli
 
 runner = CliRunner()
@@ -152,3 +154,65 @@ def test_download_free_without_sec_user_agent_is_a_clean_error(isolated_settings
     assert result.exit_code == 1
     assert "SEC_USER_AGENT doit contenir ton nom et ton e-mail" in result.output
     assert "Traceback" not in result.output
+
+
+# --- check ----------------------------------------------------------------------------------
+
+CHECK_CLOCK = FixedClock(datetime(2026, 12, 12, 9, 0, tzinfo=UTC))
+
+
+def _check_objects() -> dict[str, bytes]:
+    sessions = [date(2017, 2, 1), date(2017, 2, 2), date(2026, 11, 2), date(2026, 11, 3)]
+    return {flatfile_key(ds, d): csv_gz(3) for ds in ("day", "minute") for d in sessions}
+
+
+def _patch_sources(monkeypatch: pytest.MonkeyPatch, store: FakeObjectStore, http: FakeHttp) -> None:
+    monkeypatch.setattr(data_cli, "object_store_factory", lambda _s: store)
+    for name in ("massive_http_factory", "sec_http_factory", "cboe_http_factory"):
+        monkeypatch.setattr(data_cli, name, lambda _s: http)
+    monkeypatch.setattr(data_cli, "clock_factory", lambda: CHECK_CLOCK)
+
+
+def test_check_all_ok(isolated_settings: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    http = FakeHttp(json_handler=lambda _url, _params: {"results": [{"x": 1}]})
+    _patch_sources(monkeypatch, FakeObjectStore(_check_objects()), http)
+    result = runner.invoke(app, ["data", "check"])
+    assert result.exit_code == 0, result.output
+    assert "[ÉCHEC]" not in result.output
+    assert "années daily : 2017 → 2026" in result.output
+    assert "day récent (2026-11) accessible" in result.output
+    assert "minute ancien (2017-02) accessible" in result.output
+    assert "Téléchargement d'un fichier daily" in result.output
+    assert "TOUT EST PRÊT" in result.output
+    assert not (isolated_settings / ".test_ecriture").exists()
+
+
+def test_check_massive_cancelled_is_clear_without_traceback(
+    isolated_settings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = FakeObjectStore(_check_objects(), deny_all=True)
+    api = "https://api.massive.com"
+    massive = FakeHttp(
+        statuses={f"{api}/v3/reference/tickers": 403, f"{api}/stocks/v1/splits": 403}
+    )
+    _patch_sources(monkeypatch, store, massive)
+    result = runner.invoke(app, ["data", "check"])
+    assert result.exit_code == 1
+    assert "Traceback" not in result.output
+    assert "[ÉCHEC] Accès S3 — accès refusé par Massive : abonnement résilié" in result.output
+    assert "[ÉCHEC] Splits — HTTP 403 — accès refusé par Massive" in result.output
+    assert "Massive refuse l'accès. Si l'abonnement a été résilié" in result.output
+    assert "[OK] CBOE VIX" in result.output
+
+
+def test_check_missing_keys_reported_per_section(
+    isolated_settings: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(data_cli, "clock_factory", lambda: CHECK_CLOCK)
+    monkeypatch.setattr(data_cli, "cboe_http_factory", lambda _s: FakeHttp())
+    result = runner.invoke(app, ["data", "check"])
+    assert result.exit_code == 1
+    assert "Traceback" not in result.output
+    assert "[ÉCHEC] Accès S3 — clés manquantes dans .env" in result.output
+    assert "[ÉCHEC] Client API — clé manquante dans .env : MASSIVE_API_KEY" in result.output
+    assert "[ÉCHEC] SEC EDGAR — SEC_USER_AGENT doit contenir" in result.output
