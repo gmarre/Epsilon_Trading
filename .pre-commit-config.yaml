@@ -1,0 +1,54 @@
+# Install once with: cd backend ; uv run pre-commit install
+# Ruff and Pyright run from the backend environment (versions pinned by uv.lock).
+default_install_hook_types: [pre-commit]
+
+# NOAM_DATA holds tens of GB of market data: never passed to any hook.
+exclude: ^NOAM_DATA/
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: detect-private-key
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+        exclude: ^docs/reference/
+      - id: end-of-file-fixer
+        exclude: ^docs/reference/
+      - id: mixed-line-ending
+        args: [--fix=no]
+
+  - repo: local
+    hooks:
+      - id: forbid-data-and-secret-files
+        name: forbid data and secret files (.env, parquet, csv.gz, sqlite, keys)
+        language: fail
+        entry: "Forbidden file type in a public repository (data or secret). Fixtures go under backend/tests/fixtures/."
+        files: '(^|/)\.env$|\.env\.(?!example$)[^/]+$|\.parquet$|\.csv\.gz$|\.sqlite3?$|\.pem$|\.key$'
+        exclude: ^backend/tests/fixtures/
+
+      - id: ruff-check
+        name: ruff check
+        language: system
+        entry: uv run --project backend ruff check --fix --force-exclude
+        types_or: [python, pyi]
+
+      - id: ruff-format
+        name: ruff format
+        language: system
+        entry: uv run --project backend ruff format --force-exclude
+        types_or: [python, pyi]
+
+      - id: pyright
+        name: pyright
+        language: system
+        entry: uv run --project backend pyright
+        types_or: [python, pyi]
+        pass_filenames: false

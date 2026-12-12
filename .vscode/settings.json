@@ -1,0 +1,11 @@
+{
+  "files.watcherExclude": {
+    "**/NOAM_DATA/**": true
+  },
+  "search.exclude": {
+    "**/NOAM_DATA": true
+  },
+  "python.analysis.exclude": [
+    "**/NOAM_DATA"
+  ]
+}

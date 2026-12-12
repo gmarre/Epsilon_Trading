@@ -6,6 +6,8 @@ src = ["backend/src", "backend/tests"]
 
 # NOAM_DATA holds tens of GB of market data: never traverse it.
 extend-exclude = ["NOAM_DATA", "**/NOAM_DATA", "app"]
+# Apply the exclusions even to paths passed explicitly (pre-commit, editors).
+force-exclude = true
 
 [lint]
 select = [
