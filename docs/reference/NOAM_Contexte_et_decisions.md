@@ -1,6 +1,6 @@
 # NOAM — Contexte et journal des décisions
 
-Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 12 décembre 2026 (r11).
+Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 12 décembre 2026 (r12).
 
 ## 1. Le projet
 
@@ -26,7 +26,7 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 
 | Rang | Document | Version | Emplacement projet |
 |---|---|---|---|
-| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 12/12/2026 r11 | `claude/NOAM_Contexte_et_decisions.md` |
+| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 12/12/2026 r12 | `claude/NOAM_Contexte_et_decisions.md` |
 | 1 | **Spécification fonctionnelle v1.1** : 83 exigences (dont scans SCN-001 à SCN-007), cas V01 à V32 ; intègre DEC 01–06 et D07–D37 | v1.1 r5 du 12/12/2026 | `claude/Specification_Trading_Automatise_v1_1.md` |
 | 2 | Dossier d'architecture IBKR | v1.0 du 22/10/2026 | `Dossier_Architecture_Trading_Automatise_IBKR_v1_0.docx` |
 | 2bis | Kit Claude Code : CLAUDE.md, ARCHITECTURE, STRATEGY_TEMPLATE, BACKLOG_P1, NOAM_RULES (correspondance SPEC → YAML) | v0.2 du 12/12/2026 | `claude/app/` |
@@ -98,6 +98,10 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 | 12/12 | D52 | **Earnings inconnus** (couverture EDGAR 71 à 77 % de l'univers, manques surtout sur les ADR qui déposent des 6-K) : dans le profil de référence, un titre sans date d'annonce connue **n'est pas bloqué** à l'achat (option C) ; le trade est marqué `earnings_unknown` et rapporté séparément. Variante « inconnu → bloqué » conservée. Heuristique sur les 6-K des émetteurs étrangers (option B) mesurée, non activée sans accord. Contrepartie acceptée : ces titres peuvent traverser une annonce sans protection HR-04 ni HR-05. |
 | 12/12 | D53 | Annonce horodatée **pendant la séance** : traitée comme une annonce avant l'ouverture pour HR-05 (sortie à la clôture de la veille). |
 | 12/12 | D54 | Calendrier macro : seuls les événements **programmés** et connus à l'avance (FOMC réguliers, CPI, PCE, Jackson Hole) ; pas les réunions d'urgence. Source officielle sur chaque ligne. |
+| 12/12 | D55 | **HR-03, jour de bourse fermée** : un événement macro qui tombe un jour sans séance (ex. Vendredi saint) bloque la dernière séance qui le précède (`closed_day_event: last_session_before`). |
+| 12/12 | D56 | **Earnings, date inconnue** = aucune annonce connue à ±100 jours de la séance (`unknown_window_days: 100`). **Repli 10-Q/10-K** pour les sociétés sans 8-K 2.02 (aucun 8-K 2.02 de −75 à +5 jours) : date approchée `10q_proxy` ; HR-04 bloque les 7 jours qui précèdent (`proxy_blackout_days: 7`), HR-05 utilise la même fenêtre. Couverture de l'univers portée de 71–77 % à 77–82 % ; titres qui passent les filtres sans date : 13 à 22 % selon l'année. |
+| 12/12 | D57 | **Sauts de type regroupement non expliqués** (hausse au ratio 2, 3, 4, 5 ou 10 avec volume en rapport inverse, sans split validé) : titre exclu de l'univers dès la séance du saut et pendant les 252 suivantes (14 titres sur 10 ans). Les baisses sont seulement signalées. Contrôle permanent dans `build-reference`. |
+| 12/12 | D58 | **Dates de résultats des émetteurs étrangers (6-K)** : lecture de la page de garde des 6-K sur EDGAR (gratuit, ≤ 5 requêtes/s) pour les 1 108 émetteurs qui passent au moins une fois les filtres techniques. Pilote sur 10 ADR (2024), puis téléchargement restreint aux 6-K à ±100 jours d'une séance qui passe les filtres (~51 000 requêtes, ~3 h). Extension à tous leurs 6-K possible plus tard. |
 
 ## 3bis. Avancement
 
