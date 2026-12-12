@@ -30,9 +30,10 @@ rules:
     name: macro_event_eve_blackout
     description: >
       Aucune nouvelle entrée pendant la séance précédant un événement macro majeur (FOMC, CPI, PCE,
-      Jackson Hole). Calendrier indisponible = entrées bloquées.
+      Jackson Hole). Calendrier indisponible = entrées bloquées. Événement un jour de bourse fermée :
+      la séance bloquée est la dernière qui le précède (events/macro_calendar.csv, colonne eve_session).
     enabled: true
-    params: { events: [FOMC, CPI, PCE, JACKSON_HOLE], blackout: previous_session, block_event_day: false }
+    params: { events: [FOMC, CPI, PCE, JACKSON_HOLE], blackout: previous_session, block_event_day: false, closed_day_event: last_session_before }
     spec_refs: [EXP-003]
 
   - id: HR-04
@@ -40,9 +41,11 @@ rules:
     description: >
       Aucun achat si une annonce de résultats tombe dans les N jours calendaires (jour courant inclus).
       Titre sans date d'annonce connue : entrée NON bloquée, trade marqué earnings_unknown (D52) ;
-      variante unknown_date_blocks: true pour comparaison. Non applicable aux ETF.
+      variante unknown_date_blocks: true pour comparaison. Date inconnue = aucune annonce connue à
+      ±unknown_window_days jours de la séance. Date approchée (10-Q/10-K sans 8-K 2.02, earnings_proxy) :
+      entrées bloquées sur les proxy_blackout_days jours calendaires qui la précèdent. Non applicable aux ETF.
     enabled: true
-    params: { days: 3, unknown_date_blocks: false }
+    params: { days: 3, unknown_date_blocks: false, unknown_window_days: 100, proxy_blackout_days: 7 }
     spec_refs: [EXP-004]
 
   - id: HR-05
@@ -51,6 +54,8 @@ rules:
       Position détenue à l'approche d'une annonce : conserver si et seulement si le gain latent depuis
       l'entrée (en %) est >= K × ADR% (ADR de D−1). Sinon clôturer avant l'annonce, à la dernière fenêtre
       de cotation qui la précède. Heure inconnue ou dépôt pendant la séance = traité comme avant l'ouverture (D53).
+      Date approchée (earnings_proxy) : l'annonce est supposée au début des proxy_window_days jours qui précèdent
+      le dépôt du 10-Q/10-K.
     enabled: true
-    params: { adr_multiple: 3, review_minutes_before_close: 15, unknown_time: before_open, intraday_filing: before_open }
+    params: { adr_multiple: 3, review_minutes_before_close: 15, unknown_time: before_open, intraday_filing: before_open, proxy_window_days: 7 }
     spec_refs: [EXP-005]

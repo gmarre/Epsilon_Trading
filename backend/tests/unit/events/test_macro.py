@@ -57,6 +57,11 @@ def test_reads_and_places_closed_days_on_the_next_session(tmp_path: Path) -> Non
         date(2020, 8, 27),
     ]
     assert frame["time_et"].to_list() == ["08:30", "14:00", ""]
+    assert frame["eve_session"].to_list() == [
+        date(2020, 4, 9),
+        date(2020, 4, 28),
+        date(2020, 8, 26),
+    ]
     result = summarize(frame, range(2020, 2021))
     assert result.closed_days == [(date(2020, 4, 10), "CPI")]
     assert (2020, "FOMC", 1) in result.short_years and (2020, "PCE", 0) in result.short_years

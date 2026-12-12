@@ -8,7 +8,8 @@ government shutdown keeps its actual date, announced before it (column `note`).
 
 Columns: `date` (New York date of the event), `time_et` (`HH:MM`, empty when the source
 gives no time), `type`, `source_url`, `note`. A release can fall on a closed day (Good
-Friday): `reaction_session` is then the next session.
+Friday): `reaction_session` is then the next session, and `eve_session`, the session HR-03
+blocks, the last one before it.
 """
 
 from __future__ import annotations
@@ -48,7 +49,8 @@ def macro_calendar_path(data_root: Path) -> Path:
 
 
 def read_macro_calendar(path: Path, calendar: TradingCalendar | None = None) -> pl.DataFrame:
-    """Read and validate the calendar; adds `reaction_session` (first session at or after it)."""
+    """Read and validate the calendar; adds `reaction_session` (first session at or after the
+    event) and `eve_session` (last session strictly before it, blocked by HR-03)."""
     frame = pl.read_csv(path, infer_schema=False).fill_null("")
     if tuple(frame.columns) != MACRO_COLUMNS:
         raise MacroCalendarError(f"colonnes attendues {MACRO_COLUMNS}, lues {tuple(frame.columns)}")
@@ -75,10 +77,14 @@ def read_macro_calendar(path: Path, calendar: TradingCalendar | None = None) -> 
     if not frame["date"].is_sorted():
         raise MacroCalendarError("le fichier doit être trié par date")
     cal = calendar or xnys()
-    reaction = [
-        day if cal.is_session(day) else cal.next_session(day) for day in frame["date"].to_list()
-    ]
-    return frame.with_columns(pl.Series("reaction_session", reaction, dtype=pl.Date))
+    days: list[date] = frame["date"].to_list()
+    reaction = [day if cal.is_session(day) else cal.next_session(day) for day in days]
+    # HR-03 blocks the last session strictly before the event, also for a closed day.
+    eve = [cal.previous_session(day) for day in days]
+    return frame.with_columns(
+        pl.Series("reaction_session", reaction, dtype=pl.Date),
+        pl.Series("eve_session", eve, dtype=pl.Date),
+    )
 
 
 @dataclass
