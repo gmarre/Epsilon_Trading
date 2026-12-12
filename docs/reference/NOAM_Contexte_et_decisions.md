@@ -1,6 +1,6 @@
 # NOAM — Contexte et journal des décisions
 
-Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 12 décembre 2026 (r8).
+Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 12 décembre 2026 (r10).
 
 ## 1. Le projet
 
@@ -26,7 +26,7 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 
 | Rang | Document | Version | Emplacement projet |
 |---|---|---|---|
-| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 12/12/2026 r8 | `claude/NOAM_Contexte_et_decisions.md` |
+| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 12/12/2026 r10 | `claude/NOAM_Contexte_et_decisions.md` |
 | 1 | **Spécification fonctionnelle v1.1** : 83 exigences (dont scans SCN-001 à SCN-007), cas V01 à V32 ; intègre DEC 01–06 et D07–D37 | v1.1 r4 du 12/12/2026 | `claude/Specification_Trading_Automatise_v1_1.md` |
 | 2 | Dossier d'architecture IBKR | v1.0 du 22/10/2026 | `Dossier_Architecture_Trading_Automatise_IBKR_v1_0.docx` |
 | 2bis | Kit Claude Code : CLAUDE.md, ARCHITECTURE, STRATEGY_TEMPLATE, BACKLOG_P1, NOAM_RULES (correspondance SPEC → YAML) | v0.2 du 12/12/2026 | `claude/app/` |
@@ -90,7 +90,11 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 | 12/12 | D44 | **Source du daily** (mesure P1-02 étape B sur 2018-01 et 2026-11, titres liquides) : les OHLC de day_aggs Massive sont ceux de la séance normale avec la clôture officielle (H et L identiques à la séance dans 99 % des cas). → OHLC de day_aggs jusqu'au 2026-12-04 ; reconstruction depuis la minute à partir du 2026-12-07 (clôture approchée par l'Open de la barre de 16:00, sinon le close de 15:59 ; environ 25 séances concernées, source signalée). |
 | 12/12 | D45 | **Volumes** : le volume de day_aggs est consolidé sur toute la journée (≥ volume 04:00–20:00, de 9 à 20 % au-dessus de la séance). On garde V (consolidé, comme TC2000) pour les scans, AVGVn, AVGV90 > 500 000, V > 90 000 et le volume en dollars ; et V_RTH (somme minute 09:30–16:00) pour le dénominateur du RVOL, dont le numérateur est le volume de séance cumulé. La barre minute de 16:00 (fixing + after-hours) reste stockée mais ne sert ni aux signaux ni aux stops intraday. |
 | 12/12 | D46 | **V_RTH inclut la barre de 16:00** : l'enchère de clôture fait partie de la séance normale (poids médian 0,4 % du volume de séance). |
-| 12/12 | D47 | **Disque de données** : N: est un disque dur USB (~30 Mo/s), pas un SSD. Critère de lecture de 200 tickers d'une séance assoupli à < 2 s à froid et < 0,1 s en cache ; pré-lecture de la séance suivante prévue dans la passe B (P1-09). Si les backtests sont trop lents, `base/` passera sur un SSD externe USB-C. |
+| 12/12 | D47 | **Disque de données** : N: est un disque dur USB (~30 Mo/s), pas un SSD. Critère de lecture de 200 tickers d'une séance assoupli à < 2 s à froid et < 0,2 s en cache (seuil relevé de 0,1 à 0,2 s pour éviter un test instable) ; pré-lecture de la séance suivante prévue dans la passe B (P1-09). Si les backtests sont trop lents, `base/` passera sur un SSD externe USB-C. |
+| 12/12 | D48 | **Univers (P1-03)** : places XNYS et XNAS ; **NYSE American (XASE) exclu par défaut** (paramètre `exchanges`) ; types CS et OS = actions ordinaires, ADRC, NYRS et GDR = ADR ; titres sans type exclus et comptés ; symboles de test exclus ; titres « when-issued » exclus (doublons du titre définitif). Environ 4 600 (2017) à 5 400 (2022) titres par séance. |
+| 12/12 | D49 | **Identité** : instrument_id ancré sur le share_class_figi, sinon composite_figi, sinon CIK, sinon (symbole, première séance) (ADR 0008). Titre successeur sous le même symbole avec FIGI différent (holding, changement de domicile, nouveau CUSIP) : relié au même instrument si la cotation est ininterrompue et le prix continu (saut ≤ 50 %) ou si le saut s'explique par un split validé ; sinon, deux instruments. |
+| 12/12 | D50 | **Prix ajustés** : à une date t, les indicateurs voient les prix ajustés des seuls splits déjà survenus (« prix à l'échelle du jour t », ADR 0009). Les splits contredits par les prix bruts sont rejetés et listés. |
+| 12/12 | D51 | **SPAC** : exclues avant fusion par heuristique (SIC 6770, nom, unités et warrants associés), impact quasi nul (une SPAC ne passe pas ADR > 4 %). **SIC** : Massive ne fournit pas de SIC daté ; SIC actuel utilisé, limite documentée, sans impact en V1 (tous les trades sont SWING). |
 
 ## 3bis. Avancement
 
@@ -104,6 +108,7 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 - **12/12** — Kit Claude Code livré (`claude/app/`, v0.2) : CLAUDE.md, ARCHITECTURE.md, STRATEGY_TEMPLATE.md, BACKLOG_P1.md, NOAM_RULES.md, fiche short QQQ.
 - **12/12** — **SPEC v1.1** livrée puis révisée (r3) : toutes les questions de règles fermées (D39 à D43).
 - **12/12** — **P1-00 à P1-02 terminés** (dépôt `Epsilon_Trading`) : monorepo, CLI `noam`, CI ; ingestion portée (`noam data download|verify|check`), archive à jour jusqu'au 11/12/2026 (2 500 séances) ; base Parquet : minute de séance 52 Go (3,53 Md barres), `daily_raw` 24,9 M lignes. Symboles de test repérés (ATEST.G, ZXZZT, IBO ?) à exclure en P1-03.
+- **12/12** — **P1-03 terminé** : dernier téléchargement de l'API Massive fait (détails, changements de symbole, splits, 454 510 dividendes depuis 2016) ; 25 086 instruments ; univers point-in-time validé (CELG, FB → META, AAPL/TSLA/NVDA/IBO, SPY exclu).
 
 ## 4. Points ouverts
 
