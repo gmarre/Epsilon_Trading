@@ -43,9 +43,9 @@ from noam.data.ingest.runlog import human_duration
 
 SOURCE_DAY_AGGS = "day_aggs"
 SOURCE_MINUTE = "minute"
-# TODO(RULE?): D45 defines V_RTH as the minute sum 09:30-16:00; base/minute includes the
-# 16:00 bar (closing auction + after-hours prints of that minute, median 0.4 % of the
-# session volume on liquid tickers). Included by default, as in the base window.
+# D45: V_RTH is the minute sum 09:30-16:00. Owner decision (ADR 0007): the 16:00 bar is
+# included, as in the base window — the closing auction belongs to the session (it also
+# carries the after-hours prints of that minute; median 0.4 % of the session volume).
 VOLUME_RTH_INCLUDES_CLOSE_BAR = True
 
 
