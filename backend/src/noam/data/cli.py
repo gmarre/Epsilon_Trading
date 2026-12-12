@@ -185,6 +185,12 @@ def download(
     rate: float = typer.Option(
         5.0, "--rate", min=0.1, max=5.0, help="6-K : requêtes par seconde (5 au plus)."
     ),
+    sixk_window: int = typer.Option(
+        100,
+        "--sixk-window",
+        min=0,
+        help="6-K : jours autour d'une séance qui passe les filtres (0 : tous les 6-K).",
+    ),
 ) -> None:
     """Télécharge les données brutes manquantes (idempotent, reprend là où il s'est arrêté)."""
     settings = _settings()
@@ -256,7 +262,12 @@ def download(
                 ok &= run_sec_6k(
                     layout,
                     None if simulation else sec_http_factory(settings),
-                    sixk_plan(settings.data_root, years, log=log),
+                    sixk_plan(
+                        settings.data_root,
+                        years,
+                        log=log,
+                        window=timedelta(days=sixk_window) if sixk_window else None,
+                    ),
                     rate=rate,
                     simulation=simulation,
                     log=log,

@@ -3,7 +3,9 @@
 Scope set by the owner: issuers that file 6-K and whose instrument passes NOAM's technical
 filters at least once in the period (C > AVGC20 > AVGC50 > AVGC200 and ADR20 > 4, on a
 session where it is in the universe). The plan lists their 6-K filings from
-LOOKBACK days before the first year (unknown-date window of HR-04).
+LOOKBACK days before the first year (unknown-date window of HR-04); with `window`, only those
+filed within `window` days of a session where an instrument of the same CIK passes the filters
+(scope chosen by the owner, D58: about a third of the filings).
 """
 
 from __future__ import annotations
@@ -142,14 +144,31 @@ def technical_passers(data_root: Path, years: Sequence[int]) -> pl.DataFrame:
     return pl.concat(parts)
 
 
+def near_passing(filings: pl.DataFrame, passing: pl.DataFrame, window: timedelta) -> pl.DataFrame:
+    """Filings within `window` of a passing session of the same CIK (passing: cik, session)."""
+    sessions = passing.select("cik", near=pl.col("session")).unique().sort("cik", "near")
+    nearest = filings.sort("cik", "filing_date").join_asof(
+        sessions,
+        left_on="filing_date",
+        right_on="near",
+        by="cik",
+        strategy="nearest",
+        check_sortedness=False,
+    )
+    keep = ((pl.col("near") - pl.col("filing_date")).abs() <= window).fill_null(False)
+    return nearest.filter(keep).select(filings.columns)
+
+
 def sixk_plan(
     data_root: Path,
     years: Sequence[int],
     *,
     log: logging.Logger,
+    window: timedelta | None = LOOKBACK,
 ) -> pl.DataFrame:
     """6-K filings (cik, accession, filing_date, document, size) of the issuers in scope."""
-    passers = technical_passers(data_root, years)["instrument_id"].unique()
+    passing = technical_passers(data_root, years)
+    passers = passing["instrument_id"].unique()
     links = pl.read_parquet(reference_dir(data_root) / "instrument_ciks.parquet").filter(
         pl.col("instrument_id").is_in(passers.to_list())
     )
@@ -167,4 +186,14 @@ def sixk_plan(
         filings.height,
         since,
     )
-    return filings
+    if window is None:
+        return filings
+    near = near_passing(
+        filings, passing.join(links.select("instrument_id", "cik"), on="instrument_id"), window
+    )
+    log.info(
+        "6-K : %d dépôts à %d jours ou moins d'une séance qui passe les filtres.",
+        near.height,
+        window.days,
+    )
+    return near
