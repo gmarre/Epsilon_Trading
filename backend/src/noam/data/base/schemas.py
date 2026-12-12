@@ -260,9 +260,9 @@ EARNINGS_SCHEMA = pa.schema(
         pa.field("timing", pa.string(), nullable=False),  # before_open|during_session|...
         pa.field("accepted_at", pa.timestamp("us", tz="UTC"), nullable=True),
         pa.field("filing_date", pa.date32(), nullable=False),
-        pa.field("form", pa.string(), nullable=False),  # 8-K | 10-Q | 10-K
+        pa.field("form", pa.string(), nullable=False),  # 8-K | 10-Q | 10-K | 6-K
         pa.field("accession", pa.string(), nullable=False),
-        pa.field("source", pa.string(), nullable=False),  # 8k_202 | 10q_proxy
+        pa.field("source", pa.string(), nullable=False),  # 8k_202 | 10q_proxy | 6k_exhibit
         pa.field("proxy", pa.bool_(), nullable=False),  # approximate date (earnings_proxy)
     ]
 )

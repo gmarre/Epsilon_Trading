@@ -6,14 +6,28 @@ session where it is in the universe). The plan lists their 6-K filings from
 LOOKBACK days before the first year (unknown-date window of HR-04); with `window`, only those
 filed within `window` days of a session where an instrument of the same CIK passes the filters
 (scope chosen by the owner, D58: about a third of the filings).
+
+Classification (`is_earnings_text`): the primary document of a 6-K is a cover page followed
+by the list or the text of its exhibits. The cover and the signature boilerplate are removed,
+and the first BODY_CHARS characters of what remains are searched for an earnings
+announcement ("Announces December Quarter 2023 Results", "Earnings Release", "Financial
+report for the period", "Q3 2024 Revenue"...), unless the words just before the match say
+otherwise (voting results, forward-looking statements, dividend, approved...). Rules set on
+the 2024 6-K of 10 ADR (TSM, BABA, ASML, NVO, SHOP, SAP, SONY, TM, INFY, PDD), ADR 0012.
+A flagged 6-K within CLUSTER_DAYS of the previous flagged 6-K of the same CIK is a follow-up
+(financial statements, transcripts) and is not a new announcement.
 """
 
 from __future__ import annotations
 
+import gzip
+import html
 import json
 import logging
+import re
 import zipfile
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
@@ -21,6 +35,7 @@ from typing import Any
 import polars as pl
 
 from noam.data.ingest.layout import RawLayout
+from noam.data.ingest.sec_6k import sixk_file
 from noam.data.reference.build import daily_adj_partition, reference_dir, universe_partition
 
 SIXK_FORMS = ("6-K",)
@@ -197,3 +212,121 @@ def sixk_plan(
         window.days,
     )
     return near
+
+
+# --- Earnings classification of 6-K primary documents -------------------------------------
+
+BODY_CHARS = 1500
+CLUSTER_DAYS = timedelta(days=14)
+_COVER_SCAN = 6000
+_NEG_BEFORE_CHARS = 100
+_NEG_AFTER_CHARS = 60
+
+_TAGS = re.compile(r"(?s)<[^>]+>")
+_SCRIPTS = re.compile(r"(?is)<(script|style)[^>]*>.*?</\1>")
+_SPACES = re.compile(r"\s+")
+_COVER_END = re.compile(r"(?i)form 40-f|101\(b\)\(7\)|12g3-2\(b\)|82-\s*_*\s*\.?")
+_SIGNATURE = re.compile(
+    r"(?is)signatures?\s+pursuant to the requirements of the securities exchange act"
+    r".{0,300}?(duly authorized|authorised)\.?"
+)
+_S8 = re.compile(
+    r"(?i)(,?\s*(and )?(the )?registration statements? on form [a-z]-\d+"
+    r"\s*\(file nos?\.?\s*[\d\-, and]+\))+"
+)
+_PERIOD = (
+    r"(quarter|q[1-4]|[1-4]q|half[- ]year|interim|six months|nine months|three months|"
+    r"fiscal year|full[- ]year|first half|second half|year[- ]end(ed)?|annual)"
+)
+_EARNINGS = re.compile(
+    "|".join(
+        f"(?:{p})"
+        for p in (
+            rf"\b(results|earnings)\b.{{0,80}}\b{_PERIOD}",
+            rf"\b{_PERIOD}\b.{{0,80}}\b(results|earnings)\b",
+            r"financial report for the (period|quarter|three|six|nine|first|second|third|"
+            r"fourth|fiscal|year|half)",
+            r"earnings release",
+            r"results of operations and financial condition",
+            r"quarterly statement",
+            r"quarterly financial statements",
+            r"financial results",
+            r"\b(q[1-4]|[1-4]q|quarter)\b.{0,30}\b(revenue|net sales|net income|eps|"
+            r"earnings per share)\b",
+            r"management['\u2019]s discussion and analysis for the (first|second|third|fourth|"
+            r"quarter|three|six|nine|period|year)",
+            r"(announces|reports|reported).{0,60}\b(revenue|net sales|net income|profit|eps)\b",
+        )
+    ),
+    re.IGNORECASE | re.DOTALL,
+)
+_SUBJECTS = (
+    r"meeting|voting|\bvote|\bpoll|\bagm\b|\begm\b|tender|clinical|trial|\bstudy|differ|subsidiar"
+)
+_NEG_BEFORE = re.compile(
+    rf"(?i){_SUBJECTS}|forward[- ]looking|future|impact|following the announcement|"
+    r"after the announcement|dividend|forecast|revision|expected|anticipat|outlook|"
+    r"communicated|approv"
+)
+_NEG_AFTER = re.compile(rf"(?i)^.{{0,40}}?({_SUBJECTS})")
+
+
+def document_text(raw: bytes) -> str:
+    """Plain text of an HTML (or text) document: tags removed, entities decoded, one space."""
+    text = _SCRIPTS.sub(" ", raw.decode("utf-8", errors="replace"))
+    text = html.unescape(_TAGS.sub(" ", text)).replace("\xa0", " ")
+    return _SPACES.sub(" ", text).strip()
+
+
+def body(text: str, chars: int = BODY_CHARS) -> str:
+    """The first `chars` characters after the cover page, without signature and S-8 lists."""
+    ends = [m.end() for m in _COVER_END.finditer(text[:_COVER_SCAN])]
+    rest = text[max(ends) if ends else 0 :]
+    return _S8.sub(" ", _SIGNATURE.sub(" ", rest))[:chars]
+
+
+def is_earnings_text(text: str) -> bool:
+    """True when the 6-K text announces periodic results (rules in the module docstring)."""
+    part = body(text)
+    for match in _EARNINGS.finditer(part):
+        before = part[max(0, match.start() - _NEG_BEFORE_CHARS) : match.end()]
+        after = part[match.end() : match.end() + _NEG_AFTER_CHARS]
+        if not _NEG_BEFORE.search(before) and not _NEG_AFTER.search(after):
+            return True
+    return False
+
+
+def first_of_clusters(flagged: pl.DataFrame, gap: timedelta = CLUSTER_DAYS) -> pl.DataFrame:
+    """Flagged 6-K (cik, filing_date, accepted_at...) that do not follow another flagged 6-K
+    of the same CIK by `gap` or less: only past filings are used."""
+    ordered = flagged.sort("cik", "filing_date", "accepted_at", nulls_last=True)
+    previous = pl.col("filing_date").shift(1).over("cik")
+    keep = previous.is_null() | ((pl.col("filing_date") - previous) > gap)
+    return ordered.filter(keep)
+
+
+@dataclass
+class SixKScan:
+    filings: int = 0  # 6-K filings of the CIKs in the archive
+    documents: int = 0  # primary documents on disk (raw/sec/6k)
+    flagged: int = 0  # classified as an earnings announcement
+    announcements: int = 0  # after removal of follow-ups
+
+
+def sixk_announcements(layout: RawLayout, filings: pl.DataFrame) -> tuple[pl.DataFrame, SixKScan]:
+    """6-K filings of `filings` (cik, accession, filing_date, accepted_at...) whose primary
+    document is on disk and announces results, follow-ups removed."""
+    scan = SixKScan(filings=filings.height)
+    keep: list[bool] = []
+    for cik, accession in filings.select("cik", "accession").iter_rows():
+        path = sixk_file(layout, cik, accession)
+        if not path.is_file():
+            keep.append(False)
+            continue
+        scan.documents += 1
+        keep.append(is_earnings_text(document_text(gzip.decompress(path.read_bytes()))))
+    flagged = filings.filter(pl.Series(keep, dtype=pl.Boolean))
+    scan.flagged = flagged.height
+    announcements = first_of_clusters(flagged)
+    scan.announcements = announcements.height
+    return announcements, scan

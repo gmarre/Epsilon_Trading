@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import logging
@@ -18,6 +19,7 @@ from noam.data.events.earnings import (
     render_earnings_report,
 )
 from noam.data.ingest.layout import RawLayout
+from noam.data.ingest.sec_6k import sixk_file
 from noam.data.reference.build import build_reference
 
 LOG = logging.getLogger("test")
@@ -43,6 +45,29 @@ FILINGS: dict[int, list[tuple[str, str, str, str | None]]] = {
     ],
     23: [("8-K", "2.02", "2019-05-01", "2019-05-01T20:30:00.000Z")],  # Knight Co
     24: [("8-K", "2.02", "2020-02-03", "2020-02-03T21:30:00.000Z")],  # Knight Swift Co
+    11: [  # foreign private issuer (ADR): 6-K, documents in SIXK_DOCUMENTS
+        ("6-K", "", "2019-04-18", "2019-04-18T06:00:00.000Z"),  # results, 02:00 EDT
+        ("6-K", "", "2019-04-25", "2019-04-25T06:00:00.000Z"),  # follow-up 7 days later
+        ("6-K", "", "2019-06-05", "2019-06-05T06:00:00.000Z"),  # voting results
+        ("6-K", "", "2019-07-18", "2019-07-18T06:00:00.000Z"),  # not downloaded
+        ("6-K", "", "2019-10-17", "2019-10-17T20:30:00.000Z"),  # results, after close
+    ],
+}
+COVER = (
+    "<html><body><p>FORM 6-K</p><p>REPORT OF FOREIGN PRIVATE ISSUER</p><p>Indicate by check "
+    "mark whether the registrant files or will file annual reports under cover of Form 20-F or "
+    "Form 40-F. Form 20-F [X] Form 40-F [ ]</p><p>{exhibits}</p><p>SIGNATURE Pursuant to the "
+    "requirements of the Securities Exchange Act of 1934, the registrant has duly caused this "
+    "report to be signed on its behalf by the undersigned, thereunto duly authorized.</p>"
+    "</body></html>"
+)
+SIXK_DOCUMENTS = {
+    "11-0": "Exhibit 99.1 &#8211; Press Release &#8211; Taiwan Semi Announces First Quarter "
+    "2019 Results",
+    "11-1": "Exhibit 99.1 &#8211; Transcript of the conference call on the first quarter 2019 "
+    "results",
+    "11-2": "Exhibit 99.1 &#8211; Voting Results of Annual General Meeting",
+    "11-4": "Exhibit 99.1 &#8211; Taiwan Semi Announces Third Quarter 2019 Results",
 }
 
 
@@ -72,6 +97,10 @@ def earnings(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, pl.DataFra
         for cik in FILINGS:
             z.writestr(f"CIK{cik:010d}.json", json.dumps(submissions(cik)))
     (layout.sec_dir / "2021-01-04_submissions.zip").write_bytes(buffer.getvalue())
+    for accession, exhibits in SIXK_DOCUMENTS.items():
+        path = sixk_file(layout, "0000000011", accession)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(gzip.compress(COVER.format(exhibits=exhibits).encode()))
     result = build_earnings(root, YEARS, log=LOG)
     return root, pl.read_parquet(earnings_path(root)), render_earnings_report(result)
 
@@ -99,9 +128,12 @@ def test_linked_successor_gets_the_earnings_of_both_issuers(
         ("0000000023", date(2019, 5, 1)),
         ("0000000024", date(2020, 2, 3)),
     ]
-    assert table.height == 9
-    assert "after_close 5" in report
-    assert "8k_202 8, 10q_proxy 1" in report
+    assert table.height == 11
+    assert "after_close 6" in report
+    assert "8k_202 8, 10q_proxy 1, 6k_exhibit 2" in report
+    assert "6-K : 4 documents lus (raw/sec/6k) sur 5 dépôts, 3 classés résultats, 2 annonces" in (
+        report
+    )
 
 
 def test_periodic_report_without_8k_is_an_approximate_date(
@@ -114,3 +146,14 @@ def test_periodic_report_without_8k_is_an_approximate_date(
         (date(2019, 8, 9), "8-K", "8k_202", False),
     ]
     assert table.filter(pl.col("instrument_id") == "figi:S1")["proxy"].sum() == 0
+
+
+def test_6k_results_are_approximate_dates_without_follow_ups(
+    earnings: tuple[Path, pl.DataFrame, str],
+) -> None:
+    _, table, _ = earnings
+    adr = table.filter(pl.col("instrument_id") == "figi:S11").sort("session")
+    assert adr.select("session", "reaction_session", "form", "source", "proxy").rows() == [
+        (date(2019, 4, 18), date(2019, 4, 18), "6-K", "6k_exhibit", True),
+        (date(2019, 10, 17), date(2019, 10, 18), "6-K", "6k_exhibit", True),
+    ]

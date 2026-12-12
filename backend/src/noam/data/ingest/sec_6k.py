@@ -40,8 +40,12 @@ def sixk_dir(layout: RawLayout) -> Path:
     return layout.sec_dir / "6k"
 
 
+def sixk_file(layout: RawLayout, cik: str, accession: str) -> Path:
+    return sixk_dir(layout) / cik / f"{accession}.gz"
+
+
 def sixk_path(layout: RawLayout, item: SixK) -> Path:
-    return sixk_dir(layout) / item.cik / f"{item.accession}.gz"
+    return sixk_file(layout, item.cik, item.accession)
 
 
 def run_sec_6k(

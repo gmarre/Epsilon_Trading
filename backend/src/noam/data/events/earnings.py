@@ -17,11 +17,15 @@ Approximate dates (`proxy`, earnings_proxy): a 10-Q or 10-K with no 8-K 2.02 of 
 CIK within 75 days before or 5 days after it stands for the announcement of a company that
 publishes its results without an 8-K 2.02. The guards widen their window around it.
 
+Foreign private issuers (6-K, D58): a 6-K whose primary document, downloaded into
+raw/sec/6k by `noam data download --source sec-6k`, announces results (`events.sixk`) is also
+an approximate date (`6k_exhibit`): on the 2024 test ADRs the 6-K came one session after
+the press release for 12 announcements out of 40 (BABA, PDD, SAP).
+
 Filings are keyed by CIK and mapped to every instrument that carried this CIK in the
 snapshots (`base/reference/instrument_ciks.parquet`), within the trading life of the
 instrument. Known limits: the actual date can differ from the date announced beforehand
-(CR-06, accepted by D31); foreign private issuers (most ADRs) file 6-K reports without
-items and have no earnings here.
+(CR-06, accepted by D31); 6-K reports have no items and are only read where downloaded.
 """
 
 from __future__ import annotations
@@ -41,6 +45,7 @@ import polars as pl
 from noam.core.calendar import NEW_YORK, TradingCalendar, xnys
 from noam.data.base.minute import write_partition
 from noam.data.base.schemas import EARNINGS_SCHEMA, EVENTS_SCHEMA_VERSION, META_PREFIX
+from noam.data.events.sixk import CLUSTER_DAYS, SIXK_FORMS, SixKScan, sixk_announcements
 from noam.data.ingest.layout import RawLayout
 from noam.data.reference.build import reference_dir
 from noam.data.reference.classify import security_class_expr
@@ -54,7 +59,8 @@ PROXY_LOOKBACK = timedelta(days=75)
 PROXY_LOOKAHEAD = timedelta(days=5)
 SOURCE_8K = "8k_202"
 SOURCE_PROXY = "10q_proxy"
-SOURCES = (SOURCE_8K, SOURCE_PROXY)
+SOURCE_6K = "6k_exhibit"
+SOURCES = (SOURCE_8K, SOURCE_PROXY, SOURCE_6K)
 TIMINGS = ("before_open", "during_session", "after_close", "unknown")
 
 FILING_COLUMNS = {
@@ -93,6 +99,8 @@ def _page_rows(cik: str, page: dict[str, Any], since: date) -> list[dict[str, An
             source = SOURCE_8K
         elif form in PERIODIC_FORMS:
             source = SOURCE_PROXY
+        elif form in SIXK_FORMS:
+            source = SOURCE_6K  # kept only if its primary document announces results
         else:
             continue
         filed = date.fromisoformat(page["filingDate"][i])
@@ -113,7 +121,7 @@ def _page_rows(cik: str, page: dict[str, Any], since: date) -> list[dict[str, An
 
 
 def read_filings(archive: Path, ciks: Iterable[str], since: date) -> pl.DataFrame:
-    """8-K item 2.02, 10-Q and 10-K filings since `since` for the CIKs (all pages).
+    """8-K item 2.02, 10-Q, 10-K and 6-K filings since `since` for the CIKs (all pages).
 
     Members are read in archive order: a large saving on a USB hard disk.
     """
@@ -215,6 +223,7 @@ class EarningsResult:
     # (year, announcements, instruments with one, universe instruments)
     timing: dict[str, int] = field(default_factory=dict)
     sources: dict[str, int] = field(default_factory=dict)
+    sixk: SixKScan = field(default_factory=SixKScan)
     seconds: float = 0.0
 
 
@@ -238,9 +247,15 @@ def build_earnings(data_root: Path, years: Sequence[int], *, log: logging.Logger
     since = date(min(years), 1, 1)
     ciks = links["cik"].unique().to_list()
     log.info("Lecture de %s pour %d CIK…", archives[-1].name, len(ciks))
-    filings = place_on_calendar(
-        select_announcements(read_filings(archives[-1], ciks, since)), xnys()
+    raw_filings = read_filings(archives[-1], ciks, since)
+    sixk, scan = sixk_announcements(layout, raw_filings.filter(pl.col("source") == SOURCE_6K))
+    log.info(
+        "6-K : %d documents lus sur %d dépôts, %d annonces de résultats.",
+        scan.documents,
+        scan.filings,
+        scan.announcements,
     )
+    filings = place_on_calendar(pl.concat([select_announcements(raw_filings), sixk]), xnys())
     earnings = (
         filings.join(
             links.select("cik", "instrument_id", "first_session", "last_session"), on="cik"
@@ -280,6 +295,7 @@ def build_earnings(data_root: Path, years: Sequence[int], *, log: logging.Logger
         per_year=per_year,
         timing=dict(earnings.group_by("timing").len().iter_rows()),
         sources=dict(earnings.group_by("source").len().iter_rows()),
+        sixk=scan,
         seconds=time.monotonic() - started,
     )
     return result
@@ -294,7 +310,10 @@ def render_earnings_report(result: EarningsResult) -> str:
         "Source : "
         + ", ".join(f"{k} {result.sources.get(k, 0):,}" for k in SOURCES)
         + f" (dates approchées, earnings_proxy : 10-Q/10-K sans 8-K 2.02 à -{PROXY_LOOKBACK.days}"
-        f"/+{PROXY_LOOKAHEAD.days} jours)",
+        f"/+{PROXY_LOOKAHEAD.days} jours, et 6-K de résultats)",
+        f"6-K : {result.sixk.documents:,} documents lus (raw/sec/6k) sur {result.sixk.filings:,} "
+        f"dépôts, {result.sixk.flagged:,} classés résultats, {result.sixk.announcements:,} "
+        f"annonces après retrait des suites à {CLUSTER_DAYS.days} jours",
         f"{'Année':<6} {'Annonces':>9} {"Titres de l'univers avec annonce":>33} {'Univers':>8} "
         f"{'Couverture':>10}",
     ]

@@ -3,8 +3,16 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 import polars as pl
+import pytest
 
-from noam.data.events.sixk import near_passing, technical_filter
+from noam.data.events.sixk import (
+    body,
+    document_text,
+    first_of_clusters,
+    is_earnings_text,
+    near_passing,
+    technical_filter,
+)
 
 FILINGS = pl.DataFrame(
     {
@@ -47,3 +55,93 @@ def test_technical_filter_requires_aligned_averages_and_adr_above_4() -> None:
         }
     )
     assert frame.select(technical_filter())["close"].to_list() == [True, False, False, False]
+
+
+COVER = (
+    "FORM 6-K REPORT OF FOREIGN PRIVATE ISSUER Indicate by check mark whether the registrant "
+    "files or will file annual reports under cover of Form 20-F or Form 40-F. Form 20-F x "
+    "Form 40-F o "
+)
+
+
+@pytest.mark.parametrize(
+    "exhibits",
+    [
+        "Exhibit 99.1 - Press Release - Alibaba Group Announces December Quarter 2023 Results",
+        "Exhibit Index Exhibit 99.1-Press Release (Earnings Release)",
+        "Financial report for the period 1 January 2024 to 31 March 2024 Novo Nordisk's sales "
+        "increased by 22%",
+        "Exhibit 99.1 Shopify Inc. - Shopify Q3 2024 Revenue Growth Accelerates to 26%",
+        "On January 23, 2024, SAP SE issued a quarterly statement announcing SAP's financial "
+        "results for the fourth quarter",
+        "Exhibits 99.1 \u201cASML reports \u20ac27.6 billion net sales and \u20ac7.8 billion net "
+        "income in 2023. 2024 expected to be a transition year\u201d",
+        "List of Materials i) Press release: Quarterly Financial Statements for the Fourth "
+        "Quarter Ended March 31, 2024 And Outlook",
+    ],
+)
+def test_results_announcements_are_recognised(exhibits: str) -> None:
+    assert is_earnings_text(COVER + exhibits)
+
+
+@pytest.mark.parametrize(
+    "exhibits",
+    [
+        "Exhibit 99.1 - Voting Results of Annual General Meeting",
+        "Results of PDD Holdings Inc.'s 2024 Annual General Meeting",
+        "factors that could cause actual results to differ materially. The factors that could "
+        "affect SAP's future financial results are discussed",
+        "cash dividend (NT$3.50 per common share) for the third quarter of 2023. As a result of "
+        "the reclaiming of restricted stock awards",
+        "passed the following resolutions: 1. Approved the 2024 first quarter Business Report "
+        "and Financial Statements. First quarter consolidated revenue totaled NT$592.64 billion",
+        "compared to the operating profit outlook communicated in the financial report for the "
+        "period 1 January 2024 to 31 March 2024",
+        "Novo Nordisk A/S - Share repurchase programme",
+    ],
+)
+def test_other_6k_subjects_are_not_results(exhibits: str) -> None:
+    assert not is_earnings_text(COVER + exhibits)
+
+
+def test_body_skips_the_cover_signature_and_s8_lists() -> None:
+    text = (
+        COVER + "EXHIBITS ARE INCORPORATED BY REFERENCE IN THE REGISTRATION STATEMENT ON FORM S-8 "
+        "(FILE NO. 333-116337), THE REGISTRATION STATEMENT ON FORM S-8 (FILE NO. 333-126340) OF "
+        "ASML. SIGNATURE Pursuant to the requirements of the Securities Exchange Act of 1934, "
+        "the registrant has duly caused this report to be signed on its behalf by the "
+        "undersigned, thereunto duly authorized. Exhibit 99.1"
+    )
+    part = body(text)
+    assert "Form 20-F" not in part
+    assert "S-8" not in part
+    assert "duly authorized" not in part
+    assert part.strip().endswith("Exhibit 99.1")
+
+
+def test_document_text_strips_tags_and_entities() -> None:
+    raw = b"<html><style>p{}</style><p>Q3&nbsp;2024</p>\n<p>Results &amp; more</p></html>"
+    assert document_text(raw) == "Q3 2024 Results & more"
+
+
+def test_a_flagged_6k_within_14_days_of_the_previous_one_is_a_follow_up() -> None:
+    flagged = pl.DataFrame(
+        {
+            "cik": ["1", "1", "1", "1", "2"],
+            "filing_date": [
+                date(2024, 1, 11),
+                date(2024, 1, 17),  # 6 days: follow-up
+                date(2024, 4, 18),
+                date(2024, 5, 2),  # 14 days: follow-up
+                date(2024, 1, 17),  # other CIK
+            ],
+            "accepted_at": [None] * 5,
+        },
+        schema_overrides={"accepted_at": pl.Datetime("us", "UTC")},
+    )
+    kept = first_of_clusters(flagged)
+    assert kept.select("cik", "filing_date").rows() == [
+        ("1", date(2024, 1, 11)),
+        ("1", date(2024, 4, 18)),
+        ("2", date(2024, 1, 17)),
+    ]
