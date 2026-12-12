@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from enum import StrEnum
 
 import typer
@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from noam.cli_support import FrenchCommand, fail, new_app, settings_error_message
 from noam.core.clock import Clock, SystemClock
+from noam.data.base.minute import build_minute
 from noam.data.ingest.connections import run_checks
 from noam.data.ingest.errors import ConfigurationError, IngestError
 from noam.data.ingest.flatfiles import run_flatfiles
@@ -263,3 +264,43 @@ def check() -> None:
     except Exception as e:  # last resort: never a traceback
         fail(f"erreur inattendue ({type(e).__name__}) : {e}")
     raise typer.Exit(code=0 if not report.failures else 1)
+
+
+def _sessions_between(start: date, end: date) -> list[date]:
+    import exchange_calendars as xcals
+
+    margin = timedelta(days=14)
+    cal = xcals.get_calendar(
+        "XNYS", start=(start - margin).isoformat(), end=(end + margin).isoformat()
+    )
+    return [ts.date() for ts in cal.sessions_in_range(start.isoformat(), end.isoformat())]
+
+
+@data_app.command("build-minute", cls=FrenchCommand)
+def build_minute_cmd(
+    start: str = typer.Option(..., "--from", help="Première séance AAAA-MM-JJ."),
+    end: str = typer.Option(..., "--to", help="Dernière séance AAAA-MM-JJ."),
+    workers: int = typer.Option(3, "--workers", min=1, help="Processus en parallèle (RAM !)."),
+    force: bool = typer.Option(False, "--force", help="Refait aussi les partitions valides."),
+) -> None:
+    """Construit base/minute (séance normale, ouverture → clôture incluse) depuis raw/."""
+    settings = _settings()
+    layout = _layout(settings)
+    start_date = _parse_date(start, "--from")
+    end_date = _parse_date(end, "--to")
+    assert start_date is not None and end_date is not None
+    if end_date < start_date:
+        fail("--to est avant --from.")
+    clock = clock_factory()
+    try:
+        with run_logger("data_build_minute", layout.logs_dir, clock) as log:
+            summary = build_minute(
+                settings.data_root,
+                _sessions_between(start_date, end_date),
+                workers=workers,
+                force=force,
+                log=log,
+            )
+    except KeyboardInterrupt:
+        fail("interrompu. Relance la même commande : les partitions valides seront sautées.", 130)
+    raise typer.Exit(code=0 if summary.ok else 1)
