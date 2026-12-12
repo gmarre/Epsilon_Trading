@@ -187,3 +187,28 @@ def test_download_one_refuses_to_overwrite_without_repair(tmp_path: Path) -> Non
     with pytest.raises(FileExistsError):
         download_one(store, item, sleep=no_sleep)
     assert local.read_bytes() == b"existing"
+
+
+def test_overnight_daily_change_is_logged(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    sessions = nyse_sessions("2026-12-03", "2026-12-09")  # 3, 4, 7, 8, 9 December
+    objects = {flatfile_key(ds, d): csv_gz(3) for ds in ("day", "minute") for d in sessions}
+    log = logging.getLogger("test.flatfiles.overnight")
+    with caplog.at_level(logging.WARNING, logger=log.name):
+        assert run(RawLayout(tmp_path), FakeObjectStore(objects), simulation=True, log=log)
+    warnings = [r.getMessage() for r in caplog.records if "overnight" in r.getMessage()]
+    assert warnings == [
+        "Attention : depuis le 2026-12-07, la barre daily Massive commence à 21 h ET la veille "
+        "(session overnight incluse). 3 fichier(s) day concerné(s) ici "
+        "(2026-12-07, 2026-12-08, 2026-12-09) : NON comparables à l'historique RTH. "
+        "Le daily RTH devra être reconstruit depuis la minute (P1-02). "
+        "Les fichiers bruts sont conservés tels quels."
+    ]
+
+
+def test_no_overnight_warning_before_the_change(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    log = logging.getLogger("test.flatfiles.no_overnight")
+    with caplog.at_level(logging.WARNING, logger=log.name):
+        assert run(RawLayout(tmp_path), FakeObjectStore(remote_objects()), simulation=True, log=log)
+    assert not [r for r in caplog.records if "overnight" in r.getMessage()]

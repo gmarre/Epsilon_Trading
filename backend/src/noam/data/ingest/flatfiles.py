@@ -36,6 +36,24 @@ from noam.data.ingest.runlog import human_duration, human_size
 DownloadStatus = Literal["ok", "denied"]
 _MAX_ATTEMPTS = 5
 
+# From this session on, Massive daily bars start at 21:00 ET the previous evening
+# (overnight session included): they are not comparable to the RTH history.
+# The RTH daily must be rebuilt from the minute bars (task P1-02).
+OVERNIGHT_DAILY_FROM = date(2026, 12, 7)
+OVERNIGHT_DAILY_WARNING = (
+    "Attention : depuis le {start}, la barre daily Massive commence à 21 h ET la veille "
+    "(session overnight incluse). {n} fichier(s) day concerné(s) ici ({dates}) : "
+    "NON comparables à l'historique RTH. Le daily RTH devra être reconstruit depuis "
+    "la minute (P1-02). Les fichiers bruts sont conservés tels quels."
+)
+
+
+def overnight_daily_sessions(plan: DownloadPlan) -> list[date]:
+    """Daily sessions of the plan affected by the Massive overnight change."""
+    if plan.dataset != "day":
+        return []
+    return [p.obj.session for p in plan.todo if p.obj.session >= OVERNIGHT_DAILY_FROM]
+
 
 @dataclass(frozen=True)
 class PlannedFile:
@@ -182,6 +200,13 @@ def process_dataset(
         len(plan.todo),
         human_size(plan.volume),
     )
+    overnight = overnight_daily_sessions(plan)
+    if overnight:
+        log.warning(
+            OVERNIGHT_DAILY_WARNING.format(
+                start=OVERNIGHT_DAILY_FROM, n=len(overnight), dates=_extract(overnight)
+            )
+        )
     replaced = [p for p in plan.todo if p.replace]
     if replaced:
         log.warning(

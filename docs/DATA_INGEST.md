@@ -64,3 +64,12 @@ Code retour : 0 si `RÉSULTAT : OK`, 1 sinon.
 ## Fin de l'abonnement Massive
 
 Après la résiliation (prévue vers le 8 janvier), `noam data check` et `noam data download` affichent « accès refusé par Massive : abonnement résilié ou expiré… » sans trace Python. Les données déjà présentes dans `DATA_ROOT` restent utilisables ; `noam data verify` fonctionne hors ligne.
+
+## Changement Massive du 07/12/2026 : daily avec session overnight
+
+À partir de la séance du **2026-12-07**, la barre daily Massive (`day_aggs_v1`) commence à **21 h ET la veille** : elle inclut la session overnight. Ces fichiers ne sont **pas comparables** à l'historique daily RTH (2017-01-03 → 2026-12-04).
+
+- Les fichiers bruts sont conservés tels quels (`raw/` immuable).
+- `noam data download` l'écrit en avertissement dans le journal dès qu'il télécharge un daily concerné.
+- La note figure aussi dans `DATA_ROOT/raw/README.md`.
+- **P1-02** : à partir de cette date, le daily RTH doit être reconstruit depuis les barres minute (séance 09:30–16:00 ET).
