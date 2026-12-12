@@ -20,6 +20,7 @@ from typing import Any
 
 import polars as pl
 
+from noam.core.calendar import xnys
 from noam.data.base.minute import minute_partition, raw_minute_path, read_raw_aggs
 from noam.data.ingest.layout import RawLayout
 
@@ -81,13 +82,7 @@ def read_day_aggs(data_root: Path, session: date) -> pl.DataFrame:
 
 
 def xnys_sessions(start: date, end: date) -> list[date]:
-    import exchange_calendars as xcals
-
-    margin = timedelta(days=14)
-    cal = xcals.get_calendar(
-        "XNYS", start=(start - margin).isoformat(), end=(end + margin).isoformat()
-    )
-    return [ts.date() for ts in cal.sessions_in_range(start.isoformat(), end.isoformat())]
+    return xnys().sessions_in_range(start, end)
 
 
 def dvol20(data_root: Path, sessions: Sequence[date]) -> pl.DataFrame:
