@@ -1,0 +1,152 @@
+"""Text report of the reference build: universe per year, exclusions, splits, manual checks."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+import polars as pl
+
+from noam.data.reference.build import BuildResult, daily_adj_partition, universe
+
+EXCLUSION_LABELS = {
+    "place": "place",
+    "type_autre": "ETF, warrant…",
+    "type_inconnu": "sans type",
+    "test": "test",
+    "when_issued": "when-issued",
+    "spac": "SPAC",
+}
+
+
+def render_build_report(result: BuildResult) -> str:
+    lines = [
+        "Univers MAR-001 / D13 par année (titres par séance : min / médiane / max)",
+        "",
+        f"{'Année':<6} {'Séances':>7} {'Titres par séance':>21} {'Instruments':>11} "
+        f"{'SPAC exclus':>11} {'dont séances':>12} {'Non attribuées':>14} {'Bascule ?':>9}",
+    ]
+    for s in result.years:
+        span = f"{s.members_min:,} / {s.members_median:,.0f} / {s.members_max:,}"
+        lines.append(
+            f"{s.year:<6} {s.sessions:>7} {span:>21} {s.instruments:>11,} "
+            f"{s.excluded.get('spac', 0):>11,} {s.spac_instrument_sessions:>12,} "
+            f"{s.unattributed_rows:>14,} {s.switch_unknown_rows:>9,}"
+        )
+    lines += [
+        "",
+        "Instruments exclus par motif (distincts sur l'année ; un instrument peut cumuler) :",
+        f"{'Année':<6} " + " ".join(f"{v:>14}" for v in EXCLUSION_LABELS.values()),
+    ]
+    for s in result.years:
+        lines.append(
+            f"{s.year:<6} " + " ".join(f"{s.excluded.get(k, 0):>14,}" for k in EXCLUSION_LABELS)
+        )
+    lines += [
+        "",
+        f"Instruments : {result.instruments:,} ; avec plusieurs symboles : "
+        f"{result.multi_ticker_instruments:,} ; symboles réutilisés par plusieurs instruments : "
+        f"{result.reused_tickers:,}.",
+        "Anomalies transitoires des instantanés lissées : "
+        + ", ".join(f"{k} {v:,} lignes" for k, v in result.smoothed.items()),
+        "Splits : " + ", ".join(f"{k} {v:,}" for k, v in sorted(result.splits_status.items())),
+    ]
+    rejected = result.rejected_splits
+    if rejected is not None and rejected.height:
+        lines.append("Splits rejetés (prix bruts contraires), les 15 premiers :")
+        for r in rejected.sort("execution_date").head(15).iter_rows(named=True):
+            lines.append(
+                f"  {r['ticker']:<8} {r['execution_date']} ratio {r['ratio']:.4g} ; "
+                f"clôture veille / ouverture {r['price_ratio']:.4g}"
+            )
+    return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class Check:
+    label: str
+    ok: bool
+    detail: str
+
+
+def _member(data_root: Path, ticker: str, session: date) -> dict[str, str] | None:
+    rows = universe(data_root, session).filter(pl.col("ticker") == ticker)
+    return rows.row(0, named=True) if rows.height else None  # type: ignore[return-value]
+
+
+def manual_checks(data_root: Path) -> list[Check]:
+    """The 10 manual checks of P1-03 on the real base."""
+    early, late = date(2018, 6, 1), date(2026, 12, 11)
+    checks: list[Check] = []
+    for ticker in ("AAPL", "MSFT", "NVDA", "AMZN", "GOOGL"):
+        a, b = _member(data_root, ticker, early), _member(data_root, ticker, late)
+        ok = a is not None and b is not None and a["instrument_id"] == b["instrument_id"]
+        detail = f"{a and a['instrument_id']} ({early}), {b and b['instrument_id']} ({late})"
+        checks.append(Check(f"Grande capitalisation {ticker}", ok, detail))
+    for ticker in ("TSM", "BABA"):
+        a, b = _member(data_root, ticker, early), _member(data_root, ticker, late)
+        ok = all(x is not None and x["security_class"] == "adr" for x in (a, b))
+        checks.append(
+            Check(f"ADR {ticker}", ok, f"{a and a['security_class']} / {b and b['security_class']}")
+        )
+    a, b = _member(data_root, "CELG", early), _member(data_root, "CELG", date(2020, 6, 1))
+    checks.append(
+        Check(
+            "Radié CELG (dernière séance 2019-11-20)",
+            a is not None and b is None,
+            f"2018-06-01 : {'présent' if a else 'absent'}, "
+            f"2020-06-01 : {'présent' if b else 'absent'}",
+        )
+    )
+    fb, meta = (
+        _member(data_root, "FB", date(2019, 6, 3)),
+        _member(data_root, "META", date(2022, 6, 9)),
+    )
+    checks.append(
+        Check(
+            "Symbole changé FB → META",
+            fb is not None and meta is not None and fb["instrument_id"] == meta["instrument_id"],
+            f"{fb and fb['instrument_id']} → {meta and meta['instrument_id']}",
+        )
+    )
+    spy = [_member(data_root, "SPY", d) for d in (early, late)]
+    checks.append(
+        Check("ETF exclu SPY", spy == [None, None], "absent" if spy == [None, None] else "présent")
+    )
+    return checks
+
+
+SPLIT_CASES = (
+    ("AAPL", date(2020, 8, 28), date(2020, 8, 31), "4:1"),
+    ("TSLA", date(2022, 8, 24), date(2022, 8, 25), "3:1"),
+    ("NVDA", date(2024, 6, 7), date(2024, 6, 10), "10:1"),
+    ("IBO", date(2026, 9, 22), date(2026, 9, 23), "1:12,62 (regroupement)"),
+)
+
+
+def split_continuity(data_root: Path) -> list[Check]:
+    checks: list[Check] = []
+    for ticker, before, after, label in SPLIT_CASES:
+        rows = (
+            pl.read_parquet(daily_adj_partition(data_root, after.year))
+            .filter((pl.col("ticker") == ticker) & pl.col("session").is_in([before, after]))
+            .sort("session")
+        )
+        if before.year != after.year or rows.height != 2:
+            checks.append(Check(f"Split {ticker} {label}", False, f"{rows.height} lignes"))
+            continue
+        (adj0, raw0), (adj1, raw1) = rows.select("close", "close_raw").rows()
+        ok = 0.8 < adj0 / adj1 < 1.25
+        checks.append(
+            Check(
+                f"Split {ticker} {label}",
+                ok,
+                f"clôtures brutes {raw0:g} → {raw1:g} ; ajustées {adj0:.2f} → {adj1:.2f}",
+            )
+        )
+    return checks
+
+
+def render_checks(checks: list[Check]) -> str:
+    return "\n".join(f"  [{'OK' if c.ok else 'ÉCHEC'}] {c.label} : {c.detail}" for c in checks)

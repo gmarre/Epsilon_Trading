@@ -395,6 +395,59 @@ def build_daily_cmd(
     raise typer.Exit(code=1 if failed else 0)
 
 
+@data_app.command("build-reference", cls=FrenchCommand)
+def build_reference_cmd(
+    from_year: int | None = typer.Option(
+        None, "--from-year", help="Première année (défaut : année de data_start_date)."
+    ),
+    to_year: int | None = typer.Option(
+        None, "--to-year", help="Dernière année (défaut : année en cours)."
+    ),
+    exchanges: str = typer.Option(
+        "XNYS,XNAS", "--exchanges", help="Places de l'univers (MAR-001), séparées par des virgules."
+    ),
+    include_when_issued: bool = typer.Option(
+        False, "--include-when-issued", help="Garde les cotations when-issued (suffixe w)."
+    ),
+    force: bool = typer.Option(False, "--force", help="Refait tout même si rien n'a changé."),
+) -> None:
+    """Construit base/reference (instruments, cotations, splits, SIC, univers) et daily_adj."""
+    from noam.data.reference.build import build_reference
+    from noam.data.reference.report import (
+        manual_checks,
+        render_build_report,
+        render_checks,
+        split_continuity,
+    )
+
+    settings = _settings()
+    layout = _layout(settings)
+    clock = clock_factory()
+    first = from_year if from_year is not None else settings.data_start_date.year
+    last = to_year if to_year is not None else clock.now().year
+    if last < first:
+        fail("--to-year est avant --from-year.")
+    venues = tuple(v.strip().upper() for v in exchanges.split(",") if v.strip())
+    try:
+        with run_logger("data_build_reference", layout.logs_dir, clock) as log:
+            result = build_reference(
+                settings.data_root,
+                list(range(first, last + 1)),
+                exchanges=venues,
+                include_when_issued=include_when_issued,
+                force=force,
+                log=log,
+            )
+            checks = manual_checks(settings.data_root) + split_continuity(settings.data_root)
+            text = "" if result.skipped else render_build_report(result) + "\n\n"
+            text += "Contrôles manuels et splits :\n" + render_checks(checks)
+            for line in text.splitlines():
+                log.info("%s", line)
+    except KeyboardInterrupt:
+        fail("interrompu. Relance la même commande.", 130)
+    raise typer.Exit(code=0 if all(c.ok for c in checks) else 1)
+
+
 @data_app.command("base-report", cls=FrenchCommand)
 def base_report_cmd() -> None:
     """Rapport par année de base/minute et base/daily_raw (lecture seule)."""

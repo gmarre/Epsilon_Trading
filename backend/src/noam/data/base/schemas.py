@@ -72,3 +72,90 @@ DAILY_RAW_SCHEMA = pa.schema(
     ]
 )
 DAILY_RAW_ROW_GROUP_SIZE = 100_000
+
+
+# --- base/reference/ and base/daily_adj/ (P1-03, ADR 0008, ADR 0009) -------------------------
+# instrument_id: stable id independent of the symbol (ADR 0008), e.g. "figi:BBG001SQCQC5".
+REFERENCE_SCHEMA_VERSION = 1
+
+INSTRUMENTS_SCHEMA = pa.schema(
+    [
+        pa.field("instrument_id", pa.string(), nullable=False),
+        pa.field("first_ticker", pa.string(), nullable=False),
+        pa.field("last_ticker", pa.string(), nullable=False),
+        pa.field("name", pa.string(), nullable=True),  # last known name
+        pa.field("type", pa.string(), nullable=True),  # last known Massive type
+        pa.field("cik", pa.string(), nullable=True),
+        pa.field("composite_figi", pa.string(), nullable=True),
+        pa.field("share_class_figi", pa.string(), nullable=True),
+        pa.field("first_session", pa.date32(), nullable=False),  # first trade in daily_raw
+        pa.field("last_session", pa.date32(), nullable=False),  # last trade in daily_raw
+        pa.field("n_tickers", pa.int32(), nullable=False),
+        pa.field("list_date", pa.date32(), nullable=True),  # Massive details
+        pa.field("sic", pa.string(), nullable=True),  # current SIC, not point-in-time
+        pa.field("sic_description", pa.string(), nullable=True),
+    ]
+)
+
+# One row per (instrument, symbol): first and last trading session under that symbol.
+LISTINGS_SCHEMA = pa.schema(
+    [
+        pa.field("instrument_id", pa.string(), nullable=False),
+        pa.field("ticker", pa.string(), nullable=False),
+        pa.field("first_session", pa.date32(), nullable=False),
+        pa.field("last_session", pa.date32(), nullable=False),
+        pa.field("n_sessions", pa.int32(), nullable=False),
+        pa.field("exchange", pa.string(), nullable=True),  # last known venue
+        pa.field("type", pa.string(), nullable=True),  # last known Massive type
+        pa.field("name", pa.string(), nullable=True),
+    ]
+)
+
+SPLITS_SCHEMA = pa.schema(
+    [
+        pa.field("ticker", pa.string(), nullable=False),
+        pa.field("execution_date", pa.date32(), nullable=False),
+        pa.field("split_from", pa.float64(), nullable=False),
+        pa.field("split_to", pa.float64(), nullable=False),
+        pa.field("adjustment_type", pa.string(), nullable=True),
+        pa.field("ratio", pa.float64(), nullable=False),  # split_to / split_from
+        pa.field("instrument_id", pa.string(), nullable=True),
+        pa.field("session", pa.date32(), nullable=True),  # first session on/after execution
+        pa.field("open", pa.float64(), nullable=True),
+        pa.field("prev_close", pa.float64(), nullable=True),
+        pa.field("price_ratio", pa.float64(), nullable=True),  # prev_close / open
+        pa.field("status", pa.string(), nullable=False),  # validated|small|rejected|unmapped
+        pa.field("applied", pa.bool_(), nullable=False),
+    ]
+)
+
+# Universe MAR-001 / D13, one row per (session, instrument) member.
+UNIVERSE_SCHEMA = pa.schema(
+    [
+        pa.field("session", pa.date32(), nullable=False),
+        pa.field("instrument_id", pa.string(), nullable=False),
+        pa.field("ticker", pa.string(), nullable=False),
+        pa.field("exchange", pa.string(), nullable=False),
+        pa.field("security_class", pa.string(), nullable=False),  # common | adr
+    ]
+)
+
+# base/daily_adj/year=YYYY/part.parquet: daily_raw rows attributed to an instrument, with
+# split-adjusted prices and volumes (scale of the last session) and the factor F(s);
+# indicators at t use price x F(s) / F(t) (ADR 0009). Raw prices stay in daily_raw.
+DAILY_ADJ_SCHEMA = pa.schema(
+    [
+        pa.field("session", pa.date32(), nullable=False),
+        pa.field("instrument_id", pa.string(), nullable=False),
+        pa.field("ticker", pa.string(), nullable=False),
+        pa.field("open", pa.float64(), nullable=False),
+        pa.field("high", pa.float64(), nullable=False),
+        pa.field("low", pa.float64(), nullable=False),
+        pa.field("close", pa.float64(), nullable=False),
+        pa.field("volume", pa.float64(), nullable=False),
+        pa.field("volume_rth", pa.float64(), nullable=True),
+        pa.field("adj_factor", pa.float64(), nullable=False),  # F(s)
+        pa.field("close_raw", pa.float64(), nullable=False),
+    ]
+)
+DAILY_ADJ_ROW_GROUP_SIZE = 100_000
