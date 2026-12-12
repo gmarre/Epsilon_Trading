@@ -10,6 +10,9 @@ dependencies = [
     "typer>=0.15",
 ]
 
+[project.scripts]
+noam = "noam.cli:main"
+
 [dependency-groups]
 dev = [
     "hypothesis>=6.120",
