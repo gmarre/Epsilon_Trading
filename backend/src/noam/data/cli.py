@@ -28,6 +28,7 @@ from noam.data.ingest.objectstore import ObjectStore, S3ObjectStore
 from noam.data.ingest.reference import run_reference
 from noam.data.ingest.reference_api import run_reference_api
 from noam.data.ingest.runlog import run_logger
+from noam.data.memory import describe_peak_memory
 from noam.settings import Settings, get_settings
 
 MASSIVE_USER_AGENT = "NOAM/0.1"
@@ -363,7 +364,9 @@ def build_daily_cmd(
     to_year: int | None = typer.Option(
         None, "--to-year", help="Dernière année (défaut : année en cours)."
     ),
-    workers: int = typer.Option(3, "--workers", min=1, help="Processus en parallèle (RAM !)."),
+    workers: int = typer.Option(
+        2, "--workers", min=1, help="Processus en parallèle, une année chacun (RAM !)."
+    ),
     force: bool = typer.Option(False, "--force", help="Refait aussi les années à jour."),
 ) -> None:
     """Construit base/daily_raw (une partition par année) depuis day_aggs et base/minute."""
@@ -389,6 +392,7 @@ def build_daily_cmd(
             report = render_base_report(settings.data_root)
             for line in report.splitlines():
                 log.info("%s", line)
+            log.info("Processus principal, %s", describe_peak_memory())
     except KeyboardInterrupt:
         fail("interrompu. Relance la même commande : les années à jour seront sautées.", 130)
     failed = any(r.status == "error" or r.missing for r in results)
@@ -443,6 +447,7 @@ def build_reference_cmd(
             text += "Contrôles manuels et splits :\n" + render_checks(checks)
             for line in text.splitlines():
                 log.info("%s", line)
+            log.info("%s", describe_peak_memory())
     except KeyboardInterrupt:
         fail("interrompu. Relance la même commande.", 130)
     raise typer.Exit(code=0 if all(c.ok for c in checks) else 1)
