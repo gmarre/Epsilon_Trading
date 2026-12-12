@@ -1,0 +1,92 @@
+# Brouillon — non chargé dans l'application (D32). Voir README.md.
+
+meta:
+  schema_version: 1
+  id: qqq_bear_short
+  name: "QQQ — short en régime baissier"
+  version: 0.1.0
+  status: draft
+  direction: short
+  scope: mono
+  timeframes: { selection: 1d, entry: 5m, decision_step: 1m }
+  hypothesis: >
+    En régime baissier confirmé (QQQ sous SMA20 avec SMA20 < SMA50, et VIX > 20 ou indices faibles),
+    la cassure du plus bas de la veille sur QQQ prolonge la baisse sur quelques jours à quelques semaines,
+    avec une espérance positive nette de coûts et de frais d'emprunt.
+  sources: ["strategies/_drafts/qqq_bear_short/README.md"]
+  notes: "Réel : CFD QQQ ou micro-future MNQ (restriction PRIIPs sur QQQ pour un client particulier UE)."
+
+universe:
+  type: fixed_symbols
+  symbols: [QQQ]
+
+regime:
+  enabled: true
+  type: rules
+  mode: activation
+  conditions:                         # conditions FAVORABLES au short, à D−1
+    qqq_downtrend: "QQQ.C < QQQ.AVGC20 AND QQQ.AVGC20 < QQQ.AVGC50"
+    stress: "VIX.C > 20 OR ((SPY.C > SPY.AVGC20) + (QQQ.C > QQQ.AVGC20) + (IWM.C > IWM.AVGC20)) < 2"
+  activation: "qqq_downtrend AND stress"
+  outcomes:
+    active:   { size_multiplier: 1.0, allow_long: false, allow_short: true }
+    inactive: { size_multiplier: 0.0, allow_long: false, allow_short: false }
+  block_entries_if_unknown: true
+
+funnel:
+  stages:
+    - id: activation
+      kind: filter
+      all: ["QQQ.C < QQQ.AVGC20"]     # redondant avec le régime : garde la liste vide hors régime
+  levels:
+    prior_low: "L"                    # plus bas de D−1
+    swing_high_5: "MAXH5"
+
+entry:
+  triggers:
+    - type: daily_level_break
+      level: prior_low
+      side: below
+      after_minutes: 5
+      buffer_ticks: 1
+      require_fresh_cross: true
+  filters:
+    - "(stop - price) / ATR_D1 <= 2.5"
+  window: { first_minute: 5, last_minute_before_close: 30 }
+  initial_stop: { type: swing_high, level: swing_high_5, buffer_ticks: 1 }
+
+risk:
+  sizing: { type: risk_pct_equity, base_pct: 0.5, apply_regime_multiplier: false, cap_pct: 1.0 }
+  drawdown_ladder: { enabled: false }
+  exceptional_permission: { enabled: false }
+  tranches: { stops: [1.0], min_qty_for_tranches: 1 }
+  portfolio_caps: { gross_exposure_pct: 100, symbol_exposure_pct: 50, aggregate_stop_risk_pct: 3 }
+
+management:
+  rules:
+    - { type: partial_at_R, at_R: 2, pct_of_remaining: 30, once: true }
+    - { type: move_stops_to_be, after: partial_at_R }
+    - { type: trailing_atr, atr: ATR14, multiple: 2, reference: lowest_low_since_entry }
+    - { type: exit_on_close_condition, expression: "C > AVGC20", execute: next_open }
+    - { type: time_exit, sessions: 20, execute: next_open }
+
+account_rules:
+  enabled: false
+
+execution:
+  entry_order: { type: limit_after_trigger, band: "min(0.001 * trigger, 0.10 * D)", timeout_s: 5 }
+  slippage: { model: liquidity_tiers, tiers_bps: [[100000000, 5], [20000000, 10], [0, 20]], min_usd: 0.01 }
+  commission: { model: per_order, usd: 1.5 }
+  borrow_fee_annual_pct: 0.5
+  max_cost_to_risk: 0.20
+
+research:
+  benchmark: QQQ
+  initial_capital_usd: 10000
+  periods:
+    warmup_sessions: 252
+    exploration: { from: 2018-01-01, to: 2024-12-31 }
+    holdout:     { from: 2025-01-01, to: 2026-12-31 }
+  tunable:
+    - { path: "entry.filters[0]", values: ["(stop - price) / ATR_D1 <= 2.0", "(stop - price) / ATR_D1 <= 2.5", "(stop - price) / ATR_D1 <= 3.0"] }
+  max_trials: 10

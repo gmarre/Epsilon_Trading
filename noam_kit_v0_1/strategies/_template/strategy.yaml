@@ -1,0 +1,105 @@
+# Modèle de stratégie — format v1 (voir docs/STRATEGY_TEMPLATE.md)
+# Copier ce dossier en strategies/<id>/, remplir README.md (hypothèse) AVANT le premier backtest.
+# Toutes les sections sont présentes ; une section inutile garde `enabled: false`.
+
+meta:
+  schema_version: 1
+  id: my_strategy                    # = nom du dossier
+  name: "Nom lisible"
+  version: 0.1.0
+  status: draft                      # draft | backtested | validated | paper | live | archived
+  direction: long                    # long | short
+  scope: multi                       # multi | mono
+  timeframes: { selection: 1d, entry: 5m, decision_step: 1m }
+  hypothesis: >
+    Pourquoi cette stratégie devrait avoir un avantage, en 3 à 5 lignes.
+  sources: []
+
+universe:
+  type: us_equities
+  exchanges: [NYSE, NASDAQ]
+  security_types: [common, adr]
+  exclude: [etf, warrant, spac, otc, preferred]
+  price_min: 5
+  dollar_volume_min: 20000000
+  liquidity_window: 20
+
+regime:
+  enabled: true
+  type: rules
+  mode: count                        # count : on compte les conditions défavorables | activation : une expression ON/OFF
+  conditions:                        # conditions DÉFAVORABLES, évaluées à D−1 sauf mention
+    vix_high: "VIX.C > 20"
+    indices_weak: "(SPY.C > SPY.AVGC20) + (QQQ.C > QQQ.AVGC20) + (IWM.C > IWM.AVGC20) < 2"
+  outcomes:                          # nombre de conditions défavorables → effet
+    "0":  { size_multiplier: 1.0,  allow_long: true,  allow_short: false }
+    "1":  { size_multiplier: 0.5,  allow_long: true,  allow_short: false }
+    "2+": { size_multiplier: 0.25, allow_long: true,  allow_short: false }
+  block_entries_if_unknown: true
+
+funnel:
+  stages:
+    - id: discovery
+      kind: union
+      cadence: daily
+      branches:
+        - id: momentum
+          when: "rank_pct(PERF63) >= 90"
+          valid_sessions: 5
+    - id: structure
+      kind: filter
+      all:
+        - "C > AVGC50 AND AVGC50 > AVGC200"
+        - "ADR20 >= 4"
+      bonus: []
+    - id: rank
+      kind: rank
+      by: ["-PERF63", "instrument_id"]
+      max_size: 200
+  levels:
+    pivot: "MAXH20"
+
+entry:
+  triggers:
+    - type: level_breakout
+      level: pivot
+      after_minutes: 5
+      buffer_ticks: 1
+      require_fresh_cross: true
+  filters:
+    - "price > VWAP"
+  window: { first_minute: 5, last_minute_before_close: 30 }
+  initial_stop: { type: lod, buffer_ticks: 1 }
+
+risk:
+  sizing: { type: risk_pct_equity, base_pct: 1.0, apply_regime_multiplier: true, cap_pct: 2.5 }
+  drawdown_ladder: { enabled: false }
+  exceptional_permission: { enabled: false }
+  tranches: { stops: [1.0], min_qty_for_tranches: 1 }
+  portfolio_caps: { gross_exposure_pct: 100, symbol_exposure_pct: 20, aggregate_stop_risk_pct: 3 }
+
+management:
+  rules:
+    - { type: move_stops_to_be, at_R: 2 }
+    - { type: partial_at_R, at_R: 3, pct_of_remaining: 30, once: true }
+    - { type: exit_on_close_condition, expression: "C < AVGC20", execute: next_open }
+
+account_rules:
+  enabled: false                     # durcissements éventuels des hard rules globales
+
+execution:
+  entry_order: { type: limit_after_trigger, band: "min(0.001 * trigger, 0.10 * D)", timeout_s: 5 }
+  slippage: { model: liquidity_tiers, tiers_bps: [[100000000, 5], [20000000, 10], [0, 20]], min_usd: 0.01 }
+  commission: { model: per_order, usd: 1.5 }
+  borrow_fee_annual_pct: 0
+  max_cost_to_risk: 0.20
+
+research:
+  benchmark: SPY
+  initial_capital_usd: 10000
+  periods:
+    warmup_sessions: 252
+    exploration: { from: 2018-01-01, to: 2024-12-31 }
+    holdout:     { from: 2025-01-01, to: 2026-12-31 }
+  tunable: []
+  max_trials: 20

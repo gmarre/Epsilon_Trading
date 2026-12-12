@@ -1,0 +1,55 @@
+# Hard rules — règles de compte globales (décision D25 du 12/12/2026)
+# Appliquées avant chaque nouvelle entrée, en backtest comme en live, pour TOUTES les stratégies du compte.
+# Modifiables ici uniquement. Une stratégie peut les durcir (section account_rules), jamais les assouplir.
+
+schema_version: 1
+version: 1.0.0
+
+rules:
+  - id: HR-01
+    name: max_risky_trades
+    description: >
+      Au plus N trades risqués simultanés, ordres d'entrée réservés inclus. Un trade est risqué tant qu'au
+      moins une tranche détenue a un stop strictement sous le point d'entrée (long) ou n'a pas de protection
+      confirmée. Free trade = tous les stops confirmés >= entrée (BE inclus) : nombre illimité.
+      Sans slot libre, aucune nouvelle position. Le statut est recalculé à chaque remontée de stop.
+    enabled: true
+    params: { max_risky: 2, free_if_all_stops_at_or_above_entry: true }
+    spec_refs: [EXP-001]
+
+  - id: HR-02
+    name: max_new_positions_per_session
+    description: >
+      Au plus N nouvelles positions ouvertes par séance (New York). Compté dès la première exécution ;
+      une réentrée après clôture compte comme une nouvelle position.
+    enabled: true
+    params: { max_new: 3 }
+    spec_refs: [EXP-002]
+
+  - id: HR-03
+    name: macro_event_eve_blackout
+    description: >
+      Aucune nouvelle entrée pendant la séance précédant un événement macro majeur (FOMC, CPI, PCE,
+      Jackson Hole). Calendrier indisponible = entrées bloquées.
+    enabled: true
+    params: { events: [FOMC, CPI, PCE, JACKSON_HOLE], blackout: previous_session, block_event_day: false }
+    spec_refs: [EXP-003]
+
+  - id: HR-04
+    name: earnings_entry_blackout
+    description: >
+      Aucun achat si une annonce de résultats tombe dans les N jours calendaires (jour courant inclus).
+      Date inconnue = entrée bloquée. Non applicable aux ETF.
+    enabled: true
+    params: { days: 3, unknown_date_blocks: true }
+    spec_refs: [EXP-004]
+
+  - id: HR-05
+    name: earnings_hold_cushion
+    description: >
+      Position détenue à l'approche d'une annonce : conserver si et seulement si le gain latent depuis
+      l'entrée (en %) est >= K × ADR% (ADR de D−1). Sinon clôturer avant l'annonce, à la dernière fenêtre
+      de cotation qui la précède. Heure inconnue = traitée comme avant l'ouverture.
+    enabled: true
+    params: { adr_multiple: 3, review_minutes_before_close: 15, unknown_time: before_open }
+    spec_refs: [EXP-005]

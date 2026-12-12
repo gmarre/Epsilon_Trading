@@ -1,0 +1,118 @@
+# CLAUDE.md — NOAM, plateforme de backtest et d'automatisation en entonnoir
+
+Ce fichier est relu à chaque session. Il reste court : le détail est dans `docs/`.
+
+## Le projet en bref
+
+Application **web + mobile (Flutter)** avec un **backend Python** pour tester puis automatiser des stratégies de trading sur actions US (NYSE, Nasdaq), d'abord long breakout multi-tickers.
+
+Ce qui la distingue : **l'entonnoir**. L'univers entier (~6 000 titres) est filtré chaque jour en une liste actionnable courte (≤ quelques centaines), puis seuls ces titres sont surveillés en intraday (barres 1 et 5 min) pour l'entrée. Une stratégie est un **fichier YAML indépendant du moteur**, au format unique (voir `docs/STRATEGY_TEMPLATE.md`). La même stratégie passe du backtest au paper trading puis au réel IBKR sans changer de code.
+
+Le but n'est **pas** d'optimiser des paramètres : on apporte une stratégie et on vérifie sur ~10 ans si elle a un sens. Première stratégie : celle de Noam (`docs/NOAM_RULES.md`).
+
+## Phase en cours
+
+**P1 — backtest local.** Données sur le SSD externe du propriétaire (Windows). Pas de VPS, pas d'IBKR, pas de mobile. Suivre `docs/BACKLOG_P1.md` dans l'ordre.
+
+## Documents à lire selon la tâche
+
+| Besoin | Document |
+|---|---|
+| Architecture, flux de données, moteur en deux passes | `docs/ARCHITECTURE.md` |
+| Format des stratégies, blocs disponibles, langage d'expressions | `docs/STRATEGY_TEMPLATE.md` |
+| Règles de Noam (référence métier de la première stratégie) | `docs/NOAM_RULES.md` (à venir) |
+| Tâches, ordre, critères d'acceptation | `docs/BACKLOG_P1.md` |
+| Décisions du propriétaire (priment sur la SPEC) | `docs/reference/NOAM_Contexte_et_decisions.md` |
+| Spécification d'origine (76 exigences, cas V01–V22) | `docs/reference/Specification_Trading_Automatise_v1_0.md` |
+
+En cas de conflit : **décisions > NOAM_RULES > SPEC**. Si une règle de trading est ambiguë ou absente, **ne pas l'inventer** : la coder en paramètre, marquer `# TODO(RULE?): <question>` et la signaler dans le résumé de fin de tâche.
+
+## Règles d'or (non négociables)
+
+1. **Aucune fuite du futur.** Une décision à l'instant t n'utilise que des données disponibles à t (`available_at <= t`). Indicateurs daily d'entrée calculés sur D−1. LOD = plus bas connu jusqu'au signal. Fondamentaux à leur date de dépôt EDGAR. Univers point-in-time, radiés inclus.
+2. **Données brutes immuables.** `DATA_ROOT/raw/` n'est jamais modifié. Tout le reste est régénérable.
+3. **Stratégie ≠ moteur.** Aucune règle propre à une stratégie dans `engine/`. Les règles vivent dans le YAML et dans des blocs réutilisables (`strategy/blocks/`).
+4. **Hard rules toujours appliquées.** `config/hard_rules.yaml` est vérifié avant chaque entrée, en backtest comme en live. Une stratégie peut les durcir, jamais les assouplir.
+5. **Même code pour backtest et live.** Les blocs (entrée, gestion, sizing, garde-fous) sont des fonctions pures appelées par les deux runtimes.
+6. **Reproductibilité.** Chaque run enregistre : hash de la stratégie, commit git, version des données, paramètres, graine aléatoire. Rejouer un run donne le même résultat à l'octet près.
+7. **Période verrouillée.** Le moteur refuse de lancer un run sur la période verrouillée d'une stratégie sans le drapeau explicite `--unlock-holdout`, et journalise chaque déverrouillage.
+8. **Dépôt public.** Jamais de secret, clé API, identifiant ou numéro de compte IBKR, ni de donnée de marché dans git. Secrets dans `.env` (ignoré). Données sur `DATA_ROOT`.
+
+## Stack
+
+- **Backend** : Python 3.12, `uv` (workspace), Polars (calcul), DuckDB (requêtes sur Parquet), PyArrow, Pydantic v2 (modèles et schéma des stratégies), FastAPI + Uvicorn (API), SQLAlchemy 2 + Alembic sur SQLite (métadonnées, runs, jobs), Typer (CLI `noam`), `exchange_calendars` (calendrier NYSE), pytest + hypothesis, ruff, pyright.
+- **Pas de pandas** dans le cœur (interop seulement). Pas de Redis ni de Celery en P1.
+- **App** : Flutter 3 (web d'abord), Riverpod, go_router, dio, freezed/json_serializable, client API généré depuis l'OpenAPI du backend, Syncfusion (graphiques financiers et grilles, licence Community) — à confirmer en tâche P1-15.
+- **Live (P3)** : `ib_async`, IB Gateway + IBC sur un VPS Linux.
+
+## Arborescence
+
+```
+noam/
+├─ CLAUDE.md
+├─ config/            hard_rules.yaml, costs.yaml, settings par défaut
+├─ docs/              ARCHITECTURE, STRATEGY_TEMPLATE, NOAM_RULES, BACKLOG_P1, adr/, reference/
+├─ backend/
+│  ├─ pyproject.toml
+│  ├─ src/noam/
+│  │  ├─ core/        modèles communs (Bar, Candidate, Signal, Order, Fill, Trade, AccountState…), temps, ids
+│  │  ├─ data/        ingest/ (kit S1), base/ (Parquet), reference/ (univers PIT, splits), events/ (earnings, macro), fundamentals/
+│  │  ├─ features/    indicateurs + langage d'expressions (TC2000-like) → Polars, cache
+│  │  ├─ strategy/    schéma Pydantic, chargeur YAML, validation, registre de blocs, blocks/
+│  │  ├─ engine/      funnel (passe A), paths (passe B), portfolio (passe C), fills, costs
+│  │  ├─ guards/      hard rules, paliers DD, blocages earnings et macro
+│  │  ├─ research/    métriques, périodes, registre des runs, rapports (Monte Carlo en P2)
+│  │  ├─ api/         FastAPI, schémas, worker de jobs
+│  │  ├─ live/        (P3) adaptateurs IBKR, rapprochement, kill switch
+│  │  └─ cli.py
+│  └─ tests/          unit/, golden/ (cas SPEC V01–V22), causality/, e2e/
+├─ app/               Flutter (lib/features/<écran>/…)
+├─ strategies/        <id>/strategy.yaml + README.md (hypothèse) ; _template/ ; _drafts/
+└─ scripts/           utilitaires PowerShell (setup, lancement)
+```
+
+`DATA_ROOT` (SSD, hors dépôt) : `raw/`, `base/`, `features/`, `events/`, `runs/`, `db/noam.sqlite`, `logs/`.
+
+## Commandes
+
+```powershell
+# Backend (depuis backend/)
+uv sync
+uv run pytest -q                      # tous les tests
+uv run pytest tests/golden -q         # cas de référence de la SPEC
+uv run ruff check . ; uv run ruff format . ; uv run pyright
+uv run noam --help                    # CLI : data, funnel, backtest, runs, serve
+uv run noam serve                     # API sur http://127.0.0.1:8000 (+ worker de jobs)
+
+# App (depuis app/)
+flutter pub get
+dart run build_runner build -d
+flutter run -d chrome
+```
+
+## Conventions de code
+
+- Code, identifiants, commentaires et messages de commit en **anglais**. Docs et textes de l'interface en **français**.
+- Typage strict partout (`pyright` en mode strict sur `core`, `engine`, `guards`, `strategy`).
+- Temps : stockage en UTC (`datetime` tz-aware) ; logique de séance en `America/New_York` via le calendrier. Jamais de `datetime.now()` dans la logique : passer par l'horloge injectée (`Clock`).
+- Argent en `float64` USD dans les calculs vectorisés ; arrondis au cent seulement à l'exécution simulée. Quantités en entiers.
+- Les blocs de stratégie sont des fonctions ou classes **pures** : pas d'I/O, pas d'état global, entrées et sorties typées.
+- Chaque évaluation de règle renvoie `TRUE | FALSE | UNKNOWN | NOT_APPLICABLE` avec ses valeurs et seuils (journal explicable, EXE-007). `UNKNOWN` sur un filtre obligatoire bloque.
+- Fichiers Parquet : noms en `snake_case`, partitions Hive (`date=YYYY-MM-DD/`), schémas déclarés dans `data/base/schemas.py`.
+- Chemins avec `pathlib` (Windows). Aucun chemin absolu en dur : tout part de `settings.data_root`.
+
+## Tests obligatoires
+
+- Tout bloc de règle a des tests unitaires, avec les cas de vérification de la SPEC quand ils existent (`tests/golden/test_V01_or_causal.py`, etc.).
+- **Test de causalité** (invariant) : tronquer les données après une date T ne change aucune décision prise jusqu'à T.
+- **Test de rejeu** : deux runs identiques produisent des sorties identiques.
+- Données de test : petits jeux synthétiques dans `tests/fixtures/` ; jamais le SSD dans les tests unitaires (tests marqués `@pytest.mark.data` pour ceux qui lisent `DATA_ROOT`).
+
+## Manière de travailler
+
+1. Lire la tâche dans `docs/BACKLOG_P1.md` et les sections de doc citées.
+2. Proposer un plan court, puis implémenter par petits incréments testés.
+3. Lancer `pytest`, `ruff`, `pyright` avant de déclarer une tâche finie.
+4. Mettre à jour la doc concernée si un comportement change ; noter une décision technique structurante dans `docs/adr/NNNN-titre.md`.
+5. Finir par un résumé : ce qui est fait, ce qui reste, les `TODO(RULE?)` ouverts.
+6. Commits petits et atomiques, format Conventional Commits (`feat(engine): …`).

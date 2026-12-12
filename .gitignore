@@ -1,0 +1,30 @@
+# Données de marché locales (trop volumineuses, jamais dans git)
+/NOAM_DATA/
+
+# Secrets — dépôt public : rien de tout ça ne doit être versionné
+.env
+.env.*
+!.env.example
+config.env
+*.pem
+*.key
+**/ibkr_account*
+**/secrets/
+
+# Données (vivent sur DATA_ROOT, jamais dans git)
+*.parquet
+*.csv.gz
+*.sqlite
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Éditeurs et OS
+.idea/
+.DS_Store
+Thumbs.db

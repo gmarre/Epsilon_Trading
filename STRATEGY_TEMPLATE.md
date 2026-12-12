@@ -1,0 +1,247 @@
+# Format des stratégies — template v1
+
+Version 0.1 du 12/12/2026. Une stratégie est un dossier `strategies/<id>/` contenant :
+
+- `strategy.yaml` — la définition complète, au format ci-dessous ;
+- `README.md` — l'hypothèse en langage clair, écrite **avant** le premier backtest, et les sources ;
+- optionnellement `blocks.py` — des briques Python spécifiques quand une règle ne s'exprime pas avec les blocs standards.
+
+Le format est **indépendant du moteur** : la source de vérité est le modèle Pydantic `noam.strategy.schema.Strategy`, exporté en JSON Schema (`uv run noam strategy schema > strategy.schema.json`). N'importe quel outil peut lire et valider une stratégie avec ce schéma.
+
+Modèle de départ commenté : `strategies/_template/strategy.yaml`.
+
+## 1. Les dix sections (toujours présentes, dans cet ordre)
+
+| # | Clé YAML | Rôle | Moment d'évaluation |
+|---|---|---|---|
+| 0 | `meta` | Identité, version, sens, portée, hypothèse | — |
+| 1 | `universe` | Population de départ | Avant chaque séance (point-in-time) |
+| 2 | `regime` | Santé du marché : multiplicateur de taille et sens autorisés | D−1 + intraday |
+| 3 | `funnel` | Étages successifs de sélection → liste ACTIONNABLE | Après clôture (daily, weekly) |
+| 4 | `entry` | Déclencheur intraday ou daily, filtres de timing, stop initial | Séance suivante |
+| 5 | `risk` | Taille de position et plafonds du portefeuille | Avant chaque ordre |
+| 6 | `management` | Gestion du trade : stops, BE, partiels, sorties | Pendant la détention |
+| 7 | `account_rules` | Durcissements des hard rules pour cette stratégie | Avant chaque ordre |
+| 8 | `execution` | Ordres, slippage, commissions, emprunt | À chaque fill simulé ou réel |
+| 9 | `research` | Périodes, paramètres modifiables, nombre d'essais | Lancement des runs |
+
+Une section non utilisée est présente avec `enabled: false`, jamais omise : le fichier reste lisible et comparable d'une stratégie à l'autre.
+
+## 2. Détail des sections
+
+Les valeurs des exemples ci-dessous sont illustratives. Celles de la stratégie de Noam seront fixées dans `NOAM_RULES.md`.
+
+### 0. `meta`
+
+```yaml
+meta:
+  schema_version: 1
+  id: noam_breakout_long          # = nom du dossier, snake_case, stable
+  name: "NOAM — Breakout momentum long"
+  version: 1.0.0                  # semver ; toute modif de règle ou de seuil change la version
+  status: draft                   # draft | backtested | validated | paper | live | archived
+  direction: long                 # long | short
+  scope: multi                    # multi (entonnoir sur l'univers) | mono (liste fixe de symboles)
+  timeframes: { selection: 1d, entry: 5m, decision_step: 1m }
+  hypothesis: >                   # texte court : pourquoi ça devrait marcher, écrit avant de tester
+    ...
+  sources: [ "docs/NOAM_RULES.md" ]
+  notes: ""                       # facultatif : remarques libres (instrument réel, limites connues…)
+```
+
+### 1. `universe`
+
+- `type: us_equities` — `exchanges`, `security_types` (common, adr), `exclude` (etf, warrant, spac, otc), `price_min`, `dollar_volume_min`, `liquidity_window`.
+- `type: fixed_symbols` — pour les stratégies mono-ticker : `symbols: [QQQ]`.
+
+### 2. `regime`
+
+Calcule, pour chaque instant de décision, un **multiplicateur de taille** et les **sens autorisés**.
+
+- `type: noam_situational_awareness` — formule SA de la SPEC (section 14) ; paramètres : seuil VIX, proxys, extension, note.
+- `type: rules` — générique, deux modes :
+  - `mode: count` : des `conditions` défavorables nommées et une table `outcomes` qui associe leur nombre (`"0"`, `"1"`, `"2+"`) à `{ size_multiplier, allow_long, allow_short }` ;
+  - `mode: activation` : des `conditions` nommées, une expression `activation` qui les combine, et deux `outcomes` : `active` et `inactive`.
+- `block_entries_if_unknown: true` — une donnée de régime manquante bloque les entrées.
+
+### 3. `funnel`
+
+Liste ordonnée d'**étages**. Chaque étage reçoit la population de l'étage précédent.
+
+```yaml
+funnel:
+  stages:
+    - id: scans                    # étage de découverte : union de branches
+      kind: union                  # union = OU entre branches, ET à l'intérieur d'une branche
+      cadence: daily               # daily | weekly (calculé après la dernière séance de la semaine)
+      branches:
+        - id: momentum_6m
+          when: "rank_pct(PERF126) >= 90 AND C > 1"
+          valid_sessions: 5        # le titre reste candidat N séances sans réapparaître
+        - id: power_consolidation
+          when: "NR7 AND V > 90000"
+          valid_sessions: 1
+    - id: structure                # étage de filtre : toutes les conditions (ET)
+      kind: filter
+      all:
+        - "C > AVGC20 AND C > AVGC50 AND C > AVGC200"
+        - "AVGC20 > AVGC50 AND AVGC50 > AVGC200"
+        - "ADR20 >= 4"
+        - "EXT50 < 5"
+    - id: rank                     # étage de classement et de troncature
+      kind: rank
+      by: ["-QG_SCORE", "-MOM_RATING", "instrument_id"]
+      max_size: 300                # taille maximale de la liste ACTIONNABLE
+  levels:                          # niveaux figés à D−1 transmis à l'entrée
+    pivot: "base_high(5, 20, 15)"  # borne haute de la base la plus longue admissible
+```
+
+`bonus` (facultatif dans un étage `filter`) : conditions non éliminatoires qui ajoutent des points au classement.
+
+### 4. `entry`
+
+```yaml
+entry:
+  triggers:                        # OU entre déclencheurs ; un seul trade par symbole à la fois
+    - type: opening_range_breakout
+      or_minutes: 5
+      buffer_ticks: 1
+      above_level: pivot
+    - type: level_breakout
+      level: pivot
+      after_minutes: 5
+      require_fresh_cross: true    # pas de poursuite d'un prix déjà au-dessus
+  filters:                         # expressions intraday, toutes vraies au signal
+    - "price > VWAP"
+    - "rvol_ok(RVOL_DAY, minutes_since_open, MKT_CAP)"
+    - "(price - stop) / ATR_D1 <= 0.60"
+  window: { first_minute: 5, last_minute_before_close: 30 }
+  initial_stop: { type: lod, buffer_ticks: 1 }   # lod | atr_multiple | swing_high | swing_low | expression
+```
+
+`swing_high` et `swing_low` prennent un `level` figé par le funnel (ex. `MAXH5`). `daily_level_break` prend un `level` et un `side` (`above` ou `below`).
+
+Types de déclencheurs disponibles : `opening_range_breakout`, `level_breakout`, `opening_range_breakdown` (short), `level_breakdown` (short), `daily_next_open`, `daily_level_break` (stratégies daily, entrée sur cassure du plus haut ou plus bas de la veille).
+
+### 5. `risk`
+
+```yaml
+risk:
+  sizing: { type: risk_pct_equity, base_pct: 1.0, apply_regime_multiplier: true, cap_pct: 2.5 }
+  drawdown_ladder: { enabled: true, rates_pct: { START: 1, DD1: 0.5, DD2: 0.25, DD3: 0.125, DD4: 0.0625 },
+                     down_after_consecutive_losses: 2, down_after_loss_debt_R: 4,
+                     up_after_recovery_R: 6, up_min_wins: 3 }
+  exceptional_permission: { enabled: false }     # MM-009
+  tranches: { stops: [0.3333, 0.6667, 1.0], min_qty_for_tranches: 3 }
+  portfolio_caps: { gross_exposure_pct: 100, symbol_exposure_pct: 20, aggregate_stop_risk_pct: 3 }
+```
+
+### 6. `management`
+
+Liste ordonnée de règles ; l'ordre de priorité des événements simultanés suit EXE-005 (protections, earnings, tendance, J4, 3R, extensions).
+
+Règles disponibles :
+
+| Règle | Paramètres principaux |
+|---|---|
+| `move_stops_to_be` | `at_R` (seuil en R_prix) ou `after` (après une autre règle), `tranches` (lesquelles) |
+| `partial_at_R` | `at_R`, `pct_of_remaining`, `once` |
+| `review_on_day` | `day` (ex. 4 pour J4), `at` (fin de la première bougie 5 min), actions conditionnelles (TG-004) |
+| `partial_at_extension` | `levels` (ex. [8, 9, 10, 11]), `pct_of_remaining`, `from_day` |
+| `exit_on_close_condition` | `expression` daily évaluée à la clôture, `execute: next_open` |
+| `trailing_atr` | `atr`, `multiple`, `reference` (plus haut ou plus bas depuis l'entrée) |
+| `time_exit` | `sessions`, `execute` |
+
+Pour un short, les seuils en R se lisent à la baisse et les stops ne peuvent que descendre.
+
+### 7. `account_rules`
+
+Durcissements facultatifs des hard rules globales (`config/hard_rules.yaml`). Le validateur **rejette** toute valeur plus permissive. Exemple : `max_new_positions_per_session: 2`.
+
+### 8. `execution`
+
+```yaml
+execution:
+  entry_order: { type: limit_after_trigger, band: "min(0.001 * trigger, 0.10 * D)", timeout_s: 5 }
+  slippage: { model: liquidity_tiers, tiers_bps: [[100e6, 5], [20e6, 10], [0, 20]], min_usd: 0.01 }
+  commission: { model: per_order, usd: 1.5 }
+  borrow_fee_annual_pct: 0          # short uniquement
+  max_cost_to_risk: 0.20
+```
+
+### 9. `research`
+
+```yaml
+research:
+  benchmark: SPY
+  periods:
+    warmup_sessions: 252
+    exploration: { from: 2018-01-01, to: 2024-12-31 }
+    holdout:     { from: 2025-01-01, to: 2026-12-31 }   # verrouillée : run seulement avec --unlock-holdout
+  tunable:                          # seuls paramètres que l'on s'autorise à faire varier
+    - { path: "funnel.stages[1].all[3]", values: ["EXT50 < 4", "EXT50 < 5", "EXT50 < 6"] }
+  max_trials: 20
+  initial_capital_usd: 10000
+```
+
+## 3. Mono-ticker, multi-ticker, long et short
+
+- **Multi** : `universe.type: us_equities` + un `funnel` complet.
+- **Mono** : `universe.type: fixed_symbols` ; le `funnel` peut se réduire à un étage `filter` qui exprime la condition d'activation.
+- **Short** : `meta.direction: short`. Les blocs vérifient la cohérence (stop au-dessus de l'entrée, déclencheurs `*_breakdown`, frais d'emprunt). R_prix = stop − entrée.
+
+## 4. Langage d'expressions (style TC2000)
+
+Les conditions sont des chaînes compilées en expressions Polars. Elles sont évaluées pour chaque titre, sur la **dernière séance close** (D−1 pour une entrée en D).
+
+### Champs et décalages
+
+| Syntaxe | Sens |
+|---|---|
+| `O H L C V` | Open, High, Low, Close, Volume de la séance |
+| `C25` | Clôture il y a 25 séances (idem `H5`, `V1`…) |
+| `SPY.C`, `QQQ.AVGC20`, `VIX.C`… | Séries de référence : tout champ ou indicateur préfixé par le symbole |
+
+Un booléen vaut 1 ou 0 dans une addition : `(SPY.C > SPY.AVGC20) + (QQQ.C > QQQ.AVGC20)` compte les conditions vraies.
+
+### Indicateurs intégrés (D26, D27, DEC 01)
+
+| Syntaxe | Définition |
+|---|---|
+| `AVGC50`, `AVGV50`, `AVGH20`… | SMA du champ sur N séances |
+| `XAVGC21` | EMA sur N séances |
+| `MAXH252`, `MINL20` | Plus haut ou plus bas sur N séances (séance courante incluse) |
+| `ATR14` | SMA du True Range sur 14 séances |
+| `ADR20` | Moyenne de 100 × (H/L − 1) sur 20 séances, en % |
+| `RSI14` | RSI de Wilder |
+| `PERF126` | 100 × (C / C126 − 1) |
+| `RSL` | C / SPY.C ; `RS25` = 100 × (RSL / RSL25 − 1) |
+| `EXT50` | ((C − AVGC50)/AVGC50 × 100) / ((ATR14/C) × 100) |
+| `DVOL20` | Moyenne de C × V sur 20 séances |
+| `NR7` | Amplitude H − L strictement la plus faible des 7 dernières séances |
+| `MKT_CAP` | Capitalisation connue à la date (P2 ; inconnue → filtres concernés en `UNKNOWN`) |
+| `MOM_RATING` | Percentile sur l'univers de la moyenne de PERF21, PERF63, PERF126 (MOM-002) |
+| `QG_SCORE` | Moyenne Quality / Growth (P2) ; inconnu → 50 pour le classement seulement (FON-009) |
+
+### Fonctions
+
+`sma(x, n)`, `ema(x, n)`, `ref(x, n)`, `max(x, n)`, `min(x, n)`, `slope(x, n)` = x / ref(x, n) − 1, `rank_pct(x)` (percentile sur l'univers du jour), `count(cond, n)`, `base_high(min_len, max_len, max_range_pct)`, `base_low(...)`.
+
+### Opérateurs
+
+`+ - * /`, `> >= < <= == !=`, `AND OR NOT`, parenthèses. Comparaisons strictes par défaut, comme dans la SPEC.
+
+### Espace intraday (filtres d'entrée uniquement)
+
+`price`, `VWAP`, `RVOL_DAY`, `OR_HIGH`, `OR_LOW`, `LOD`, `HOD`, `minutes_since_open`, `gap_pct`, `stop`, `ATR_D1`, `ADR_D1`, plus les niveaux figés du funnel (`pivot`…). Le validateur interdit ces noms dans les étages daily (anti fuite du futur).
+
+## 5. Règles de validation
+
+`uv run noam strategy validate strategies/<id>` vérifie :
+
+1. Le YAML respecte le schéma ; les dix sections sont présentes.
+2. Toutes les expressions se compilent et ne référencent que des champs connus, dans le bon espace (daily ou intraday).
+3. Cohérence du sens (long/short) entre déclencheurs, stop initial et gestion.
+4. `account_rules` n'assouplit aucune hard rule.
+5. Les périodes `research` ne se chevauchent pas ; l'échauffement couvre la plus longue fenêtre utilisée.
+6. `meta.version` a changé si le contenu a changé depuis le dernier run enregistré (comparaison des hashes).

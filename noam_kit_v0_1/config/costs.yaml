@@ -1,0 +1,23 @@
+# Profil de coûts par défaut (décisions D21 et D24). Une stratégie peut le surcharger dans sa section `execution`.
+schema_version: 1
+id: ibkr_default_2026_12
+currency: USD
+
+commission:
+  model: per_order          # chaque ordre exécuté, y compris chaque sortie partielle
+  usd: 1.5
+
+slippage:
+  model: liquidity_tiers    # palier choisi selon le dollar-volume moyen sur 20 séances (DVOL20)
+  tiers_bps:                # [seuil inférieur de DVOL20 en USD, slippage en points de base]
+    - [100000000, 5]
+    - [20000000, 10]
+    - [0, 20]
+  min_usd: 0.01
+  gap_fill: open            # stop franchi en gap : exécution à l'ouverture
+  same_bar_ambiguity: adverse
+
+borrow:
+  default_annual_pct: 0.5   # short uniquement
+
+stress_multipliers: [1, 2, 3]   # contrôles de robustesse (slippage et commissions)
