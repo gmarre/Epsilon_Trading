@@ -31,3 +31,32 @@ def test_universe_has_no_etf_test_symbol_or_otc() -> None:
     tickers = set(members["ticker"].to_list())
     assert not tickers & {"SPY", "QQQ", "IWM", "ATEST.G", "ZXZZT", "ZVZZT"}
     assert members.filter(pl.col("ticker").str.contains(r"\.WS|\.U$")).height == 0
+
+
+def test_successor_reorganisations_keep_one_instrument() -> None:
+    root = get_settings().data_root
+    for ticker, before, after in (
+        ("ODP", date(2020, 7, 30), date(2020, 8, 3)),  # holding reorganisation, same CIK
+        ("XRX", date(2019, 7, 31), date(2019, 8, 2)),  # holding with the same name
+        ("CLDX", date(2019, 2, 8), date(2019, 2, 12)),  # 1:15 reverse split, new FIGI
+    ):
+        ids = {
+            universe(root, day).filter(pl.col("ticker") == ticker)["instrument_id"].item()
+            for day in (before, after)
+        }
+        assert len(ids) == 1, ticker
+    whiting = [
+        universe(root, day).filter(pl.col("ticker") == "WLL")["instrument_id"].item()
+        for day in (date(2020, 3, 2), date(2020, 10, 1))
+    ]
+    assert whiting[0] != whiting[1]  # bankruptcy emergence of 2020: not linked
+
+
+def test_hei_split_dated_off_by_massive_is_applied_on_the_jump() -> None:
+    from noam.data.reference.build import reference_dir
+
+    splits = pl.read_parquet(reference_dir(get_settings().data_root) / "splits.parquet")
+    hei = splits.filter(
+        (pl.col("ticker") == "HEI") & (pl.col("execution_date") == date(2018, 1, 2))
+    )
+    assert hei.select("status", "session", "offset").row(0) == ("validated", date(2018, 1, 18), 11)
