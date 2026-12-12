@@ -28,3 +28,23 @@ __pycache__/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Sorties locales (normalement sur DATA_ROOT)
+/runs/
+/logs/
+
+# Python (compléments)
+.mypy_cache/
+.pyright/
+build/
+dist/
+*.egg-info/
+
+# Flutter
+app/.dart_tool/
+app/build/
+app/.flutter-plugins
+app/.flutter-plugins-dependencies
+
+# Exception : petits jeux synthétiques de test (doit rester après *.parquet)
+!backend/tests/fixtures/**/*.parquet
