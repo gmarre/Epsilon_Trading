@@ -68,6 +68,8 @@ DATA_ROOT/
 - **Splits** (ADR 0009) : rattachés à l'instrument et contrôlés contre les prix bruts ; les indicateurs à la date t utilisent prix ajusté × F(s) / F(t), donc seulement les splits connus à t.
 - **Séance normale** (ADR 0007) : `minute` ne garde que [ouverture, clôture] XNYS, clôture incluse. La barre de clôture (`is_close_bar`, enchère + after-hours de la minute) est stockée mais exclue des signaux et des déclenchements de stop intraday (D45).
 - **Source du daily** (D44) : `day_aggs` jusqu'au 2026-12-04 (OHLC de séance, clôture officielle) ; reconstruction depuis la minute à partir du 2026-12-07 (Massive y inclut la session overnight), colonne `source`.
+- **Calendrier** : `noam.core.calendar.xnys()` (sessions, ouverture et clôture en UTC, séances écourtées, `previous_session`, `minutes_since_open`), chargé une fois depuis `exchange_calendars`, est la seule source des séances pour les données, le moteur et le live.
+- **Marché** (P1-04) : `base/market/vix.parquet` (CBOE, séances XNYS) et `proxies.parquet` (SPY, QQQ, IWM, ETF sectoriels SPDR, depuis `daily_adj`), sans trou sur 2017–2026.
 - **Deux volumes** (D45) : `volume` (V, consolidé sur la journée) pour les scans, AVGVn et le volume en dollars ; `volume_rth` (V_RTH, somme minute de séance, barre de 16:00 et enchère de clôture comprises) pour le dénominateur du RVOL.
 
 ### 2.3 Événements

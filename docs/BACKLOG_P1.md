@@ -34,7 +34,8 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - **Acceptation** : un titre radié en 2019 apparaît dans l'univers de 2018 et plus en 2020 ; un split 2:1 rend la série ajustée continue ; tests sur fixtures ; titres de l'univers par année (min / médiane / max par séance) ; 10 contrôles manuels (5 grandes capitalisations, 2 ADR, 1 radié, 1 symbole changé, 1 ETF exclu) ; continuité ajustée d'AAPL 4:1, TSLA 3:1, NVDA 10:1 et d'un regroupement (`tests/data/test_reference_real.py`).
 
 ### P1-04 Marché et calendrier 🟢
-- SPY, QQQ, IWM, ETF sectoriels (depuis les day aggs) ; VIX (CBOE) ; calendrier NYSE (`exchange_calendars`, séances écourtées).
+- SPY, QQQ, IWM, ETF sectoriels SPDR (depuis `daily_adj`) ; VIX (CBOE, fichier déjà dans `raw/cboe/`) ; calendrier NYSE (`noam.core.calendar`, `exchange_calendars`, séances écourtées).
+- Commande : `noam data build-market` (`base/market/vix.parquet`, `proxies.parquet`, contrôle des trous contre le calendrier).
 - **Acceptation** : série VIX et proxys sans trou sur 10 ans ; `is_session`, `previous_session`, `minutes_since_open` testés (dont une séance écourtée).
 
 ### P1-05 Événements 🟢
