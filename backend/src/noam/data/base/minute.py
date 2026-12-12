@@ -154,8 +154,15 @@ def _metadata(
     }
 
 
-def write_partition(table: pa.Table, destination: Path, metadata: dict[str, str]) -> None:
-    """Write through `part.parquet.tmp`, then atomic rename."""
+def write_partition(
+    table: pa.Table,
+    destination: Path,
+    metadata: dict[str, str],
+    *,
+    row_group_size: int = MINUTE_ROW_GROUP_SIZE,
+    dictionary_columns: Sequence[str] = ("ticker",),
+) -> None:
+    """Write through `part.parquet.tmp` (zstd, statistics, page index), then atomic rename."""
     destination.parent.mkdir(parents=True, exist_ok=True)
     tmp = destination.with_name(destination.name + TMP_SUFFIX)
     schema = table.schema.with_metadata(metadata)
@@ -163,13 +170,11 @@ def write_partition(table: pa.Table, destination: Path, metadata: dict[str, str]
         tmp,
         schema,
         compression="zstd",
-        use_dictionary=["ticker"],  # pyright: ignore[reportArgumentType]
+        use_dictionary=list(dictionary_columns),  # pyright: ignore[reportArgumentType]
         write_statistics=True,
         write_page_index=True,
     ) as writer:
-        writer.write_table(
-            table.replace_schema_metadata(metadata), row_group_size=MINUTE_ROW_GROUP_SIZE
-        )
+        writer.write_table(table.replace_schema_metadata(metadata), row_group_size=row_group_size)
     tmp.replace(destination)
 
 
@@ -307,3 +312,12 @@ def build_minute(
             f"{sum(r.rows for r in converted):,}",
         )
     return summary
+
+
+def read_minute_bars(data_root: Path, session: date, tickers: Sequence[str]) -> pa.Table:
+    """Regular-session minute bars of `tickers` for one session (row-group pruning on ticker)."""
+    import pyarrow.dataset as ds
+
+    dataset = ds.dataset(minute_partition(data_root, session), format="parquet")
+    wanted = pa.array(sorted(set(tickers)), type=pa.string())
+    return dataset.to_table(filter=ds.field("ticker").isin(wanted))

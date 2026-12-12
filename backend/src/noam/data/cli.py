@@ -340,3 +340,52 @@ def compare_daily_cmd(
     path.write_text(text, encoding="utf-8")
     with pl.Config(tbl_width_chars=200):
         typer.echo("\n" + text + f"\n\nRapport enregistré : {path}")
+
+
+@data_app.command("build-daily", cls=FrenchCommand)
+def build_daily_cmd(
+    from_year: int | None = typer.Option(
+        None, "--from-year", help="Première année (défaut : année de data_start_date)."
+    ),
+    to_year: int | None = typer.Option(
+        None, "--to-year", help="Dernière année (défaut : année en cours)."
+    ),
+    workers: int = typer.Option(3, "--workers", min=1, help="Processus en parallèle (RAM !)."),
+    force: bool = typer.Option(False, "--force", help="Refait aussi les années à jour."),
+) -> None:
+    """Construit base/daily_raw (une partition par année) depuis day_aggs et base/minute."""
+    from noam.data.base.daily_raw import build_daily_raw
+    from noam.data.base.report import render_base_report
+
+    settings = _settings()
+    layout = _layout(settings)
+    clock = clock_factory()
+    first = from_year if from_year is not None else settings.data_start_date.year
+    last = to_year if to_year is not None else clock.now().year
+    if last < first:
+        fail("--to-year est avant --from-year.")
+    try:
+        with run_logger("data_build_daily", layout.logs_dir, clock) as log:
+            results = build_daily_raw(
+                settings.data_root,
+                list(range(first, last + 1)),
+                workers=workers,
+                force=force,
+                log=log,
+            )
+            report = render_base_report(settings.data_root)
+            for line in report.splitlines():
+                log.info("%s", line)
+    except KeyboardInterrupt:
+        fail("interrompu. Relance la même commande : les années à jour seront sautées.", 130)
+    failed = any(r.status == "error" or r.missing for r in results)
+    raise typer.Exit(code=1 if failed else 0)
+
+
+@data_app.command("base-report", cls=FrenchCommand)
+def base_report_cmd() -> None:
+    """Rapport par année de base/minute et base/daily_raw (lecture seule)."""
+    from noam.data.base.report import render_base_report
+
+    settings = _settings()
+    typer.echo(render_base_report(settings.data_root))

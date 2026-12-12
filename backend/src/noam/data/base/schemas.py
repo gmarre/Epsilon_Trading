@@ -43,3 +43,32 @@ RAW_AGG_COLUMN_TYPES: dict[str, pa.DataType] = {
 
 # Key-value metadata stored in every partition footer (self-describing partitions).
 META_PREFIX = "noam."
+
+# --- base/daily_raw/year=YYYY/part.parquet --------------------------------------------------
+# One row per (session, ticker), unadjusted, sorted by session then ticker (D44, D45).
+# - source "day_aggs" (sessions up to 2026-12-04): open, high, low, close and volume are
+#   Massive day_aggs: regular-session OHLC with the official close, volume consolidated
+#   over the whole day.
+# - source "minute" (from 2026-12-07, Massive day bars include the overnight session):
+#   rebuilt from base/minute: open = first regular-session bar, high/low = bars before the
+#   close bar, close = open of the close bar (closing auction) or else the last close
+#   before it, volume = all raw minute bars 04:00-20:00 (under-estimates the consolidated
+#   volume by about 7-17 %).
+# - volume_rth: sum of base/minute volumes (regular session); null when the ticker has no
+#   regular-session minute bar. n_bars: number of those bars.
+DAILY_RAW_SCHEMA_VERSION = 1
+DAILY_RAW_SCHEMA = pa.schema(
+    [
+        pa.field("session", pa.date32(), nullable=False),
+        pa.field("ticker", pa.dictionary(pa.int32(), pa.string()), nullable=False),
+        pa.field("open", pa.float64(), nullable=False),
+        pa.field("high", pa.float64(), nullable=False),
+        pa.field("low", pa.float64(), nullable=False),
+        pa.field("close", pa.float64(), nullable=False),
+        pa.field("volume", pa.float64(), nullable=False),  # V, consolidated (D45)
+        pa.field("volume_rth", pa.float64(), nullable=True),  # V_RTH (D45)
+        pa.field("n_bars", pa.int32(), nullable=False),
+        pa.field("source", pa.dictionary(pa.int32(), pa.string()), nullable=False),
+    ]
+)
+DAILY_RAW_ROW_GROUP_SIZE = 100_000
