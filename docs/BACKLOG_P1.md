@@ -78,6 +78,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 ### P1-11 Portefeuille (passe C) 🟡
 - Régime intraday (SA, terme Holdings), hard rules HR-01 à HR-05, sizing (taux × SA × palier, plafonds), tranches entières (MM-006), coûts (D21), cash et exposition, R_monétaire et r (MM-008), paliers DD (MM-004), MM-009 (désactivée par défaut), splits sur positions.
 - Journal des décisions (motif de chaque refus).
+- Earnings (ADR 0010) : HR-04 avec `unknown_date_blocks: false` (D52), trades d'un titre sans date connue marqués `earnings_unknown` et rapportés à part, variante `true` comparée ; HR-05 avec `intraday_filing: before_open` (D53). HR-03 lit `events/macro_calendar.csv` (ADR 0011) ; calendrier absent = entrées bloquées.
 - **Acceptation** : cas V02, V10, V11, V12, V13, V16, V17, V18, V20 ; rejeu identique.
 
 ### P1-12 Mode de référence et équivalence 🟢
