@@ -14,11 +14,20 @@ from noam.cli_support import FrenchCommand, fail, new_app, settings_error_messag
 from noam.core.clock import Clock, SystemClock
 from noam.data.ingest.errors import ConfigurationError, IngestError
 from noam.data.ingest.flatfiles import run_flatfiles
+from noam.data.ingest.free_sources import (
+    CBOE_USER_AGENT,
+    SEC_USER_AGENT_HINT,
+    run_free_sources,
+)
+from noam.data.ingest.http import HttpClient, RequestsHttp
 from noam.data.ingest.integrity import run_integrity
 from noam.data.ingest.layout import DATASETS, Dataset, RawLayout
 from noam.data.ingest.objectstore import ObjectStore, S3ObjectStore
+from noam.data.ingest.reference import run_reference
 from noam.data.ingest.runlog import run_logger
 from noam.settings import Settings, get_settings
+
+MASSIVE_USER_AGENT = "NOAM/0.1"
 
 data_app = new_app("Données : téléchargement, vérification, base Parquet (P1-01 à P1-05).")
 
@@ -81,6 +90,8 @@ def verify(
 
 class SourceChoice(StrEnum):
     flatfiles = "flatfiles"
+    reference = "reference"
+    free = "free"
     all = "all"
 
 
@@ -104,8 +115,30 @@ def make_object_store(settings: Settings) -> ObjectStore:
     )
 
 
+def make_massive_http(settings: Settings) -> HttpClient:
+    """Massive REST client; ConfigurationError if the API key is missing."""
+    if settings.massive_api_key is None:
+        raise ConfigurationError("clé manquante dans .env : MASSIVE_API_KEY")
+    return RequestsHttp(user_agent=MASSIVE_USER_AGENT, bearer=settings.massive_api_key)
+
+
+def make_sec_http(settings: Settings) -> HttpClient:
+    """SEC EDGAR client; ConfigurationError if the user agent has no e-mail."""
+    agent = settings.sec_user_agent
+    if agent is None or "@" not in agent.get_secret_value():
+        raise ConfigurationError(SEC_USER_AGENT_HINT)
+    return RequestsHttp(user_agent=agent)
+
+
+def make_cboe_http(_settings: Settings) -> HttpClient:
+    return RequestsHttp(user_agent=CBOE_USER_AGENT)
+
+
 # Factories replaced in tests (no network).
 object_store_factory: Callable[[Settings], ObjectStore] = make_object_store
+massive_http_factory: Callable[[Settings], HttpClient] = make_massive_http
+sec_http_factory: Callable[[Settings], HttpClient] = make_sec_http
+cboe_http_factory: Callable[[Settings], HttpClient] = make_cboe_http
 clock_factory: Callable[[], Clock] = SystemClock
 
 
@@ -139,6 +172,10 @@ def download(
     repair: bool = typer.Option(
         False, "--repair", help="Remplace les fichiers dont la taille diffère de la source."
     ),
+    no_snapshots: bool = typer.Option(
+        False, "--no-snapshots", help="Référentiel : sans les instantanés mensuels."
+    ),
+    no_sec: bool = typer.Option(False, "--no-sec", help="Sources gratuites : sans la SEC."),
 ) -> None:
     """Télécharge les données brutes manquantes (idempotent, reprend là où il s'est arrêté)."""
     settings = _settings()
@@ -154,6 +191,7 @@ def download(
         with run_logger("data_download", logs_dir, clock) as log:
             if simulation:
                 log.info("SIMULATION : lecture seule, rien ne sera téléchargé ni écrit.")
+            today = clock.now().astimezone().date()
             if source in (SourceChoice.flatfiles, SourceChoice.all):
                 store = object_store_factory(settings)
                 ok &= run_flatfiles(
@@ -168,6 +206,27 @@ def download(
                     clock=clock,
                     log=log,
                     bucket_label=settings.massive_s3_bucket,
+                )
+            if source in (SourceChoice.reference, SourceChoice.all):
+                ok &= run_reference(
+                    layout,
+                    None if simulation else massive_http_factory(settings),
+                    api_base=settings.massive_api_base,
+                    today=today,
+                    start=start_date,
+                    snapshots=not no_snapshots,
+                    simulation=simulation,
+                    log=log,
+                )
+            if source in (SourceChoice.free, SourceChoice.all):
+                ok &= run_free_sources(
+                    layout,
+                    cboe_http=None if simulation else cboe_http_factory(settings),
+                    sec_http=None if simulation or no_sec else sec_http_factory(settings),
+                    today=today,
+                    include_sec=not no_sec,
+                    simulation=simulation,
+                    log=log,
                 )
             log.info(
                 "TERMINÉ %s.%s",

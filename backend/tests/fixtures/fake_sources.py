@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
+from typing import Any
 
 from noam.data.ingest.errors import (
     MASSIVE_AUTH_HINT,
@@ -11,6 +12,7 @@ from noam.data.ingest.errors import (
     AccessDeniedError,
     AuthenticationError,
 )
+from noam.data.ingest.http import HttpStatusError
 
 
 class FakeObjectStore:
@@ -71,3 +73,49 @@ class FakeObjectStore:
         if key in self.wrong_size:
             payload = payload[:-1]
         destination.write_bytes(payload)
+
+
+class FakeHttp:
+    """HttpClient fake: JSON handler, downloadable files and probe statuses by URL."""
+
+    def __init__(
+        self,
+        *,
+        json_handler: Callable[[str, Mapping[str, str | int] | None], Any] | None = None,
+        files: dict[str, bytes] | None = None,
+        statuses: dict[str, int] | None = None,
+        expected_sizes: dict[str, int] | None = None,
+    ) -> None:
+        self.json_handler = json_handler
+        self.files = files or {}
+        self.statuses = statuses or {}
+        self.expected_sizes = expected_sizes or {}
+        self.json_calls: list[tuple[str, dict[str, str | int] | None]] = []
+        self.downloads: list[str] = []
+
+    def get_json(self, url: str, params: Mapping[str, str | int] | None = None) -> Any:
+        self.json_calls.append((url, dict(params) if params is not None else None))
+        status = self.statuses.get(url, 200)
+        if status >= 400:
+            raise HttpStatusError(status, url)
+        assert self.json_handler is not None
+        return self.json_handler(url, params)
+
+    def probe(self, url: str, params: Mapping[str, str | int] | None = None) -> int:
+        return self.statuses.get(url, 200)
+
+    def download(
+        self,
+        url: str,
+        destination: Path,
+        progress: Callable[[int, int], None] | None = None,
+    ) -> tuple[int, int]:
+        status = self.statuses.get(url, 200)
+        if status >= 400:
+            raise HttpStatusError(status, url)
+        self.downloads.append(url)
+        payload = self.files[url]
+        destination.write_bytes(payload)
+        if progress is not None:
+            progress(len(payload), self.expected_sizes.get(url, len(payload)))
+        return len(payload), self.expected_sizes.get(url, len(payload))

@@ -130,3 +130,25 @@ def test_download_rejects_bad_dates(isolated_settings: Path, fake_store: FakeObj
     )
     assert result.exit_code == 1
     assert "--start doit être une date AAAA-MM-JJ" in result.output
+
+
+def test_download_all_simulation_touches_no_network_for_reference_and_free(
+    isolated_settings: Path, fake_store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_http(_settings: object) -> object:
+        raise AssertionError("no HTTP client may be built in simulation")
+
+    for name in ("massive_http_factory", "sec_http_factory", "cboe_http_factory"):
+        monkeypatch.setattr(data_cli, name, no_http)
+    result = runner.invoke(app, ["data", "download", "--source", "all", "--simulation"])
+    assert result.exit_code == 0, result.output
+    assert "Référentiel Massive :" in result.output
+    assert "Sources gratuites : 4 fichiers prévus" in result.output
+    assert list(isolated_settings.iterdir()) == []
+
+
+def test_download_free_without_sec_user_agent_is_a_clean_error(isolated_settings: Path) -> None:
+    result = runner.invoke(app, ["data", "download", "--source", "free"])
+    assert result.exit_code == 1
+    assert "SEC_USER_AGENT doit contenir ton nom et ton e-mail" in result.output
+    assert "Traceback" not in result.output
