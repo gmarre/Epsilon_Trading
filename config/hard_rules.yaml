@@ -39,9 +39,10 @@ rules:
     name: earnings_entry_blackout
     description: >
       Aucun achat si une annonce de résultats tombe dans les N jours calendaires (jour courant inclus).
-      Date inconnue = entrée bloquée. Non applicable aux ETF.
+      Titre sans date d'annonce connue : entrée NON bloquée, trade marqué earnings_unknown (D52) ;
+      variante unknown_date_blocks: true pour comparaison. Non applicable aux ETF.
     enabled: true
-    params: { days: 3, unknown_date_blocks: true }
+    params: { days: 3, unknown_date_blocks: false }
     spec_refs: [EXP-004]
 
   - id: HR-05
@@ -49,7 +50,7 @@ rules:
     description: >
       Position détenue à l'approche d'une annonce : conserver si et seulement si le gain latent depuis
       l'entrée (en %) est >= K × ADR% (ADR de D−1). Sinon clôturer avant l'annonce, à la dernière fenêtre
-      de cotation qui la précède. Heure inconnue = traitée comme avant l'ouverture.
+      de cotation qui la précède. Heure inconnue ou dépôt pendant la séance = traité comme avant l'ouverture (D53).
     enabled: true
-    params: { adr_multiple: 3, review_minutes_before_close: 15, unknown_time: before_open }
+    params: { adr_multiple: 3, review_minutes_before_close: 15, unknown_time: before_open, intraday_filing: before_open }
     spec_refs: [EXP-005]
