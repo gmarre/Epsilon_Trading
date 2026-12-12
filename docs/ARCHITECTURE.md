@@ -41,14 +41,14 @@ DATA_ROOT/
   raw/                         immuable (ajout seul), produit par noam data download (ex-kit S1)
     massive/day_aggs_v1/AAAA/MM/AAAA-MM-JJ.csv.gz
     massive/minute_aggs_v1/AAAA/MM/AAAA-MM-JJ.csv.gz
-    massive/reference/         tickers (actifs, radiés, instantanés mensuels), types, splits
+    massive/reference/         tickers (actifs, radiés, instantanés mensuels), types, splits ; api_AAAA-MM-JJ/ (détails, événements, dividendes)
     cboe/                      VIX
     sec/                       companyfacts, submissions
   base/                        régénérable depuis raw/
     daily_raw/   year=AAAA/part.parquet        OHLC bruts de séance normale, V consolidé, V_RTH, source (ADR 0007)
-    daily_adj/   year=AAAA/part.parquet        ajustés des splits (séries analytiques)
+    daily_adj/   year=AAAA/part.parquet        par instrument_id, ajustés des splits à l'échelle de la dernière séance, facteur F(s) (ADR 0009)
     minute/      date=AAAA-MM-JJ/part.parquet  barres 1 min de séance normale, 16:00 incluse (is_close_bar), triées par ticker
-    reference/   instruments.parquet, listings.parquet (intervalles de cotation datés), splits.parquet
+    reference/   instruments, listings (intervalles de cotation datés), splits (contrôlés), sic ; universe/year=AAAA/ (MAR-001, ADR 0008)
     market/      vix.parquet, proxies.parquet (SPY, QQQ, IWM, ETF sectoriels)
   events/        earnings.parquet (EDGAR 8-K 2.02), macro_calendar.csv (FOMC, CPI, PCE, Jackson Hole)
   fundamentals/  facts_pit.parquet (P2)
@@ -63,8 +63,9 @@ DATA_ROOT/
 - **Daily** : tout le marché, ~6 000 titres × ~2 500 séances ≈ 15 M lignes. Tient en mémoire avec Polars (1 à 2 Go).
 - **Minute** : partitionné **par date**, un fichier par séance, **trié par ticker** avec des row groups de ~50 000 lignes. Lire les 200 candidats d'une séance = une lecture filtrée (pushdown des statistiques de row group). Les barres 5 min sont dérivées à la volée (ou mises en cache par run).
 - **Prix** : on conserve les bruts. Les indicateurs utilisent `daily_adj`. La simulation utilise les prix bruts négociables et applique les splits aux positions détenues (EXE-006) : c'est ce qui se passe en réel.
-- **Identifiant stable** : `instrument_id` interne, relié au FIGI/CIK et aux symboles datés. Un changement de symbole ne casse pas l'historique.
-- **Univers point-in-time** : `universe(date)` renvoie les instruments cotés ce jour-là (radiés inclus jusqu'à leur radiation), filtrés par type (actions ordinaires + ADR, D13).
+- **Identifiant stable** (ADR 0008) : `instrument_id` interne, ancré sur le FIGI de classe, sinon le FIGI composite, sinon le CIK, relié aux symboles datés. Un changement de symbole ne casse pas l'historique ; un symbole réutilisé par une autre société devient un autre instrument.
+- **Univers point-in-time** (ADR 0008) : `universe(date)` renvoie les instruments cotés ce jour-là (radiés inclus jusqu'à leur dernière séance), NYSE et Nasdaq, actions ordinaires (CS, OS) et ADR (ADRC, NYRS, GDR), hors symboles de test et SPAC (heuristique).
+- **Splits** (ADR 0009) : rattachés à l'instrument et contrôlés contre les prix bruts ; les indicateurs à la date t utilisent prix ajusté × F(s) / F(t), donc seulement les splits connus à t.
 - **Séance normale** (ADR 0007) : `minute` ne garde que [ouverture, clôture] XNYS, clôture incluse. La barre de clôture (`is_close_bar`, enchère + after-hours de la minute) est stockée mais exclue des signaux et des déclenchements de stop intraday (D45).
 - **Source du daily** (D44) : `day_aggs` jusqu'au 2026-12-04 (OHLC de séance, clôture officielle) ; reconstruction depuis la minute à partir du 2026-12-07 (Massive y inclut la session overnight), colonne `source`.
 - **Deux volumes** (D45) : `volume` (V, consolidé sur la journée) pour les scans, AVGVn et le volume en dollars ; `volume_rth` (V_RTH, somme minute de séance, barre de 16:00 et enchère de clôture comprises) pour le dénominateur du RVOL.

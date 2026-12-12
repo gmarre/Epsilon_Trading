@@ -85,8 +85,10 @@ uv run noam data build-minute --from 2017-01-03 --to 2026-12-11   # base/minute 
 uv run noam data build-daily                                      # base/daily_raw, une partition par année
 uv run noam data base-report                                      # rapport par année (lecture seule)
 uv run noam data compare-daily --month 2018-01 --month 2026-11    # contrôle day_aggs / minute (étape B)
+uv run noam data build-reference                                  # base/reference et base/daily_adj (P1-03)
 ```
 
 - `build-minute` : séance normale seulement, [ouverture, clôture] XNYS incluse (391 barres, 211 un jour écourté) ; la barre de clôture est marquée `is_close_bar`. `--workers 3` par défaut (7,3 Go de RAM) ; une partition valide (même fichier source, même taille, même version de schéma) est sautée ; `--force` refait tout.
 - `build-daily` : O, H, L, C, V de `day_aggs` jusqu'au 2026-12-04, reconstruction depuis la minute ensuite ; `volume_rth` et `n_bars` depuis `base/minute` (D44, D45). Une année n'est refaite que si ses fichiers d'entrée changent. Code de sortie 1 si une séance du calendrier manque.
+- `build-reference` (P1-03) : instruments, cotations, splits contrôlés, SIC, univers MAR-001 par année et `daily_adj` ; refait seulement si les instantanés, le dossier `api_*`, `submissions` ou `daily_raw` changent (`--force` sinon) ; `--exchanges XNYS,XNAS` par défaut. Le rapport donne les titres de l'univers par séance, les exclusions par motif (dont SPAC) et les contrôles manuels ; code de sortie 1 si un contrôle échoue. Détails : ADR 0008 et 0009.
 - Les journaux vont dans `DATA_ROOT/logs/` ; `raw/` n'est jamais modifié. Détails et chiffres : ADR 0007.

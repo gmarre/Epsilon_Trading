@@ -26,10 +26,12 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - **Acceptation** : rapport par année (séances, titres par séance, lignes ; `noam data base-report`) ; lecture des barres minute de 200 tickers d'une séance en < 2 s à froid sur le disque dur USB actuel et < 0,2 s en cache (`tests/data/test_base_read.py`, ADR 0007).
 
 ### P1-03 Référentiel et univers point-in-time 🟢
-- `instruments` (id interne stable, FIGI/CIK, type, place), `listings` (intervalles de cotation par symbole, radiations), `splits`.
-- `daily_adj` (ajustement des splits), fonction `universe(date)` (D13 : NYSE + Nasdaq, actions ordinaires + ADR).
-- Exclusion des symboles de test des bourses : `ATEST.G`, `ZXZZT` (vus dans `day_aggs`, sans barre minute), `IBO` (à vérifier), et les motifs de symboles de test NYSE/Nasdaq connus (listes officielles des bourses), avec un test sur fixtures.
-- **Acceptation** : un titre radié en 2019 apparaît dans l'univers de 2018 et plus en 2020 ; un split 2:1 rend la série ajustée continue ; tests sur fixtures.
+- Téléchargement unique de l'API Massive avant la résiliation (`noam data download --source reference-api`) : détails, changements de symbole, splits et dividendes à jour.
+- `instruments` (`instrument_id` stable : FIGI de classe, sinon FIGI composite, sinon CIK ; ADR 0008), `listings` (intervalles de cotation par symbole, radiations), `splits` (rattachés à l'instrument et contrôlés contre les prix bruts), `sic` (SIC actuel de SEC submissions, non daté).
+- `daily_adj` (ajustement des splits, facteur F(s), convention « prix à l'échelle du jour t », ADR 0009), fonction `universe(date)` (MAR-001 / D13 : NYSE + Nasdaq, actions ordinaires CS/OS + ADR ADRC/NYRS/GDR, hors ETF, warrants, droits, unités, préférentielles, SPAC et symboles de test ; NYSE American exclu par défaut, paramètre `--exchanges`).
+- Exclusion des symboles de test des bourses : `ATEST.G`, `ZXZZT`, motifs NYSE/Nasdaq/IEX/Cboe connus ; IBO 2017–2018 vérifié (absent des instantanés, 404 à l'API) : non attribué.
+- Commande : `noam data build-reference` (rapport par année, exclusions SPAC, contrôles manuels).
+- **Acceptation** : un titre radié en 2019 apparaît dans l'univers de 2018 et plus en 2020 ; un split 2:1 rend la série ajustée continue ; tests sur fixtures ; titres de l'univers par année (min / médiane / max par séance) ; 10 contrôles manuels (5 grandes capitalisations, 2 ADR, 1 radié, 1 symbole changé, 1 ETF exclu) ; continuité ajustée d'AAPL 4:1, TSLA 3:1, NVDA 10:1 et d'un regroupement (`tests/data/test_reference_real.py`).
 
 ### P1-04 Marché et calendrier 🟢
 - SPY, QQQ, IWM, ETF sectoriels (depuis les day aggs) ; VIX (CBOE) ; calendrier NYSE (`exchange_calendars`, séances écourtées).
