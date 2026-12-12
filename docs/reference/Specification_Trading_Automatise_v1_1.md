@@ -1,4 +1,4 @@
-Version 1.1 révision 3 | 12 décembre 2026 | SPEC MOM US 001 | Référence fonctionnelle pour développement et backtest
+Version 1.1 révision 4 | 12 décembre 2026 | SPEC MOM US 001 | Référence fonctionnelle pour développement et backtest
 
 # Objet du document
 
@@ -77,14 +77,14 @@ Interactive Brokers est le courtier retenu ; Python calcule et automatise ; l'in
 |---|---|
 | 1D et 1W | Séance quotidienne et semaine de marché closes. Les calculs d'entrée quotidiens utilisent D−1. Une fenêtre de n séances ignore les jours sans cotation. |
 | Notation TC2000 | C, O, H, L, V : clôture, ouverture, plus haut, plus bas, volume de la séance. Cn : valeur n séances avant (C21 = clôture 21 séances avant). AVGCn, AVGVn : moyenne simple sur n séances de C ou V. |
-| Prix et volume | OHLC de séance normale (09 h 30 – 16 h 00 New York), mêmes ajustements de splits au même instant ; volume en actions. Prix négociables distincts des séries analytiques. |
+| Prix et volume (r4, D44, D45) | OHLC de séance normale (09 h 30 – 16 h 00 New York) avec la **clôture officielle** (enchère de clôture), mêmes ajustements de splits au même instant. Source : day_aggs Massive jusqu'au 2026-12-04 (OHLC vérifiés conformes à la séance normale) ; reconstruction depuis la minute à partir du 2026-12-07. Deux volumes daily, en actions (décimaux possibles) : **V** = volume consolidé de toute la journée (day_aggs, comme TC2000), utilisé pour les scans, AVGVn et le volume en dollars ; **V_RTH** = somme des barres minute de 09 h 30 à 16 h 00, utilisé pour le RVOL. Prix négociables distincts des séries analytiques. |
 | ATR14 (v1.1, D26) | True Range = max(H − L, abs(H − C1), abs(L − C1)). **ATR14 = moyenne simple des 14 derniers True Range** (défaut TC2000). Remplace le lissage de Wilder de la v1.0 dans toutes les exigences. |
 | MM et EMA | MM = SMA des clôtures sauf mention explicite. EMA : coefficient 2 / (n+1), initialisée par SMA sur n clôtures. |
 | ADR20 | Moyenne sur 20 séances closes de 100 × (H / L − 1), en %. L ≤ 0 : invalide. |
 | EXT50 (v1.1, DEC 01) | EXT50 = ((C − AVGC50) / AVGC50 × 100) / ((ATR14 / C) × 100). En séance, C est remplacé par le dernier prix et AVGC50, ATR14 sont ceux de D−1. |
 | RSL et RS25 (v1.1, D27) | RSL = C / C_SPY (ligne de force relative, SPY comme proxy du S&P 500). RS25 = ((RSL / RSL25) − 1) × 100 : surperformance du titre sur 25 séances, en %. |
 | PERFn et MOM | PERFn = 100 × (C − Cn) / Cn. MOM = (C − C21)/C21 + (C − C63)/C63 + (C − C126)/C126. 1M = 21, 3M = 63, 6M = 126 séances (D29). |
-| RVOL (v1.1, D37) | RVOL = 100 × V / AVGV50, en %. En séance, V = volume cumulé depuis 09 h 30, prémarket exclu ; AVGV50 = moyenne des volumes des 50 séances closes précédentes. |
+| RVOL (v1.1, D37 ; r4, D45) | RVOL = 100 × V / AVGV50, en %. En séance, numérateur = volume cumulé depuis 09 h 30, prémarket exclu ; dénominateur = moyenne de **V_RTH** sur les 50 séances closes précédentes, pour comparer des volumes de même périmètre. |
 | NR7 (DEC 02) | (H−L < H1−L1) ET (H−L < H2−L2) ET … ET (H−L < H6−L6). Toute égalité échoue. |
 | Gap (D30) | gap_pct = 100 × (O / C1 − 1), avec O = ouverture officielle de la séance normale. |
 | R_prix et R_monétaire | R_prix = entrée moins stop final ; R_monétaire = risque initial réel des tranches et coûts estimés, figé. Résultat r = PnL net du trade / R_monétaire. Les seuils 1R 2R 3R utilisent R_prix ; la progressive exposure utilise r. |
@@ -145,6 +145,8 @@ Le profil de référence active : la sélection par scans (section 4bis) avec r�
 | D41 | ADR20 > 4 strict dans les scans et les filtres d'achat. |
 | D42 | Deux formules d'extension conservées, chacune là où Noam l'utilise : formule du Dashboard pour le SPY (SA), DEC 01 pour les actions. |
 | D43 | Validité des scans quotidiens : Gap = la séance du gap uniquement ; Power Consolidation = 5 séances. |
+| D44 | Source du daily : OHLC de day_aggs jusqu'au 2026-12-04 (conformes à la séance normale et à la clôture officielle, vérifié sur 2018-01 et 2026-11) ; reconstruction depuis la minute à partir du 2026-12-07. |
+| D45 | Deux volumes : V consolidé (day_aggs) pour les scans, AVGVn et le volume en dollars ; V_RTH (minute) pour le RVOL. La barre minute de 16:00 n'est pas utilisée pour les signaux ni les déclenchements de stop intraday. |
 
 # 4 Exigences Marché
 
@@ -772,13 +774,13 @@ Les exigences EXP-001 à EXP-005 sont les **hard rules HR-01 à HR-05** (D25). E
 
 **Hiérarchie** Critère Technique > Timing > RVOL > Définition
 
-**Description** Le système **doit** calculer RVOL = 100 × V / AVGV50, en %, avec V le volume cumulé de la séance normale depuis 09 h 30 et AVGV50 la moyenne des volumes des 50 séances closes précédentes. Il ne **doit** pas le remplacer par un volume normalisé à la même heure (Vol Buzz).
+**Description** Le système **doit** calculer RVOL = 100 × V / AVGV50, en %, avec V le volume cumulé de la séance normale depuis 09 h 30 et AVGV50 la moyenne des volumes **de séance normale (V_RTH)** des 50 séances closes précédentes. Numérateur et dénominateur portent ainsi sur le même périmètre ; le volume consolidé de toute la journée, environ 10 à 20 % plus élevé, n'est pas utilisé ici. Il ne **doit** pas remplacer ce ratio par un volume normalisé à la même heure (Vol Buzz).
 
-**Paramètres variables** rvol_average_period : 50 ; include_premarket_volume : faux ; unité : %.
+**Paramètres variables** rvol_average_period : 50 ; rvol_denominator : V_RTH (défaut) | V consolidé (variante) ; include_premarket_volume : faux ; unité : %.
 
 **Timeframe et évaluation** Intraday ; volume 1 minute clos.
 
-**Source et statut** S2 p 9 ; v1.1 : DEC 04, D37. | V
+**Source et statut** S2 p 9 ; note d'impact (convention B01 : moyenne des volumes RTH) ; v1.1 : DEC 04, D37 ; r4 : D45. | V
 
 **Vérification** 200 000 titres cumulés pour AVGV50 = 1 000 000 donnent RVOL = 20 %.
 
@@ -1342,5 +1344,6 @@ Aucun. Tous les points ouverts de la v1.1 sont fermés :
 |---|---|
 | r2 | Hystérésis intégrée au profil de référence (D39) ; définition de SC-W05 (D40) ; ADR strict > 4 (D41). |
 | r3 | Deux formules d'extension conservées (D42) ; validité Gap = 1 séance, Power = 5 séances (D43). |
+| r4 | Source du daily (D44) ; volume consolidé pour les scans et volume de séance pour le RVOL (D45). |
 
 Toute nouvelle question de règle passe par le journal des décisions, puis par une nouvelle révision de ce document.

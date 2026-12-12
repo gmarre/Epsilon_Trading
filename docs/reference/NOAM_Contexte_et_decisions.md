@@ -1,6 +1,6 @@
 # NOAM — Contexte et journal des décisions
 
-Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 12 décembre 2026 (r6).
+Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 12 décembre 2026 (r7).
 
 ## 1. Le projet
 
@@ -26,8 +26,8 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 
 | Rang | Document | Version | Emplacement projet |
 |---|---|---|---|
-| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 12/12/2026 r6 | `claude/NOAM_Contexte_et_decisions.md` |
-| 1 | **Spécification fonctionnelle v1.1** : 83 exigences (dont scans SCN-001 à SCN-007), cas V01 à V32 ; intègre DEC 01–06 et D07–D37 | v1.1 r3 du 12/12/2026 | `claude/Specification_Trading_Automatise_v1_1.md` |
+| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 12/12/2026 r7 | `claude/NOAM_Contexte_et_decisions.md` |
+| 1 | **Spécification fonctionnelle v1.1** : 83 exigences (dont scans SCN-001 à SCN-007), cas V01 à V32 ; intègre DEC 01–06 et D07–D37 | v1.1 r4 du 12/12/2026 | `claude/Specification_Trading_Automatise_v1_1.md` |
 | 2 | Dossier d'architecture IBKR | v1.0 du 22/10/2026 | `Dossier_Architecture_Trading_Automatise_IBKR_v1_0.docx` |
 | 2bis | Kit Claude Code : CLAUDE.md, ARCHITECTURE, STRATEGY_TEMPLATE, BACKLOG_P1, NOAM_RULES (correspondance SPEC → YAML) | v0.2 du 12/12/2026 | `claude/app/` |
 | 3 | Dossier de réalisation (backlog ChatGPT) | v1.0 du 23/10/2026 | `claude/Dossier_Realisation_Backlog_v1_0.md` |
@@ -87,6 +87,8 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 | 12/12 | D41 | ADR20 > 4 strict dans les scans et les filtres d'achat. |
 | 12/12 | D42 | **Deux formules d'extension conservées**, chacune là où Noam l'utilise : formule du Dashboard (C − SMA50) / ATR14 pour le SPY dans le SA ; DEC 01 pour les actions (= formule du Dashboard × C / SMA50). |
 | 12/12 | D43 | **Validité des scans quotidiens** : Gap = la séance du gap uniquement ; Power Consolidation = 5 séances (jonction avec le recalcul Weekly et l'hystérésis). |
+| 12/12 | D44 | **Source du daily** (mesure P1-02 étape B sur 2018-01 et 2026-11, titres liquides) : les OHLC de day_aggs Massive sont ceux de la séance normale avec la clôture officielle (H et L identiques à la séance dans 99 % des cas). → OHLC de day_aggs jusqu'au 2026-12-04 ; reconstruction depuis la minute à partir du 2026-12-07 (clôture approchée par l'Open de la barre de 16:00, sinon le close de 15:59 ; environ 25 séances concernées, source signalée). |
+| 12/12 | D45 | **Volumes** : le volume de day_aggs est consolidé sur toute la journée (≥ volume 04:00–20:00, de 9 à 20 % au-dessus de la séance). On garde V (consolidé, comme TC2000) pour les scans, AVGVn, AVGV90 > 500 000, V > 90 000 et le volume en dollars ; et V_RTH (somme minute 09:30–16:00) pour le dénominateur du RVOL, dont le numérateur est le volume de séance cumulé. La barre minute de 16:00 (fixing + after-hours) reste stockée mais ne sert ni aux signaux ni aux stops intraday. |
 
 ## 3bis. Avancement
 
@@ -102,7 +104,7 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 
 ## 4. Points ouverts
 
-- **SPEC v1.1 r3** : plus aucun point ouvert de règle (section 20 fermée le 12/12).
+- **SPEC v1.1 r4** : plus aucun point ouvert de règle (section 20 fermée le 12/12).
 - **Effet des coûts sur petit capital** (SPEC § 15 et EXE-004) : avec 10 000 USD et 1,5 USD par ordre, tout budget de risque < 30 USD interdit le montage à trois stops (règle coûts ≤ 20 % du risque). À observer dans les premiers résultats.
 - **Abonnement Massive Developer** : couper le renouvellement automatique ; garder l'accès jusqu'à la fin de la période payée pour faire P1-03 (référentiel point-in-time) et compléter éventuellement par l'API (événements de changement de ticker, détails des titres radiés).
 - CR-01 à CR-08 du backlog ; protection des 3 stops avec fills partiels chez IBKR (CR-05) ; historique causal des earnings (CR-06).

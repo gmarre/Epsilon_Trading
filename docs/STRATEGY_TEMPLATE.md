@@ -209,7 +209,8 @@ Les conditions sont des chaînes compilées en expressions Polars. Elles sont é
 
 | Syntaxe | Sens |
 |---|---|
-| `O H L C V` | Open, High, Low, Close, Volume de la séance |
+| `O H L C V` | Open, High, Low, Close (séance normale, clôture officielle) et volume consolidé de la journée |
+| `V_RTH` | Volume de la séance normale seule (09:30–16:00), utilisé pour le RVOL ; `AVGV_RTH50` = sa moyenne |
 | `C25` | Clôture il y a 25 séances (idem `H5`, `V1`…) |
 | `SPY.C`, `QQQ.AVGC20`, `VIX.C`… | Séries de référence : tout champ ou indicateur préfixé par le symbole |
 
