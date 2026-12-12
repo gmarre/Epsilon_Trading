@@ -10,7 +10,7 @@ HR-03 interdit toute nouvelle entrée pendant la séance qui précède un évén
 
 ## Décision
 
-1. `config/macro_calendar.csv`, versionné : `date, time_et, type, source_url, note`. Une ligne par événement, `date` en heure de New York, `time_et` vide si la source ne donne pas d'heure. `noam data build-macro` le valide (colonnes, dates, heures `HH:MM`, types, source https, doublons, ordre) et le copie tel quel dans `DATA_ROOT/events/`. Le lecteur ajoute `reaction_session` : la date elle-même si c'est une séance, sinon la séance suivante.
+1. `config/macro_calendar.csv`, versionné : `date, time_et, type, source_url, note`. Une ligne par événement, `date` en heure de New York, `time_et` vide si la source ne donne pas d'heure. `noam data build-macro` le valide (colonnes, dates, heures `HH:MM`, types, source https, doublons, ordre) et le copie tel quel dans `DATA_ROOT/events/`. Le lecteur ajoute `reaction_session` (la date elle-même si c'est une séance, sinon la séance suivante) et `eve_session`, la dernière séance strictement avant l'événement : celle que bloque HR-03, y compris pour un événement un jour de bourse fermée (`closed_day_event: last_session_before`).
 2. **FOMC** (federalreserve.gov, pages du calendrier et historiques par année) : réunions programmées, communiqué le dernier jour à 14:00. Sont exclus :
    - les réunions non programmées (2019-10-04, 2020-03-03, 2020-03-15) ;
    - les votes par écrit (notation votes) ;
@@ -31,7 +31,7 @@ HR-03 interdit toute nouvelle entrée pendant la séance qui précède un évén
   - CPI 2025 : 11 publications ;
   - PCE 2019 : 11 publications, 2025 : 10.
   - PCE 2026 : 13 publications, avec le rattrapage du shutdown.
-- Trois publications tombent un Vendredi saint, bourse fermée (CPI 2017-04-14 et 2020-04-10, PCE 2024-03-29) : leur séance de réaction est le lundi. La séance « précédente » de HR-03 se calcule à partir de `date`.
+- Trois publications tombent un Vendredi saint, bourse fermée (CPI 2017-04-14 et 2020-04-10, PCE 2024-03-29) : leur séance de réaction est le lundi ; HR-03 bloque le jeudi qui précède.
 - Contrôle de 10 événements tirés au hasard (graine 2026) en relisant leur source : 10 sur 10 conformes (`tests/unit/events/test_macro.py`). Les 6 CPI de l'échantillon ne sont contrôlés que contre ALFRED.
 - Mise à jour : ajouter les lignes de l'année suivante avec leur source, puis relancer `build-macro`.
 
