@@ -22,6 +22,7 @@ Le but n'est **pas** d'optimiser des paramètres : on apporte une stratégie et 
 | Format des stratégies, blocs disponibles, langage d'expressions | `docs/STRATEGY_TEMPLATE.md` |
 | Règles de Noam : correspondance SPEC v1.1 → sections du YAML | `docs/NOAM_RULES.md` |
 | Tâches, ordre, critères d'acceptation | `docs/BACKLOG_P1.md` |
+| Ingestion des données brutes (commandes `noam data`) | `docs/DATA_INGEST.md` |
 | Décisions du propriétaire (priment sur la SPEC) | `docs/reference/NOAM_Contexte_et_decisions.md` |
 | Spécification v1.1 (83 exigences, cas V01–V32) | `docs/reference/Specification_Trading_Automatise_v1_1.md` |
 

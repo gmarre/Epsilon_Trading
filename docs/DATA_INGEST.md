@@ -1,0 +1,66 @@
+# Ingestion des données brutes (`noam data`)
+
+Version 0.1 du 12/12/2026 (tâche P1-01). Le code du kit S1 est intégré dans `backend/src/noam/data/ingest/` et exposé par la CLI. Le kit lui-même n'est plus nécessaire.
+
+## Commandes
+
+Depuis `backend/` :
+
+```powershell
+uv run noam data check                                   # configuration, disque, accès Massive / CBOE / SEC
+uv run noam data download --source flatfiles --simulation   # ce qui manque, sans rien écrire
+uv run noam data download --source flatfiles             # day + minute manquants
+uv run noam data download --source reference             # référentiel Massive (types, tickers, splits, instantanés)
+uv run noam data download --source free                  # VIX (CBOE) + SEC EDGAR
+uv run noam data verify                                  # intégrité : daily complet, minute par échantillon
+uv run noam data verify --full                           # intégrité : décompresse aussi toute la minute (~47 Go)
+```
+
+`--source` est obligatoire, pour éviter tout lancement par erreur. Options utiles : `--dataset day|minute|all`, `--start` et `--end` (AAAA-MM-JJ), `--workers`, `--repair`, `--no-snapshots`, `--no-sec`.
+
+| Kit S1 | Commande NOAM |
+|---|---|
+| `01_tester_connexions.py` | `noam data check` |
+| `02_telecharger_flatfiles.py --jeu day\|minute\|tous [--simulation]` | `noam data download --source flatfiles --dataset day\|minute\|all [--simulation]` |
+| `03_telecharger_referentiel.py [--sans-instantanes]` | `noam data download --source reference [--no-snapshots]` |
+| `04_telecharger_sources_gratuites.py [--sans-sec]` | `noam data download --source free [--no-sec]` |
+| `05_verifier_integrite.py [--complet]` | `noam data verify [--full]` |
+| `06_construire_daily_parquet*.py` | tâche P1-02 (base Parquet) |
+
+## Configuration (`.env`, ignoré par git)
+
+| Variable | Rôle |
+|---|---|
+| `DATA_ROOT` | Racine des données (chemin absolu). |
+| `DATA_START_DATE` | Début de l'historique (ex-`DATE_DEBUT`), défaut 2017-01-01. |
+| `MASSIVE_API_KEY`, `MASSIVE_S3_ACCESS_KEY`, `MASSIVE_S3_SECRET_KEY` | Clés Massive (secrets). |
+| `MASSIVE_S3_ENDPOINT`, `MASSIVE_S3_BUCKET`, `MASSIVE_API_BASE` | Valeurs par défaut du kit. |
+| `SEC_USER_AGENT` | Nom et e-mail exigés par la SEC (donnée personnelle, traitée comme un secret). |
+
+Les secrets sont des `SecretStr` : ils n'apparaissent ni dans les journaux, ni dans les rapports, ni dans les messages d'erreur.
+
+## Règles de l'archive brute
+
+- **`raw/` en ajout seul.** Un fichier présent avec la taille publiée par Massive n'est jamais retéléchargé. Un fichier présent avec une **taille différente** est signalé et **laissé tel quel** ; il n'est remplacé qu'avec `--repair`.
+- **Écriture atomique** : téléchargement dans `<nom>.part`, puis renommage.
+- **Listings S3** : chaque téléchargement réel ajoute `raw/massive/<jeu>/_listings/listing_<AAAAMMJJTHHMMSSZ>.csv` (format du kit : `cle,taille,date`). Le `_listing_s3.csv` du kit n'est **jamais réécrit**. `verify` lit le listing le plus récent, ou à défaut celui du kit.
+- **Référentiel et sources gratuites** : fichiers datés du jour (`ticker_types_<date>`, `<date>_VIX_History.csv`…) ; un fichier déjà présent n'est ni retéléchargé ni réécrit.
+- **`--simulation`** : lit seulement (listing S3 pour les flat files, aucun appel réseau pour le référentiel et les sources gratuites) ; aucun fichier, aucun dossier, aucun journal n'est écrit.
+- **Journaux et rapports** : dans `DATA_ROOT/logs/` (`data_download_<horodatage>.log`, `data_verify_<horodatage>.log`, `rapport_integrite_<horodatage>.txt`).
+
+## Contrôles de `verify`
+
+Mêmes contrôles et même rapport que le script 05 du kit, par jeu (day, minute) :
+
+- fichiers listés chez Massive (depuis `DATA_START_DATE`), présents et complets, volume ;
+- manquants, taille différente, fichiers `.part` restants ;
+- gzip lisible, en-tête attendu (`ticker, volume, open, close, high, low, window_start, transactions`), au moins une ligne de données ; le daily est toujours décompressé en entier, la minute seulement avec `--full` (sinon un fichier par mois et ceux de moins de 50 % de la médiane du mois) ;
+- séances NYSE sans fichier chez Massive (information, pas une erreur).
+
+Le calendrier NYSE vient d'`exchange_calendars` (XNYS) au lieu de `pandas_market_calendars`. Contrôlé : 2 495 séances du 2017-01-03 au 2026-12-04 ; le 2018-12-05 (G. H. W. Bush) et le 2025-01-09 (J. Carter) sont des fermetures. Aucune fermeture n'a dû être ajoutée à la main.
+
+Code retour : 0 si `RÉSULTAT : OK`, 1 sinon.
+
+## Fin de l'abonnement Massive
+
+Après la résiliation (prévue vers le 8 janvier), `noam data check` et `noam data download` affichent « accès refusé par Massive : abonnement résilié ou expiré… » sans trace Python. Les données déjà présentes dans `DATA_ROOT` restent utilisables ; `noam data verify` fonctionne hors ligne.

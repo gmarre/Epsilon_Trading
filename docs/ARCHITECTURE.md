@@ -38,7 +38,7 @@ Version 0.1 du 12/12/2026. Document de référence technique. Les règles métie
 
 ```
 DATA_ROOT/
-  raw/                         immuable, produit par le kit S1
+  raw/                         immuable (ajout seul), produit par noam data download (ex-kit S1)
     massive/day_aggs_v1/AAAA/MM/AAAA-MM-JJ.csv.gz
     massive/minute_aggs_v1/AAAA/MM/AAAA-MM-JJ.csv.gz
     massive/reference/         tickers (actifs, radiés, instantanés mensuels), types, splits
