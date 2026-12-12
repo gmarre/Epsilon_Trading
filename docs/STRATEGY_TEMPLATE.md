@@ -80,7 +80,7 @@ funnel:
           valid_sessions: 5        # le titre reste candidat N séances sans réapparaître
         - id: power_consolidation
           when: "NR7 AND V > 90000"
-          valid_sessions: 1
+          valid_sessions: 5
     - id: structure                # étage de filtre : toutes les conditions (ET)
       kind: filter
       all:
@@ -97,6 +97,17 @@ funnel:
 ```
 
 `bonus` (facultatif dans un étage `filter`) : conditions non éliminatoires qui ajoutent des points au classement.
+
+`retention` (facultatif dans un étage `union`) : règle de maintien des candidats au-delà de `valid_sessions`. Deux modes : `fixed` (sortie après `valid_sessions` séances sans redétection) ou `hysteresis` (maintien tant qu'une condition plus souple que l'entrée reste vraie). Exemple, profil de référence NOAM (SPEC SCN-006) :
+
+```yaml
+      retention:
+        mode: hysteresis
+        applies_to: [weekly]              # branches concernées (cadence)
+        keep_while: "rank_pct(MOM) >= 80 AND C > AVGC20 AND AVGC20 > AVGC50 AND AVGC50 > AVGC200 AND ADR20 > 4 AND AVGV90 > 500000"
+        check: weekly                     # vérification en fin de semaine
+        max_sessions_without_detection: 20
+```
 
 ### 4. `entry`
 
@@ -215,6 +226,7 @@ Un booléen vaut 1 ou 0 dans une addition : `(SPY.C > SPY.AVGC20) + (QQQ.C > QQQ
 | `ADR20` | Moyenne de 100 × (H/L − 1) sur 20 séances, en % |
 | `RSI14` | RSI de Wilder |
 | `PERF126` | 100 × (C / C126 − 1) |
+| `MOM` | (C − C21)/C21 + (C − C63)/C63 + (C − C126)/C126 |
 | `RSL` | C / SPY.C ; `RS25` = 100 × (RSL / RSL25 − 1) |
 | `EXT50` | ((C − AVGC50)/AVGC50 × 100) / ((ATR14/C) × 100) |
 | `DVOL20` | Moyenne de C × V sur 20 séances |

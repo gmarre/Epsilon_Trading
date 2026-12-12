@@ -103,7 +103,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 ## Première stratégie
 
 ### P1-17 Stratégie NOAM et premier verdict 🟡🔴
-- `strategies/noam_breakout_long/` à partir de `docs/NOAM_RULES.md` (après relecture du propriétaire) ; README avec l'hypothèse.
+- `strategies/noam_breakout_long/` à partir de la SPEC v1.1 (correspondance dans `docs/NOAM_RULES.md`) ; README avec l'hypothèse.
 - Run d'exploration 2018–2024, rapport par année et par régime, contrôle de robustesse avec slippage doublé.
 - **Acceptation** : rapport lisible répondant à « la stratégie de Noam a-t-elle un edge, net de coûts ? », avec le nombre de trades et l'intervalle d'incertitude de l'espérance.
 

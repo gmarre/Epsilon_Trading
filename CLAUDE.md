@@ -8,7 +8,7 @@ Application **web + mobile (Flutter)** avec un **backend Python** pour tester pu
 
 Ce qui la distingue : **l'entonnoir**. L'univers entier (~6 000 titres) est filtré chaque jour en une liste actionnable courte (≤ quelques centaines), puis seuls ces titres sont surveillés en intraday (barres 1 et 5 min) pour l'entrée. Une stratégie est un **fichier YAML indépendant du moteur**, au format unique (voir `docs/STRATEGY_TEMPLATE.md`). La même stratégie passe du backtest au paper trading puis au réel IBKR sans changer de code.
 
-Le but n'est **pas** d'optimiser des paramètres : on apporte une stratégie et on vérifie sur ~10 ans si elle a un sens. Première stratégie : celle de Noam (`docs/NOAM_RULES.md`).
+Le but n'est **pas** d'optimiser des paramètres : on apporte une stratégie et on vérifie sur ~10 ans si elle a un sens. Première stratégie : celle de Noam (SPEC v1.1 via `docs/NOAM_RULES.md`).
 
 ## Phase en cours
 
@@ -20,12 +20,12 @@ Le but n'est **pas** d'optimiser des paramètres : on apporte une stratégie et 
 |---|---|
 | Architecture, flux de données, moteur en deux passes | `docs/ARCHITECTURE.md` |
 | Format des stratégies, blocs disponibles, langage d'expressions | `docs/STRATEGY_TEMPLATE.md` |
-| Règles de Noam (référence métier de la première stratégie) | `docs/NOAM_RULES.md` (à venir) |
+| Règles de Noam : correspondance SPEC v1.1 → sections du YAML | `docs/NOAM_RULES.md` |
 | Tâches, ordre, critères d'acceptation | `docs/BACKLOG_P1.md` |
 | Décisions du propriétaire (priment sur la SPEC) | `docs/reference/NOAM_Contexte_et_decisions.md` |
-| Spécification d'origine (76 exigences, cas V01–V22) | `docs/reference/Specification_Trading_Automatise_v1_0.md` |
+| Spécification v1.1 (83 exigences, cas V01–V32) | `docs/reference/Specification_Trading_Automatise_v1_1.md` |
 
-En cas de conflit : **décisions > NOAM_RULES > SPEC**. Si une règle de trading est ambiguë ou absente, **ne pas l'inventer** : la coder en paramètre, marquer `# TODO(RULE?): <question>` et la signaler dans le résumé de fin de tâche.
+En cas de conflit : **décisions > SPEC v1.1 > autres docs**. Si une règle de trading est ambiguë ou absente, **ne pas l'inventer** : la coder en paramètre, marquer `# TODO(RULE?): <question>` et la signaler dans le résumé de fin de tâche.
 
 ## Règles d'or (non négociables)
 
@@ -65,7 +65,7 @@ noam/
 │  │  ├─ api/         FastAPI, schémas, worker de jobs
 │  │  ├─ live/        (P3) adaptateurs IBKR, rapprochement, kill switch
 │  │  └─ cli.py
-│  └─ tests/          unit/, golden/ (cas SPEC V01–V22), causality/, e2e/
+│  └─ tests/          unit/, golden/ (cas SPEC V01–V32), causality/, e2e/
 ├─ app/               Flutter (lib/features/<écran>/…)
 ├─ strategies/        <id>/strategy.yaml + README.md (hypothèse) ; _template/ ; _drafts/
 └─ scripts/           utilitaires PowerShell (setup, lancement)

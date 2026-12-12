@@ -1,6 +1,6 @@
 # NOAM — Contexte et journal des décisions
 
-Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 12 décembre 2026 (r2).
+Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 12 décembre 2026 (r6).
 
 ## 1. Le projet
 
@@ -9,7 +9,7 @@ Automatiser en Python avec Interactive Brokers une stratégie long momentum sur 
 - Sélection en daily après la clôture : scans puis filtres de tendance, momentum et base.
 - Entrée intraday dès 9h35 New York : cassure de l'opening range de 5 minutes ou du pivot de base, avec VWAP, RVOL, stop au LOD et distance au plus 0,60 ATR.
 - Gestion SWING sur 3 tranches de stops, ou POSITION, avec conservation sur plusieurs jours ou semaines.
-- Risque : 1 % de l'equity × SA, plafonné à 2,5 %. Paliers défensifs DD1 à DD4. Permission exceptionnelle unique (MM-009).
+- Risque : 1 % de l'equity × SA, plafonné à 2,5 %. Paliers défensifs DD1 à DD4. Permission exceptionnelle unique (MM-009), désactivée par défaut.
 
 ### Objectif précisé par le propriétaire (30/10/2026)
 
@@ -26,17 +26,16 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 
 | Rang | Document | Version | Emplacement projet |
 |---|---|---|---|
-| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 12/12/2026 r2 | `claude/NOAM_Contexte_et_decisions.md` |
-| 1 | Spécification fonctionnelle (76 exigences, dont MM-008 et MM-009) | v1.0 du 23/10/2026 | `claude/Specification_Trading_Automatise_v1_0.md` |
-| 1bis | Compléments scans SPEC, ARCH et REAL + note d'impact | v0.2 du 26/10, v0.1 du 25/10 | `Complement_*_v0_2.docx`, `Note_Impact_*` |
+| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 12/12/2026 r6 | `claude/NOAM_Contexte_et_decisions.md` |
+| 1 | **Spécification fonctionnelle v1.1** : 83 exigences (dont scans SCN-001 à SCN-007), cas V01 à V32 ; intègre DEC 01–06 et D07–D37 | v1.1 r3 du 12/12/2026 | `claude/Specification_Trading_Automatise_v1_1.md` |
 | 2 | Dossier d'architecture IBKR | v1.0 du 22/10/2026 | `Dossier_Architecture_Trading_Automatise_IBKR_v1_0.docx` |
-| 2bis | Kit Claude Code : CLAUDE.md, ARCHITECTURE, STRATEGY_TEMPLATE, BACKLOG_P1 | v0.1 du 12/12/2026 | `claude/app/` |
+| 2bis | Kit Claude Code : CLAUDE.md, ARCHITECTURE, STRATEGY_TEMPLATE, BACKLOG_P1, NOAM_RULES (correspondance SPEC → YAML) | v0.2 du 12/12/2026 | `claude/app/` |
 | 3 | Dossier de réalisation (backlog ChatGPT) | v1.0 du 23/10/2026 | `claude/Dossier_Realisation_Backlog_v1_0.md` |
 | 3bis | Feuille de route données et backtest (sprints S1 à S7) | r1 du 05/12/2026 | `claude/NOAM_Feuille_de_route_donnees_backtest.md` |
+| — | Spécification v1.0 (historique, remplacée par la v1.1) | v1.0 du 23/10/2026 | `claude/Specification_Trading_Automatise_v1_0.md` |
+| — | Compléments scans SPEC, ARCH et REAL + note d'impact (historique, intégrés à la v1.1) | v0.2 du 26/10, v0.1 du 25/10 | `Complement_*_v0_2.docx`, `Note_Impact_*` |
 | — | Spécification v0.3 (historique) | v0.3 | `Specification_Trading_Automatise_v0_3.docx` |
 | — | Définition des scans (squelette, titres seuls) | — | `Définition des scans.docx` |
-
-Écart connu (CR-00) : l'ARCH cite 74 exigences et la SPEC v0.3, alors que la SPEC v1.0 en compte 76.
 
 ## 3. Décisions validées par le propriétaire
 
@@ -55,10 +54,10 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 | 11/12 | D08 | Déploiement **incrémental** : P1 = backtest seul, en local, sur les données du SSD. Puis un **VPS uniquement pour le trading auto des stratégies validées**. |
 | 11/12 | D09 | Mobile : suivi des positions et alertes, kill switch, consultation des résultats et des listes. Pas d'édition ni de lancement de backtest sur mobile. |
 | 11/12 | D10 | **Hard rules** (voir D25 pour la liste définitive) : règles de compte indépendantes des stratégies, paramétrables, appelées « hard rules ». |
-| 11/12 | D11 | `NOAM_RULES.md` est construit à partir de la SPEC v1.0 et des décisions, puis **relu en détail par le propriétaire**. Le format de stratégie est indépendant du moteur, idéalement exportable. |
+| 11/12 | D11 | Les règles de Noam sont consolidées dans la SPEC (v1.1, voir D38), relue en détail par le propriétaire. Le format de stratégie est indépendant du moteur, idéalement exportable. |
 | 11/12 | D12 | Paliers DD1 à DD4 actifs dans NOAM v1 ; permission exceptionnelle MM-009 codée mais désactivée par défaut. |
 | 11/12 | D13 | Univers : NYSE et Nasdaq, actions ordinaires et ADR ; sans ETF, warrants ni SPAC. |
-| 11/12 | D14 | Tableau fondamental V1 (EDGAR, point-in-time) : PE TTM, CA et croissance, résultat net, marges brute/opérationnelle/nette, croissance du BPA, dette/capitaux propres, capitalisation, secteur (SIC). |
+| 11/12 | D14 | Tableau fondamental (EDGAR, point-in-time, phase P2) : PE TTM, CA et croissance, résultat net, marges brute/opérationnelle/nette, croissance du BPA, dette/capitaux propres, capitalisation, secteur (SIC). |
 | 11/12 | D15 | Santé du marché pour NOAM = le **SA de la SPEC** (VIX > 20, SPY/QQQ/IWM vs SMA20, extension SPY vs SMA50, note de séance). Macro FRED = option future. |
 | 11/12 | D16 | Stratégies en **YAML déclaratif** + briques Python. Multi-stratégies prévu dans l'architecture ; une seule stratégie active en V1. |
 | 11/12 | D17 | Short : seulement le **support technique** dans le moteur et le format. |
@@ -78,20 +77,34 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 | 12/12 | D31 | Earnings historiques : dates réelles EDGAR (8-K item 2.02) ; heure inconnue = avant l'ouverture. Calendrier macro 2016–2026 (FOMC, CPI, PCE, Jackson Hole) construit par Claude à partir des sources officielles. |
 | 12/12 | D32 | Short QQQ : fiche rédigée (brouillon), **non chargée** dans l'application ; servira à valider le support du short plus tard. |
 | 12/12 | D33 | Dépôt GitHub **public** dans un premier temps, privé ensuite. Aucun secret, identifiant de compte ni donnée de marché dans le dépôt. |
-| 12/12 | D34 | **RS en hausse** = RS25 > 0. La condition « ligne RS au-dessus de sa MM50 » (MOM-001) devient **optionnelle** (paramètre activable), pour mesurer son effet sur la sélection. |
-| 12/12 | D35 | **Durée de surveillance** : les scans de Noam sont weekly ; un titre retenu reste surveillé **une semaine** (5 séances). Proposition de rétention prolongée à l'étude (voir § 4). |
+| 12/12 | D34 | **RS en hausse** = RS25 > 0. La condition « ligne RS au-dessus de sa MM50 » (MOM-001) devient **optionnelle** (paramètre activable, désactivé par défaut), pour mesurer son effet sur la sélection. |
+| 12/12 | D35 | **Durée de surveillance** : les scans de Noam sont weekly ; un titre retenu reste surveillé **une semaine** (5 séances). |
 | 12/12 | D36 | **Seuil du scan Gap** : **2 %** à l'ouverture officielle, modifiable dans le template de stratégie. Le scénario d'entrée « OR avec gap » garde la règle SPEC (tout gap positif). |
 | 12/12 | D37 | **RVOL = 100 × V / AVGV50** (en %). En séance, V = volume cumulé depuis 9 h 30, hors prémarket ; seuils ENT-002 inchangés (20 / 40 / 60 %). Remplace la moyenne sur 20 séances d'ENT-001. |
+| 12/12 | D38 | **SPEC v1.1** rédigée à la demande du propriétaire : elle intègre toutes les décisions ci-dessus et le catalogue des scans (SCN-001 à SCN-007), et remplace la v1.0. `NOAM_RULES.md` du kit devient une table de correspondance SPEC → sections du YAML. |
+| 12/12 | D39 | **Rétention avec hystérésis dans le profil de référence** (SPEC SCN-006) : entrée dans la cohorte Weekly par un scan (≥ 90) ; maintien une semaine de plus si socle SCN-001 vrai et percentile(MOM) ≥ 80, vérifié en fin de semaine ; sortie après 20 séances sans nouvelle détection ; validation technique quotidienne inchangée. Variante fixed (5 séances) gardée pour comparaison. |
+| 12/12 | D40 | SC-W05 RS New High = nouveau plus haut de la ligne RSL sur 21 séances, égalité incluse. |
+| 12/12 | D41 | ADR20 > 4 strict dans les scans et les filtres d'achat. |
+| 12/12 | D42 | **Deux formules d'extension conservées**, chacune là où Noam l'utilise : formule du Dashboard (C − SMA50) / ATR14 pour le SPY dans le SA ; DEC 01 pour les actions (= formule du Dashboard × C / SMA50). |
+| 12/12 | D43 | **Validité des scans quotidiens** : Gap = la séance du gap uniquement ; Power Consolidation = 5 séances (jonction avec le recalcul Weekly et l'hystérésis). |
 
 ## 3bis. Avancement
 
 - **30/10** — Étape 1 : échantillon daily, script de téléchargement Massive, parité TC2000 prévue.
-- **11/12** — Données S1 : tous les flat files sont sur le SSD. Conversion en Parquet après vérification d'intégrité.
-- **12/12** — Kit Claude Code v0.1 livré (`claude/app/`) : CLAUDE.md, ARCHITECTURE.md, STRATEGY_TEMPLATE.md, BACKLOG_P1.md, fiche short QQQ. Prochain livrable : `NOAM_RULES.md` (à relire en détail par le propriétaire).
+- **11/12** — **S1 terminé et vérifié** (rapport d'intégrité OK du 11/12, `F:\NOAM_DATA`) :
+  - day_aggs et minute_aggs : 2 495 séances chacun, du 03/01/2017 au 04/12/2026, aucune séance NYSE manquante, aucun fichier manquant ni illisible ; daily 0,49 Go, minute 46,74 Go.
+  - Référentiel : tickers actifs et radiés, types, splits, 120 instantanés mensuels. CBOE VIX et SEC (3 fichiers) téléchargés.
+  - Table `base/daily_brut` : 24,8 M lignes, 0,51 Go ; de 9 458 tickers (2017) à 14 669 (2026) tous types confondus, avant filtre D13. Les jours de semaine sans fichier correspondent aux fermetures NYSE, y compris le 05/12/2018 (G. H. W. Bush) et le 09/01/2025 (J. Carter).
+  - L'archive s'arrête le 04/12/2026, donc **avant** le changement overnight des day aggs Massive du 07/12/2026 : le daily historique n'est pas concerné. Le sujet reviendra pour les mises à jour live.
+  - Conséquence : avec des données à partir du 03/01/2017 et 252 séances d'échauffement, les premiers signaux complets sont possibles début janvier 2018, ce qui correspond au début de la période d'exploration (D23).
+- **12/12** — Kit Claude Code livré (`claude/app/`, v0.2) : CLAUDE.md, ARCHITECTURE.md, STRATEGY_TEMPLATE.md, BACKLOG_P1.md, NOAM_RULES.md, fiche short QQQ.
+- **12/12** — **SPEC v1.1** livrée puis révisée (r3) : toutes les questions de règles fermées (D39 à D43).
 
 ## 4. Points ouverts
 
-- **Rétention dans la liste actionnable** (question du propriétaire, 12/12) : garder un titre au-delà d'une semaine tant qu'il respecte encore les critères ? Proposition de Claude : profil de référence = 1 semaine (fidèle à Noam) ; variante « rétention avec hystérésis » comparée dans un second run. Décision attendue.
+- **SPEC v1.1 r3** : plus aucun point ouvert de règle (section 20 fermée le 12/12).
+- **Effet des coûts sur petit capital** (SPEC § 15 et EXE-004) : avec 10 000 USD et 1,5 USD par ordre, tout budget de risque < 30 USD interdit le montage à trois stops (règle coûts ≤ 20 % du risque). À observer dans les premiers résultats.
+- **Abonnement Massive Developer** : couper le renouvellement automatique ; garder l'accès jusqu'à la fin de la période payée pour faire P1-03 (référentiel point-in-time) et compléter éventuellement par l'API (événements de changement de ticker, détails des titres radiés).
 - CR-01 à CR-08 du backlog ; protection des 3 stops avec fills partiels chez IBKR (CR-05) ; historique causal des earnings (CR-06).
 
 ## 5. Avis de faisabilité (30/10/2026)
@@ -100,5 +113,5 @@ Faisable pour un particulier compétent en informatique, en validant d'abord l'e
 
 ## 6. Mémos pour plus tard
 
-- **Live Market Scan** (hors V1) : scan en séance sur les critères tendance haussière puissante, prix au-dessus des MM, momentum, RS en hausse, ADR > 4 %, action pas trop étendue, breakout d'une consolidation (baisse des volumes et contraction de la volatilité) ; puis critères de timing : RVOL élevé au moment de l'entrée et potentiel par rapport à l'ATR < 60 %.
-- **EP Catalyst** : hors V1, à reprendre plus tard.
+- **Live Market Scan** (hors V1, SCN-007) : scan en séance sur les critères tendance haussière puissante, prix au-dessus des MM, momentum, RS en hausse, ADR > 4 %, action pas trop étendue, breakout d'une consolidation (baisse des volumes et contraction de la volatilité) ; puis critères de timing : RVOL élevé au moment de l'entrée et potentiel par rapport à l'ATR < 60 %.
+- **EP Catalyst** : hors V1 (SCN-005), à reprendre plus tard.
