@@ -27,7 +27,7 @@ from noam.data.ingest.http import HttpClient, HttpStatusError
 from noam.data.ingest.layout import FLATFILE_PREFIXES, Dataset, RawLayout
 from noam.data.ingest.objectstore import ObjectStore
 
-MIN_FREE_GB = 20  # incremental updates only: the full history is already on the SSD
+MIN_FREE_GB = 20  # incremental updates only: the full history is already on the data disk
 Echo = Callable[[str], None]
 
 

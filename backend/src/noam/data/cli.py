@@ -58,7 +58,7 @@ def _settings() -> Settings:
 def _layout(settings: Settings) -> RawLayout:
     layout = RawLayout(settings.data_root)
     if not settings.data_root.is_dir():
-        fail(f"DATA_ROOT introuvable : {settings.data_root}. Le SSD est-il branché ?")
+        fail(f"DATA_ROOT introuvable : {settings.data_root}. Le disque de données est-il branché ?")
     return layout
 
 
