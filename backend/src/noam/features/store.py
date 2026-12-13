@@ -57,9 +57,11 @@ class Inputs:
     daily: Mapping[int, Path]  # year -> base/daily_adj partition
     universe: Mapping[int, Path]  # year -> reference universe partition
     proxies: Path  # base/market/proxies.parquet
+    vix: Path | None = None  # base/market/vix.parquet (regime conditions, P1-08)
 
-    def files(self) -> list[Path]:
-        return [*self.daily.values(), *self.universe.values(), self.proxies]
+    def files(self, *, vix: bool = True) -> list[Path]:
+        extra = [self.vix] if vix and self.vix is not None else []
+        return [*self.daily.values(), *self.universe.values(), self.proxies, *extra]
 
 
 def bucket_of(instrument_id: str, buckets: int = BUCKETS) -> int:
@@ -68,7 +70,14 @@ def bucket_of(instrument_id: str, buckets: int = BUCKETS) -> int:
 
 def store_key(inputs: Inputs, programs: Mapping[str, Program]) -> str:
     digest = hashlib.sha256(f"features={FEATURES_VERSION}\n".encode())
-    for path in inputs.files():
+    # the VIX file enters the key only when a program reads it: adding it to the inputs
+    # leaves the stores of the other programs valid
+    uses_vix = any(
+        symbol == "VIX"
+        for program in programs.values()
+        for symbol, _ in program.references.values()
+    )
+    for path in inputs.files(vix=uses_vix):
         size = path.stat().st_size if path.exists() else -1
         digest.update(f"{path.parent.name}/{path.name}:{size}\n".encode())
     for name in sorted(programs):
@@ -100,10 +109,13 @@ class FeatureStore:
 
     def references(self) -> dict[str, pl.DataFrame]:
         proxies = pl.read_parquet(self.inputs.proxies)
-        return {
+        out = {
             symbol: proxies.filter(pl.col("ticker") == symbol).sort("session")
             for symbol in ("SPY", "QQQ", "IWM")
         }
+        if self.inputs.vix is not None and self.inputs.vix.is_file():
+            out["VIX"] = vix_frame(pl.read_parquet(self.inputs.vix))
+        return out
 
     def frame(self, instrument_ids: Sequence[str]) -> pl.DataFrame:
         """Prepared rows of some instruments, with the stored percentiles."""
@@ -255,6 +267,24 @@ class FeatureStore:
             out.write_parquet(_mkparent(self.path("results", bucket)))
             if bucket % 8 == 7:
                 log(f"  règles : {bucket + 1} / {BUCKETS} paquets")
+
+
+def vix_frame(vix: pl.DataFrame) -> pl.DataFrame:
+    """The CBOE VIX index as a reference series: an index, so no volume and no split
+    (F = 1); a missing open, high or low is taken from the close."""
+    close = pl.col("close")
+    return vix.sort("session").select(
+        pl.col("session"),
+        pl.lit("VIX").alias(lib.GROUP),
+        pl.lit("VIX").alias("ticker"),
+        pl.coalesce("open", close).alias(lib.OPEN),
+        pl.coalesce("high", close).alias(lib.HIGH),
+        pl.coalesce("low", close).alias(lib.LOW),
+        close.alias(lib.CLOSE),
+        pl.lit(None, pl.Float64).alias(lib.VOLUME),
+        pl.lit(None, pl.Float64).alias(lib.VOLUME_RTH),
+        pl.lit(1.0).alias(lib.FACTOR),
+    )
 
 
 def _numeric(stage: RankStage, references: dict[str, tuple[str, pl.Expr]]) -> Program:

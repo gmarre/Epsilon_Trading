@@ -43,6 +43,7 @@ def inputs(data_root: Path) -> Inputs:
             if universe_partition(data_root, y).is_file()
         },
         proxies=market_dir(data_root) / "proxies.parquet",
+        vix=market_dir(data_root) / "vix.parquet",
     )
 
 

@@ -11,7 +11,8 @@ from fixtures.features_factory import frame, write_market
 from noam.core.calendar import xnys
 from noam.features import report, scans
 from noam.features.evaluate import evaluate
-from noam.features.store import FeatureStore, Inputs, bucket_of
+from noam.features.expr import compile_expression
+from noam.features.store import FeatureStore, Inputs, bucket_of, store_key
 
 
 @pytest.fixture(scope="module")
@@ -62,6 +63,20 @@ def test_key_changes_with_the_rules(market: tuple[Inputs, pl.DataFrame, Path]) -
     programs = scans.programs()
     fewer = {k: v for k, v in programs.items() if k != "SC-W06"}
     assert FeatureStore(root, inputs, programs).key != FeatureStore(root, inputs, fewer).key
+
+
+def test_the_vix_file_enters_the_key_only_when_a_program_reads_it(
+    market: tuple[Inputs, pl.DataFrame, Path], tmp_path: Path
+) -> None:
+    inputs, _, _ = market
+    vix = tmp_path / "vix.parquet"
+    pl.DataFrame({"session": [], "close": []}).write_parquet(vix)
+    with_vix = Inputs(inputs.daily, inputs.universe, inputs.proxies, vix)
+    without = Inputs(inputs.daily, inputs.universe, inputs.proxies, None)
+    programs = scans.programs()
+    assert store_key(with_vix, programs) == store_key(without, programs)
+    reads = {**programs, "calm": compile_expression("VIX.C < 20 AND C > 5")}
+    assert store_key(with_vix, reads) != store_key(without, reads)
 
 
 def test_bucket_is_stable() -> None:
