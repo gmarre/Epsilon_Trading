@@ -96,6 +96,13 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - **Variantes de base V0 à V3** (D66) : ce sont des réglages du YAML (paramètres de `base_len` et `base_updown`, amplitude maximale fonction de l'ADR pour V1, TEC-007 en bonus de classement pour V2, seuil de DVOL20 pour V3), pas du code. On retiendra la plus fidèle aux règles de Noam, dans l'ordre V0, V1, V2, V3, qui atteint en moyenne 8 à 10 trades par mois sur l'entraînement, comptés sans regarder les gains, dès que les passes A à C tournent.
 - `noam funnel` applique le verrou de la période de validation (D62) : refus sans `--unlock-validation`, déverrouillage journalisé.
 - **Acceptation** : `noam funnel --strategy <id> --from 2018-01-01 --to 2024-12-31` en < 2 min ; test de causalité (tronquer après T ne change rien avant T).
+- **Fait (2026-12-13)** :
+  - `engine/funnel.py` (passe A), `engine/pass_a.py` et `noam funnel` ; blocs génériques `strategy/blocks/candidates.py` (registre d'un étage union, équivalent à SCN-006) et `strategy/blocks/regime.py` ; critères nommés et clé `BONUS` dans le schéma ; VIX dans le magasin de features ; décisions dans l'ADR 0015.
+  - `strategies/noam_breakout_long/strategy.yaml` : sections `universe`, `regime` et `funnel` (variante V0) ; les autres sections sont provisoires jusqu'à P1-09 à P1-11 et P1-17.
+  - Données réelles, 2018–2024 : magasin de la stratégie calculé une fois en 8 min, puis **passe A en 30 s**. Le YAML redonne la cascade de P1-06 ligne à ligne : mêmes candidats, même liste ACTIONNABLE, mêmes rangs (test `tests/data/test_funnel_real.py`).
+  - Médianes par séance : univers 5 017, watchlist 107, ACTIONNABLE 4 (p95 10, max 20) ; 161 séances sur 1 761 sans ACTIONNABLE. La SA à D−1 ne bloque aucune séance (VIX toujours présent) ; conditions défavorables daily : 0 sur 658 séances, 1 sur 707, 2 sur 396.
+  - Critères ratés (D65) : enregistrés par titre et par séance sous forme de deux listes (FAUX, INCONNU), sans valeurs ni seuils. Ceux-ci se relisent avec `noam features explain`, qui lit pour l'instant le catalogue P1-06, identique à V0. Sur l'entraînement, par séance en médiane : 3 titres passent tout, 14 sont écartés par un seul critère (p95 38) ; 25 (p95 66) si l'on ne compte pas TEC-007, INCONNU dès que CON-001 ne trouve pas de base. Ces derniers n'ont pas de pivot.
+  - Reste : V1 demande que `base_*` accepte une expression comme amplitude maximale (min(4 × ADR20, 35 %)), extension générique du langage ; V0, V2 et V3 s'écrivent déjà dans le YAML. `explain` sur une stratégie YAML quelconque (`--strategy`).
 
 ## Moteur
 

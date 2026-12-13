@@ -64,6 +64,8 @@ Calcule, pour chaque instant de décision, un **multiplicateur de taille** et le
   - `mode: activation` : des `conditions` nommées, une expression `activation` qui les combine, et deux `outcomes` : `active` et `inactive`.
 - `block_entries_if_unknown: true` — une donnée de régime manquante bloque les entrées.
 
+Évaluation (passe A, P1-08) : les conditions sont lues sur la séance **D−1** pour la séance D, sur la ligne du SPY (un nom sans préfixe désigne le SPY ; `QQQ.C`, `VIX.C`… les autres séries). Un percentile (`rank_pct`) n'y a pas de sens et est refusé. Pour `noam_situational_awareness`, la passe A calcule la **partie daily** de la SA (VIX, participation des proxys, extension du SPY, paramètres `vix_max`, `participation_min`, `extension_max`) et bloque la séance si une donnée manque ; le multiplicateur final, qui dépend de la note de séance (intraday), est calculé en passes B et C. La SA n'interdit jamais un sens.
+
 ### 3. `funnel`
 
 Liste ordonnée d'**étages**. Chaque étage reçoit la population de l'étage précédent.
@@ -96,7 +98,18 @@ funnel:
     pivot: "base_high(5, 20, 15)"  # borne haute de la base la plus longue admissible
 ```
 
-`bonus` (facultatif dans un étage `filter`) : conditions non éliminatoires qui ajoutent des points au classement.
+Critères d'un étage `filter` : une chaîne, ou `{ id, when, label }` pour nommer le critère (`TEC-002`…). Sans `id`, le critère prend l'identifiant `<étage>.<position>` (`structure.1`). Les identifiants sont uniques dans l'entonnoir : la passe A enregistre, pour chaque titre de la watchlist et chaque séance, la liste des critères FAUX et celle des critères INCONNUS (D65), tous critères confondus et pas seulement jusqu'au premier échec.
+
+`bonus` (facultatif dans un étage `filter`) : conditions non éliminatoires qui ajoutent des points (`points`, 1 par défaut). La clé `BONUS` d'un étage `rank` classe sur la somme des points (`"-BONUS"` : le plus de points d'abord).
+
+Lecture par la passe A (P1-08) :
+- l'étage `union` est le premier et le seul ; un titre n'est candidat en D que s'il est dans l'univers de D, et une détection n'est retenue que si le titre était dans l'univers de la séance évaluée ;
+- branche `cadence: daily` : détectée après chaque clôture, candidate les `valid_sessions` séances suivantes ; `cadence: weekly` : détectée après la dernière séance de la semaine, candidate jusqu'à la fin de semaine suivante (au plus `valid_sessions` séances) ; `at: open` : évaluée à 09:30 sur la ligne de D−1 et l'Open officiel de D, candidate à partir de D pendant `valid_sessions` séances (avec 1 : la séance D seulement) ;
+- `retention` : à chaque vérification, un membre qui expire reste une période de plus si `keep_while` est vrai et si moins de `max_sessions_without_detection` séances ont passé depuis sa dernière détection ; une nouvelle détection par une branche de même cadence remplace les membres maintenus (comme SCN-006) ;
+- les étages `filter` lisent la ligne de **D−1** (un étage `at: open` lit aussi l'Open de D) ; une valeur manquante est INCONNUE et élimine ;
+- les seuils `price_min` et `dollar_volume_min` (sur `liquidity_window` séances) de l'`universe` sont des critères d'achat (MAR-002) : ils forment l'étage `tradable`, placé avant le premier étage `rank`, et ne changent pas la population des percentiles (l'univers MAR-001) ;
+- `rank` : tri par clés (`-X` décroissant, valeurs manquantes en dernier, `instrument_id` ajouté en dernier départage s'il manque), puis troncature à `max_size` ;
+- les `levels` sont lus sur la ligne de D−1 et figés pour la séance D.
 
 `retention` (facultatif dans un étage `union`) : règle de maintien des candidats au-delà de `valid_sessions`. Deux modes : `fixed` (sortie après `valid_sessions` séances sans redétection) ou `hysteresis` (maintien tant qu'une condition plus souple que l'entrée reste vraie). Exemple, profil de référence NOAM (SPEC SCN-006) :
 
