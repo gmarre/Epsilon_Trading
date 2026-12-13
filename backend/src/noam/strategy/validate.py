@@ -27,6 +27,7 @@ from noam.features.expr.syntax import Binary, Call, Compare, Name, Node, Number,
 from noam.strategy.hard_rules import HardRules, check_account_rules, load_hard_rules
 from noam.strategy.registry import MODELS
 from noam.strategy.schema import (
+    BONUS,
     SECTIONS,
     TIE_BREAKER,
     DailyLevelBreak,
@@ -237,14 +238,15 @@ def _expressions(s: Strategy, issues: list[Issue]) -> None:
                 )
         elif isinstance(stage, FilterStage):
             space = "open" if stage.at == "open" else "daily"
-            for j, text in enumerate(stage.all):
-                _compile(issues, f"{base}.all[{j}]", text, space, "bool")
+            for j, criterion in enumerate(stage.all):
+                where = f"{base}.all[{j}]" + (".when" if criterion.id else "")
+                _compile(issues, where, criterion.when, space, "bool")
             for j, bonus in enumerate(stage.bonus):
                 _compile(issues, f"{base}.bonus[{j}].when", bonus.when, space, "bool")
         else:
             for j, text in enumerate(stage.by):
                 key = text.strip().removeprefix("-").strip()
-                if key != TIE_BREAKER:
+                if key not in (TIE_BREAKER, BONUS):
                     _compile(issues, f"{base}.by[{j}]", key, "daily", "num")
     for name, text in s.funnel.levels.items():
         _compile(issues, f"funnel.levels.{name}", text, "daily", "num")
@@ -459,12 +461,12 @@ def _all_daily_expressions(s: Strategy) -> list[str]:
             if stage.retention and stage.retention.keep_while:
                 out.append(stage.retention.keep_while)
         elif isinstance(stage, FilterStage):
-            out += stage.all + [b.when for b in stage.bonus]
+            out += [c.when for c in stage.all] + [b.when for b in stage.bonus]
         else:
             out += [
                 t.strip().removeprefix("-")
                 for t in stage.by
-                if t.strip().removeprefix("-") != TIE_BREAKER
+                if t.strip().removeprefix("-") not in (TIE_BREAKER, BONUS)
             ]
     out += list(s.funnel.levels.values())
     out += [r.expression for r in s.management.rules if r.type == "exit_on_close_condition"]

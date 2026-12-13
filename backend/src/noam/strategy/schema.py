@@ -221,12 +221,32 @@ class Bonus(Model):
     points: float = 1.0
 
 
+class Criterion(Model):
+    """A mandatory condition of a filter stage. A plain string is a criterion without id;
+    its id is then `<stage id>.<position from 1>` (failed criteria log, D65)."""
+
+    id: Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_.-]*$")] | None = None
+    when: Expression
+    label: str = ""
+
+
 class FilterStage(Model):
     id: Identifier
     kind: Literal["filter"]
     at: At = "close"
-    all: list[Expression] = Field(min_length=1)
+    all: list[Criterion] = Field(min_length=1)
     bonus: list[Bonus] = Field(default_factory=list[Bonus])
+
+    @field_validator("all", mode="before")
+    @classmethod
+    def _plain_strings_are_criteria(cls, value: Any) -> Any:
+        if isinstance(value, list):
+            return [{"when": v} if isinstance(v, str) else v for v in value]  # pyright: ignore[reportUnknownVariableType]
+        return value
+
+    def criteria(self) -> list[tuple[str, Criterion]]:
+        """(id, criterion) in order; the id defaults to `<stage id>.<position>`."""
+        return [(c.id or f"{self.id}.{j + 1}", c) for j, c in enumerate(self.all)]
 
     @field_validator("bonus", mode="before")
     @classmethod
@@ -237,6 +257,7 @@ class FilterStage(Model):
 
 
 TIE_BREAKER = "instrument_id"
+BONUS = "BONUS"  # rank key: sum of the bonus points of the filter stages
 
 
 class RankStage(Model):
@@ -259,6 +280,10 @@ class Funnel(Model):
         dup = sorted({i for i in ids if ids.count(i) > 1})
         if dup:
             raise ValueError(f"identifiants d'étage en double : {', '.join(dup)}")
+        criteria = [c for s in self.stages if isinstance(s, FilterStage) for c, _ in s.criteria()]
+        dup = sorted({c for c in criteria if criteria.count(c) > 1})
+        if dup:
+            raise ValueError(f"identifiants de critère en double : {', '.join(dup)}")
         return self
 
 

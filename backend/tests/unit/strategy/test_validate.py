@@ -155,6 +155,37 @@ def test_an_intraday_field_in_the_funnel_is_refused(tmp_path: Path, hard: HardRu
     assert "funnel.stages[1].all[2]" in _errors(loaded)
 
 
+def test_criteria_take_an_id_or_get_one_from_their_stage(tmp_path: Path, hard: HardRules) -> None:
+    def ids(d: Doc) -> None:
+        d["funnel"]["stages"][1]["all"].append({"id": "ADR-MIN", "when": "ADR20 > 3"})
+        d["funnel"]["stages"][1]["bonus"] = ["RSI14 > 60"]
+        d["funnel"]["stages"][2]["by"] = ["-BONUS", "-PERF63", "instrument_id"]
+
+    loaded = _load(tmp_path, hard, ids)
+    assert loaded.ok, [str(i) for i in loaded.issues]
+    assert loaded.strategy is not None
+    stage = loaded.strategy.funnel.stages[1]
+    assert [cid for cid, _ in stage.criteria()] == ["structure.1", "structure.2", "ADR-MIN"]  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType, reportUnknownVariableType]
+
+
+def test_a_bad_criterion_is_located_by_its_when(tmp_path: Path, hard: HardRules) -> None:
+    def bad(d: Doc) -> None:
+        d["funnel"]["stages"][1]["all"].append({"id": "X1", "when": "price > VWAP"})
+
+    assert "funnel.stages[1].all[2].when" in _errors(_load(tmp_path, hard, bad))
+
+
+def test_duplicate_criterion_ids_are_refused(tmp_path: Path, hard: HardRules) -> None:
+    def twice(d: Doc) -> None:
+        d["funnel"]["stages"][1]["all"] = [
+            {"id": "A1", "when": "C > AVGC50"},
+            {"id": "A1", "when": "ADR20 >= 4"},
+        ]
+
+    errors = _errors(_load(tmp_path, hard, twice))
+    assert any("critère en double : A1" in m for m in errors.values()), errors
+
+
 def test_a_value_where_a_condition_is_expected_is_refused(tmp_path: Path, hard: HardRules) -> None:
     loaded = _load(tmp_path, hard, lambda d: d["entry"]["filters"].append("VWAP"))
     assert "entry.filters[1]" in _errors(loaded)
