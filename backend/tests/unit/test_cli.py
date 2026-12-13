@@ -7,7 +7,7 @@ from noam import __version__
 
 SUBCOMMANDS = ("data", "features", "strategy", "funnel", "backtest", "runs", "serve", "worker")
 GROUPS = ("data", "features", "strategy", "runs")
-STUBS = ("funnel", "backtest", "serve", "worker")
+STUBS = ("backtest", "serve", "worker")
 
 
 def test_help_lists_every_subcommand(cli: Cli) -> None:

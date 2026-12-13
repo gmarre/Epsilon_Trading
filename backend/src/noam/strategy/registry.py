@@ -9,6 +9,7 @@ strategy uses that the engine cannot run yet.
 
 from __future__ import annotations
 
+import importlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, get_args
@@ -75,5 +76,15 @@ def used_blocks(strategy: s.Strategy) -> set[tuple[Family, str]]:
     return used
 
 
+ENGINE_MODULES = ("noam.engine.funnel",)  # register their blocks on import
+
+
+def load_engine_blocks() -> None:
+    for module in ENGINE_MODULES:
+        importlib.import_module(module)
+
+
 def missing_implementations(strategy: s.Strategy, registry: Registry = REGISTRY) -> list[str]:
+    if registry is REGISTRY:
+        load_engine_blocks()
     return sorted(f"{f}/{t}" for f, t in used_blocks(strategy) if registry.get(f, t) is None)
