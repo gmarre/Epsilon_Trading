@@ -57,7 +57,22 @@ def test_year_from_day_aggs_with_rth_volume(tmp_path: Path) -> None:
         (D2, "NA"),
     ]
     aapl = df.filter(pl.col("ticker") == "AAPL", pl.col("session") == D1).row(0, named=True)
-    assert (aapl["open"], aapl["high"], aapl["low"], aapl["close"], aapl["volume"]) == DAY_ROW
+    assert (aapl["open"], aapl["close"], aapl["volume"]) == (DAY_ROW[0], DAY_ROW[3], DAY_ROW[4])
+    # D63: high/low checked against the minute range (here the day_aggs low 11.0 lies far
+    # below every minute bar, so it is replaced and marked; open, close, volume never change)
+    session_bars = window_aggregate(D1, "AAPL", "09:30", "16:00")
+    assert (aapl["high_rth"], aapl["low_rth"]) == pytest.approx(session_bars[1:3])
+    for side, raw, rth, worse in (
+        ("high", DAY_ROW[1], aapl["high_rth"], DAY_ROW[1] > aapl["high_rth"] * 1.01),
+        ("low", DAY_ROW[2], aapl["low_rth"], DAY_ROW[2] < aapl["low_rth"] * 0.99),
+    ):
+        assert aapl[f"{side}_fixed"] is worse
+        if not worse:
+            assert aapl[side] == raw
+        elif side == "high":
+            assert aapl["high"] == pytest.approx(max(rth, DAY_ROW[0], DAY_ROW[3]))
+        else:
+            assert aapl["low"] == pytest.approx(min(rth, DAY_ROW[0], DAY_ROW[3]))
     assert aapl["volume_rth"] == pytest.approx(window_aggregate(D1, "AAPL", "09:30", "16:00")[4])
     assert (aapl["n_bars"], aapl["source"]) == (391, "day_aggs")
     day_only = df.filter(pl.col("ticker") == "DAYONLY").row(0, named=True)

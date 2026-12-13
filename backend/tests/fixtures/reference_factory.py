@@ -319,6 +319,10 @@ def write_daily_raw(data_root: Path) -> None:
                 "volume_rth": 900.0,
                 "n_bars": 390,
                 "source": "day_aggs",
+                "high_rth": max(o, c),
+                "low_rth": min(o, c),
+                "high_fixed": False,
+                "low_fixed": False,
             }
             for ticker, trades in TRADES.items()
             for session, o, c in trades

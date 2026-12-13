@@ -11,6 +11,7 @@ dependencies = [
     "pyarrow>=26.0.1",
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
+    "pyyaml>=6.0",
     "requests>=2.34.2",
     "typer>=0.15",
 ]
@@ -26,6 +27,7 @@ dev = [
     "pyright>=1.1.390",
     "pytest>=8.3",
     "ruff>=0.8",
+    "types-pyyaml>=6.0.12.20261206",
     "types-requests>=2.33.0.20261030",
 ]
 

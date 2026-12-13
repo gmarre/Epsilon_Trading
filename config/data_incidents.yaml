@@ -1,0 +1,16 @@
+# Incidents de marché connus (décision D63). Les barres minute concernées sont ignorées à la
+# lecture (table de corrections, règle « incident:<id> »). Heures de New York, fin exclue.
+schema_version: 1
+
+incidents:
+  - id: nyse-2024-06-03
+    date: 2024-06-03
+    exchange: XNYS           # titres cotés au NYSE (base/reference/listings)
+    start: "09:30"
+    end: "10:00"
+    action: ignore_bars
+    note: >-
+      Défaut des bandes LULD publiées par la CTA à l'ouverture : tirages aberrants sur des
+      titres du NYSE (BRK.A, SMR à 0,13, GOLD à 0,25), suspensions jusque vers 10 h 45,
+      transactions annulées ensuite. Fenêtre de 30 minutes retenue par prudence ; les
+      reprises après suspension restent conservées.

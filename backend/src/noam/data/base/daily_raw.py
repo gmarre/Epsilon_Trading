@@ -3,7 +3,10 @@
 Sessions before OVERNIGHT_DAILY_FROM come from Massive day_aggs (regular-session OHLC with
 the official close, consolidated volume). From that date Massive day bars include the
 overnight session, so the bar is rebuilt from base/minute (source "minute").
-Both sources add volume_rth and n_bars from base/minute. See schemas.DAILY_RAW_SCHEMA.
+Both sources add volume_rth and n_bars from base/minute, and high_rth / low_rth from the
+minute bars cleaned by base/quality (D63): a day_aggs high or low outside that range by more
+than the tolerance of config/data_quality.yaml is replaced and marked. See
+schemas.DAILY_RAW_SCHEMA.
 
 A year partition records a fingerprint of its inputs (sizes of the raw day files and of the
 minute partitions); it is rebuilt only when that fingerprint changes, or with force.
@@ -31,6 +34,14 @@ from noam.data.base.minute import (
     raw_minute_path,
     read_raw_aggs,
     write_partition,
+)
+from noam.data.base.quality import (
+    apply_corrections,
+    corrections_partition,
+    empty_corrections,
+    load_quality,
+    partition_version,
+    read_corrections,
 )
 from noam.data.base.schemas import (
     DAILY_RAW_ROW_GROUP_SIZE,
@@ -71,32 +82,94 @@ def _rth_volumes(minute: pl.DataFrame, include_close_bar: bool) -> pl.DataFrame:
     )
 
 
-def from_day_aggs(
-    data_root: Path, session: date, include_close_bar: bool = VOLUME_RTH_INCLUDES_CLOSE_BAR
-) -> tuple[pl.DataFrame, int]:
-    """Day bars from day_aggs plus V_RTH; also returns the number of minute-only tickers."""
-    day = read_day_aggs(data_root, session)
-    columns = ["ticker", "volume", "is_close_bar"]
-    rth = _rth_volumes(_minute(data_root, session, columns), include_close_bar)
-    minute_only = rth.join(day, on="ticker", how="anti").height
-    out = day.join(rth, on="ticker", how="left").with_columns(
-        pl.col("n_bars").fill_null(0), pl.lit(SOURCE_DAY_AGGS).alias("source")
+def _rth_range(clean: pl.DataFrame) -> pl.DataFrame:
+    """high_rth / low_rth of the cleaned regular-session bars (close bar included)."""
+    return clean.group_by("ticker").agg(
+        pl.col("high").max().alias("high_rth"), pl.col("low").min().alias("low_rth")
     )
-    return out, minute_only
+
+
+def fix_range(day: pl.DataFrame, tolerance: float) -> pl.DataFrame:
+    """Replace a high/low outside [low_rth, high_rth] by more than `tolerance` (D63)."""
+    high_fixed = pl.col("high_rth").is_not_null() & (
+        pl.col("high") > pl.col("high_rth") * (1 + tolerance)
+    )
+    low_fixed = pl.col("low_rth").is_not_null() & (
+        pl.col("low") < pl.col("low_rth") * (1 - tolerance)
+    )
+    return day.with_columns(
+        high_fixed.alias("high_fixed"), low_fixed.alias("low_fixed")
+    ).with_columns(
+        pl.when("high_fixed")
+        .then(pl.max_horizontal("high_rth", "open", "close"))
+        .otherwise("high")
+        .alias("high"),
+        pl.when("low_fixed")
+        .then(pl.min_horizontal("low_rth", "open", "close"))
+        .otherwise("low")
+        .alias("low"),
+    )
+
+
+def from_day_aggs(
+    data_root: Path,
+    session: date,
+    include_close_bar: bool = VOLUME_RTH_INCLUDES_CLOSE_BAR,
+    corrections: pl.DataFrame | None = None,
+    tolerance: float | None = None,
+) -> tuple[pl.DataFrame, int]:
+    """Day bars from day_aggs plus V_RTH and the cleaned minute range (D63); also returns
+    the number of minute-only tickers."""
+    day = read_day_aggs(data_root, session)
+    minute = _minute(data_root, session, ["ticker", "ts", "high", "low", "volume", "is_close_bar"])
+    rth = _rth_volumes(minute, include_close_bar)
+    table = empty_corrections() if corrections is None else corrections
+    clean = apply_corrections(minute, table.filter(pl.col("session") == session))
+    minute_only = rth.join(day, on="ticker", how="anti").height
+    out = (
+        day.join(rth, on="ticker", how="left")
+        .join(_rth_range(clean), on="ticker", how="left")
+        .with_columns(pl.col("n_bars").fill_null(0), pl.lit(SOURCE_DAY_AGGS).alias("source"))
+    )
+    tol = load_quality().daily_range.tolerance if tolerance is None else tolerance
+    return fix_range(out, tol), minute_only
+
+
+def _minute_bars(minute: pl.DataFrame) -> pl.DataFrame:
+    pre = ~pl.col("is_close_bar")
+    return (
+        minute.sort("ticker", "ts")
+        .group_by("ticker")
+        .agg(
+            pl.col("open").first().alias("first_open"),
+            pl.col("high").filter(pre).max().alias("pre_high"),
+            pl.col("low").filter(pre).min().alias("pre_low"),
+            pl.col("close").filter(pre).last().alias("pre_close"),
+            pl.col("open").filter(pl.col("is_close_bar")).first().alias("auction"),
+        )
+    )
 
 
 def from_minute(
-    data_root: Path, session: date, include_close_bar: bool = VOLUME_RTH_INCLUDES_CLOSE_BAR
+    data_root: Path,
+    session: date,
+    include_close_bar: bool = VOLUME_RTH_INCLUDES_CLOSE_BAR,
+    corrections: pl.DataFrame | None = None,
 ) -> pl.DataFrame:
-    """Day bars rebuilt from base/minute (D44) and the raw 04:00-20:00 minute volume."""
-    minute = _minute(data_root, session).sort("ticker", "ts")
-    pre = ~pl.col("is_close_bar")
-    bars = minute.group_by("ticker").agg(
-        pl.col("open").first().alias("first_open"),
-        pl.col("high").filter(pre).max().alias("pre_high"),
-        pl.col("low").filter(pre).min().alias("pre_low"),
-        pl.col("close").filter(pre).last().alias("pre_close"),
-        pl.col("open").filter(pl.col("is_close_bar")).first().alias("auction"),
+    """Day bars rebuilt from the cleaned base/minute (D44, D63) and the raw 04:00-20:00
+    minute volume. Open and close come from the raw bars (an ignored bar still opened)."""
+    minute = _minute(data_root, session)
+    table = empty_corrections() if corrections is None else corrections
+    clean = apply_corrections(minute, table.filter(pl.col("session") == session))
+    raw_bars = _minute_bars(minute)
+    clean_bars = _minute_bars(clean).select(
+        "ticker", pl.col("pre_high").alias("clean_high"), pl.col("pre_low").alias("clean_low")
+    )
+    bars = raw_bars.join(clean_bars, on="ticker", how="left").with_columns(
+        (pl.col("clean_high") < pl.col("pre_high")).fill_null(False).alias("high_fixed"),
+        (pl.col("clean_low") > pl.col("pre_low")).fill_null(False).alias("low_fixed"),
+        pl.col("clean_high").alias("pre_high"),
+        pl.col("clean_low").alias("pre_low"),
     )
     raw = pl.from_arrow(read_raw_aggs(raw_minute_path(data_root, session)))
     assert isinstance(raw, pl.DataFrame)
@@ -105,6 +178,7 @@ def from_minute(
     return (
         bars.join(full_day, on="ticker", how="left")
         .join(rth, on="ticker", how="left")
+        .join(_rth_range(clean), on="ticker", how="left")
         .select(
             "ticker",
             pl.col("first_open").alias("open"),
@@ -116,16 +190,26 @@ def from_minute(
             "volume_rth",
             "n_bars",
             pl.lit(SOURCE_MINUTE).alias("source"),
+            "high_rth",
+            "low_rth",
+            "high_fixed",
+            "low_fixed",
         )
     )
 
 
-def session_daily(data_root: Path, session: date) -> tuple[pl.DataFrame, int]:
-    """(rows of one session in DAILY_RAW column order, minute-only tickers dropped)."""
+def session_daily(
+    data_root: Path, session: date, corrections: pl.DataFrame | None = None
+) -> tuple[pl.DataFrame, int]:
+    """(rows of one session in DAILY_RAW column order, minute-only tickers dropped).
+
+    `corrections`: the year's base/quality table (read from DATA_ROOT when omitted).
+    """
+    table = read_corrections(data_root, session.year) if corrections is None else corrections
     if session >= OVERNIGHT_DAILY_FROM:
-        df, dropped = from_minute(data_root, session), 0
+        df, dropped = from_minute(data_root, session, corrections=table), 0
     else:
-        df, dropped = from_day_aggs(data_root, session)
+        df, dropped = from_day_aggs(data_root, session, corrections=table)
     columns = [f.name for f in DAILY_RAW_SCHEMA if f.name != "session"]
     return df.select(pl.lit(session).alias("session"), *columns), dropped
 
@@ -137,8 +221,8 @@ def session_inputs(data_root: Path, session: date) -> list[Path]:
     return [raw_day_path(data_root, session), minute_partition(data_root, session)]
 
 
-def _fingerprint(paths: Sequence[Path]) -> str:
-    h = hashlib.sha256(f"schema={DAILY_RAW_SCHEMA_VERSION}".encode())
+def _fingerprint(paths: Sequence[Path], quality: str = "") -> str:
+    h = hashlib.sha256(f"schema={DAILY_RAW_SCHEMA_VERSION}|{quality}".encode())
     for p in paths:
         h.update(f"|{p.name}:{p.stat().st_size}".encode())
     return h.hexdigest()
@@ -187,7 +271,14 @@ def build_year(data_root: Path, year: int, force: bool = False) -> YearResult:
             return YearResult(year, "empty")
         last = max(complete)
         missing = [s for s in calendar if s <= last and s not in complete]
-        fingerprint = _fingerprint([p for s in complete for p in session_inputs(data_root, s)])
+        corrections_file = corrections_partition(data_root, year)
+        quality_version = partition_version(corrections_file) or "none"
+        tolerance = load_quality().daily_range.tolerance
+        fingerprint = _fingerprint(
+            [p for s in complete for p in session_inputs(data_root, s)]
+            + ([corrections_file] if corrections_file.is_file() else []),
+            f"{quality_version}|tolerance={tolerance}",
+        )
         destination = daily_partition(data_root, year)
         meta = _read_meta(destination) if destination.is_file() else {}
         if (
@@ -205,8 +296,9 @@ def build_year(data_root: Path, year: int, force: bool = False) -> YearResult:
             )
         frames: list[pl.DataFrame] = []
         dropped = 0
+        corrections = read_corrections(data_root, year)
         for s in complete:
-            df, n = session_daily(data_root, s)
+            df, n = session_daily(data_root, s, corrections)
             frames.append(df)
             dropped += n
         data = pl.concat(frames)
@@ -221,6 +313,9 @@ def build_year(data_root: Path, year: int, force: bool = False) -> YearResult:
             f"{META_PREFIX}minute_from": OVERNIGHT_DAILY_FROM.isoformat(),
             f"{META_PREFIX}volume_rth_includes_close_bar": str(VOLUME_RTH_INCLUDES_CLOSE_BAR),
             f"{META_PREFIX}inputs_sha256": fingerprint,
+            f"{META_PREFIX}data_quality_version": quality_version,
+            f"{META_PREFIX}high_fixed": str(int(data["high_fixed"].sum())),
+            f"{META_PREFIX}low_fixed": str(int(data["low_fixed"].sum())),
             f"{META_PREFIX}rows": str(data.height),
         }
         write_partition(

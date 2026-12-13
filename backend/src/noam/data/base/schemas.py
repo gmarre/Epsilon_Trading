@@ -56,7 +56,13 @@ META_PREFIX = "noam."
 #   volume by about 7-17 %).
 # - volume_rth: sum of base/minute volumes (regular session); null when the ticker has no
 #   regular-session minute bar. n_bars: number of those bars.
-DAILY_RAW_SCHEMA_VERSION = 1
+# - high_rth / low_rth (D63): extremes of the regular-session minute bars after the quality
+#   corrections (bad ticks, incidents; close bar included); null without minute bars.
+#   When high exceeds high_rth by more than the tolerance of config/data_quality.yaml (1 %),
+#   high becomes max(high_rth, open, close) and high_fixed is true; low symmetric. For the
+#   "minute" source, *_fixed marks a high/low changed by the minute corrections. Open, close
+#   and volume are never changed (D44).
+DAILY_RAW_SCHEMA_VERSION = 2
 DAILY_RAW_SCHEMA = pa.schema(
     [
         pa.field("session", pa.date32(), nullable=False),
@@ -69,9 +75,33 @@ DAILY_RAW_SCHEMA = pa.schema(
         pa.field("volume_rth", pa.float64(), nullable=True),  # V_RTH (D45)
         pa.field("n_bars", pa.int32(), nullable=False),
         pa.field("source", pa.dictionary(pa.int32(), pa.string()), nullable=False),
+        pa.field("high_rth", pa.float64(), nullable=True),
+        pa.field("low_rth", pa.float64(), nullable=True),
+        pa.field("high_fixed", pa.bool_(), nullable=False),
+        pa.field("low_fixed", pa.bool_(), nullable=False),
     ]
 )
 DAILY_RAW_ROW_GROUP_SIZE = 100_000
+
+# --- base/quality/minute_corrections/year=YYYY/part.parquet (D63, ADR 0013) -----------------
+# Corrections applied to base/minute when it is read; base/minute itself is never rewritten.
+# field "high" / "low": the extreme is replaced by `corrected` (rule "bad_tick");
+# field "bar": the whole bar is ignored (rule "incident:<id>", `corrected` null).
+# instrument_id is informative (listings at build time); the read key is (ticker, ts).
+QUALITY_SCHEMA_VERSION = 1
+MINUTE_CORRECTIONS_SCHEMA = pa.schema(
+    [
+        pa.field("session", pa.date32(), nullable=False),
+        pa.field("ticker", pa.string(), nullable=False),
+        pa.field("ts", pa.timestamp("ns", tz="UTC"), nullable=False),  # bar start
+        pa.field("instrument_id", pa.string(), nullable=True),
+        pa.field("field", pa.string(), nullable=False),  # high | low | bar
+        pa.field("raw", pa.float64(), nullable=False),  # raw value (bar: its close)
+        pa.field("corrected", pa.float64(), nullable=True),
+        pa.field("rule", pa.string(), nullable=False),  # bad_tick | incident:<id>
+        pa.field("threshold", pa.float64(), nullable=True),
+    ]
+)
 
 
 # --- base/reference/ and base/daily_adj/ (P1-03, ADR 0008, ADR 0009) -------------------------

@@ -1,0 +1,17 @@
+# Qualité des données de marché (décision D63). Toute modification change data_quality_version,
+# inscrite dans les partitions de base/quality, dans base/daily_raw et dans le manifest de chaque run.
+schema_version: 1
+
+# Filtre de bad ticks sur les barres minute de séance (rien n'est réécrit dans base/minute :
+# les corrections forment une table appliquée à la lecture).
+minute_bad_ticks:
+  threshold: 0.05            # écart minimal du High (ou du Low) au-delà des corps voisins : 5 %
+  neighbour_bars: 5          # corps de référence : la barre et les 5 barres avant et après
+  confirm_share: 0.5         # mèche confirmée si une voisine atteint la moitié du dépassement
+  exempt_open_bar: true      # barre de 9 h 30 exemptée (enchère d'ouverture)
+  exempt_after_gap_minutes: 5  # barre de reprise après au moins 5 minutes sans barre (suspension)
+  # La barre de 16 h 00 reste filtrée (cas ROST 2025-03-10). Pas de variante liée à la volatilité en P1.
+
+# High / Low daily de day_aggs comparés à l'intervalle de la minute de séance nettoyée.
+daily_range:
+  tolerance: 0.01            # X = 1 % : au-delà, on prend la valeur de la minute (correction marquée)

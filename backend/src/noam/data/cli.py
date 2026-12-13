@@ -444,6 +444,44 @@ def build_daily_cmd(
     raise typer.Exit(code=1 if failed else 0)
 
 
+@data_app.command("build-quality", cls=FrenchCommand)
+def build_quality_cmd(
+    from_year: int | None = typer.Option(
+        None, "--from-year", help="Première année (défaut : année de data_start_date)."
+    ),
+    to_year: int | None = typer.Option(
+        None, "--to-year", help="Dernière année (défaut : année en cours)."
+    ),
+    workers: int = typer.Option(
+        3, "--workers", min=1, help="Processus en parallèle, une année chacun."
+    ),
+    force: bool = typer.Option(False, "--force", help="Refait aussi les années à jour."),
+) -> None:
+    """Construit la table des corrections minute (bad ticks, incidents ; D63)."""
+    from noam.data.base.quality import build_quality
+
+    settings = _settings()
+    layout = _layout(settings)
+    clock = clock_factory()
+    first = from_year if from_year is not None else settings.data_start_date.year
+    last = to_year if to_year is not None else clock.now().year
+    if last < first:
+        fail("--to-year est avant --from-year.")
+    try:
+        with run_logger("data_build_quality", layout.logs_dir, clock) as log:
+            results = build_quality(
+                settings.data_root,
+                list(range(first, last + 1)),
+                workers=workers,
+                force=force,
+                log=log,
+            )
+            log.info("Processus principal, %s", describe_peak_memory())
+    except KeyboardInterrupt:
+        fail("interrompu. Relance la même commande : les années à jour seront sautées.", 130)
+    raise typer.Exit(code=1 if any(r.status == "error" for r in results) else 0)
+
+
 @data_app.command("build-reference", cls=FrenchCommand)
 def build_reference_cmd(
     from_year: int | None = typer.Option(
