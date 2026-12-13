@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Résultats d'un backtest</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.t th,.t td{padding:9px 10px;border-bottom:1px solid rgba(127,127,127,.22);text-align:left;white-space:nowrap}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:none}
+.t thead th{font-weight:500;opacity:.72}
+.num{font-variant-numeric:tabular-nums;text-align:right}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: {{t.bg}}; color: {{t.text}}; font-family: {{t.font}}; display: flex; flex-wrap: wrap">
+  <nav aria-label="Navigation principale" style="flex: 1 0 210px; max-width: 100%; padding: 24px 16px; border-right: 1px solid {{t.line}}; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box">
+    <div style="font-family: {{t.head}}; font-weight: 700; font-size: 18px; letter-spacing: .02em; padding: 0 12px 20px">Epsilon<span style="color: {{t.accent}}"> ▲</span> Trading</div>
+    <a href="Entonnoir.dc.html" style="padding: 10px 12px; border-radius: {{t.r}}; color: {{t.muted}}">Marché et entonnoir</a>
+    <a href="Strategie.dc.html" style="padding: 10px 12px; border-radius: {{t.r}}; color: {{t.muted}}">Stratégies</a>
+    <a href="#" style="padding: 10px 12px; border-radius: {{t.r}}; background: {{t.panel}}; font-weight: 600">Backtests</a>
+    <a href="Diagnostic.dc.html" style="padding: 10px 12px; border-radius: {{t.r}}; color: {{t.muted}}">Diagnostic</a>
+    <a href="Comparaison.dc.html" style="padding: 10px 12px; border-radius: {{t.r}}; color: {{t.muted}}">Comparaison de runs</a>
+    <a href="Donnees.dc.html" style="padding: 10px 12px; border-radius: {{t.r}}; color: {{t.muted}}">Données</a>
+    <div style="margin: 16px 12px 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: {{t.muted}}">Plus tard</div>
+    <a href="#" style="padding: 10px 12px; color: {{t.muted}}">Fondamentaux · P2</a>
+    <a href="Mobile.dc.html" style="padding: 10px 12px; color: {{t.muted}}">Live IBKR · P3</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 24px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 13px; color: {{t.muted}}">Backtests › Run #128 · <span style="font-family: {{t.mono}}">a3f9c1e</span> · données d'illustration</div>
+        <h1 style="margin: 0; font-family: {{t.head}}; font-size: 28px; font-weight: 700">NOAM breakout long <span style="font-weight: 500; color: {{t.muted}}">v1.0.0</span></h1>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px">
+          <span style="padding: 4px 10px; border-radius: 999px; background: {{t.chip}}">Exploration 2018 – 2024</span>
+          <span style="padding: 4px 10px; border-radius: 999px; background: {{t.chip}}">Capital 10 000 $</span>
+          <span style="padding: 4px 10px; border-radius: 999px; background: {{t.chip}}">Rétention hystérésis</span>
+          <span style="padding: 4px 10px; border-radius: 999px; border: 1px solid {{t.accent}}; color: {{t.accent}}">Période verrouillée intacte</span>
+          <span style="padding: 4px 10px; border-radius: 999px; background: {{t.chip}}">Essais 3 / 20</span>
+        </div>
+      </div>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap">
+        <a href="Lancement.dc.html" style="min-height: 44px; padding: 0 16px; border-radius: {{t.r}}; border: 1px solid {{t.line}}; color: {{t.text}}; display: flex; align-items: center">Nouveau backtest</a>
+        <a href="Comparaison.dc.html" style="min-height: 44px; padding: 0 16px; border-radius: {{t.r}}; border: 1px solid {{t.line}}; color: {{t.text}}; display: flex; align-items: center">Comparer</a>
+        <button type="button" style="min-height: 44px; padding: 0 16px; border-radius: {{t.r}}; border: 1px solid {{t.line}}; background: transparent; color: {{t.text}}; font: inherit">Relancer avec coûts ×2</button>
+        <button type="button" style="min-height: 44px; padding: 0 18px; border-radius: {{t.r}}; border: none; background: {{t.accent}}; color: {{t.onAccent}}; font: inherit; font-weight: 600">Passer en paper trading</button>
+      </div>
+    </header>
+
+    <section aria-label="Indicateurs clés" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px">
+      <sc-for list="{{kpis}}" as="k" hint-placeholder-count="8">
+        <div style="background: {{t.panel}}; border: 1px solid {{t.line}}; border-radius: {{t.r}}; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px">
+          <div style="font-size: 12px; color: {{t.muted}}">{{k.label}}</div>
+          <div style="font-family: {{t.mono}}; font-size: 24px; font-weight: 600; color: {{k.color}}">{{k.value}}</div>
+          <div style="font-size: 12px; color: {{t.muted}}">{{k.sub}}</div>
+        </div>
+      </sc-for>
+    </section>
+
+    <section style="display: flex; flex-wrap: wrap; gap: 16px">
+      <div style="flex: 3 1 560px; min-width: 0; background: {{t.panel}}; border: 1px solid {{t.line}}; border-radius: {{t.r}}; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px">
+          <h2 style="margin: 0; font-family: {{t.head}}; font-size: 16px">Courbe d'equity et drawdown</h2>
+          <div style="display: flex; gap: 16px; font-size: 12px; color: {{t.muted}}">
+            <span><span style="display: inline-block; width: 18px; height: 3px; background: {{t.accent}}; vertical-align: middle"></span> Stratégie</span>
+            <span><span style="display: inline-block; width: 18px; height: 3px; background: {{t.muted}}; vertical-align: middle"></span> SPY</span>
+          </div>
+        </div>
+        <svg viewBox="0 0 800 220" preserveAspectRatio="none" role="img" aria-label="Courbe d'equity de la stratégie comparée au SPY" style="width: 100%; height: 220px; display: block">
+          <polyline points="{{spyPts}}" fill="none" stroke="{{t.muted}}" stroke-width="1.5" vector-effect="non-scaling-stroke"></polyline>
+          <polyline points="{{eqPts}}" fill="none" stroke="{{t.accent}}" stroke-width="2.5" vector-effect="non-scaling-stroke"></polyline>
+        </svg>
+        <svg viewBox="0 0 800 60" preserveAspectRatio="none" role="img" aria-label="Drawdown de la stratégie" style="width: 100%; height: 60px; display: block">
+          <polygon points="{{ddPts}}" fill="{{t.loss}}" fill-opacity=".35"></polygon>
+        </svg>
+        <div style="display: flex; justify-content: space-between; font-size: 11px; color: {{t.muted}}; font-family: {{t.mono}}"><span>2018</span><span>2019</span><span>2020</span><span>2021</span><span>2022</span><span>2023</span><span>2024</span></div>
+      </div>
+      <div style="flex: 1 1 300px; min-width: 0; background: {{t.panel}}; border: 1px solid {{t.line}}; border-radius: {{t.r}}; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-family: {{t.head}}; font-size: 16px">Entonnoir moyen par séance</h2>
+        <sc-for list="{{funnel}}" as="f" hint-placeholder-count="8">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="display: flex; justify-content: space-between; font-size: 12px"><span>{{f.label}}</span><span style="font-family: {{t.mono}}">{{f.value}}</span></div>
+            <div style="height: 8px; border-radius: 4px; background: {{t.chip}}"><div style="height: 8px; border-radius: 4px; width: {{f.w}}; background: {{t.accent}}"></div></div>
+          </div>
+        </sc-for>
+        <p style="margin: 4px 0 0; font-size: 12px; color: {{t.muted}}">Critère le plus éliminatoire : base CON-001, puis extension EXT50 &lt; 5.</p>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-wrap: wrap; gap: 16px">
+      <div style="flex: 1 1 420px; min-width: 0; background: {{t.panel}}; border: 1px solid {{t.line}}; border-radius: {{t.r}}; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-family: {{t.head}}; font-size: 16px">Par année</h2>
+        <div style="overflow-x: auto">
+        <table class="t">
+          <thead><tr>
+            <th scope="col" style="width: 16%">Année</th>
+            <th scope="col" style="width: 14%" class="num">Trades</th>
+            <th scope="col" style="width: 18%" class="num">Réussite</th>
+            <th scope="col" style="width: 18%" class="num">Espérance</th>
+            <th scope="col" style="width: 17%" class="num">Rendement</th>
+            <th scope="col" style="width: 17%" class="num">DD max</th>
+          </tr></thead>
+          <tbody>
+            <tr><th scope="row" style="font-weight: 500">2018</th><td class="num">58</td><td class="num">38 %</td><td class="num" style="color: {{t.gain}}">+0,21 R</td><td class="num" style="color: {{t.gain}}">+6,4 %</td><td class="num" style="color: {{t.loss}}">−9,1 %</td></tr>
+            <tr><th scope="row" style="font-weight: 500">2019</th><td class="num">51</td><td class="num">40 %</td><td class="num" style="color: {{t.gain}}">+0,28 R</td><td class="num" style="color: {{t.gain}}">+8,0 %</td><td class="num" style="color: {{t.loss}}">−6,7 %</td></tr>
+            <tr><th scope="row" style="font-weight: 500">2020</th><td class="num">74</td><td class="num">45 %</td><td class="num" style="color: {{t.gain}}">+0,52 R</td><td class="num" style="color: {{t.gain}}">+24,3 %</td><td class="num" style="color: {{t.loss}}">−11,8 %</td></tr>
+            <tr><th scope="row" style="font-weight: 500">2021</th><td class="num">69</td><td class="num">42 %</td><td class="num" style="color: {{t.gain}}">+0,34 R</td><td class="num" style="color: {{t.gain}}">+12,9 %</td><td class="num" style="color: {{t.loss}}">−8,2 %</td></tr>
+            <tr><th scope="row" style="font-weight: 500">2022</th><td class="num">33</td><td class="num">30 %</td><td class="num" style="color: {{t.loss}}">−0,12 R</td><td class="num" style="color: {{t.loss}}">−2,9 %</td><td class="num" style="color: {{t.loss}}">−7,4 %</td></tr>
+            <tr><th scope="row" style="font-weight: 500">2023</th><td class="num">57</td><td class="num">41 %</td><td class="num" style="color: {{t.gain}}">+0,30 R</td><td class="num" style="color: {{t.gain}}">+9,8 %</td><td class="num" style="color: {{t.loss}}">−5,9 %</td></tr>
+            <tr><th scope="row" style="font-weight: 500">2024</th><td class="num">70</td><td class="num">43 %</td><td class="num" style="color: {{t.gain}}">+0,37 R</td><td class="num" style="color: {{t.gain}}">+14,1 %</td><td class="num" style="color: {{t.loss}}">−6,3 %</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+      <div style="flex: 1 1 300px; min-width: 0; background: {{t.panel}}; border: 1px solid {{t.line}}; border-radius: {{t.r}}; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px">
+        <h2 style="margin: 0; font-family: {{t.head}}; font-size: 16px">Par régime de marché (SA)</h2>
+        <sc-for list="{{regimes}}" as="g" hint-placeholder-count="4">
+          <div style="display: flex; align-items: center; gap: 10px; font-size: 13px">
+            <span style="width: 64px; font-family: {{t.mono}}">{{g.label}}</span>
+            <div style="flex: 1; height: 14px; background: {{t.chip}}; border-radius: 4px"><div style="height: 14px; width: {{g.w}}; background: {{g.color}}; border-radius: 4px"></div></div>
+            <span style="width: 70px; text-align: right; font-family: {{t.mono}}; color: {{g.color}}">{{g.value}}</span>
+          </div>
+        </sc-for>
+        <p style="margin: 0; font-size: 12px; color: {{t.muted}}">Espérance par trade selon le multiplicateur de taille du jour. Trades sans date de résultats : 6 % (analysés à part).</p>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-wrap: wrap; gap: 16px">
+      <div style="flex: 3 1 560px; min-width: 0; background: {{t.panel}}; border: 1px solid {{t.line}}; border-radius: {{t.r}}; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; align-items: center">
+          <h2 style="margin: 0; font-family: {{t.head}}; font-size: 16px">Trades</h2>
+          <label style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: {{t.muted}}">Filtrer <input type="text" placeholder="Titre, setup, motif…" style="min-height: 36px; padding: 0 10px; border-radius: {{t.r}}; border: 1px solid {{t.line}}; background: transparent; color: {{t.text}}; font: inherit"></label>
+        </div>
+        <div style="overflow-x: auto">
+        <table class="t">
+          <thead><tr>
+            <th scope="col" style="width: 13%">Entrée</th>
+            <th scope="col" style="width: 9%">Titre</th>
+            <th scope="col" style="width: 11%">Setup</th>
+            <th scope="col" style="width: 10%" class="num">Prix</th>
+            <th scope="col" style="width: 10%" class="num">Stop</th>
+            <th scope="col" style="width: 9%" class="num">Jours</th>
+            <th scope="col" style="width: 22%">Sortie</th>
+            <th scope="col" style="width: 16%" class="num">Résultat</th>
+          </tr></thead>
+          <tbody>
+            <tr style="background: {{t.chip}}"><td style="font-family: {{t.mono}}">2024-05-14 09:47</td><th scope="row">CELH</th><td>OR 5 min</td><td class="num">84,12</td><td class="num">81,90</td><td class="num">12</td><td>Clôture &lt; MM20</td><td class="num" style="color: {{t.gain}}">+3,4 R</td></tr>
+            <tr><td style="font-family: {{t.mono}}">2024-05-09 10:22</td><th scope="row">PLTR</th><td>Pivot base</td><td class="num">22,85</td><td class="num">22,31</td><td class="num">3</td><td>Stops 1 à 3</td><td class="num" style="color: {{t.loss}}">−1,0 R</td></tr>
+            <tr><td style="font-family: {{t.mono}}">2024-04-30 09:41</td><th scope="row">VRT</th><td>OR 5 min</td><td class="num">86,40</td><td class="num">83,75</td><td class="num">21</td><td>Extension 8 puis 9</td><td class="num" style="color: {{t.gain}}">+4,1 R</td></tr>
+            <tr><td style="font-family: {{t.mono}}">2024-04-24 11:05</td><th scope="row">ANF</th><td>Pivot base</td><td class="num">121,30</td><td class="num">117,80</td><td class="num">1</td><td>Earnings (HR-05)</td><td class="num" style="color: {{t.gain}}">+0,4 R</td></tr>
+            <tr><td style="font-family: {{t.mono}}">2024-04-18 09:52</td><th scope="row">APP</th><td>OR 5 min</td><td class="num">73,05</td><td class="num">70,90</td><td class="num">4</td><td>Réexamen J4</td><td class="num" style="color: {{t.gain}}">+0,8 R</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+      <div style="flex: 1 1 320px; min-width: 0; background: {{t.panel}}; border: 1px solid {{t.line}}; border-radius: {{t.r}}; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-family: {{t.head}}; font-size: 16px">CELH · trade sélectionné</h2>
+        <div role="img" aria-label="Graphique en bougies du trade CELH avec entrée, stops et sorties" style="position: relative; height: 200px; border-bottom: 1px solid {{t.line}}">
+          <sc-for list="{{candles}}" as="c" hint-placeholder-count="24">
+            <div style="position: absolute; left: {{c.x}}; top: {{c.wt}}; height: {{c.wh}}; width: 1px; background: {{c.col}}"></div>
+            <div style="position: absolute; left: {{c.bx}}; top: {{c.bt}}; height: {{c.bh}}; width: 7px; background: {{c.col}}; border-radius: 1px"></div>
+          </sc-for>
+          <div style="position: absolute; left: 0; right: 0; top: 128px; border-top: 1px dashed {{t.accent}}"></div>
+          <div style="position: absolute; left: 0; right: 0; top: 160px; border-top: 1px dashed {{t.loss}}"></div>
+          <span style="position: absolute; right: 0; top: 112px; font-size: 11px; color: {{t.accent}}">Entrée 84,12</span>
+          <span style="position: absolute; right: 0; top: 164px; font-size: 11px; color: {{t.loss}}">Stop final 81,90</span>
+        </div>
+        <ul style="margin: 0; padding-left: 18px; font-size: 12px; color: {{t.muted}}; display: flex; flex-direction: column; gap: 4px">
+          <li>J1 : stops 1 et 2 relevés au BE à +1R</li>
+          <li>J3 : vente de 30 % à +3R</li>
+          <li>J12 : clôture sous MM20, sortie à l'ouverture</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["sombre","clair"],"default":"sombre"},"$preview":{"width":1440,"height":1560}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const themes = {
+      sombre: { bg: '#0D1117', panel: '#161B22', line: '#30363D', chip: '#21262D', text: '#E6EDF3', muted: '#9DA7B3', accent: '#58A6FF', onAccent: '#0D1117', gain: '#58A6FF', loss: '#F0883E', font: "'Inter', system-ui, sans-serif", head: "'Inter', system-ui, sans-serif", mono: "'JetBrains Mono', ui-monospace, monospace", r: '6px' },
+      clair: { bg: '#F6F8FA', panel: '#FFFFFF', line: '#D0D7DE', chip: '#EEF1F4', text: '#1F2328', muted: '#59636E', accent: '#0969DA', onAccent: '#FFFFFF', gain: '#0969DA', loss: '#BC4C00', font: "'Inter', system-ui, sans-serif", head: "'Inter', system-ui, sans-serif", mono: "'JetBrains Mono', ui-monospace, monospace", r: '6px' }
+    };
+    const t = themes[this.props.theme ?? 'sombre'] || themes.sombre;
+    let s = 7, eq = 100, spy = 100, peak = 100;
+    const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    const e = [], p = [], d = [];
+    for (let i = 0; i <= 84; i++) {
+      eq *= 1 + (rnd() - 0.42) * 0.06; spy *= 1 + (rnd() - 0.44) * 0.035;
+      peak = Math.max(peak, eq);
+      e.push(eq); p.push(spy); d.push((eq - peak) / peak);
+    }
+    const lo = Math.min(...e, ...p), hi = Math.max(...e, ...p);
+    const y = (v) => (210 - (v - lo) / (hi - lo) * 200).toFixed(1);
+    const x = (i) => (i * 800 / 84).toFixed(1);
+    const eqPts = e.map((v, i) => x(i) + ',' + y(v)).join(' ');
+    const spyPts = p.map((v, i) => x(i) + ',' + y(v)).join(' ');
+    const mdd = Math.min(...d);
+    const ddPts = '0,0 ' + d.map((v, i) => x(i) + ',' + (v / mdd * 56).toFixed(1)).join(' ') + ' 800,0';
+    const kpis = [
+      { label: 'Trades', value: '412', sub: '4,9 par mois' },
+      { label: 'Espérance', value: '+0,31 R', sub: 'net de coûts', color: t.gain },
+      { label: 'Taux de réussite', value: '41 %', sub: 'gain moyen 2,6 R' },
+      { label: 'Profit factor', value: '1,58', sub: 'perte moyenne −1,0 R' },
+      { label: 'CAGR', value: '+10,6 %', sub: 'SPY +12,1 %', color: t.gain },
+      { label: 'Drawdown max', value: '−11,8 %', sub: 'mars 2020', color: t.loss },
+      { label: 'Sharpe', value: '1,12', sub: 'Sortino 1,71' },
+      { label: 'Exposition', value: '38 %', sub: 'du capital, en moyenne' }
+    ].map((k) => ({ ...k, color: k.color || t.text }));
+    const funnel = [
+      ['Univers', '5 120', 100], ['≥ 1 scan', '128', 62], ['Tendance', '104', 54], ['Momentum', '52', 40],
+      ['Base', '11', 22], ['ACTIONNABLE', '5', 14], ['Signaux en minute', '0,9', 7], ['Trades', '0,25', 4]
+    ].map(([label, value, w]) => ({ label, value, w: w + '%' }));
+    const regimes = [['SA 1,5', '+0,48 R', 78, t.gain], ['SA 1', '+0,36 R', 60, t.gain], ['SA 0,5', '+0,09 R', 18, t.gain], ['SA 0,25', '−0,21 R', 34, t.loss]]
+      .map(([label, value, w, color]) => ({ label, value, w: w + '%', color }));
+    const candles = [];
+    let c = 78;
+    for (let i = 0; i < 24; i++) {
+      const o = c; c = c + (i < 8 ? (rnd() - 0.5) * 1.2 : (rnd() - 0.3) * 1.8);
+      const h = Math.max(o, c) + rnd() * 0.8, l = Math.min(o, c) - rnd() * 0.8;
+      const py = (v) => 200 - (v - 74) * 9;
+      const col = c >= o ? t.gain : t.loss;
+      const bx = 6 + i * 12;
+      candles.push({ x: (bx + 3) + 'px', bx: bx + 'px', wt: py(h) + 'px', wh: Math.max(2, py(l) - py(h)) + 'px', bt: py(Math.max(o, c)) + 'px', bh: Math.max(2, Math.abs(py(o) - py(c))) + 'px', col });
+    }
+    return { t, eqPts, spyPts, ddPts, kpis, funnel, regimes, candles };
+  }
+}
+</script>
+</body>
+</html>

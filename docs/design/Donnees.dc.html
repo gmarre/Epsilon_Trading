@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Données : explorer et contrôler</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+input,select{font:inherit}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.t th,.t td{padding:8px 10px;border-bottom:1px solid #30363D;text-align:left;white-space:nowrap}
+.t thead th{font-weight:500;color:#9DA7B3}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:none}
+.num{font-variant-numeric:tabular-nums;text-align:right}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #0D1117; color: #E6EDF3; font-family: 'Inter', system-ui, sans-serif; display: flex; flex-wrap: wrap">
+  <nav aria-label="Navigation principale" style="flex: 1 0 210px; max-width: 100%; padding: 24px 16px; border-right: 1px solid #30363D; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box">
+    <div style="font-weight: 700; font-size: 18px; padding: 0 12px 20px">Epsilon<span style="color: #58A6FF"> ▲</span> Trading</div>
+    <a href="Entonnoir.dc.html" style="padding: 10px 12px; color: #9DA7B3">Marché et entonnoir</a>
+    <a href="Strategie.dc.html" style="padding: 10px 12px; color: #9DA7B3">Stratégies</a>
+    <a href="Main.dc.html" style="padding: 10px 12px; color: #9DA7B3">Backtests</a>
+    <a href="Comparaison.dc.html" style="padding: 10px 12px; color: #9DA7B3">Comparaison de runs</a>
+    <a href="#" style="padding: 10px 12px; border-radius: 6px; background: #161B22; font-weight: 600">Données</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 24px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: flex-end">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <h1 style="margin: 0; font-size: 28px; font-weight: 700">Données</h1>
+        <span style="font-size: 13px; color: #9DA7B3">Disque N: · dernière mise à jour le 12/12/2026 · données d'illustration</span>
+      </div>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap">
+        <button type="button" style="min-height: 44px; padding: 0 16px; border-radius: 6px; border: 1px solid #30363D; background: transparent; color: #E6EDF3">Vérifier l'intégrité</button>
+        <button type="button" style="min-height: 44px; padding: 0 16px; border-radius: 6px; border: 1px solid #30363D; background: transparent; color: #E6EDF3">Mettre à jour</button>
+      </div>
+    </header>
+
+    <section aria-label="État des données" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px">
+      <sc-for list="{{status}}" as="s" hint-placeholder-count="6">
+        <div style="background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; color: #9DA7B3">{{s.l}}</span>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 600; color: {{s.col}}">{{s.v}}</span>
+          <span style="font-size: 12px; color: #9DA7B3">{{s.sub}}</span>
+        </div>
+      </sc-for>
+    </section>
+
+    <section style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+      <div style="flex: 3 1 600px; min-width: 0; background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+          <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #9DA7B3">Titre <input type="search" value="NVDA" style="width: 120px; min-height: 40px; padding: 0 10px; border-radius: 6px; border: 1px solid #30363D; background: #0D1117; color: #E6EDF3"></label>
+          <div role="group" aria-label="Unité de temps" style="display: flex; border: 1px solid #30363D; border-radius: 6px; overflow: hidden">
+            <button type="button" aria-pressed="true" style="min-height: 40px; padding: 0 14px; border: none; background: #58A6FF; color: #0D1117; font-weight: 600">1 jour</button>
+            <button type="button" aria-pressed="false" style="min-height: 40px; padding: 0 14px; border: none; background: transparent; color: #E6EDF3">5 min</button>
+            <button type="button" aria-pressed="false" style="min-height: 40px; padding: 0 14px; border: none; background: transparent; color: #E6EDF3">1 min</button>
+          </div>
+          <label style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #9DA7B3">Du <input type="date" value="2024-03-01" style="min-height: 40px; padding: 0 8px; border-radius: 6px; border: 1px solid #30363D; background: #0D1117; color: #E6EDF3"></label>
+          <label style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #9DA7B3">Prix <select style="min-height: 40px; padding: 0 8px; border-radius: 6px; border: 1px solid #30363D; background: #0D1117; color: #E6EDF3"><option>À l'échelle du jour</option><option>Ajustés aujourd'hui</option><option>Bruts</option></select></label>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px">
+          <label style="display: flex; align-items: center; gap: 6px; min-height: 32px"><input type="checkbox" checked="{{yes}}" style="accent-color: #58A6FF">MM20 / 50 / 200</label>
+          <label style="display: flex; align-items: center; gap: 6px; min-height: 32px"><input type="checkbox" checked="{{yes}}" style="accent-color: #58A6FF">Splits et earnings</label>
+          <label style="display: flex; align-items: center; gap: 6px; min-height: 32px"><input type="checkbox" checked="{{yes}}" style="accent-color: #58A6FF">Corrections de données</label>
+          <label style="display: flex; align-items: center; gap: 6px; min-height: 32px"><input type="checkbox" style="accent-color: #58A6FF">Indicateurs (ATR, ADR, EXT50, RS25)</label>
+        </div>
+        <div role="img" aria-label="Graphique journalier de NVDA avec volumes, split du 10 juin et une correction de données" style="position: relative; height: 260px; border-bottom: 1px solid #30363D">
+          <sc-for list="{{candles}}" as="c" hint-placeholder-count="60">
+            <div style="position: absolute; left: {{c.x}}; top: {{c.wt}}; height: {{c.wh}}; width: 1px; background: {{c.col}}"></div>
+            <div style="position: absolute; left: {{c.bx}}; top: {{c.bt}}; height: {{c.bh}}; width: 6px; background: {{c.col}}"></div>
+            <div style="position: absolute; left: {{c.bx}}; bottom: 0; height: {{c.vh}}; width: 6px; background: #30363D"></div>
+          </sc-for>
+          <div style="position: absolute; left: 62%; top: 0; bottom: 0; border-left: 1px dashed #9DA7B3"></div>
+          <span style="position: absolute; left: 62.5%; top: 4px; font-size: 11px; color: #9DA7B3">Split 10:1 · 10/06</span>
+          <span style="position: absolute; left: 62.5%; top: 22px; font-size: 11px; color: #F0883E">High corrigé : 195,95 → 123,10</span>
+          <span style="position: absolute; left: 38%; top: 4px; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: #21262D">E · 22/05</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; color: #9DA7B3">Présence dans l'entonnoir NOAM</span>
+          <div style="display: flex; height: 14px; border-radius: 4px; overflow: hidden">
+            <span style="flex: 18; background: #21262D"></span><span style="flex: 14; background: #1B2E4A"></span><span style="flex: 6; background: #58A6FF"></span><span style="flex: 22; background: #1B2E4A"></span><span style="flex: 40; background: #21262D"></span>
+          </div>
+          <div style="display: flex; gap: 14px; font-size: 11px; color: #9DA7B3"><span>Gris : univers seulement</span><span>Bleu foncé : watchlist</span><span>Bleu : ACTIONNABLE</span></div>
+        </div>
+      </div>
+
+      <aside style="flex: 1 1 300px; min-width: 0; background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; font-size: 13px">
+        <h2 style="margin: 0; font-size: 16px">Fiche NVDA</h2>
+        <sc-for list="{{facts}}" as="f" hint-placeholder-count="8">
+          <div style="display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid #21262D"><span style="color: #9DA7B3">{{f.k}}</span><span style="text-align: right">{{f.v}}</span></div>
+        </sc-for>
+        <a href="#" style="min-height: 40px; display: flex; align-items: center; justify-content: center; border: 1px solid #30363D; border-radius: 6px">Exporter en CSV</a>
+      </aside>
+    </section>
+
+    <section style="background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+      <h2 style="margin: 0; font-size: 16px">Qualité par année</h2>
+      <div style="overflow-x: auto">
+      <table class="t">
+        <thead><tr>
+          <th scope="col" style="width: 10%">Année</th><th scope="col" style="width: 12%" class="num">Séances</th><th scope="col" style="width: 16%" class="num">Univers / séance</th><th scope="col" style="width: 16%" class="num">Barres minute</th><th scope="col" style="width: 16%" class="num">Bad ticks corrigés</th><th scope="col" style="width: 15%" class="num">Earnings connus</th><th scope="col" style="width: 15%" class="num">Sauts exclus</th>
+        </tr></thead>
+        <tbody>
+          <tr><th scope="row" style="font-weight: 500">2018</th><td class="num">251</td><td class="num">4 639</td><td class="num">311,6 M</td><td class="num">[N]</td><td class="num">94 %</td><td class="num">1</td></tr>
+          <tr><th scope="row" style="font-weight: 500">2020</th><td class="num">253</td><td class="num">4 654</td><td class="num">351,1 M</td><td class="num">[N]</td><td class="num">94 %</td><td class="num">4</td></tr>
+          <tr><th scope="row" style="font-weight: 500">2022</th><td class="num">251</td><td class="num">5 362</td><td class="num">381,2 M</td><td class="num">[N]</td><td class="num">96 %</td><td class="num">1</td></tr>
+          <tr><th scope="row" style="font-weight: 500">2024</th><td class="num">252</td><td class="num">5 236</td><td class="num">354,7 M</td><td class="num">[N]</td><td class="num">95 %</td><td class="num">2</td></tr>
+          <tr><th scope="row" style="font-weight: 500">2026</th><td class="num">238</td><td class="num">5 148</td><td class="num">399,9 M</td><td class="num">[N]</td><td class="num">96 %</td><td class="num">3</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const status = [
+      { l: 'Couverture', v: '2 500 séances', sub: '03/01/2017 → 11/12/2026', col: '#E6EDF3' },
+      { l: 'Minute de séance', v: '52 Go', sub: '3,53 Md barres', col: '#E6EDF3' },
+      { l: 'Instruments', v: '25 086', sub: 'radiés inclus', col: '#E6EDF3' },
+      { l: 'Earnings', v: '174 580', sub: '8-K, 10-Q, 6-K', col: '#E6EDF3' },
+      { l: 'Calendrier macro', v: '359', sub: 'FOMC, CPI, PCE, Jackson Hole', col: '#E6EDF3' },
+      { l: 'Intégrité', v: 'OK', sub: 'contrôle du 12/12', col: '#58A6FF' }
+    ];
+    const facts = [
+      ['Identifiant', 'figi:BBG001S5TZJ6'], ['Place · type', 'XNAS · CS'], ['Coté depuis', 'avant 2017'],
+      ['Splits', '4:1 (2021) · 10:1 (2024)'], ['Prochains résultats', '25/02/2027 · 8-K'],
+      ['Secteur (SIC)', '3674 · semi-conducteurs'], ['DVOL20', '38,2 Md$'], ['Corrections', '1 (High du 10/06/2024)']
+    ].map(([k, v]) => ({ k, v }));
+    let s = 5, c = 90; const candles = [];
+    for (let i = 0; i < 80; i++) {
+      s = (s * 16807) % 2147483647; const r = s / 2147483647;
+      const o = c; c = c + (r - 0.45) * 4; const h = Math.max(o, c) + r * 2, l = Math.min(o, c) - (1 - r) * 2;
+      const py = (v) => 200 - (v - 70) * 3.2;
+      const col = c >= o ? '#58A6FF' : '#F0883E', bx = 4 + i * 9.5;
+      candles.push({ x: (bx + 3) + 'px', bx: bx + 'px', wt: py(h) + 'px', wh: Math.max(2, py(l) - py(h)) + 'px', bt: py(Math.max(o, c)) + 'px', bh: Math.max(2, Math.abs(py(o) - py(c))) + 'px', vh: (6 + r * 34) + 'px', col });
+    }
+    return { status, facts, candles, yes: true };
+  }
+}
+</script>
+</body>
+</html>

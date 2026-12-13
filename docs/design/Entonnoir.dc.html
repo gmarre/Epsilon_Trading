@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Marché et entonnoir du jour</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.t th,.t td{padding:9px 10px;border-bottom:1px solid #30363D;text-align:left;white-space:nowrap}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:none}
+.num{font-variant-numeric:tabular-nums;text-align:right}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #0D1117; color: #E6EDF3; font-family: 'Inter', system-ui, sans-serif; display: flex; flex-wrap: wrap">
+  <nav aria-label="Navigation principale" style="flex: 1 0 210px; max-width: 100%; padding: 24px 16px; border-right: 1px solid #30363D; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box">
+    <div style="font-weight: 700; font-size: 18px; padding: 0 12px 20px">Epsilon<span style="color: #58A6FF"> ▲</span> Trading</div>
+    <a href="#" style="padding: 10px 12px; border-radius: 6px; background: #161B22; font-weight: 600">Marché et entonnoir</a>
+    <a href="Strategie.dc.html" style="padding: 10px 12px; color: #9DA7B3">Stratégies</a>
+    <a href="Main.dc.html" style="padding: 10px 12px; color: #9DA7B3">Backtests</a>
+    <a href="#" style="padding: 10px 12px; color: #9DA7B3">Comparaison de runs</a>
+    <a href="#" style="padding: 10px 12px; color: #9DA7B3">Données</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 24px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <div style="font-size: 13px; color: #9DA7B3">Stratégie NOAM breakout long v1.0.0 · données d'illustration</div>
+        <h1 style="margin: 0; font-size: 28px; font-weight: 700">Séance du vendredi 11 décembre 2026</h1>
+      </div>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+        <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #9DA7B3">Date <input type="date" value="2026-12-11" style="min-height: 40px; padding: 0 10px; border-radius: 6px; border: 1px solid #30363D; background: #161B22; color: #E6EDF3; font: inherit"></label>
+        <button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 6px; border: 1px solid #30363D; background: transparent; color: #E6EDF3; font: inherit">‹ Séance précédente</button>
+        <button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 6px; border: 1px solid #30363D; background: transparent; color: #E6EDF3; font: inherit">Séance suivante ›</button>
+      </div>
+    </header>
+
+    <section aria-label="Santé du marché" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px">
+      <div style="background: #161B22; border: 1px solid #58A6FF; border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px">
+        <div style="font-size: 12px; color: #9DA7B3">Multiplicateur SA</div>
+        <div style="font-family: 'JetBrains Mono', monospace; font-size: 26px; font-weight: 600; color: #58A6FF">× 1</div>
+        <div style="font-size: 12px; color: #9DA7B3">0 condition défavorable sur 4</div>
+      </div>
+      <div style="background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px">
+        <div style="font-size: 12px; color: #9DA7B3">VIX</div>
+        <div style="font-family: 'JetBrains Mono', monospace; font-size: 26px; font-weight: 600">15,8</div>
+        <div style="font-size: 12px; color: #9DA7B3">Seuil défavorable &gt; 20</div>
+      </div>
+      <div style="background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px">
+        <div style="font-size: 12px; color: #9DA7B3">Indices &gt; MM20</div>
+        <div style="font-family: 'JetBrains Mono', monospace; font-size: 26px; font-weight: 600">3 / 3</div>
+        <div style="font-size: 12px; color: #9DA7B3">SPY · QQQ · IWM</div>
+      </div>
+      <div style="background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px">
+        <div style="font-size: 12px; color: #9DA7B3">Extension SPY</div>
+        <div style="font-family: 'JetBrains Mono', monospace; font-size: 26px; font-weight: 600">3,1 ATR</div>
+        <div style="font-size: 12px; color: #9DA7B3">Défavorable à partir de 5</div>
+      </div>
+      <div style="background: #161B22; border: 1px solid #F0883E; border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px">
+        <div style="font-size: 12px; color: #9DA7B3">Prochain événement macro</div>
+        <div style="font-size: 18px; font-weight: 600; color: #F0883E">CPI · mer. 16/12</div>
+        <div style="font-size: 12px; color: #9DA7B3">Entrées bloquées le mardi 15 (HR-03)</div>
+      </div>
+    </section>
+
+    <section style="background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px">
+        <h2 style="margin: 0; font-size: 16px">Cascade de l'entonnoir</h2>
+        <span style="font-size: 12px; color: #9DA7B3">Cliquez une étape pour voir les titres éliminés et leur motif</span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px">
+        <sc-for list="{{steps}}" as="s" hint-placeholder-count="6">
+          <button type="button" style="min-height: 44px; text-align: left; background: #0D1117; border: 1px solid #30363D; border-radius: 6px; padding: 12px; color: #E6EDF3; font: inherit; display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 12px; color: #9DA7B3">{{s.label}}</span>
+            <span style="font-family: 'JetBrains Mono', monospace; font-size: 22px; font-weight: 600">{{s.value}}</span>
+            <span style="height: 6px; width: 100%; background: #21262D; border-radius: 3px"><span style="display: block; height: 6px; width: {{s.w}}; background: #58A6FF; border-radius: 3px"></span></span>
+            <span style="font-size: 11px; color: #9DA7B3">{{s.why}}</span>
+          </button>
+        </sc-for>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px">
+        <span style="color: #9DA7B3">Contribution des scans :</span>
+        <span style="padding: 3px 9px; border-radius: 999px; background: #21262D">MOM 1-3-6 · 118</span>
+        <span style="padding: 3px 9px; border-radius: 999px; background: #21262D">1M · 64</span>
+        <span style="padding: 3px 9px; border-radius: 999px; background: #21262D">3M · 81</span>
+        <span style="padding: 3px 9px; border-radius: 999px; background: #21262D">6M · 77</span>
+        <span style="padding: 3px 9px; border-radius: 999px; background: #21262D">RS New High · 42</span>
+        <span style="padding: 3px 9px; border-radius: 999px; background: #21262D">52W High · 58</span>
+        <span style="padding: 3px 9px; border-radius: 999px; background: #21262D">Power · 23</span>
+        <span style="padding: 3px 9px; border-radius: 999px; background: #21262D">Gap · 28</span>
+        <span style="padding: 3px 9px; border-radius: 999px; border: 1px solid #30363D">Maintenus par hystérésis · 37</span>
+      </div>
+    </section>
+
+    <section aria-label="Sensibilité des critères" style="background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; align-items: baseline">
+        <h2 style="margin: 0; font-size: 16px">Trop sévère ou trop laxiste ? Sensibilité des critères (2018 – 2024)</h2>
+        <span style="font-size: 12px; color: #9DA7B3">Comptes de titres uniquement, aucune performance : on calibre sans regarder les gains</span>
+      </div>
+      <div style="overflow-x: auto">
+      <table class="t">
+        <thead><tr>
+          <th scope="col" style="width: 26%">Critère</th>
+          <th scope="col" style="width: 14%">Seuil actuel</th>
+          <th scope="col" style="width: 16%" class="num">Seul critère en échec</th>
+          <th scope="col" style="width: 16%" class="num">ACTIONNABLE si relâché</th>
+          <th scope="col" style="width: 28%">Proposition</th>
+        </tr></thead>
+        <tbody>
+          <tr><th scope="row" style="font-weight: 500">Base CON-001</th><td>≤ 15 %, 5–20 s.</td><td class="num">31 %</td><td class="num" style="color: #58A6FF">5 → 20</td><td><button type="button" style="min-height: 36px; padding: 0 12px; border-radius: 6px; border: 1px solid #58A6FF; background: transparent; color: #58A6FF">Créer une variante 4 × ADR</button></td></tr>
+          <tr><th scope="row" style="font-weight: 500">Participation TEC-007</th><td>≥ 1,2</td><td class="num">18 %</td><td class="num" style="color: #58A6FF">5 → 9</td><td><button type="button" style="min-height: 36px; padding: 0 12px; border-radius: 6px; border: 1px solid #58A6FF; background: transparent; color: #58A6FF">Passer en bonus</button></td></tr>
+          <tr><th scope="row" style="font-weight: 500">Extension EXT50</th><td>&lt; 5</td><td class="num">22 %</td><td class="num">5 → 11</td><td style="color: #9DA7B3">Règle de Noam : conservée</td></tr>
+          <tr><th scope="row" style="font-weight: 500">Divergence RSI TEC-005</th><td>3 pts, 10 s.</td><td class="num">7 %</td><td class="num">5 → 6</td><td style="color: #9DA7B3">Effet faible</td></tr>
+          <tr><th scope="row" style="font-weight: 500">Liquidité MAR-002</th><td>≥ 20 M$</td><td class="num">12 %</td><td class="num">5 → 8</td><td style="color: #9DA7B3">Protège du slippage : conservée</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-wrap: wrap; gap: 16px">
+      <div style="flex: 3 1 600px; min-width: 0; background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-size: 16px">Liste ACTIONNABLE · 8 titres, classés (6 premiers)</h2>
+        <div style="overflow-x: auto">
+        <table class="t">
+          <thead><tr>
+            <th scope="col" style="width: 6%; color: #9DA7B3; font-weight: 500">Rang</th>
+            <th scope="col" style="width: 10%; color: #9DA7B3; font-weight: 500">Titre</th>
+            <th scope="col" style="width: 16%; color: #9DA7B3; font-weight: 500">Scans</th>
+            <th scope="col" style="width: 9%; color: #9DA7B3; font-weight: 500" class="num">EXT50</th>
+            <th scope="col" style="width: 9%; color: #9DA7B3; font-weight: 500" class="num">ADR20</th>
+            <th scope="col" style="width: 9%; color: #9DA7B3; font-weight: 500" class="num">RS25</th>
+            <th scope="col" style="width: 10%; color: #9DA7B3; font-weight: 500" class="num">Pivot</th>
+            <th scope="col" style="width: 14%; color: #9DA7B3; font-weight: 500">Base</th>
+            <th scope="col" style="width: 17%; color: #9DA7B3; font-weight: 500">Résultats</th>
+          </tr></thead>
+          <tbody>
+            <tr style="background: #21262D"><td class="num">1</td><th scope="row">CRDO</th><td>MOM, 3M, RS NH</td><td class="num">3,2</td><td class="num">5,8 %</td><td class="num">+14 %</td><td class="num">142,60</td><td>12 s. · 2,4 ADR</td><td>4 févr. · 8-K</td></tr>
+            <tr><td class="num">2</td><th scope="row">IONQ</th><td>MOM, 1M</td><td class="num">4,1</td><td class="num">7,9 %</td><td class="num">+22 %</td><td class="num">51,30</td><td>8 s. · 2,9 ADR</td><td>25 févr. · 8-K</td></tr>
+            <tr><td class="num">3</td><th scope="row">TSM</th><td>MOM, 52W</td><td class="num">2,7</td><td class="num">4,3 %</td><td class="num">+6 %</td><td class="num">310,20</td><td>15 s. · 3,1 ADR</td><td>15 janv. · 6-K</td></tr>
+            <tr><td class="num">4</td><th scope="row">HIMS</th><td>Power</td><td class="num">1,9</td><td class="num">6,4 %</td><td class="num">+9 %</td><td class="num">68,15</td><td>6 s. · 1,8 ADR</td><td>23 févr. · 8-K</td></tr>
+            <tr><td class="num">5</td><th scope="row">ALAB</th><td>MOM, 6M</td><td class="num">4,6</td><td class="num">6,1 %</td><td class="num">+11 %</td><td class="num">188,40</td><td>10 s. · 2,6 ADR</td><td>Inconnue</td></tr>
+            <tr><td class="num">6</td><th scope="row">AXON</th><td>52W</td><td class="num">3,3</td><td class="num">4,2 %</td><td class="num">+5 %</td><td class="num">702,00</td><td>18 s. · 3,4 ADR</td><td>24 févr. · 8-K</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+      <div style="flex: 1 1 320px; min-width: 0; background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-size: 16px">CRDO · pourquoi il est retenu</h2>
+        <sc-for list="{{checks}}" as="c" hint-placeholder-count="9">
+          <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 6px 0; border-bottom: 1px solid #21262D">
+            <span>{{c.rule}}</span>
+            <span style="font-family: 'JetBrains Mono', monospace; color: {{c.col}}; white-space: nowrap">{{c.val}}</span>
+          </div>
+        </sc-for>
+        <a href="#" style="min-height: 44px; display: flex; align-items: center; justify-content: center; border: 1px solid #30363D; border-radius: 6px; font-size: 13px">Voir le graphique et la base</a>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1300}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const steps = [
+      ['Univers', '5 113', 100, 'NYSE + Nasdaq, actions et ADR'],
+      ['≥ 1 scan', '209', 64, 'dont 37 par hystérésis'],
+      ['Tendance', '171', 56, 'élimine surtout : TEC-002'],
+      ['Momentum', '89', 42, 'élimine surtout : EXT50 ≥ 5'],
+      ['Base', '14', 20, 'élimine surtout : CON-001'],
+      ['ACTIONNABLE', '8', 14, 'prix ≥ 5 $, DVOL ≥ 20 M$']
+    ].map(([label, value, w, why]) => ({ label, value, w: w + '%', why }));
+    const ok = '#58A6FF', ko = '#F0883E';
+    const checks = [
+      ['Prix &gt; MM20 &gt; MM50 &gt; MM200', 'VRAI'], ['RSI14 ≥ 50', '64,2'], ['Rating momentum &gt; 85', '96'],
+      ['RS25 &gt; 0', '+14 %'], ['ADR20 &gt; 4 %', '5,8 %'], ['EXT50 &lt; 5', '3,2'],
+      ['Base 5–25 séances', '12 s.'], ['Divergence RSI', 'aucune'], ['Earnings dans 3 jours', 'non']
+    ].map(([rule, val]) => ({ rule: rule.replace(/&gt;/g, '>').replace(/&lt;/g, '<'), val, col: ok }));
+    return { steps, checks, ko };
+  }
+}
+</script>
+</body>
+</html>

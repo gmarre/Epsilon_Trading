@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Comparaison de runs</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.t th,.t td{padding:9px 10px;border-bottom:1px solid #30363D;text-align:left;white-space:nowrap}
+.t thead th{font-weight:500;color:#9DA7B3}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:none}
+.num{font-variant-numeric:tabular-nums;text-align:right}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #0D1117; color: #E6EDF3; font-family: 'Inter', system-ui, sans-serif; display: flex; flex-wrap: wrap">
+  <nav aria-label="Navigation principale" style="flex: 1 0 210px; max-width: 100%; padding: 24px 16px; border-right: 1px solid #30363D; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box">
+    <div style="font-weight: 700; font-size: 18px; padding: 0 12px 20px">Epsilon<span style="color: #58A6FF"> ▲</span> Trading</div>
+    <a href="Entonnoir.dc.html" style="padding: 10px 12px; color: #9DA7B3">Marché et entonnoir</a>
+    <a href="Strategie.dc.html" style="padding: 10px 12px; color: #9DA7B3">Stratégies</a>
+    <a href="Main.dc.html" style="padding: 10px 12px; color: #9DA7B3">Backtests</a>
+    <a href="#" style="padding: 10px 12px; border-radius: 6px; background: #161B22; font-weight: 600">Comparaison de runs</a>
+    <a href="Donnees.dc.html" style="padding: 10px 12px; color: #9DA7B3">Données</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 24px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; flex-direction: column; gap: 10px">
+      <h1 style="margin: 0; font-size: 28px; font-weight: 700">Comparaison de runs</h1>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px">
+        <sc-for list="{{runs}}" as="r" hint-placeholder-count="3">
+          <span style="display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 6px; border: 1px solid {{r.col}}"><span style="width: 12px; height: 3px; background: {{r.col}}"></span>{{r.name}}</span>
+        </sc-for>
+        <button type="button" style="min-height: 40px; padding: 0 12px; border-radius: 6px; border: 1px dashed #30363D; background: transparent; color: #E6EDF3; font: inherit">+ Ajouter un run</button>
+      </div>
+      <p style="margin: 0; font-size: 13px; color: #9DA7B3">Même période d'entraînement 2018–2022 pour les trois runs · période de validation non utilisée · données d'illustration</p>
+    </header>
+
+    <section style="display: flex; flex-wrap: wrap; gap: 16px">
+      <div style="flex: 3 1 560px; min-width: 0; background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+        <h2 style="margin: 0; font-size: 16px">Courbes d'equity superposées</h2>
+        <svg viewBox="0 0 800 240" preserveAspectRatio="none" role="img" aria-label="Courbes d'equity des trois runs" style="width: 100%; height: 240px; display: block">
+          <sc-for list="{{curves}}" as="c" hint-placeholder-count="3"><polyline points="{{c.pts}}" fill="none" stroke="{{c.col}}" stroke-width="{{c.w}}" vector-effect="non-scaling-stroke"></polyline></sc-for>
+        </svg>
+        <div style="display: flex; justify-content: space-between; font-size: 11px; color: #9DA7B3; font-family: 'JetBrains Mono', monospace"><span>2018</span><span>2019</span><span>2020</span><span>2021</span><span>2022</span></div>
+      </div>
+      <div style="flex: 2 1 380px; min-width: 0; background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-size: 16px">Ce qui change entre les runs</h2>
+        <div style="overflow-x: auto">
+        <table class="t">
+          <thead><tr><th scope="col" style="width: 40%">Paramètre</th><th scope="col" style="width: 20%">#128</th><th scope="col" style="width: 20%">#131</th><th scope="col" style="width: 20%">#132</th></tr></thead>
+          <tbody>
+            <tr><th scope="row" style="font-weight: 500">Version</th><td>1.0.0</td><td>1.1.0</td><td>1.1.0</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Base : amplitude</th><td>15 %</td><td style="color: #58A6FF">4 × ADR</td><td style="color: #58A6FF">4 × ADR</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Base : durée max</th><td>20</td><td style="color: #58A6FF">25</td><td style="color: #58A6FF">25</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Participation</th><td>filtre</td><td style="color: #58A6FF">bonus</td><td style="color: #58A6FF">bonus</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Coûts</th><td>× 1</td><td>× 1</td><td style="color: #F0883E">× 2</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-wrap: wrap; gap: 16px">
+      <div style="flex: 3 1 560px; min-width: 0; background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-size: 16px">Indicateurs</h2>
+        <div style="overflow-x: auto">
+        <table class="t">
+          <thead><tr><th scope="col" style="width: 28%">Indicateur</th><th scope="col" style="width: 18%" class="num">#128</th><th scope="col" style="width: 18%" class="num">#131</th><th scope="col" style="width: 18%" class="num">#132</th><th scope="col" style="width: 18%" class="num">Écart #131 / #128</th></tr></thead>
+          <tbody>
+            <tr><th scope="row" style="font-weight: 500">Trades par mois</th><td class="num">4,9</td><td class="num">8,7</td><td class="num">8,7</td><td class="num" style="color: #58A6FF">+3,8</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Espérance</th><td class="num">+0,31 R</td><td class="num">+0,26 R</td><td class="num">+0,17 R</td><td class="num" style="color: #F0883E">−0,05 R</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Taux de réussite</th><td class="num">41 %</td><td class="num">39 %</td><td class="num">37 %</td><td class="num" style="color: #F0883E">−2 pts</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Profit factor</th><td class="num">1,58</td><td class="num">1,49</td><td class="num">1,31</td><td class="num" style="color: #F0883E">−0,09</td></tr>
+            <tr><th scope="row" style="font-weight: 500">CAGR</th><td class="num">+10,6 %</td><td class="num">+14,9 %</td><td class="num">+9,2 %</td><td class="num" style="color: #58A6FF">+4,3 pts</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Drawdown max</th><td class="num">−11,8 %</td><td class="num">−13,4 %</td><td class="num">−15,0 %</td><td class="num" style="color: #F0883E">−1,6 pts</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Coût moyen par trade</th><td class="num">0,07 R</td><td class="num">0,07 R</td><td class="num">0,14 R</td><td class="num">0</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+      <div style="flex: 2 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <div style="background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-size: 16px">Trades communs</h2>
+          <div style="display: flex; height: 28px; border-radius: 6px; overflow: hidden; font-size: 11px; font-weight: 600; color: #0D1117">
+            <span style="flex: 9; background: #9DA7B3; display: flex; align-items: center; justify-content: center">#128 seul · 18</span>
+            <span style="flex: 31; background: #58A6FF; display: flex; align-items: center; justify-content: center">communs · 233</span>
+            <span style="flex: 24; background: #F0883E; display: flex; align-items: center; justify-content: center">#131 seul · 188</span>
+          </div>
+          <p style="margin: 0; font-size: 12px; color: #9DA7B3">Les 188 trades ajoutés par l'élargissement de la base : espérance +0,19 R. Ils diluent un peu la qualité mais augmentent le rendement.</p>
+        </div>
+        <div style="background: #161B22; border: 1px solid #F0883E; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px">
+          <h2 style="margin: 0; font-size: 16px">Prudence</h2>
+          <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #C9D1D9">4 essais sur cette stratégie. Plus on compare de variantes, plus le meilleur résultat risque d'être dû au hasard : confirmez sur la période de test avant de retenir une version.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const runs = [
+      { name: '#128 · v1.0.0', col: '#9DA7B3' },
+      { name: '#131 · v1.1.0 base élargie', col: '#58A6FF' },
+      { name: '#132 · v1.1.0 coûts × 2', col: '#F0883E' }
+    ];
+    const mk = (seed, drift, col, w) => {
+      let s = seed, v = 100; const a = [];
+      for (let i = 0; i <= 60; i++) { s = (s * 16807) % 2147483647; v *= 1 + (s / 2147483647 - 0.5 + drift) * 0.06; a.push(v); }
+      return { a, col, w };
+    };
+    const cs = [mk(7, 0.07, '#9DA7B3', 1.5), mk(7, 0.1, '#58A6FF', 2.5), mk(7, 0.05, '#F0883E', 1.5)];
+    const all = cs.flatMap((c) => c.a), lo = Math.min(...all), hi = Math.max(...all);
+    const curves = cs.map((c) => ({ col: c.col, w: c.w, pts: c.a.map((v, i) => (i * 800 / 60).toFixed(1) + ',' + (230 - (v - lo) / (hi - lo) * 220).toFixed(1)).join(' ') }));
+    return { runs, curves };
+  }
+}
+</script>
+</body>
+</html>

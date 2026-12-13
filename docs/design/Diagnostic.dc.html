@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Diagnostic : pertes, trades manqués, voisinage</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:inherit;text-decoration:none}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.t th,.t td{padding:8px 10px;border-bottom:1px solid #30363D;text-align:left;white-space:nowrap}
+.t thead th{font-weight:500;color:#9DA7B3}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:none}
+.num{font-variant-numeric:tabular-nums;text-align:right}
+.pos{color:#58A6FF}.neg{color:#F0883E}.mut{color:#9DA7B3}
+.btn{min-height:36px;padding:0 12px;border-radius:6px;border:1px solid #58A6FF;background:transparent;color:#58A6FF;font:inherit;font-size:13px}
+.tag{font-size:12px;padding:2px 8px;border-radius:999px;background:#21262D}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #0D1117; color: #E6EDF3; font-family: 'Inter', system-ui, sans-serif; display: flex; flex-wrap: wrap">
+  <nav aria-label="Navigation principale" style="flex: 1 0 210px; max-width: 100%; padding: 24px 16px; border-right: 1px solid #30363D; display: flex; flex-direction: column; gap: 4px; box-sizing: border-box">
+    <div style="font-weight: 700; font-size: 18px; padding: 0 12px 20px">Epsilon<span style="color: #58A6FF"> ▲</span> Trading</div>
+    <a href="Entonnoir.dc.html" style="padding: 10px 12px; color: #9DA7B3">Marché et entonnoir</a>
+    <a href="Strategie.dc.html" style="padding: 10px 12px; color: #9DA7B3">Stratégies</a>
+    <a href="Main.dc.html" style="padding: 10px 12px; color: #9DA7B3">Backtests</a>
+    <a href="#" style="padding: 10px 12px; border-radius: 6px; background: #161B22; font-weight: 600">Diagnostic</a>
+    <a href="Comparaison.dc.html" style="padding: 10px 12px; color: #9DA7B3">Comparaison de runs</a>
+    <a href="Donnees.dc.html" style="padding: 10px 12px; color: #9DA7B3">Données</a>
+  </nav>
+  <main style="flex: 999 1 560px; min-width: 0; padding: 24px 32px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: flex-end">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <h1 style="margin: 0; font-size: 28px; font-weight: 700">Diagnostic du run #132</h1>
+        <span style="font-size: 13px; color: #9DA7B3">NOAM breakout long v1.0.0 · entraînement 2018–2022 · 214 trades · espérance +0,28 R · données d'illustration</span>
+      </div>
+      <span class="tag" style="border: 1px solid #30363D">Analyse sur l'entraînement uniquement · le test et la validation ne sont jamais lus ici</span>
+    </header>
+
+    <section style="display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch">
+      <div style="flex: 1 1 520px; min-width: 0; background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-size: 16px">1. Comment on perd</h2>
+        <span style="font-size: 12px; color: #9DA7B3">Chaque perte est classée selon sa façon de sortir, sans recherche libre</span>
+        <div style="overflow-x: auto">
+        <table class="t">
+          <thead><tr><th scope="col" style="width: 46%">Type de perte</th><th scope="col" style="width: 18%" class="num">Trades</th><th scope="col" style="width: 18%" class="num">Part des pertes</th><th scope="col" style="width: 18%" class="num">R moyen</th></tr></thead>
+          <tbody>
+            <tr><th scope="row" style="font-weight: 500">Cassure ratée, stoppé le jour même</th><td class="num">58</td><td class="num">46 %</td><td class="num neg">−0,97</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Gap d'ouverture sous le stop</th><td class="num">14</td><td class="num">11 %</td><td class="num neg">−1,42</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Érosion lente, stop final après J4</th><td class="num">29</td><td class="num">23 %</td><td class="num neg">−0,61</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Sortie forcée avant earnings (HR-05)</th><td class="num">11</td><td class="num">9 %</td><td class="num neg">−0,38</td></tr>
+            <tr><th scope="row" style="font-weight: 500">Stoppé au break-even, coûts seuls</th><td class="num">14</td><td class="num">11 %</td><td class="num neg">−0,06</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+      <div style="flex: 1 1 360px; min-width: 0; background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; font-size: 13px">
+        <h2 style="margin: 0; font-size: 16px">MAE et MFE des perdants</h2>
+        <span style="color: #9DA7B3">Où en était le trade au pire et au meilleur moment</span>
+        <div role="img" aria-label="Nuage de points : la plupart des perdants n'ont jamais dépassé +0,5 R avant d'être stoppés" style="position: relative; height: 170px; border-left: 1px solid #30363D; border-bottom: 1px solid #30363D">
+          <sc-for list="{{dots}}" as="d" hint-placeholder-count="40">
+            <span style="position: absolute; left: {{d.x}}; bottom: {{d.y}}; width: 6px; height: 6px; border-radius: 50%; background: {{d.c}}"></span>
+          </sc-for>
+          <span style="position: absolute; left: 0; right: 0; bottom: 35%; border-top: 1px dashed #30363D"></span>
+          <span style="position: absolute; right: 4px; bottom: 36%; font-size: 11px; color: #9DA7B3">MFE +1 R</span>
+        </div>
+        <span>31 perdants sur 126 étaient montés au-delà de <b>+1 R</b> avant de finir stoppés. La remontée des stops (TG-002) mérite un examen.</span>
+      </div>
+    </section>
+
+    <section style="background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; align-items: baseline">
+        <h2 style="margin: 0; font-size: 16px">2. Conditions qui reviennent dans les pertes</h2>
+        <span style="font-size: 12px; color: #9DA7B3">24 conditions simples testées · par pur hasard, environ 2 sembleraient significatives (test par permutation)</span>
+      </div>
+      <div style="overflow-x: auto">
+      <table class="t">
+        <thead><tr>
+          <th scope="col" style="width: 26%">Condition à l'entrée</th><th scope="col" style="width: 9%" class="num">Trades</th><th scope="col" style="width: 12%" class="num">Espérance avec</th><th scope="col" style="width: 12%" class="num">Espérance sans</th><th scope="col" style="width: 13%" class="num">Années de même signe</th><th scope="col" style="width: 28%">Lecture</th>
+        </tr></thead>
+        <tbody>
+          <tr><th scope="row" style="font-weight: 500">Entrée après 11 h 00</th><td class="num">64</td><td class="num neg">−0,08</td><td class="num pos">+0,43</td><td class="num">5 / 5</td><td><button type="button" class="btn">Proposer une variante</button></td></tr>
+          <tr><th scope="row" style="font-weight: 500">Distance au stop &gt; 0,45 ATR</th><td class="num">52</td><td class="num">+0,05</td><td class="num pos">+0,35</td><td class="num">4 / 5</td><td><button type="button" class="btn">Proposer une variante</button></td></tr>
+          <tr><th scope="row" style="font-weight: 500">RVOL &lt; 60 % à l'entrée</th><td class="num">41</td><td class="num">+0,12</td><td class="num">+0,32</td><td class="num">3 / 5</td><td class="mut">Instable d'une année à l'autre</td></tr>
+          <tr><th scope="row" style="font-weight: 500">SA = 0,25</th><td class="num">33</td><td class="num neg">−0,15</td><td class="num">+0,33</td><td class="num">4 / 5</td><td class="mut">Déjà réduit par le SA ; à surveiller</td></tr>
+          <tr><th scope="row" style="font-weight: 500">Secteur biotech</th><td class="num">9</td><td class="num neg">−0,52</td><td class="num">+0,30</td><td class="num">2 / 3</td><td class="mut">Trop peu de trades (minimum 30)</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <section style="background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; align-items: baseline">
+        <h2 style="margin: 0; font-size: 16px">3. Trades manqués : ce qu'ont fait les signaux écartés</h2>
+        <span style="font-size: 12px; color: #9DA7B3">Trades fantômes : même entrée et même gestion, sur les titres écartés par un seul critère</span>
+      </div>
+      <div style="overflow-x: auto">
+      <table class="t">
+        <thead><tr>
+          <th scope="col" style="width: 28%">Écartés par</th><th scope="col" style="width: 12%" class="num">Fantômes</th><th scope="col" style="width: 14%" class="num">Espérance</th><th scope="col" style="width: 14%" class="num">vs retenus</th><th scope="col" style="width: 32%">Lecture</th>
+        </tr></thead>
+        <tbody>
+          <tr><th scope="row" style="font-weight: 500">Base CON-001 (≤ 15 %, 5–20 s.)</th><td class="num">138</td><td class="num pos">+0,24</td><td class="num">−0,04</td><td><button type="button" class="btn">Critère trop sévère : variante</button></td></tr>
+          <tr><th scope="row" style="font-weight: 500">Participation TEC-007</th><td class="num">46</td><td class="num">+0,22</td><td class="num">−0,06</td><td><button type="button" class="btn">Passer en bonus : variante</button></td></tr>
+          <tr><th scope="row" style="font-weight: 500">Extension EXT50 &lt; 5</th><td class="num">57</td><td class="num neg">−0,12</td><td class="num neg">−0,40</td><td class="mut">Critère utile : il écarte de mauvais trades</td></tr>
+          <tr><th scope="row" style="font-weight: 500">HR-01 : pas de slot risqué libre</th><td class="num">23</td><td class="num">+0,31</td><td class="num">+0,03</td><td class="mut">Coût de la hard rule, mesuré ; non modifiable ici</td></tr>
+          <tr><th scope="row" style="font-weight: 500">HR-04 : earnings dans les 3 jours</th><td class="num">19</td><td class="num neg">−0,33</td><td class="num neg">−0,61</td><td class="mut">La hard rule protège</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+
+    <section style="display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch">
+      <div style="flex: 1 1 520px; min-width: 0; background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-size: 16px">4. Voisinage des réglages</h2>
+        <span style="font-size: 12px; color: #9DA7B3">Espérance (R) et nombre de trades autour du réglage actuel, paramètres déclarés « réglables » seulement</span>
+        <div style="overflow-x: auto">
+        <table class="t">
+          <thead><tr><th scope="col" style="width: 25%">Amplitude de base ↓ · EXT50 →</th><th scope="col" style="width: 25%" class="num">&lt; 4</th><th scope="col" style="width: 25%" class="num">&lt; 5</th><th scope="col" style="width: 25%" class="num">&lt; 6</th></tr></thead>
+          <tbody>
+            <tr><th scope="row" style="font-weight: 500">15 % fixes</th><td class="num">+0,30 · 171</td><td class="num" style="outline: 2px solid #58A6FF; outline-offset: -2px">+0,28 · 214</td><td class="num">+0,19 · 251</td></tr>
+            <tr><th scope="row" style="font-weight: 500">3 × ADR20</th><td class="num">+0,29 · 236</td><td class="num">+0,27 · 298</td><td class="num">+0,18 · 344</td></tr>
+            <tr><th scope="row" style="font-weight: 500">4 × ADR20</th><td class="num">+0,27 · 301</td><td class="num">+0,26 · 377</td><td class="num">+0,15 · 430</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <span style="font-size: 13px">Plateau : l'espérance varie peu autour du réglage actuel, la stratégie ne dépend pas d'un réglage fin. Élargir la base donne <b>+76 % de trades</b> pour −0,02 R.</span>
+      </div>
+      <div style="flex: 1 1 360px; min-width: 0; background: #161B22; border: 1px solid #30363D; border-radius: 6px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; font-size: 13px">
+        <h2 style="margin: 0; font-size: 16px">Propositions à valider</h2>
+        <span style="color: #9DA7B3">Une proposition n'est retenue qu'après un run sur le test 2023–2024, compté comme un essai</span>
+        <label style="display: flex; gap: 8px; align-items: flex-start; min-height: 32px"><input type="checkbox" checked="{{yes}}" style="accent-color: #58A6FF; margin-top: 3px">Base 4 × ADR20 : plus de trades, espérance stable (sections 3 et 4)</label>
+        <label style="display: flex; gap: 8px; align-items: flex-start; min-height: 32px"><input type="checkbox" checked="{{yes}}" style="accent-color: #58A6FF; margin-top: 3px">Aucune entrée après 11 h 00 (section 2, 5 années sur 5)</label>
+        <label style="display: flex; gap: 8px; align-items: flex-start; min-height: 32px"><input type="checkbox" style="accent-color: #58A6FF; margin-top: 3px">Distance au stop ≤ 0,45 ATR (4 années sur 5)</label>
+        <span style="color: #9DA7B3">Essais déjà faits sur le test : 3 · après ce lancement : 5</span>
+        <a href="Lancement.dc.html" style="min-height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 6px; background: #58A6FF; color: #0D1117; font-weight: 600">Créer les variantes et lancer sur le test</a>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    let s = 11; const dots = [];
+    for (let i = 0; i < 40; i++) {
+      s = (s * 16807) % 2147483647; const a = s / 2147483647;
+      s = (s * 16807) % 2147483647; const b = s / 2147483647;
+      const mfe = i < 30 ? b * 0.9 : 1 + b * 1.4;
+      dots.push({ x: (4 + a * 92) + '%', y: (mfe / 2.6 * 92) + '%', c: mfe >= 1 ? '#F0883E' : '#9DA7B3' });
+    }
+    return { dots, yes: true };
+  }
+}
+</script>
+</body>
+</html>
