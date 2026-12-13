@@ -49,7 +49,7 @@ La fenêtre ignorée (09:30–10:00, heure de New York, titres cotés au NYSE) e
 - Au total, l'instrument cumule quatre regroupements validés : HAPP 1:20 le 2022-10-11, puis PAVS 1:100, 1:12 et 1:100 en 2025–2026. Son facteur d'ajustement atteint 2,4 millions en 2019.
 - Le mouvement est réel : le minute montre des corps à 20–23 $ entre 15:43 et 15:51 UTC, avec 1 à 1,8 million d'actions par minute, pour une clôture brute à 1,02 $.
 
-**Impact :** nul sur l'entonnoir. À 1 $, le titre était hors de l'univers ce jour-là, car le prix minimum s'applique à l'échelle du jour (ADR 0009).
+**Impact :** nul sur l'entonnoir. Le titre est dans l'univers MAR-001, qui ne filtre pas le prix, mais la règle de négociabilité MAR-002 l'écarte : elle est évaluée sur la ligne du 2026-06-08 (D−1), à l'échelle de ce jour (D50, ADR 0009), avec C = 0,94 $ et DVOL20 = 1,2 M$. `noam features explain --ticker PAVS --date 2026-06-09` le montre. De même, le 2019-11-01, avec F = 2,4 millions, la clôture lue est 4,70 $, le cours brut du jour.
 
 **Contrôle permanent ajouté** dans `build-reference` : pour chaque instrument, le rapport `close / close_raw` ne change qu'aux séances des splits appliqués et vaut F(s). Résultat sur la base du 13/12 : 24 920 instruments contrôlés, 0 en défaut.
 

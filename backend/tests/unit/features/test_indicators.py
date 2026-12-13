@@ -293,6 +293,49 @@ def test_ratios_and_dollar_volume_ignore_the_split() -> None:
     assert values(df, "DVOL20")[30] == pytest.approx((14 * 1e8 + 6 * 1e7) / 20)
 
 
+def _reverse_split_frame() -> pl.DataFrame:
+    # D50: a stock quoted 1 $ (high 1.10, low 0.90, 30 M shares a day) for 25 sessions,
+    # then a 1:100 reverse split: quoted 100 $ (high 110, low 90, 300 k shares).
+    # daily_adj is at the scale of the last session: F = 100 before the split, 1 after.
+    raw_close = [1.0] * 25 + [100.0] * 25
+    raw_volume = [30e6] * 25 + [300e3] * 25
+    factor = [100.0] * 25 + [1.0] * 25
+    adj = [c * f for c, f in zip(raw_close, factor, strict=True)]
+    return frame(
+        bars(
+            "A",
+            adj,
+            high=[1.1 * a for a in adj],
+            low=[0.9 * a for a in adj],
+            volume=[v / f for v, f in zip(raw_volume, factor, strict=True)],
+            volume_rth=[v / f for v, f in zip(raw_volume, factor, strict=True)],
+            factor=factor,
+        )
+    )
+
+
+def test_a_1_dollar_stock_stays_at_1_dollar_before_a_reverse_split() -> None:
+    df = _reverse_split_frame()
+    day = 24  # last session before the 1:100 reverse split
+    assert values(df, "C")[day] == pytest.approx(1.0)
+    assert values(df, "H")[day] == pytest.approx(1.1)
+    assert values(df, "AVGC20")[day] == pytest.approx(1.0)
+    assert values(df, "MAXH20")[day] == pytest.approx(1.1)
+    assert values(df, "ATR14")[day] == pytest.approx(0.2)  # dollars at the day
+    assert values(df, "V")[day] == pytest.approx(30e6)  # shares as traded that day
+    assert values(df, "DVOL20")[day] == pytest.approx(30e6)  # 1 $ x 30 M shares
+    # price filter and dollar volume (MAR-002): the price fails, the dollar volume passes
+    assert values(df, "C >= 5")[day] is False
+    assert values(df, "DVOL20 >= 20000000")[day] is True
+    assert values(df, "C >= 5 AND DVOL20 >= 20000000")[day] is False
+    # after the split the same filters read the new quote
+    assert values(df, "C")[day + 1] == pytest.approx(100.0)
+    assert values(df, "C >= 5")[day + 1] is True
+    # a window across the split mixes no scales: the dollar volume of each day is kept
+    assert values(df, "DVOL20")[day + 5] == pytest.approx((15 * 30e6 + 5 * 30e6) / 20)
+    assert values(df, "AVGC20")[day + 5] == pytest.approx(100.0)  # history seen at day + 5
+
+
 def test_time_series_of_a_value_at_t_is_refused() -> None:
     with pytest.raises(ExpressionError, match="échelle du jour"):
         compile_expression("count(C > 5, 10) >= 3")
