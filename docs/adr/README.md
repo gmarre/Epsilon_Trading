@@ -19,6 +19,7 @@ Format des fichiers : `NNNN-titre-en-kebab-case.md`.
 | [0011](0011-calendrier-macro-programme.md) | Calendrier macro : événements programmés, source sur chaque ligne | Acceptée |
 | [0012](0012-dates-de-resultats-des-6-k.md) | Dates de résultats des émetteurs étrangers (6-K) | Acceptée |
 | [0013](0013-magasin-de-features-et-langage-d-expressions.md) | Magasin de features et compilation du langage d'expressions | Acceptée |
+| [0014](0014-qualite-des-donnees-minute-et-daily.md) | Qualité des données : bad ticks minute, plage daily, incidents (D63) | Acceptée |
 
 ## Modèle
 

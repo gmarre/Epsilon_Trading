@@ -1,0 +1,73 @@
+# Défauts de données connus
+
+Registre des défauts de données relevés, avec leur impact estimé et leur traitement. Un défaut n'arrête pas le travail, sauf s'il fausse des trades : il est alors signalé au propriétaire. Règles de traitement : ADR 0014 (qualité minute et daily), ADR 0009 (splits).
+
+| # | Défaut | Traitement | Impact estimé |
+|---|---|---|---|
+| 1 | High et Low aberrants isolés dans la base minute | Filtre bad tick (D63), table de corrections | Voir § 1 |
+| 2 | High et Low de `day_aggs` hors de la séance normale | Plage daily à 1 % de `high_rth`/`low_rth` (D63) | Voir § 2 |
+| 3 | Incident NYSE du 2024-06-03 (bandes LULD) | Barres ignorées de 09:30 à 10:00 | Une séance ; fenêtre à confirmer |
+| 4 | HAPP / PAVS : High à 2 669 $ dans `daily_adj` | Aucun : vrai mouvement | Nul sur l'entonnoir |
+| 5 | Splits rejetés et sauts de type split sans split | Rapport `build-reference` ; hausses exclues 252 séances | Faible |
+| 6 | Corrections minute sans `instrument_id` | Gardées par ticker | Nul sur l'entonnoir |
+| 7 | VIX absent du magasin de features | À brancher en P1-08 | Bloque les régimes à base de VIX |
+| 8 | Barres entièrement fausses (corps compris) | Pas de règle (D63) | Inconnu, non mesuré |
+
+## 1. Bad ticks minute (D63)
+
+Construction du 13/12/2026 (`noam data build-quality`, `q1-803a510a8e7c`, 2017–2026) : 51 993 corrections (25 871 High, 26 122 Low), réparties sur 44 493 couples (séance, titre) et 2 498 séances.
+
+| Année | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026* |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Bad ticks | 2 160 | 2 057 | 2 059 | 4 680 | 3 272 | 6 304 | 7 120 | 7 570 | 8 350 | 8 421 |
+
+\* 238 séances (jusqu'au 2026-12-11).
+
+Écart corrigé (valeur brute / valeur corrigée − 1) : médiane 7,7 %, p90 16 %, p99 49 %. Le nombre de corrections par an a quadruplé entre 2017 et 2025 ; la cause n'est pas mesurée.
+
+Impact : les trades qui dépendent d'une barre corrigée seront marqués par le moteur (P1-10). Leur nombre sera donné par chaque rapport de run.
+
+## 2. Plage daily de `day_aggs` (D63)
+
+`day_aggs` agrège parfois des impressions hors de la séance normale ou erronées. Exemple : NVDA le 2024-06-10, High de 195,95 $ (prix d'avant le split) pour une séance normale à 123,10 $. Ce titre est absent de la base minute ce jour-là ; la correction porte sur le daily seul.
+
+Les chiffres par année figurent dans les métadonnées de `daily_raw` (`high_fixed`, `low_fixed`) et dans le journal de `build-daily`.
+
+## 3. Incident NYSE du 2024-06-03
+
+Les bandes LULD publiées par la CTA étaient erronées en début de séance. Exemples : BRK.A affiché en baisse de 99,97 %, SMR à 0,13 $, GOLD à 0,25 $.
+
+La fenêtre ignorée (09:30–10:00, heure de New York, titres cotés au NYSE) est un choix prudent fondé sur les barres observées, soit 45 869 barres. Une impression aberrante plus tardive reste prise par le filtre bad tick ; par exemple, le High de SMR à 11:32 passe de 9,11 $ à 8,47 $. À élargir si d'autres barres aberrantes apparaissent après 10:00.
+
+## 4. HAPP / PAVS (instrument `cik:0001751876:HAPP:2019-10-31`)
+
+**Symptôme :** dans `daily_adj`, une séance avec un High à 2 669 $ pour une clôture à 102 $.
+
+**Cause :** il ne s'agit pas d'un défaut de données.
+- La séance est le 2026-06-09, quand le titre cotait sous le symbole PAVS. Le premier relevé l'avait cherché sous HAPP, d'où l'absence apparente de mèche dans `daily_raw`.
+- `daily_adj` est à l'échelle de la dernière séance de la base. Le regroupement 1:100 du 2026-06-29 multiplie donc les prix antérieurs par 100 : 26,69 $ brut devient 2 669 $.
+- Au total, l'instrument cumule quatre regroupements validés : HAPP 1:20 le 2022-10-11, puis PAVS 1:100, 1:12 et 1:100 en 2025–2026. Son facteur d'ajustement atteint 2,4 millions en 2019.
+- Le mouvement est réel : le minute montre des corps à 20–23 $ entre 15:43 et 15:51 UTC, avec 1 à 1,8 million d'actions par minute, pour une clôture brute à 1,02 $.
+
+**Impact :** nul sur l'entonnoir. À 1 $, le titre était hors de l'univers ce jour-là, car le prix minimum s'applique à l'échelle du jour (ADR 0009).
+
+**Contrôle permanent ajouté** dans `build-reference` : pour chaque instrument, le rapport `close / close_raw` ne change qu'aux séances des splits appliqués et vaut F(s). Résultat sur la base du 13/12 : 24 920 instruments contrôlés, 0 en défaut.
+
+## 5. Splits rejetés et sauts sans split
+
+Le rapport de `build-reference` du 13/12 donne :
+- 50 splits Massive rejetés par les prix, sur 44 instruments ; ils laissent une discontinuité dans la série ajustée ;
+- 228 hausses de type split sans split validé. Ces instruments sortent de l'univers pour 252 séances ; 14 hausses concernaient un titre de l'univers ;
+- 391 baisses de ce type, dont 74 dans l'univers, seulement signalées : vraies chutes ou scissions.
+
+## 6. Corrections sans `instrument_id`
+
+313 corrections minute portent sur des tickers absents des cotations de la séance (hors des places retenues, ou avant leur attribution). Elles s'appliquent par ticker et n'affectent pas l'entonnoir.
+
+## 7. VIX hors du magasin de features
+
+Le compilateur accepte `VIX.C`, utilisé par les conditions de régime du modèle et de la fiche short QQQ. Le magasin ne charge encore que SPY, QQQ et IWM : le branchement est prévu en P1-08.
+
+## 8. Barres entièrement fausses
+
+Le filtre (b) ne corrige que les mèches. Une barre dont le corps est faux n'est pas traitée (pas de règle sur le corps, D63). Son ampleur n'est pas mesurée.
