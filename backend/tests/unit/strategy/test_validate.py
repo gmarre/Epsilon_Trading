@@ -17,6 +17,7 @@ from noam.strategy.validate import Loaded, load_strategy, resolve_path
 
 TEMPLATE = REPO_ROOT / "strategies" / "_template"
 QQQ_SHORT = REPO_ROOT / "strategies" / "_drafts" / "qqq_bear_short"
+NOAM = REPO_ROOT / "strategies" / "noam_breakout_long"
 
 Doc = dict[str, Any]
 
@@ -53,7 +54,9 @@ def _errors(loaded: Loaded) -> dict[str, str]:
 # --- valid documents ----------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("folder", [TEMPLATE, QQQ_SHORT], ids=["template", "qqq_short"])
+@pytest.mark.parametrize(
+    "folder", [TEMPLATE, QQQ_SHORT, NOAM], ids=["template", "qqq_short", "noam"]
+)
 def test_repository_strategies_are_valid(folder: Path, hard: HardRules) -> None:
     loaded = load_strategy(folder, hard)
     assert loaded.ok, [str(i) for i in loaded.issues]
