@@ -1,6 +1,6 @@
 # NOAM — Contexte et journal des décisions
 
-Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 12 décembre 2026 (r12).
+Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 12 décembre 2026 (r13).
 
 ## 1. Le projet
 
@@ -26,7 +26,7 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 
 | Rang | Document | Version | Emplacement projet |
 |---|---|---|---|
-| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 12/12/2026 r12 | `claude/NOAM_Contexte_et_decisions.md` |
+| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 13/12/2026 r13 | `claude/NOAM_Contexte_et_decisions.md` |
 | 1 | **Spécification fonctionnelle v1.1** : 83 exigences (dont scans SCN-001 à SCN-007), cas V01 à V32 ; intègre DEC 01–06 et D07–D37 | v1.1 r5 du 12/12/2026 | `claude/Specification_Trading_Automatise_v1_1.md` |
 | 2 | Dossier d'architecture IBKR | v1.0 du 22/10/2026 | `Dossier_Architecture_Trading_Automatise_IBKR_v1_0.docx` |
 | 2bis | Kit Claude Code : CLAUDE.md, ARCHITECTURE, STRATEGY_TEMPLATE, BACKLOG_P1, NOAM_RULES (correspondance SPEC → YAML) | v0.2 du 12/12/2026 | `claude/app/` |
@@ -102,6 +102,9 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 | 12/12 | D56 | **Earnings, date inconnue** = aucune annonce connue à ±100 jours de la séance (`unknown_window_days: 100`). **Repli 10-Q/10-K** pour les sociétés sans 8-K 2.02 (aucun 8-K 2.02 de −75 à +5 jours) : date approchée `10q_proxy` ; HR-04 bloque les 7 jours qui précèdent (`proxy_blackout_days: 7`), HR-05 utilise la même fenêtre. Couverture de l'univers portée de 71–77 % à 77–82 % ; titres qui passent les filtres sans date : 13 à 22 % selon l'année. |
 | 12/12 | D57 | **Sauts de type regroupement non expliqués** (hausse au ratio 2, 3, 4, 5 ou 10 avec volume en rapport inverse, sans split validé) : titre exclu de l'univers dès la séance du saut et pendant les 252 suivantes (14 titres sur 10 ans). Les baisses sont seulement signalées. Contrôle permanent dans `build-reference`. |
 | 12/12 | D58 | **Dates de résultats des émetteurs étrangers (6-K)** : lecture de la page de garde des 6-K sur EDGAR (gratuit, ≤ 5 requêtes/s) pour les 1 108 émetteurs qui passent au moins une fois les filtres techniques. Pilote sur 10 ADR (2024), puis téléchargement restreint aux 6-K à ±100 jours d'une séance qui passe les filtres (~51 000 requêtes, ~3 h). Extension à tous leurs 6-K possible plus tard. |
+| 13/12 | D59 | **Dates tirées des 6-K** : traitées comme exactes, décalées d'une séance plus tôt (`sixk_shift_sessions: 1`), puis règles normales (HR-04 : 3 jours ; HR-05 : sortie la veille). La fenêtre de 7 jours reste réservée aux dates approchées 10-Q/10-K. Pièces 99.1 des 6-K sans titre téléchargées. |
+| 13/12 | D60 | **Taille des listes** : les « ~300 titres » de la feuille de route désignent la watchlist (titres retenus par au moins un scan, après rétention), pas la liste ACTIONNABLE. Pratique du propriétaire : 50 à 100 titres actionnables en permanence, certains imparfaitement dans les règles ; le filtre décisif était le passage en minute et le breakout. Le juge final de l'entonnoir est le nombre de trades par mois : **8 à 10 en moyenne** en swing trading (pratique du propriétaire, précisée le 13/12), soit environ une entrée toutes les 2 à 3 séances. L'extension EXT50 < 5 reste stricte. |
+| 13/12 | D61 | Règles fermées (défauts de Claude Code validés) : impulsion de CON-001 mesurée de clôture à clôture ; une égalité de High casse le pivot (TEC-001, TEC-005) ; validité Gap = 1 séance ; mode de rétention fixe = sortie à la première fin de semaine sans détection. |
 
 ## 3bis. Avancement
 
@@ -117,6 +120,7 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 - **12/12** — **P1-00 à P1-02 terminés** (dépôt `Epsilon_Trading`) : monorepo, CLI `noam`, CI ; ingestion portée (`noam data download|verify|check`), archive à jour jusqu'au 11/12/2026 (2 500 séances) ; base Parquet : minute de séance 52 Go (3,53 Md barres), `daily_raw` 24,9 M lignes. Symboles de test repérés (ATEST.G, ZXZZT, IBO ?) à exclure en P1-03.
 - **12/12** — **P1-03 terminé** : dernier téléchargement de l'API Massive fait (détails, changements de symbole, splits, 454 510 dividendes depuis 2016) ; 25 086 instruments ; univers point-in-time validé (CELG, FB → META, AAPL/TSLA/NVDA/IBO, SPY exclu).
 - **12/12** — **P1-04 terminé** (calendrier XNYS, VIX, SPY, QQQ, IWM, 11 ETF sectoriels) ; **P1-05** : 168 352 annonces de résultats EDGAR ; calendrier macro en cours (accès web autorisé).
+- **13/12** — **P1-05 terminé** (earnings : 8-K, repli 10-Q/10-K, 6-K ; titres actifs sans date de résultats ramenés à 4–8 %). **P1-06 sur données réelles** : magasin de features en 6 min ; watchlist 65 à 210 titres par séance (médiane annuelle), ACTIONNABLE 2 à 8,5 ; défaut de données repéré (High/Low aberrants, ex. NVDA 2024-06-10) ; élargissement de la base CON-001 à l'étude.
 
 ## 4. Points ouverts
 
