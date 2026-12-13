@@ -55,6 +55,11 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
   - registre des candidats `strategy/blocks/retention.py` (V29, V33, V34, semaines écourtées), réutilisé par P1-08 ;
   - commandes `noam features check | build | stats | explain | parity`.
 - Pas d'export TC2000 pour l'instant : le harnais `parity` est testé sur une fixture. La validation repose sur `explain` (10 cas) et sur les comptes par séance de `stats`.
+- **Calcul réel (2026-12-13, 2018–2026)** : magasin de features en 6 min 24 s.
+  - Comptes par séance en médiane : univers 4 600 à 5 300 ; au moins un scan 65 à 210 ; ACTIONNABLE 2 à 8,5, plafond de 300 jamais atteint, 172 séances sur 2 249 sans actionnable.
+  - Critères les plus éliminatoires : TEC-002, MOM-004, CON-001, MAR-002.
+  - Écart d'ordre de grandeur sous l'attendu (~300) signalé au propriétaire. Sans CON-001 ni TEC-007, la médiane ne passe qu'à 9 à 53 : c'est l'entonnoir entier qui est étroit, pas un critère seul.
+  - Défaut de données relevé : des High aberrants dans `base/daily_adj` (par exemple NVDA le 2024-06-10, High 195,95 $ pour une clôture de 121,79 $) ; 1 712 lignes de l'univers à plus de 50 % au-dessus du corps, de la clôture de la veille et des High voisins.
 
 ### P1-07 Schéma des stratégies 🟢
 - Modèles Pydantic des dix sections, chargeur YAML, validateur (STRATEGY_TEMPLATE §5), export JSON Schema, registre de blocs.
