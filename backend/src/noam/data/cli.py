@@ -98,6 +98,7 @@ class SourceChoice(StrEnum):
     reference_api = "reference-api"
     free = "free"
     sec_6k = "sec-6k"
+    sec_6k_exhibits = "sec-6k-exhibits"
     all = "all"
 
 
@@ -268,6 +269,22 @@ def download(
                         log=log,
                         window=timedelta(days=sixk_window) if sixk_window else None,
                     ),
+                    rate=rate,
+                    simulation=simulation,
+                    log=log,
+                )
+            if source is SourceChoice.sec_6k_exhibits:  # after sec-6k: untitled covers only
+                from noam.data.events.earnings import sixk_flags_path
+                from noam.data.events.sixk import classify_documents, exhibit_plan
+                from noam.data.ingest.sec_6k import run_sec_6k_exhibits
+
+                flags, _ = classify_documents(
+                    layout, sixk_flags_path(settings.data_root), write=not simulation
+                )
+                ok &= run_sec_6k_exhibits(
+                    layout,
+                    None if simulation else sec_http_factory(settings),
+                    exhibit_plan(flags),
                     rate=rate,
                     simulation=simulation,
                     log=log,

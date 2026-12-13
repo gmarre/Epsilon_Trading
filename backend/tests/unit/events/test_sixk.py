@@ -12,13 +12,15 @@ from noam.data.events.sixk import (
     body,
     classify_documents,
     document_text,
+    exhibit_plan,
     first_of_clusters,
     is_earnings_text,
+    is_untitled_text,
     near_passing,
     technical_filter,
 )
 from noam.data.ingest.layout import RawLayout
-from noam.data.ingest.sec_6k import sixk_file
+from noam.data.ingest.sec_6k import ex99_file, sixk_file
 
 FILINGS = pl.DataFrame(
     {
@@ -183,3 +185,30 @@ def test_classification_is_cached_and_redone_when_the_rules_change(
     table, read = classify_documents(layout, cache)
     assert read == 3
     assert set(table["rules"].to_list()) == {"test"}
+
+
+def test_untitled_cover_is_classified_from_its_exhibit(tmp_path: Path) -> None:
+    layout = RawLayout(tmp_path)
+    cache = tmp_path / "events" / "sixk_flags.parquet"
+    untitled = "Exhibit Index Exhibit 99.1 - Press Release 2 PINDUODUO INC. By : /s/ Zheng Huang"
+    assert is_untitled_text(COVER + untitled)
+    assert not is_untitled_text(COVER + "Exhibit 99.1 - Foo Announces Q1 2024 Results")
+    _store(layout, "0000000001", "a-1", untitled)
+    _store(layout, "0000000001", "a-2", untitled)
+    table, _ = classify_documents(layout, cache)
+    assert table.select("untitled", "exhibit", "earnings").rows() == [(True, None, False)] * 2
+    assert exhibit_plan(table)["accession"].to_list() == ["a-1", "a-2"]
+    for accession, text in [
+        ("a-1", "Exhibit 99.1 Pinduoduo Announces Second Quarter 2019 Unaudited Financial Results"),
+        ("a-2", "Exhibit 99.1 Pinduoduo Names New CEO"),
+    ]:
+        path = ex99_file(layout, "0000000001", accession)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(gzip.compress(f"<p>{text}</p>".encode()))
+    table, read = classify_documents(layout, cache)
+    assert read == 2  # the exhibits arrived since: both are read again
+    assert table.select("accession", "exhibit", "earnings").rows() == [
+        ("a-1", True, True),
+        ("a-2", False, False),
+    ]
+    assert classify_documents(layout, cache)[1] == 0
