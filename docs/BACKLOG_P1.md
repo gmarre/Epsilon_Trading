@@ -58,7 +58,20 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - **Calcul réel (2026-12-13, 2018–2026)** : magasin de features en 6 min 24 s.
   - Comptes par séance en médiane : univers 4 600 à 5 300 ; au moins un scan 65 à 210 ; ACTIONNABLE 2 à 8,5, plafond de 300 jamais atteint, 172 séances sur 2 249 sans actionnable.
   - Critères les plus éliminatoires : TEC-002, MOM-004, CON-001, MAR-002.
-  - Écart d'ordre de grandeur sous l'attendu (~300) signalé au propriétaire. Sans CON-001 ni TEC-007, la médiane ne passe qu'à 9 à 53 : c'est l'entonnoir entier qui est étroit, pas un critère seul.
+  - D60 : les ~300 désignent la watchlist (au moins un scan après rétention), qui reste sous ce seuil en médiane ; l'alerte de `stats` porte sur elle. Juge final de l'entonnoir : 8 à 10 trades par mois en moyenne, mesurés après P1-11. Règles gardées telles quelles en attendant (décision du 2026-12-13).
+  - Variantes mesurées (comptes de candidats seulement, script hors dépôt, aucune règle changée). Médiane ACTIONNABLE par séance sur 2018–2026 et part des séances sans actionnable :
+
+    | Variante | Médiane | Séances à 0 | Médiane par année (min–max) |
+    |---|---|---|---|
+    | V0 règles actuelles | 4 | 7,6 % | 2 à 8,5 |
+    | CON-001 sans impulsion (seuil 0 %) | — | — | 2 à 10 |
+    | Sans TEC-007 | — | — | 5 à 22 |
+    | Sans CON-001 ni TEC-007 | — | — | 9 à 53 |
+    | V1 : amplitude de base ≤ min(4 × ADR20, 35 %), 5 à 25 séances | 7 | 3,1 % | 2 à 14 |
+    | V2 : V1 + TEC-007 en bonus de classement | 15 | 0,5 % | 6 à 38 |
+    | V3 : V2 + DVOL20 ≥ 10 M$ | 20 | 0,1 % | 10 à 44 |
+
+    Le bonus TEC-007 de V2 ne change aucun compte : le plafond de 300 n'est jamais atteint.
   - Défaut de données relevé : des High aberrants dans `base/daily_adj` (par exemple NVDA le 2024-06-10, High 195,95 $ pour une clôture de 121,79 $) ; 1 712 lignes de l'univers à plus de 50 % au-dessus du corps, de la clôture de la veille et des High voisins.
 
 ### P1-07 Schéma des stratégies 🟢
