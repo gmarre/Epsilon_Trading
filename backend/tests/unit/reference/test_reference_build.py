@@ -21,6 +21,7 @@ from noam.data.reference.classify import is_test_symbol, security_class, spac_na
 from noam.data.reference.identity import assign_instruments, smooth_transient
 from noam.data.reference.report import render_build_report
 from noam.data.reference.snapshots import SNAPSHOT_COLUMNS, load_snapshots
+from noam.data.reference.splits import adjustment_faults
 from noam.data.reference.successors import same_name
 
 LOG = logging.getLogger("test")
@@ -186,6 +187,32 @@ def test_splits_are_checked_and_adjusted_series_are_continuous(
     assert tsm["adj_factor"].unique().to_list() == [1.0]  # rejected split not applied
     volume = adj.filter((pl.col("ticker") == "AAA") & (pl.col("session") == date(2018, 1, 2)))
     assert volume["volume"].item() == 2000.0  # 1000 raw shares = 2000 post-split shares
+    assert adjustment_faults(adj, splits).is_empty()
+
+
+def test_adjustment_faults_flag_a_ratio_change_without_split() -> None:
+    d = [date(2018, 1, 2), date(2018, 1, 3), date(2018, 1, 4)]
+    adj = pl.DataFrame(
+        {
+            "instrument_id": ["X"] * 3 + ["Y"] * 3,
+            "session": d + d,
+            "close": [10.0, 10.0, 20.0, 5.0, 5.0, 5.0],
+            "close_raw": [10.0, 10.0, 10.0, 10.0, 10.0, 5.0],
+            "adj_factor": [1.0, 1.0, 2.0, 0.5, 0.5, 1.0],
+        }
+    )
+    splits = pl.DataFrame(
+        {
+            "instrument_id": ["Y", "X"],
+            "session": [d[2], d[1]],
+            "applied": [True, True],
+        }
+    )
+    faults = adjustment_faults(adj, splits)
+    assert faults.select("instrument_id", "session", "kind").rows() == [
+        ("X", d[1], "split_without_change"),
+        ("X", d[2], "change_without_split"),
+    ]
 
 
 def test_report_counts_spac_exclusions_per_year(built: tuple[Path, BuildResult]) -> None:

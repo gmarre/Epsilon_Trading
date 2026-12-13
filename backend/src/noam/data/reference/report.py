@@ -8,7 +8,8 @@ from pathlib import Path
 
 import polars as pl
 
-from noam.data.reference.build import BuildResult, daily_adj_partition, universe
+from noam.data.reference.build import BuildResult, daily_adj_partition, reference_dir, universe
+from noam.data.reference.splits import adjustment_faults
 
 EXCLUSION_LABELS = {
     "place": "place",
@@ -234,6 +235,31 @@ def split_continuity(data_root: Path) -> list[Check]:
             )
         )
     return checks
+
+
+def adjustment_consistency(data_root: Path, years: list[int]) -> tuple[Check, pl.DataFrame]:
+    """Adjusted / raw ratio changes only at applied split sessions (permanent check)."""
+    parts = [daily_adj_partition(data_root, y) for y in years]
+    adj = pl.concat(
+        [
+            pl.read_parquet(
+                p, columns=["instrument_id", "session", "close", "close_raw", "adj_factor"]
+            )
+            for p in parts
+            if p.is_file()
+        ]
+    )
+    checked = pl.read_parquet(reference_dir(data_root) / "splits.parquet")
+    faults = adjustment_faults(adj, checked)
+    instruments = faults["instrument_id"].n_unique()
+    by_kind = ", ".join(f"{k} {n}" for k, n in faults.group_by("kind").len().sort("kind").rows())
+    detail = (
+        f"{adj['instrument_id'].n_unique():,} instruments contrôlés, {instruments} en défaut"
+        + (f" ({by_kind})" if by_kind else "")
+    )
+    return Check(
+        "Rapport ajusté / brut constant hors splits appliqués", instruments == 0, detail
+    ), faults
 
 
 def render_checks(checks: list[Check]) -> str:

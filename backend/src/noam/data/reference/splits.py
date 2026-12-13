@@ -222,3 +222,50 @@ def with_factors(daily: pl.DataFrame, steps: pl.DataFrame) -> pl.DataFrame:
         .with_columns(adj_factor=pl.col("factor").fill_null(1.0))
         .drop("start", "factor")
     )
+
+
+RATIO_TOLERANCE = 1e-6
+
+
+def adjustment_faults(adj: pl.DataFrame, checked: pl.DataFrame) -> pl.DataFrame:
+    """Permanent check: the adjusted / raw price ratio of an instrument changes only at the
+    session of an applied split, and equals F(s) everywhere.
+
+    adj: daily_adj rows (instrument_id, session, close, close_raw, adj_factor).
+    checked: the split table (`map_and_check`). One row per fault: (instrument_id, session,
+    kind, ratio, prev_ratio) with kind `change_without_split`, `split_without_change` or
+    `ratio_not_factor`.
+    """
+    applied = (
+        checked.filter(pl.col("applied") & pl.col("instrument_id").is_not_null())
+        .select("instrument_id", "session")
+        .unique()
+    )
+    rows = (
+        adj.select(
+            "instrument_id", "session", "adj_factor", ratio=pl.col("close") / pl.col("close_raw")
+        )
+        .sort("instrument_id", "session")
+        .with_columns(prev_ratio=pl.col("ratio").shift(1).over("instrument_id"))
+    )
+    moved = (pl.col("ratio") / pl.col("prev_ratio") - 1).abs() > RATIO_TOLERANCE
+    changes = rows.filter(pl.col("prev_ratio").is_not_null() & moved)
+    without_split = changes.join(applied, on=["instrument_id", "session"], how="anti").with_columns(
+        kind=pl.lit("change_without_split")
+    )
+    # a split on an instrument's first session in the base cannot show as a change
+    later = rows.filter(pl.col("prev_ratio").is_not_null())
+    without_change = (
+        applied.join(later, on=["instrument_id", "session"], how="inner")
+        .join(
+            changes.select("instrument_id", "session"), on=["instrument_id", "session"], how="anti"
+        )
+        .with_columns(kind=pl.lit("split_without_change"))
+    )
+    not_factor = rows.filter(
+        (pl.col("ratio") / pl.col("adj_factor") - 1).abs() > RATIO_TOLERANCE
+    ).with_columns(kind=pl.lit("ratio_not_factor"))
+    columns = ["instrument_id", "session", "kind", "ratio", "prev_ratio"]
+    return pl.concat([f.select(columns) for f in (without_split, without_change, not_factor)]).sort(
+        "instrument_id", "session"
+    )

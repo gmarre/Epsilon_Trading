@@ -506,6 +506,7 @@ def build_reference_cmd(
     """Construit base/reference (instruments, cotations, splits, SIC, univers) et daily_adj."""
     from noam.data.reference.build import build_reference
     from noam.data.reference.report import (
+        adjustment_consistency,
         manual_checks,
         render_build_report,
         render_checks,
@@ -532,6 +533,19 @@ def build_reference_cmd(
                 log=log,
             )
             checks = manual_checks(settings.data_root) + split_continuity(settings.data_root)
+            ratio_check, faults = adjustment_consistency(
+                settings.data_root, list(range(first, last + 1))
+            )
+            checks.append(ratio_check)
+            for row in faults.head(20).iter_rows(named=True):
+                log.warning(
+                    "Rapport ajusté/brut : %s %s %s (%s → %s)",
+                    row["instrument_id"],
+                    row["session"],
+                    row["kind"],
+                    row["prev_ratio"],
+                    row["ratio"],
+                )
             text = "" if result.skipped else render_build_report(result) + "\n\n"
             text += "Contrôles manuels et splits :\n" + render_checks(checks)
             for line in text.splitlines():
