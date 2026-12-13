@@ -73,12 +73,20 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 
     Le bonus TEC-007 de V2 ne change aucun compte : le plafond de 300 n'est jamais atteint.
   - Défaut de données relevé : des High aberrants dans `base/daily_adj` (par exemple NVDA le 2024-06-10, High 195,95 $ pour une clôture de 121,79 $) ; 1 712 lignes de l'univers à plus de 50 % au-dessus du corps, de la clôture de la veille et des High voisins.
+  - **Recomptage sur données nettoyées (D63, 2026-12-13)** : `daily_raw` v2, `daily_adj` et magasin de features reconstruits (`data_quality_version` `q1-803a510a8e7c`).
+    - Les médianes par séance sont inchangées à toutes les étapes, ainsi que le tableau des variantes ci-dessus (V0 4 / 7,6 %, V1 7 / 3,1 %, V2 15 / 0,5 %, V3 20 / 0,1 %).
+    - Écarts au niveau des lignes (séance, titre) : CON-001 élimine 78 066 lignes au lieu de 78 179 ; MAR-002 13 186 au lieu de 13 180. Lignes ACTIONNABLE en plus de V0 : V1 8 651 (8 660 avant), V2 30 944 (30 973), V3 42 534 (42 571).
+    - Les High aberrants du daily ne faussaient donc l'entonnoir qu'à la marge. Détail des défauts : `docs/data_issues.md`.
 
 ### P1-07 Schéma des stratégies 🟢
 - Modèles Pydantic des dix sections, chargeur YAML, validateur (STRATEGY_TEMPLATE §5), export JSON Schema, registre de blocs.
 - `config/hard_rules.yaml` chargé et validé ; refus de tout assouplissement dans `account_rules`.
 - Périodes D62 intégrées au schéma : `train`, `test`, `validation` sans chevauchement ; contrôle d'un run (`noam.research.periods.check_run_period`) prêt pour P1-13.
 - **Acceptation** : `noam strategy validate strategies/_template` passe ; des fixtures invalides échouent avec un message précis.
+- **Fait (2026-12-13)** :
+  - `strategy/schema.py` (dix sections, JSON Schema via `noam strategy schema`), `strategy/validate.py` (chargeur et contrôles du §5), `strategy/hard_rules.py` (chargement de `config/hard_rules.yaml`, table du sens de durcissement de chaque paramètre), `strategy/registry.py` (types de blocs par famille, implémentations enregistrées par P1-08 à P1-11), `research/periods.py` (D62) ;
+  - `noam strategy validate` passe sur `_template` et sur la fiche short QQQ ; 41 tests, dont une vingtaine de fixtures invalides avec l'emplacement et le message attendus.
+- Reste ailleurs : contrôle « `meta.version` a changé » (P1-13, registre des runs) ; VIX dans le magasin de features (P1-08).
 
 ### P1-08 Passe A — entonnoir 🟡
 - Exécution des sections `universe`, `regime` (D−1) et `funnel` sur une période ; cadences daily et weekly ; `valid_sessions` ; niveaux figés (`pivot`, ADR, ATR…).

@@ -31,7 +31,16 @@ Impact : les trades qui dépendent d'une barre corrigée seront marqués par le 
 
 `day_aggs` agrège parfois des impressions hors de la séance normale ou erronées. Exemple : NVDA le 2024-06-10, High de 195,95 $ (prix d'avant le split) pour une séance normale à 123,10 $. Ce titre est absent de la base minute ce jour-là ; la correction porte sur le daily seul.
 
-Les chiffres par année figurent dans les métadonnées de `daily_raw` (`high_fixed`, `low_fixed`) et dans le journal de `build-daily`.
+Reconstruction du 13/12/2026 (`daily_raw` v2) :
+- 149 658 lignes corrigées sur 24 870 349 (0,6 %) : 70 642 High et 79 428 Low ;
+- 688 801 lignes n'ont pas de barre minute (`high_rth` nul) et ne sont pas contrôlées ;
+- NVDA le 2024-06-10 : High ramené de 195,95 $ à 123,10 $.
+
+| Année | 2017 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Lignes corrigées | 7 242 | 8 295 | 10 757 | 16 429 | 10 796 | 24 997 | 17 111 | 15 202 | 16 576 | 22 253 |
+
+`day_aggs` inclut les échanges hors séance normale. Une partie de ces corrections retire donc de vrais mouvements d'avant-ouverture ou d'après-clôture, et pas seulement des erreurs : c'est l'effet voulu de D63, car l'entonnoir travaille sur la séance normale. Les drapeaux `high_fixed` et `low_fixed` permettent de les retrouver.
 
 ## 3. Incident NYSE du 2024-06-03
 
