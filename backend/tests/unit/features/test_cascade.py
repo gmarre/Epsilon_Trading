@@ -113,3 +113,14 @@ def test_filters_use_the_row_of_the_previous_session(market: tuple[pl.DataFrame,
     act = result.actionable.filter(pl.col("instrument_id") == "LEAD")["session"].to_list()
     nxt = xnys().next_session(day)
     assert day in act and nxt not in act and xnys().next_session(nxt) in act
+
+
+def test_size_alert_is_on_the_watchlist_not_on_actionable() -> None:
+    from noam.features.report import WATCHLIST_MAX, _alerts  # pyright: ignore[reportPrivateUsage]
+
+    per = pl.DataFrame({"scans": [120, WATCHLIST_MAX + 1, 90], "actionnable": [3, 0, 2]})
+    text = "\n".join(_alerts(per))
+    assert f"ALERTE : 1 séances avec plus de {WATCHLIST_MAX}" in text
+    assert "ACTIONNABLE : médiane 2.0 ; séances sans aucun ACTIONNABLE : 1 sur 3" in text
+    quiet = "\n".join(_alerts(per.with_columns(pl.lit(80).alias("scans"))))
+    assert "ALERTE" not in quiet

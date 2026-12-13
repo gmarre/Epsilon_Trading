@@ -23,7 +23,7 @@ from noam.features.explain import (
 from noam.features.store import FeatureStore, Inputs
 
 SCAN_COUNTS = (*[r.id for r in scans.WEEKLY], "SCN-002", "SCN-003", "SCN-004")
-EXPECTED_ACTIONABLE = 300  # owner: at most ~300 actionable per day
+WATCHLIST_MAX = 300  # D60: at most ~300 stocks kept by a scan (after retention)
 
 
 def inputs(data_root: Path) -> Inputs:
@@ -116,27 +116,31 @@ def stats_report(result: Cascade) -> str:
 
 
 def _alerts(per: pl.DataFrame) -> list[str]:
-    out = ["# Contrôles d'ordre de grandeur", ""]
-    capped = per.filter(pl.col("achat") > EXPECTED_ACTIONABLE)
-    median = per.select(pl.col("achat").cast(pl.Float64).median()).item()
+    """Size checks (D60): the watchlist (at least one scan, after retention) should hold at
+    most ~WATCHLIST_MAX stocks; ACTIONNABLE is only described."""
+    out = ["# Contrôles de taille", ""]
+    watch = per.select(
+        pl.col("scans").cast(pl.Float64).median().alias("median"),
+        pl.col("scans").cast(pl.Float64).quantile(0.95).alias("p95"),
+        pl.col("scans").max().alias("max"),
+    ).row(0, named=True)
+    over = per.filter(pl.col("scans") > WATCHLIST_MAX)
     out.append(
-        f"Liste avant plafond (étage achat) : médiane {median} ; plafond de "
-        f"{EXPECTED_ACTIONABLE} atteint sur {capped.height} séances sur {per.height}."
+        f"Watchlist (au moins un scan, après rétention) : médiane {watch['median']}, "
+        f"p95 {watch['p95']}, max {watch['max']} ; au-dessus de {WATCHLIST_MAX} sur "
+        f"{over.height} séances sur {per.height}."
     )
-    big = per.filter(pl.col("achat") >= 10 * EXPECTED_ACTIONABLE)
-    if big.height:
+    if over.height:
         out.append(
-            f"ALERTE : {big.height} séances à plus de {10 * EXPECTED_ACTIONABLE} titres avant "
-            "plafond (un ordre de grandeur au-dessus de l'attendu)."
+            f"ALERTE : {over.height} séances avec plus de {WATCHLIST_MAX} titres dans la "
+            "watchlist (D60)."
         )
-    if median is not None and median * 10 <= EXPECTED_ACTIONABLE:
-        out.append(
-            f"ALERTE : médiane de {median} titres avant plafond, un ordre de grandeur ou plus "
-            f"sous l'attendu (au plus ~{EXPECTED_ACTIONABLE})."
-        )
+    actionable = per.select(pl.col("actionnable").cast(pl.Float64).median()).item()
     empty = per.filter(pl.col("actionnable") == 0)
-    if empty.height:
-        out.append(f"Séances sans aucun ACTIONNABLE : {empty.height} sur {per.height}.")
+    out.append(
+        f"ACTIONNABLE : médiane {actionable} ; séances sans aucun ACTIONNABLE : "
+        f"{empty.height} sur {per.height}."
+    )
     return out
 
 
