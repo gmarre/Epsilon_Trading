@@ -1,4 +1,4 @@
-Version 1.1 révision 5 | 12 décembre 2026 | SPEC MOM US 001 | Référence fonctionnelle pour développement et backtest
+Version 1.1 révision 6 | 13 décembre 2026 | SPEC MOM US 001 | Référence fonctionnelle pour développement et backtest
 
 # Objet du document
 
@@ -35,7 +35,7 @@ Lire d'abord la section 0 (ce qui change en v1.1), les conventions et définitio
 | D29, D30, D35, D36 | Scans | Rendements absolus [100, 70, 30, 20] % | Catalogue Noam : socle, 6 scans Weekly, Gap ≥ 2 %, Power ; validité 5 séances ; EP et Live désactivés | MOM-005, SCN-001 à SCN-007 |
 | D28 | Prises de profit d'extension | X50 = 8, 9, 10, 11 | EXT50 (DEC 01) = 8, 9, 10, 11 ; 30 % du restant à chaque palier | TG-005 |
 | D21, D24 | Coûts | IBKR Tiered, spread 10 pb + slippage 5 pb | **1,5 USD par ordre exécuté** ; slippage par palier de liquidité | EXE-004 |
-| D23 | Découpage des périodes | 60 / 20 / 20 % | Échauffement 252 séances ; exploration 2018–2024 ; période verrouillée 2025–2026 ; paramétrable | EXE-008 |
+| D23, D62 | Découpage des périodes | 60 / 20 / 20 % | Échauffement 252 séances ; entraînement 2018–2022 ; test 2023–2024 ; validation verrouillée 2025–2026 ; paramétrable | EXE-008 |
 | D12 | Permission exceptionnelle | Active en recherche | **Codée, désactivée par défaut** dans tous les profils | MM-009, section 18 |
 | D31 | Événements | Sources à qualifier | Earnings : dates réelles EDGAR 8-K item 2.02 ; macro : calendrier officiel 2016–2026 | EXP-003 à EXP-005 |
 | D19 | Devise | USD | USD ; conversion affichée avec un taux saisi | MM-001 |
@@ -130,7 +130,8 @@ Le profil de référence active : la sélection par scans (section 4bis) avec r�
 | D13 | Actions ordinaires et ADR, NYSE et Nasdaq ; ni ETF, ni warrants, ni SPAC. |
 | D15 | Santé du marché = SA de la section 14. |
 | D19, D21 | Compte en USD ; commission 1,5 USD par ordre exécuté. |
-| D23 | Périodes : échauffement 252 séances, exploration 2018–2024, verrouillée 2025–2026, modifiables. |
+| D23 | Périodes : échauffement 252 séances, exploration 2018–2024, verrouillée 2025–2026, modifiables. Remplacée par D62. |
+| D62 | Trois périodes : échauffement 252 séances, entraînement 2018–2022, test 2023–2024 (runs comptés comme essais), validation 2025–2026 verrouillée ; modifiables, sans chevauchement. |
 | D24 | Slippage par palier de liquidité. |
 | D25 | Hard rules HR-01 à HR-05 ; free trade = tous les stops ≥ entrée. |
 | D26 | ATR14 en moyenne simple. |
@@ -1188,13 +1189,13 @@ En V1, les fondamentaux ne sont pas chargés : Quality et Growth valent INCONNU 
 
 ## EXE-008 Mesures et comparaison
 
-**Description** Le système **doit** produire performances nettes, drawdown corrigé des flux, exposition, profit factor, taux de réussite, espérance en R_monétaires, nombre de trades et comparaison SPY, découpés par année et par régime. Il **doit** respecter le découpage des périodes : échauffement hors mesure, période d'exploration, période verrouillée utilisée une seule fois par configuration retenue. Il **doit** comparer risque constant, risque défensif, coûts stressés et variantes sans optimiser la période verrouillée.
+**Description** Le système **doit** produire performances nettes, drawdown corrigé des flux, exposition, profit factor, taux de réussite, espérance en R_monétaires, nombre de trades et comparaison SPY, découpés par année et par régime. Il **doit** respecter le découpage des périodes : échauffement hors mesure ; entraînement, où le calibrage est libre ; test, où chaque run incrémente le compteur d'essais de la famille de stratégie ; validation verrouillée, utilisée une seule fois par configuration retenue. Il **doit** comparer risque constant, risque défensif, coûts stressés et variantes sans optimiser ni le test ni la validation.
 
-**Paramètres variables** warmup_sessions : 252 ; exploration : 2018-01-01 → 2024-12-31 ; holdout : 2025-01-01 → 2026-12-31 ; tous modifiables dans la stratégie et l'interface ; stress_costs : [1, 2, 3].
+**Paramètres variables** warmup_sessions : 252 ; train : 2018-01-01 → 2022-12-31 ; test : 2023-01-01 → 2024-12-31 ; validation : 2025-01-01 → 2026-12-31 (verrouillée) ; tous modifiables dans la stratégie et l'interface ; stress_costs : [1, 2, 3].
 
-**Source et statut** ARCH chapitres 16 et 17 ; v1.1 : D23. | V
+**Source et statut** ARCH chapitres 16 et 17 ; v1.1 : D23, r6 : D62. | V
 
-**Vérification** Un run sur la période verrouillée sans déverrouillage explicite est refusé.
+**Vérification** Un run sur la validation sans déverrouillage explicite est refusé ; des périodes qui se chevauchent sont refusées ; un run sur le test augmente de 1 le compteur d'essais affiché.
 
 ## EXE-009 Données manquantes
 
@@ -1348,5 +1349,6 @@ Aucun. Tous les points ouverts de la v1.1 sont fermés :
 | r3 | Deux formules d'extension conservées (D42) ; validité Gap = 1 séance, Power = 5 séances (D43). |
 | r4 | Source du daily (D44) ; volume consolidé pour les scans et volume de séance pour le RVOL (D45). |
 | r5 | Earnings inconnus non bloquants (D52) ; annonces pendant la séance traitées comme avant l'ouverture (D53). |
+| r6 | Trois périodes : entraînement, test (runs comptés comme essais), validation verrouillée (D62, remplace D23). |
 
 Toute nouvelle question de règle passe par le journal des décisions, puis par une nouvelle révision de ce document.

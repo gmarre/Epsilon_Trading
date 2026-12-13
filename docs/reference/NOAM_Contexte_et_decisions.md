@@ -1,6 +1,6 @@
 # NOAM — Contexte et journal des décisions
 
-Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 12 décembre 2026 (r13).
+Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 13 décembre 2026 (r14).
 
 ## 1. Le projet
 
@@ -26,8 +26,8 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 
 | Rang | Document | Version | Emplacement projet |
 |---|---|---|---|
-| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 13/12/2026 r13 | `claude/NOAM_Contexte_et_decisions.md` |
-| 1 | **Spécification fonctionnelle v1.1** : 83 exigences (dont scans SCN-001 à SCN-007), cas V01 à V32 ; intègre DEC 01–06 et D07–D37 | v1.1 r5 du 12/12/2026 | `claude/Specification_Trading_Automatise_v1_1.md` |
+| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 13/12/2026 r14 | `claude/NOAM_Contexte_et_decisions.md` |
+| 1 | **Spécification fonctionnelle v1.1** : 83 exigences (dont scans SCN-001 à SCN-007), cas V01 à V32 ; intègre DEC 01–06, D07–D37 et D62 (périodes) | v1.1 r6 du 13/12/2026 | `claude/Specification_Trading_Automatise_v1_1.md` |
 | 2 | Dossier d'architecture IBKR | v1.0 du 22/10/2026 | `Dossier_Architecture_Trading_Automatise_IBKR_v1_0.docx` |
 | 2bis | Kit Claude Code : CLAUDE.md, ARCHITECTURE, STRATEGY_TEMPLATE, BACKLOG_P1, NOAM_RULES (correspondance SPEC → YAML) | v0.2 du 12/12/2026 | `claude/app/` |
 | 3 | Dossier de réalisation (backlog ChatGPT) | v1.0 du 23/10/2026 | `claude/Dossier_Realisation_Backlog_v1_0.md` |
@@ -66,7 +66,7 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 | 11/12 | D20 | Périodes **paramétrables**. Premier objectif : savoir si la stratégie de Noam est rentable. |
 | 11/12 | D21 | Coûts fixes sur tout le backtest : **commission 1,5 USD par ordre** ; slippage fixe proposé par Claude. Monte Carlo en P2. |
 | 11/12 | D22 | Environnement : **Windows**, Git installé, Flutter à installer ; scripts du kit S1 intégrés dans `backend/`. |
-| 12/12 | D23 | **Périodes par défaut** (modifiables dans l'interface et dans le YAML) : échauffement 252 séances ; exploration 2018–2024 ; période verrouillée 2025–2026 ; walk-forward seulement si réglage de paramètres. |
+| 12/12 | D23 | *(Remplacée par D62.)* **Périodes par défaut** (modifiables dans l'interface et dans le YAML) : échauffement 252 séances ; exploration 2018–2024 ; période verrouillée 2025–2026 ; walk-forward seulement si réglage de paramètres. |
 | 12/12 | D24 | **Slippage** par palier de liquidité (dollar-volume 20 j) : > 100 M$ 5 pb, 20–100 M$ 10 pb, < 20 M$ 20 pb, minimum 1 cent ; gap = ouverture ; même barre stop + objectif = scénario défavorable. Si trop coûteux en calcul, valeur fixe majorante. |
 | 12/12 | D25 | **Hard rules définitives** : (1) au plus **2 risky trades** (une tranche a un stop sous le point d'entrée) ; free trades illimités (tous les stops **≥** entrée, BE inclus) ; sans slot libre, pas de position ; statut mis à jour à chaque remontée de stop. (2) Au plus **3 nouvelles positions par séance**. (3) Aucune ouverture **la veille d'un événement macro majeur**. (4) Aucun achat si **earnings dans les 3 jours**. (5) Earnings en portefeuille : **conserver si et seulement si gain depuis l'entrée ≥ 3 ADR** (en %) ; sinon clôture avant l'annonce. Les plafonds d'exposition EXP-006 ne sont **pas** des hard rules : ils relèvent de la section risque de la stratégie. |
 | 12/12 | D26 | **ATR14 = moyenne simple (SMA) du True Range sur 14 séances** (défaut TC2000). Remplace le Wilder de la SPEC partout. |
@@ -105,6 +105,7 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 | 13/12 | D59 | **Dates tirées des 6-K** : traitées comme exactes, décalées d'une séance plus tôt (`sixk_shift_sessions: 1`), puis règles normales (HR-04 : 3 jours ; HR-05 : sortie la veille). La fenêtre de 7 jours reste réservée aux dates approchées 10-Q/10-K. Pièces 99.1 des 6-K sans titre téléchargées. |
 | 13/12 | D60 | **Taille des listes** : les « ~300 titres » de la feuille de route désignent la watchlist (titres retenus par au moins un scan, après rétention), pas la liste ACTIONNABLE. Pratique du propriétaire : 50 à 100 titres actionnables en permanence, certains imparfaitement dans les règles ; le filtre décisif était le passage en minute et le breakout. Le juge final de l'entonnoir est le nombre de trades par mois : **8 à 10 en moyenne** en swing trading (pratique du propriétaire, précisée le 13/12), soit environ une entrée toutes les 2 à 3 séances. L'extension EXT50 < 5 reste stricte. |
 | 13/12 | D61 | Règles fermées (défauts de Claude Code validés) : impulsion de CON-001 mesurée de clôture à clôture ; une égalité de High casse le pivot (TEC-001, TEC-005) ; validité Gap = 1 séance ; mode de rétention fixe = sortie à la première fin de semaine sans détection. |
+| 13/12 | D62 | **Trois périodes** (remplace D23), modifiables par run dans l'interface et dans le YAML (`research.periods`), sans chevauchement : **échauffement** 252 séances (2017, hors mesure) ; **entraînement** 2018–2022 : calibrage libre (entonnoir, variantes, performances) ; **test** 2023–2024 : on y joue les variantes retenues sur l'entraînement, chaque run sur le test incrémente le compteur d'essais affiché dans les rapports ; **validation** 2025–2026 : verrouillée, un seul run par configuration retenue, après déverrouillage explicite journalisé (`--unlock-validation`). Le walk-forward reste réservé au réglage de paramètres. |
 
 ## 3bis. Avancement
 
@@ -121,9 +122,12 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 - **12/12** — **P1-03 terminé** : dernier téléchargement de l'API Massive fait (détails, changements de symbole, splits, 454 510 dividendes depuis 2016) ; 25 086 instruments ; univers point-in-time validé (CELG, FB → META, AAPL/TSLA/NVDA/IBO, SPY exclu).
 - **12/12** — **P1-04 terminé** (calendrier XNYS, VIX, SPY, QQQ, IWM, 11 ETF sectoriels) ; **P1-05** : 168 352 annonces de résultats EDGAR ; calendrier macro en cours (accès web autorisé).
 - **13/12** — **P1-05 terminé** (earnings : 8-K, repli 10-Q/10-K, 6-K ; titres actifs sans date de résultats ramenés à 4–8 %). **P1-06 sur données réelles** : magasin de features en 6 min ; watchlist 65 à 210 titres par séance (médiane annuelle), ACTIONNABLE 2 à 8,5 ; défaut de données repéré (High/Low aberrants, ex. NVDA 2024-06-10) ; élargissement de la base CON-001 à l'étude.
+- **13/12** — **Maquettes de l'application** (canevas Design, thème A sombre et clair) : résultats, entonnoir avec sensibilité des critères, stratégie réglable sans YAML, lancement avec périodes et progression, comparaison de runs, données, mobile.
+- **13/12** — **Mesure des bad ticks** (a) à (c) terminée : les mèches daily > 50 % sont surtout de vrais mouvements (titres illiquides, reprises après suspension) ; filtre minute proposé à 5 % avec exemption de la barre d'ouverture ; colonnes `high_rth`/`low_rth` dans `daily_raw` ; anomalie HAPP repérée dans la base ajustée (P1-03/04). Décision attendue.
 
 ## 4. Points ouverts
 
+- **Bad ticks** : seuil du filtre minute, exemption de la barre d'ouverture, seuil X de correction du daily, stockage des corrections (décision à inscrire en D63).
 - **SPEC v1.1 r4** : plus aucun point ouvert de règle (section 20 fermée le 12/12).
 - **Effet des coûts sur petit capital** (SPEC § 15 et EXE-004) : avec 10 000 USD et 1,5 USD par ordre, tout budget de risque < 30 USD interdit le montage à trois stops (règle coûts ≤ 20 % du risque). À observer dans les premiers résultats.
 - **Sauvegarde** : copier `raw/` (~48 Go) sur un autre support avant la résiliation de Massive ; le disque de données est un disque dur unique.
