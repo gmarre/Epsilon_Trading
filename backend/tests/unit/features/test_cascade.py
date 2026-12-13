@@ -79,6 +79,23 @@ def test_yearly_statistics_and_eliminations(market: tuple[pl.DataFrame, dict]) -
     assert stats.filter(pl.col("count") == "univers")["max"][0] == 13
     top = top_eliminations(result.eliminations)
     assert set(top["stage"].unique()) <= {stage for stage, _ in scans.FILTER_STAGES}
+    assert set(top.columns) == {"year", "stage", "rule", "false", "unknown"}
+
+
+def test_a_rule_unknown_because_another_fails_is_not_counted_false(
+    market: tuple[pl.DataFrame, dict],
+) -> None:
+    results, _ = market
+    # CON-001 fails everywhere: TEC-007, which needs its base, is UNKNOWN, never FALSE.
+    no_base = results.with_columns(
+        pl.lit(False).alias("CON-001"), pl.lit(None, dtype=pl.Boolean).alias("TEC-007")
+    )
+    result = cascade(no_base, xnys(), start=date(2025, 1, 2))
+    top = top_eliminations(result.eliminations).filter(pl.col("stage") == "base")
+    by_rule = {row["rule"]: row for row in top.iter_rows(named=True)}
+    assert by_rule["TEC-007"]["false"] == 0
+    assert by_rule["TEC-007"]["unknown"] == by_rule["CON-001"]["false"] > 0
+    assert top["rule"][0] == "CON-001"
 
 
 def test_filters_use_the_row_of_the_previous_session(market: tuple[pl.DataFrame, dict]) -> None:

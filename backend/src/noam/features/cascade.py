@@ -158,10 +158,15 @@ def _filter_stages(checked: pl.DataFrame, max_size: int) -> tuple[pl.DataFrame, 
     elim: list[pl.DataFrame] = []
     for stage, rules in scans.FILTER_STAGES:
         for rule in rules:
-            fails = alive & ~pl.col(rule.id).fill_null(False)
+            # FALSE and UNKNOWN apart: a rule that needs another one (TEC-007 needs the base
+            # of CON-001) is UNKNOWN wherever that one fails, and is not what eliminates.
+            value = pl.col(rule.id)
             elim.append(
                 checked.group_by("session")
-                .agg(fails.sum().alias("eliminated"))
+                .agg(
+                    (alive & value.is_not_null() & ~value).sum().alias("false"),
+                    (alive & value.is_null()).sum().alias("unknown"),
+                )
                 .with_columns(pl.lit(stage).alias("stage"), pl.lit(rule.id).alias("rule"))
             )
         stage_ok = pl.all_horizontal([pl.col(r.id).fill_null(False) for r in rules])
@@ -171,7 +176,7 @@ def _filter_stages(checked: pl.DataFrame, max_size: int) -> tuple[pl.DataFrame, 
     per = per.with_columns(
         pl.min_horizontal(pl.col("achat"), pl.lit(max_size)).alias("actionnable")
     )
-    eliminations = pl.concat(elim).select("session", "stage", "rule", "eliminated")
+    eliminations = pl.concat(elim).select("session", "stage", "rule", "false", "unknown")
     return per, eliminations
 
 
@@ -217,11 +222,12 @@ def yearly(per_session: pl.DataFrame, columns: Sequence[str]) -> pl.DataFrame:
 
 
 def top_eliminations(eliminations: pl.DataFrame) -> pl.DataFrame:
-    """Per year and stage, eliminations by rule summed over the sessions, most first."""
+    """Per year and stage, FALSE and UNKNOWN counts by rule among the rows still alive before
+    the stage, summed over the sessions; most FALSE first."""
     return (
         eliminations.group_by(pl.col("session").dt.year().alias("year"), "stage", "rule")
-        .agg(pl.col("eliminated").sum())
-        .sort(["year", "stage", "eliminated"], descending=[False, False, True])
+        .agg(pl.col("false").sum(), pl.col("unknown").sum())
+        .sort(["year", "stage", "false"], descending=[False, False, True])
     )
 
 

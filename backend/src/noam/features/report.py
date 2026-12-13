@@ -94,8 +94,23 @@ def stats_report(result: Cascade) -> str:
         lines += [f"## {stage}", _table(yearly(per, [stage]).drop("count")), ""]
     top = top_eliminations(result.eliminations)
     best = top.group_by("year", "stage", maintain_order=True).head(1)
-    lines += ["# Critère le plus éliminatoire par étage (somme sur les séances de l'année)", ""]
-    lines += [_table(best.sort("year", "stage")), ""]
+    lines += [
+        "# Critère le plus éliminatoire par étage (somme sur les séances de l'année)",
+        "",
+        "false : FAUX parmi les titres encore présents avant l'étage ; unknown : INCONNU "
+        "(TEC-007 l'est partout où CON-001 ne trouve pas de base).",
+        "",
+        _table(best.sort("year", "stage")),
+        "",
+        "## Tous les critères, toutes années",
+        "",
+        _table(
+            top.group_by("stage", "rule")
+            .agg(pl.col("false").sum(), pl.col("unknown").sum())
+            .sort(["stage", "false"], descending=[False, True])
+        ),
+        "",
+    ]
     lines += _alerts(per)
     return "\n".join(lines)
 
@@ -103,7 +118,7 @@ def stats_report(result: Cascade) -> str:
 def _alerts(per: pl.DataFrame) -> list[str]:
     out = ["# Contrôles d'ordre de grandeur", ""]
     capped = per.filter(pl.col("achat") > EXPECTED_ACTIONABLE)
-    median = per.get_column("achat").median()
+    median = per.select(pl.col("achat").cast(pl.Float64).median()).item()
     out.append(
         f"Liste avant plafond (étage achat) : médiane {median} ; plafond de "
         f"{EXPECTED_ACTIONABLE} atteint sur {capped.height} séances sur {per.height}."
@@ -113,6 +128,11 @@ def _alerts(per: pl.DataFrame) -> list[str]:
         out.append(
             f"ALERTE : {big.height} séances à plus de {10 * EXPECTED_ACTIONABLE} titres avant "
             "plafond (un ordre de grandeur au-dessus de l'attendu)."
+        )
+    if median is not None and median * 10 <= EXPECTED_ACTIONABLE:
+        out.append(
+            f"ALERTE : médiane de {median} titres avant plafond, un ordre de grandeur ou plus "
+            f"sous l'attendu (au plus ~{EXPECTED_ACTIONABLE})."
         )
     empty = per.filter(pl.col("actionnable") == 0)
     if empty.height:
