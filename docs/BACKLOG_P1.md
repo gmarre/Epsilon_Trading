@@ -49,6 +49,12 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - Bibliothèque d'indicateurs (STRATEGY_TEMPLATE §4) avec les conventions D26, D27, DEC 01 ; cache par hash.
 - Parseur d'expressions (grammaire TC2000-like) → expressions Polars ; erreurs lisibles ; séparation des espaces daily et intraday.
 - **Acceptation** : chaque indicateur testé sur un petit jeu calculé à la main ; `EXT50` conforme à DEC 01 ; `ATR14` en SMA ; harnais de parité TC2000 (comparer un export TC2000 fourni par le propriétaire à une date).
+- **Fait (code, 2026-12-13)** :
+  - langage, bibliothèque et magasin de features (ADR 0013) ;
+  - cas V23 à V30 en tests ;
+  - registre des candidats `strategy/blocks/retention.py` (V29, V33, V34, semaines écourtées), réutilisé par P1-08 ;
+  - commandes `noam features check | build | stats | explain | parity`.
+- Pas d'export TC2000 pour l'instant : le harnais `parity` est testé sur une fixture. La validation repose sur `explain` (10 cas) et sur les comptes par séance de `stats`.
 
 ### P1-07 Schéma des stratégies 🟢
 - Modèles Pydantic des dix sections, chargeur YAML, validateur (STRATEGY_TEMPLATE §5), export JSON Schema, registre de blocs.

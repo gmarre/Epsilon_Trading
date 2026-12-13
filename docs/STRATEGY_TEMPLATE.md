@@ -238,15 +238,36 @@ Un booléen vaut 1 ou 0 dans une addition : `(SPY.C > SPY.AVGC20) + (QQQ.C > QQQ
 
 ### Fonctions
 
-`sma(x, n)`, `ema(x, n)`, `ref(x, n)`, `max(x, n)`, `min(x, n)`, `slope(x, n)` = x / ref(x, n) − 1, `rank_pct(x)` (percentile sur l'univers du jour), `count(cond, n)`, `base_high(min_len, max_len, max_range_pct)`, `base_low(...)`.
+`sma(x, n)`, `ema(x, n)`, `ref(x, n)`, `max(x, n)`, `min(x, n)`, `slope(x, n)` = x / ref(x, n) − 1, `rank_pct(x)` (percentile sur l'univers du jour), `count(cond, n)`.
+
+Bases (CON-001, TEC-007) : `base_high`, `base_low`, `base_len`, `base_impulse`, `base_updown`, tous avec les arguments `(min_len, max_len, max_range_pct[, impulse_window, impulse_min_pct])`, par défaut `impulse_window = 20` et `impulse_min_pct = 15`.
+- La base retenue est la plus longue fenêtre de `min_len` à `max_len` séances qui se termine à la séance évaluée et qui est admissible : amplitude 100 × (max H / min L − 1) ≤ `max_range_pct`, et impulsion ≥ `impulse_min_pct` sur les `impulse_window` séances qui la précèdent.
+- `base_high` en donne le pivot ; `base_len` vaut 0 sans base.
+- `base_updown` est le volume moyen des séances haussières divisé par celui des séances baissières, sur les 20 séances avant la base.
+
+Divergence (TEC-005) : `bear_div(left, right, rsi_delta, max_age)`.
+- Un sommet pivot est un High strictement supérieur aux `left` Highs qui le précèdent et aux `right` qui le suivent ; il n'est utilisable qu'une fois ces `right` séances closes.
+- La divergence est vraie quand, entre les deux derniers pivots, le second High est plus haut et son RSI14 plus bas d'au moins `rsi_delta`, et que le second pivot a moins de `max_age` séances.
+
+Les arguments numériques des fonctions s'écrivent en clair (`sma(C, 20)`, pas `sma(C, n)`).
+
+Vérification d'une expression : `uv run noam features check "C > AVGC20 AND rank_pct(MOM) >= 90"`.
 
 ### Opérateurs
 
-`+ - * /`, `> >= < <= == !=`, `AND OR NOT`, parenthèses. Comparaisons strictes par défaut, comme dans la SPEC.
+`+ - * /`, `> >= < <= == !=`, `AND OR NOT` (insensibles à la casse), parenthèses. Comparaisons strictes par défaut, comme dans la SPEC.
+- Une chaîne `a > b > c` vaut `a > b AND b > c`.
+- Les comparaisons tolèrent un écart relatif de 1e−9, pour que les égalités de la SPEC résistent aux arrondis.
+- Une valeur manquante rend la condition `UNKNOWN`, qui bloque un filtre obligatoire ; `FAUX AND UNKNOWN` vaut `FAUX`.
+- Les niveaux en dollars sont ceux de la séance évaluée (ADR 0009 et 0013).
 
 ### Espace intraday (filtres d'entrée uniquement)
 
-`price`, `VWAP`, `RVOL_DAY`, `OR_HIGH`, `OR_LOW`, `LOD`, `HOD`, `minutes_since_open`, `gap_pct`, `stop`, `ATR_D1`, `ADR_D1`, plus les niveaux figés du funnel (`pivot`…). Le validateur interdit ces noms dans les étages daily (anti fuite du futur).
+`price`, `VWAP`, `RVOL_DAY`, `OR_HIGH`, `OR_LOW`, `LOD`, `HOD`, `minutes_since_open`, `gap_pct`, `stop`, `ATR_D1`, `ADR_D1`, plus les niveaux figés du funnel (`pivot`…). Le validateur interdit ces noms dans les étages daily (anti fuite du futur). Dans un filtre d'entrée, un nom daily (`ATR14`) désigne sa valeur figée à D−1 ; les fonctions de série y sont refusées.
+
+### Espace d'ouverture (`at: open`)
+
+Un étage marqué `at: open` est évalué à 09:30 sur la ligne de D−1. Il peut lire en plus `gap_pct` = 100 × (O / C1 − 1), où O est l'ouverture officielle de la séance D. C'est le cas du scan Gap SCN-003 (décision du propriétaire du 2026-12-13). Les autres noms intraday y restent interdits.
 
 ## 5. Règles de validation
 

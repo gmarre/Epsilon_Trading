@@ -52,7 +52,7 @@ DATA_ROOT/
     market/      vix.parquet, proxies.parquet (SPY, QQQ, IWM, ETF sectoriels)
   events/        earnings.parquet (EDGAR 8-K 2.02), macro_calendar.csv (FOMC, CPI, PCE, Jackson Hole)
   fundamentals/  facts_pit.parquet (P2)
-  features/      <feature_set_hash>/year=AAAA/part.parquet
+  features/      <clé>/{buckets,pct,results}/bucket=NN.parquet, cascade/ (ADR 0013)
   runs/          <run_id>/ (voir §6)
   db/noam.sqlite
   logs/
@@ -80,7 +80,7 @@ DATA_ROOT/
 
 ## 3. Features et langage d'expressions
 
-- Bibliothèque d'indicateurs vectorisés Polars, calculés **une fois par jeu de features** et mis en cache (`features/<hash>/`). Le hash dépend des indicateurs demandés, de leurs paramètres et de la version du code.
+- Bibliothèque d'indicateurs vectorisés Polars, calculés **une fois par jeu de features** et mis en cache (`features/<clé>/`). La clé dépend des règles demandées (texte canonique), de la version du code et des fichiers d'entrée. Les instruments y sont répartis en 32 paquets : chaque indicateur de série est calculé sur tout l'historique de l'instrument ; les percentiles sont calculés par séance sur tout l'univers (ADR 0013).
 - Conventions de calcul figées (D26, D27, DEC 01) : `ATR14` = SMA du True Range sur 14 ; MM = SMA ; RS = ((RSL/RSL25) − 1) × 100 avec RSL = C / C_SPY ; extension DEC 01.
 - **Langage d'expressions TC2000-like** pour écrire les conditions des stratégies (`C > AVGC50 AND ADR20 >= 4`), compilé en expressions Polars. Grammaire et fonctions : `STRATEGY_TEMPLATE.md` §4. Il rend les stratégies lisibles, portables et indépendantes du code Python.
 - Toute feature daily d'une séance D n'est disponible qu'après la clôture de D (`available_at = close(D) + délai`). Le moteur décale automatiquement d'une séance pour les décisions intraday de D+1.
