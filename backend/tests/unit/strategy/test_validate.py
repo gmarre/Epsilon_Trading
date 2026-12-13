@@ -1,0 +1,295 @@
+"""P1-07: strategy schema, loader and validator."""
+
+from __future__ import annotations
+
+import copy
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from noam.settings import REPO_ROOT
+from noam.strategy.hard_rules import HardRules, check_account_rules, load_hard_rules
+from noam.strategy.schema import SECTIONS, json_schema
+from noam.strategy.validate import Loaded, load_strategy, resolve_path
+
+TEMPLATE = REPO_ROOT / "strategies" / "_template"
+QQQ_SHORT = REPO_ROOT / "strategies" / "_drafts" / "qqq_bear_short"
+
+Doc = dict[str, Any]
+
+
+@pytest.fixture(scope="module")
+def hard() -> HardRules:
+    return load_hard_rules()
+
+
+def _doc(folder: Path) -> Doc:
+    return yaml.safe_load((folder / "strategy.yaml").read_text(encoding="utf-8"))
+
+
+def _write(tmp_path: Path, doc: Doc) -> Path:
+    folder = tmp_path / str(doc["meta"]["id"])
+    folder.mkdir()
+    text = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True)
+    (folder / "strategy.yaml").write_text(text, encoding="utf-8")
+    return folder
+
+
+def _load(
+    tmp_path: Path, hard: HardRules, edit: Callable[[Doc], None], base: Path = TEMPLATE
+) -> Loaded:
+    doc = copy.deepcopy(_doc(base))
+    edit(doc)
+    return load_strategy(_write(tmp_path, doc), hard)
+
+
+def _errors(loaded: Loaded) -> dict[str, str]:
+    return {i.where: i.message for i in loaded.issues if i.level == "error"}
+
+
+# --- valid documents ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("folder", [TEMPLATE, QQQ_SHORT], ids=["template", "qqq_short"])
+def test_repository_strategies_are_valid(folder: Path, hard: HardRules) -> None:
+    loaded = load_strategy(folder, hard)
+    assert loaded.ok, [str(i) for i in loaded.issues]
+    assert loaded.strategy is not None
+    periods = loaded.strategy.research.periods
+    assert periods.warmup_sessions == 252
+    assert [(n, p.start.year, p.end.year) for n, p in periods.named()] == [
+        ("train", 2018, 2022),
+        ("test", 2023, 2024),
+        ("validation", 2025, 2026),
+    ]
+    assert len(loaded.content_hash) == 64
+
+
+def test_the_template_id_mismatch_is_tolerated_but_not_elsewhere(
+    tmp_path: Path, hard: HardRules
+) -> None:
+    def rename(d: Doc) -> None:
+        d["meta"]["id"] = "other"
+
+    doc = copy.deepcopy(_doc(TEMPLATE))
+    rename(doc)
+    folder = tmp_path / "not_other"
+    folder.mkdir()
+    (folder / "strategy.yaml").write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    assert "meta.id" in _errors(load_strategy(folder, hard))
+
+
+def test_the_content_hash_ignores_comments_and_layout(tmp_path: Path, hard: HardRules) -> None:
+    rewritten = _load(tmp_path, hard, lambda d: None)
+    original = load_strategy(TEMPLATE, hard)
+    assert rewritten.content_hash == original.content_hash
+
+
+# --- invalid documents --------------------------------------------------------------------
+
+
+def test_a_missing_section_is_refused(tmp_path: Path, hard: HardRules) -> None:
+    loaded = _load(tmp_path, hard, lambda d: d.pop("management"))
+    assert not loaded.ok
+    assert "section absente" in _errors(loaded)["management"]
+
+
+def test_sections_out_of_order_are_refused(tmp_path: Path, hard: HardRules) -> None:
+    def swap(d: Doc) -> None:
+        research = d.pop("research")
+        items = list(d.items())
+        d.clear()
+        d["research"] = research
+        d.update(items)
+
+    loaded = _load(tmp_path, hard, swap)
+    assert any("désordre" in m for m in _errors(loaded).values())
+    assert list(SECTIONS)[-1] == "research"
+
+
+def test_an_unknown_key_is_refused(tmp_path: Path, hard: HardRules) -> None:
+    loaded = _load(tmp_path, hard, lambda d: d["risk"].update(leverage=2))
+    assert _errors(loaded)["risk.leverage"] == "clé inconnue"
+
+
+def test_overlapping_periods_are_refused(tmp_path: Path, hard: HardRules) -> None:
+    def overlap(d: Doc) -> None:
+        d["research"]["periods"]["test"]["from"] = "2022-06-01"
+
+    loaded = _load(tmp_path, hard, overlap)
+    assert "les périodes train et test se chevauchent" in _errors(loaded)["research.periods"]
+
+
+def test_the_old_holdout_period_is_refused(tmp_path: Path, hard: HardRules) -> None:
+    def old(d: Doc) -> None:
+        p = d["research"]["periods"]
+        p["holdout"] = p.pop("validation")
+
+    errors = _errors(_load(tmp_path, hard, old))
+    assert errors["research.periods.holdout"] == "clé inconnue"
+    assert errors["research.periods.validation"] == "clé obligatoire absente"
+
+
+def test_a_period_ending_before_it_starts_is_refused(tmp_path: Path, hard: HardRules) -> None:
+    def reverse(d: Doc) -> None:
+        d["research"]["periods"]["train"] = {"from": "2022-12-31", "to": "2018-01-01"}
+
+    assert "précède son début" in _errors(_load(tmp_path, hard, reverse))["research.periods.train"]
+
+
+def test_a_warmup_shorter_than_the_longest_window_is_refused(
+    tmp_path: Path, hard: HardRules
+) -> None:
+    def short(d: Doc) -> None:
+        d["research"]["periods"]["warmup_sessions"] = 100
+
+    message = _errors(_load(tmp_path, hard, short))["research.periods.warmup_sessions"]
+    assert "200" in message
+
+
+def test_an_intraday_field_in_the_funnel_is_refused(tmp_path: Path, hard: HardRules) -> None:
+    loaded = _load(tmp_path, hard, lambda d: d["funnel"]["stages"][1]["all"].append("price > VWAP"))
+    assert "funnel.stages[1].all[2]" in _errors(loaded)
+
+
+def test_a_value_where_a_condition_is_expected_is_refused(tmp_path: Path, hard: HardRules) -> None:
+    loaded = _load(tmp_path, hard, lambda d: d["entry"]["filters"].append("VWAP"))
+    assert "entry.filters[1]" in _errors(loaded)
+
+
+def test_an_unknown_reference_symbol_is_refused(tmp_path: Path, hard: HardRules) -> None:
+    def tlt(d: Doc) -> None:
+        d["regime"]["conditions"]["bonds"] = "TLT.C > TLT.AVGC20"
+
+    assert "regime.conditions.bonds" in _errors(_load(tmp_path, hard, tlt))
+
+
+def test_an_unknown_trigger_type_is_refused(tmp_path: Path, hard: HardRules) -> None:
+    def unknown(d: Doc) -> None:
+        d["entry"]["triggers"][0]["type"] = "moon_breakout"
+
+    errors = _errors(_load(tmp_path, hard, unknown))
+    assert any("moon_breakout" in m and "inconnu" in m for m in errors.values()), errors
+
+
+def test_a_trigger_on_an_undeclared_level_is_refused(tmp_path: Path, hard: HardRules) -> None:
+    def level(d: Doc) -> None:
+        d["entry"]["triggers"][0]["level"] = "nowhere"
+
+    assert "entry.triggers[0].level" in _errors(_load(tmp_path, hard, level))
+
+
+def test_regime_outcomes_must_cover_every_count(tmp_path: Path, hard: HardRules) -> None:
+    def gap(d: Doc) -> None:
+        del d["regime"]["outcomes"]["1"]
+
+    errors = _errors(_load(tmp_path, hard, gap))
+    assert any(w.startswith("regime") and "sans trou" in m for w, m in errors.items()), errors
+
+
+def test_a_short_with_a_long_stop_is_refused(tmp_path: Path, hard: HardRules) -> None:
+    def lod(d: Doc) -> None:
+        d["entry"]["initial_stop"] = {"type": "lod", "buffer_ticks": 1}
+
+    assert "entry.initial_stop" in _errors(_load(tmp_path, hard, lod, base=QQQ_SHORT))
+
+
+def test_a_long_with_a_short_trigger_is_refused(tmp_path: Path, hard: HardRules) -> None:
+    def breakdown(d: Doc) -> None:
+        d["entry"]["triggers"][0]["type"] = "level_breakdown"
+
+    assert "entry.triggers[0]" in _errors(_load(tmp_path, hard, breakdown))
+
+
+def test_a_bad_tunable_path_is_refused(tmp_path: Path, hard: HardRules) -> None:
+    def tunable(d: Doc) -> None:
+        d["research"]["tunable"] = [
+            {"path": "funnel.stages[9].all[0]", "values": ["C > 1", "C > 2"]}
+        ]
+
+    assert "research.tunable[0].path" in _errors(_load(tmp_path, hard, tunable))
+
+
+def test_scope_and_universe_must_agree(tmp_path: Path, hard: HardRules) -> None:
+    loaded = _load(tmp_path, hard, lambda d: d["meta"].update(scope="mono"))
+    assert any("mono" in m for m in _errors(loaded).values())
+
+
+def test_a_loosened_hard_rule_is_refused(tmp_path: Path, hard: HardRules) -> None:
+    def loosen(d: Doc) -> None:
+        d["account_rules"] = {"enabled": True, "max_new_positions_per_session": 5}
+
+    message = _errors(_load(tmp_path, hard, loosen))[
+        "account_rules.max_new_positions_per_session.max_new"
+    ]
+    assert "assouplit" in message and "HR-02" in message
+
+
+def test_a_tightened_hard_rule_is_accepted(tmp_path: Path, hard: HardRules) -> None:
+    def tighten(d: Doc) -> None:
+        d["account_rules"] = {
+            "enabled": True,
+            "max_new_positions_per_session": 2,
+            "HR-04": {"days": 5},
+        }
+
+    loaded = _load(tmp_path, hard, tighten)
+    assert loaded.ok, [str(i) for i in loaded.issues]
+
+
+def test_a_missing_file_and_bad_yaml_are_reported(tmp_path: Path, hard: HardRules) -> None:
+    assert "fichier introuvable" in str(load_strategy(tmp_path, hard).issues[0])
+    (tmp_path / "strategy.yaml").write_text("meta: [", encoding="utf-8")
+    assert "YAML illisible" in str(load_strategy(tmp_path, hard).issues[0])
+
+
+# --- hard rules ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("overrides", "where"),
+    [
+        ({"max_risky_trades": {"max_risky": 3}}, "account_rules.max_risky_trades.max_risky"),
+        ({"HR-03": {"events": ["FOMC"]}}, "account_rules.HR-03.events"),
+        ({"HR-04": {"unknown_date_blocks": True, "days": 2}}, "account_rules.HR-04.days"),
+        ({"HR-05": {"adr_multiple": 0.1}}, "account_rules.HR-05.adr_multiple"),
+        ({"HR-02": {"enabled": False}}, "account_rules.HR-02"),
+        ({"HR-99": 1}, "account_rules.HR-99"),
+        ({"HR-04": 5}, "account_rules.HR-04"),
+    ],
+)
+def test_every_loosening_is_refused(hard: HardRules, overrides: dict[str, Any], where: str) -> None:
+    assert where in dict(check_account_rules(overrides, hard))
+
+
+def test_stricter_values_pass(hard: HardRules) -> None:
+    stricter = {
+        "HR-01": {"max_risky": 1, "free_if_all_stops_at_or_above_entry": False},
+        "HR-03": {"block_event_day": True},
+        "HR-04": {"unknown_date_blocks": True, "proxy_blackout_days": 10},
+    }
+    assert check_account_rules(stricter, hard) == []
+
+
+def test_the_repository_hard_rules_load(hard: HardRules) -> None:
+    assert [r.id for r in hard.rules] == ["HR-01", "HR-02", "HR-03", "HR-04", "HR-05"]
+
+
+# --- helpers ------------------------------------------------------------------------------
+
+
+def test_resolve_path() -> None:
+    doc = {"funnel": {"stages": [{"all": ["a", "b"]}]}}
+    assert resolve_path(doc, "funnel.stages[0].all[1]") == "b"
+    with pytest.raises((KeyError, IndexError, TypeError)):
+        resolve_path(doc, "funnel.stages[1]")
+
+
+def test_the_json_schema_lists_the_three_periods() -> None:
+    schema = json_schema()
+    periods = schema["$defs"]["Periods"]["properties"]
+    assert set(periods) == {"warmup_sessions", "train", "test", "validation"}
+    assert schema["$defs"]["Period"]["required"] == ["from", "to"]
