@@ -212,3 +212,16 @@ def test_untitled_cover_is_classified_from_its_exhibit(tmp_path: Path) -> None:
         ("a-2", False, False),
     ]
     assert classify_documents(layout, cache)[1] == 0
+
+
+def test_a_cache_of_another_schema_is_ignored(tmp_path: Path) -> None:
+    layout = RawLayout(tmp_path)
+    cache = tmp_path / "events" / "sixk_flags.parquet"
+    cache.parent.mkdir(parents=True)
+    pl.DataFrame(
+        {"cik": ["0000000001"], "accession": ["a-1"], "earnings": [True], "rules": ["3"]}
+    ).write_parquet(cache)
+    _store(layout, "0000000001", "a-1", "Exhibit 99.1 - Voting Results of Annual General Meeting")
+    table, read = classify_documents(layout, cache)
+    assert read == 1
+    assert table["earnings"].to_list() == [False]

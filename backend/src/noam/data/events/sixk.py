@@ -385,7 +385,9 @@ def classify_documents(
     stored = stored_documents(layout)
     known = pl.DataFrame(schema=FLAG_COLUMNS)
     if cache.is_file():
-        known = pl.read_parquet(cache).filter(pl.col("rules") == RULES_VERSION)
+        cached = pl.read_parquet(cache)
+        if cached.schema == pl.Schema(FLAG_COLUMNS):  # else written by older rules: ignored
+            known = cached.filter(pl.col("rules") == RULES_VERSION)
     known = known.join(stored, on=["cik", "accession"], how="semi")
     waiting = known.filter(pl.col("untitled") & ~pl.col("cover") & pl.col("exhibit").is_null())
     arrived = [
