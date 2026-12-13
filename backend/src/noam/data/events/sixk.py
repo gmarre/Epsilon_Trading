@@ -19,7 +19,11 @@ A flagged 6-K within CLUSTER_DAYS of the previous flagged 6-K of the same CIK is
 
 Untitled covers (`is_untitled_text`: "Exhibit 99.1 - Press Release", "issued a press release,
 a copy of which is attached"): the start of exhibit 99.1, when downloaded into
-raw/sec/6k_ex99, is searched with the same rules.
+raw/sec/6k_ex99, is searched with the same rules, unless its title (first EXHIBIT_TITLE_CHARS
+characters) is a notice of a coming release ("to Release Second Quarter Results on August 8",
+"Provides Notice of First Quarter Results", "Sets Date for Earnings Release", "to Host
+Conference Call to Discuss Results"): its date is not the results date, and kept it would make
+the real announcement a follow-up of the notice.
 """
 
 from __future__ import annotations
@@ -221,7 +225,7 @@ def sixk_plan(
 # --- Earnings classification of 6-K primary documents -------------------------------------
 
 # Bump when the classification rules change: the cache of results is then rebuilt.
-RULES_VERSION = "4"
+RULES_VERSION = "6"
 FLAG_COLUMNS = {
     "cik": pl.String,
     "accession": pl.String,
@@ -321,8 +325,21 @@ def is_earnings_text(text: str) -> bool:
     return _announces_results(body(text))
 
 
+_NOTICE = re.compile(
+    r"(?is)\b(?:to|will) (?:release|report|announce|publish|hold|host)\b.{0,100}?"
+    r"\b(?:results|earnings)\b|"
+    r"\bnotice of\b.{0,60}?\b(?:results|earnings)\b|"
+    r"\b(?:announces?|sets?) (?:the )?(?:dates?|timing) (?:of|for)\b.{0,60}?"
+    r"\b(?:results|earnings)\b"
+)
+EXHIBIT_TITLE_CHARS = 300
+
+
 def is_earnings_exhibit(text: str) -> bool:
-    """True when an exhibit (press release) announces results: same rules on its start."""
+    """True when an exhibit (press release) announces results: same rules on its start,
+    unless its title is a notice of a coming release."""
+    if _NOTICE.search(text[:EXHIBIT_TITLE_CHARS]):
+        return False
     return _announces_results(text[:BODY_CHARS])
 
 

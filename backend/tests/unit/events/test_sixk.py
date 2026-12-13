@@ -14,6 +14,7 @@ from noam.data.events.sixk import (
     document_text,
     exhibit_plan,
     first_of_clusters,
+    is_earnings_exhibit,
     is_earnings_text,
     is_untitled_text,
     near_passing,
@@ -212,6 +213,33 @@ def test_untitled_cover_is_classified_from_its_exhibit(tmp_path: Path) -> None:
         ("a-2", False, False),
     ]
     assert classify_documents(layout, cache)[1] == 0
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Exhibit 99.1 Futu Announces First Quarter 2021 Unaudited Financial Results", True),
+        ("Exhibit 99.1 Daqo New Energy Announces Unaudited Fourth Quarter 2018 Results", True),
+        (
+            "Exhibit 99.1 Profound Medical to Release Second Quarter 2024 Financial Results on "
+            "August 8 - Conference Call to Follow. The company will discuss its financial "
+            "results for the second quarter of 2024.",
+            False,
+        ),
+        (
+            "Exhibit 99.1 IAMGOLD PROVIDES NOTICE OF SECOND QUARTER 2022 RESULTS AND CONFERENCE "
+            "CALL. IAMGOLD will release its second quarter results after market close.",
+            False,
+        ),
+        ("Exhibit 99.1 IAMGOLD ANNOUNCES DATES FOR ITS SECOND QUARTER 2019 RESULTS", False),
+        ("Exhibit 99.1 JinkoSolar to Report First Quarter 2025 Results on April 29, 2025", False),
+        ("Exhibit 99.1 GFL Environmental Sets Date for First Quarter 2021 Earnings Release", False),
+        ("Exhibit 99.1 Cellectis to Hold First Quarter 2020 Earnings Call on May 7", False),
+        ("Exhibit 99.1 Aptose Reports Results for the First Quarter Ended March 31, 2018", True),
+    ],
+)
+def test_an_exhibit_that_only_gives_the_date_is_not_results(text: str, expected: bool) -> None:
+    assert is_earnings_exhibit(text) is expected
 
 
 def test_a_cache_of_another_schema_is_ignored(tmp_path: Path) -> None:
