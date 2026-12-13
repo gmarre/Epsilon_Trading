@@ -93,7 +93,8 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - Sortie `funnel_log` et statistiques par étage (médiane, p95, max par jour).
 - Brancher `VIX` dans les séries de référence du store (le compilateur l'accepte déjà, P1-07 : `VIX.C > 20` du modèle).
 - **Critères ratés (D65)** : pour chaque titre de la watchlist et chaque séance, la liste des critères non remplis (FAUX ou INCONNU) avec leurs valeurs et seuils. Elle sert à repérer les titres écartés par un seul critère, les candidats aux trades fantômes de P1-09. Mesure sur l'entraînement 2018–2022 : médiane de 4 titres par séance qui passent tout, 29 écartés par un seul critère (p95 59).
-- **Variantes de base V0 à V3** : ce sont des réglages du YAML (paramètres de `base_len` et `base_updown`, amplitude maximale fonction de l'ADR pour V1, TEC-007 en bonus de classement pour V2, seuil de DVOL20 pour V3), pas du code. Le choix se fera sur le nombre de trades par mois sur l'entraînement, sans regarder les gains, dès que les passes A à C tournent.
+- **Variantes de base V0 à V3** (D66) : ce sont des réglages du YAML (paramètres de `base_len` et `base_updown`, amplitude maximale fonction de l'ADR pour V1, TEC-007 en bonus de classement pour V2, seuil de DVOL20 pour V3), pas du code. On retiendra la plus fidèle aux règles de Noam, dans l'ordre V0, V1, V2, V3, qui atteint en moyenne 8 à 10 trades par mois sur l'entraînement, comptés sans regarder les gains, dès que les passes A à C tournent.
+- `noam funnel` applique le verrou de la période de validation (D62) : refus sans `--unlock-validation`, déverrouillage journalisé.
 - **Acceptation** : `noam funnel --strategy <id> --from 2018-01-01 --to 2024-12-31` en < 2 min ; test de causalité (tronquer après T ne change rien avant T).
 
 ## Moteur
@@ -161,7 +162,13 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
   6. espérance > 0 sans les 5 meilleurs trades ;
   7. drawdown maximal ≤ 27 % ;
   8. durée maximale sous l'eau ≤ 12 mois ;
-  9. espérance supérieure à au moins 90 % de 200 tirages d'entrée au hasard : mêmes titres ACTIONNABLES, même gestion, date d'entrée tirée au sort dans la fenêtre de validité (`valid_sessions`), graine fixée et enregistrée ;
+  9. espérance supérieure à au moins 90 % de 200 tirages d'entrée au hasard (D67) :
+     - même liste ACTIONNABLE, jour tiré au sort dans la fenêtre de validité du titre (`valid_sessions`) ;
+     - entrée à l'Open de la barre de 09:35 du jour tiré (aucune entrée avant, MAR-003), slippage et coûts normaux ;
+     - stop = entrée − k × ATR14 de D−1, où k est la distance médiane entrée–stop, en ATR, des vrais trades du même run ;
+     - gestion en R, dimensionnement, hard rules et passe C identiques ; graine fixée et enregistrée ;
+     - chemins de toutes les entrées possibles calculés une fois et mis en cache ; seuls les tirages de la passe C sont rejoués ;
+     - pour information seulement, hors critère : la variante « entrée au premier déclenchement de la stratégie le jour tiré », qui isole l'apport du choix du jour ;
   10. puis espérance > 0 sur le test 2023–2024.
 - Tous les critères doivent être remplis ; un seuil ne change pas après coup.
 - **Acceptation** : rapport lisible répondant à « la stratégie de Noam a-t-elle un edge, net de coûts ? », avec le nombre de trades, l'intervalle d'incertitude de l'espérance et le tableau des dix critères ; les 200 tirages sont rejoués à l'identique avec la même graine.
