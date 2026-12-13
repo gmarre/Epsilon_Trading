@@ -72,7 +72,8 @@ def test_downloads_missing_documents_at_the_given_rate(tmp_path: Path) -> None:
     assert gzip.decompress(stored.read_bytes()).startswith(b"<html>https://www.sec.gov/")
     assert sixk_path(layout, present).read_bytes() == b"already"
     assert not list(tmp_path.rglob("*.part")) and not list(tmp_path.rglob("*.tmp"))
-    assert all(w <= 0.2 for w in waits)
+    # (last + 0.2) - now can exceed 0.2 by a rounding error when the clock has not moved
+    assert all(w <= 0.2 + 1e-9 for w in waits)
 
 
 def test_simulation_writes_nothing_and_rate_is_capped(tmp_path: Path) -> None:
