@@ -9,7 +9,7 @@ import pytest
 
 from fixtures.features_factory import bars, frame
 from noam.features.evaluate import evaluate
-from noam.features.expr import compile_expression
+from noam.features.expr import ExpressionError, compile_expression
 
 
 def _walk(seed: int, n: int = 160) -> pl.DataFrame:
@@ -149,3 +149,45 @@ def test_patterns_are_causal(expr: str) -> None:
     for cut in (60, 90, 130):
         head = evaluate(df.head(cut), {"x": compile_expression(expr)})["x"].to_list()
         assert head == full[:cut]
+
+
+@pytest.mark.parametrize("seed", [1, 2])
+def test_base_with_an_amplitude_of_the_session(seed: int) -> None:
+    # Variant V1 (D66): maximal range min(4 x ADR20, 15 %) read at the evaluated session.
+    df = _walk(seed)
+    out = evaluate(
+        df,
+        {
+            "len": compile_expression("base_len(5, 20, least(4 * ADR20, 15), 20, 10)"),
+            "adr": compile_expression("ADR20"),
+        },
+    )
+    found = 0
+    for t in range(out.height):
+        adr = out["adr"][t]
+        if adr is None:
+            continue
+        expected = _naive_base(df, t, 5, 20, min(4 * adr, 15.0), 20, 10.0)[0]
+        assert out["len"][t] == expected
+        found += expected > 0
+    assert found > 5
+
+
+def test_least_and_greatest_are_per_row_and_null_when_a_value_is_missing() -> None:
+    df = frame(bars("A", [10.0, 20.0, 30.0]))
+    out = evaluate(
+        df,
+        {
+            "lo": compile_expression("least(C, 15)"),
+            "hi": compile_expression("greatest(C, 15, ref(C, 1))"),
+        },
+    )
+    assert out["lo"].to_list() == [10.0, 15.0, 15.0]
+    assert out["hi"].to_list() == [None, 20.0, 30.0]
+
+
+def test_a_price_is_refused_as_the_maximal_range_of_a_base() -> None:
+    with pytest.raises(ExpressionError, match="amplitude maximale"):
+        compile_expression("base_len(5, 20, least(C, 15))")
+    with pytest.raises(ExpressionError, match="amplitude maximale"):
+        compile_expression("base_len(5, 20, ADR20 > 4)")

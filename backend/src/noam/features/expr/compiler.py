@@ -101,7 +101,8 @@ _PARAM = re.compile(r"(ATR|ADR|RSI|NR)(\d+)")
 
 TIME_SERIES = {"sma", "ema", "ref", "max", "min", "slope", "count"}
 BASE_FUNCS = {"base_high", "base_low", "base_len", "base_impulse", "base_updown"}
-FUNCTIONS = TIME_SERIES | BASE_FUNCS | {"rank_pct", "bear_div"}
+HORIZONTAL = {"least", "greatest"}  # smallest or largest of values of the same session
+FUNCTIONS = TIME_SERIES | BASE_FUNCS | HORIZONTAL | {"rank_pct", "bear_div"}
 BASE_DEFAULTS = (20.0, 15.0)  # CON-001: impulse_window, impulse_return_min (%)
 
 Scale = tuple[tuple[str, int], ...]
@@ -373,6 +374,8 @@ class _Compiler:
             close = get_close_matches(func, sorted(FUNCTIONS), n=1, cutoff=0.6)
             hint = f" Vouliez-vous dire « {close[0]}( » ?" if close else ""
             raise self.fail(f"Fonction « {func} » inconnue.{hint}", node)
+        if func in HORIZONTAL:
+            return self.horizontal(node)
         if self.space == "intraday":
             raise self.fail(
                 f"« {func}( » : fonction daily, à calculer dans un étage daily du funnel "
@@ -455,13 +458,31 @@ class _Compiler:
         if all(s.pct_column != stage.pct_column for s in self.ranks):
             self.ranks.append(stage)
 
+    def horizontal(self, node: Call) -> Value:
+        """least(a, b, ...) / greatest(a, b, ...): per row; null when one value is null."""
+        self.arity(node, 2, 8)
+        values = [self.number(self.compile(a)) for a in node.args]
+        if any(v.scale != values[0].scale for v in values):
+            values = [to_t(v) for v in values]
+        exprs = [v.expr for v in values]
+        pick = pl.min_horizontal(exprs) if node.func == "least" else pl.max_horizontal(exprs)
+        # min_horizontal ignores nulls: an unknown value keeps the result unknown
+        expr = pl.when(pl.all_horizontal([e.is_not_null() for e in exprs])).then(pick)
+        return Value(
+            expr,
+            "num",
+            values[0].scale,
+            any(v.at_t for v in values),
+            all(v.constant for v in values),
+        )
+
     def base(self, node: Call) -> Value:
         self.arity(node, 3, 5)
         min_len = int(self.literal(node, 0))
         max_len = int(self.literal(node, 1))
         if max_len < min_len:
             raise self.fail(f"« {node.func}( » : longueur maximale < longueur minimale.", node)
-        max_range = self.literal(node, 2, integer=False, minimum=0)
+        max_range = self.max_range(node)
         window = int(self.literal(node, 3)) if len(node.args) > 3 else int(BASE_DEFAULTS[0])
         impulse = (
             self.literal(node, 4, integer=False, minimum=-100)
@@ -472,6 +493,22 @@ class _Compiler:
         expr = lib.base(what, min_len, max_len, max_range, window, impulse)
         scale = _scale({lib.FACTOR: -1}) if what in ("high", "low") else ()
         return Value(expr, "num", scale)
+
+    def max_range(self, node: Call) -> float | pl.Expr:
+        """Third argument of base_*: a number, or a dimensionless expression of the evaluated
+        session (`least(4 * ADR20, 35)`), in percent."""
+        arg = node.args[2]
+        if isinstance(arg, Number):
+            return self.literal(node, 2, integer=False, minimum=0)
+        value = self.compile(arg)
+        if value.kind != "num" or value.scale or value.at_t:
+            raise self.fail(
+                f"« {node.func}( » : l'amplitude maximale est un pourcentage, un nombre ou une "
+                "valeur sans dimension (ADR20, least(4 * ADR20, 35)…), pas un prix ni une "
+                "condition.",
+                arg,
+            )
+        return value.expr
 
     def divergence(self, node: Call) -> Value:
         self.arity(node, 4, 4)

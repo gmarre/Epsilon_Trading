@@ -10,10 +10,11 @@ from typing import Any
 import pytest
 import yaml
 
+from noam.features.expr.syntax import parse
 from noam.settings import REPO_ROOT
 from noam.strategy.hard_rules import HardRules, check_account_rules, load_hard_rules
 from noam.strategy.schema import SECTIONS, json_schema
-from noam.strategy.validate import Loaded, load_strategy, resolve_path
+from noam.strategy.validate import Loaded, load_strategy, lookback, resolve_path
 
 TEMPLATE = REPO_ROOT / "strategies" / "_template"
 QQQ_SHORT = REPO_ROOT / "strategies" / "_drafts" / "qqq_bear_short"
@@ -313,6 +314,11 @@ def test_the_repository_hard_rules_load(hard: HardRules) -> None:
 
 
 # --- helpers ------------------------------------------------------------------------------
+
+
+def test_lookback_of_a_base_with_an_expression_as_range() -> None:
+    assert lookback(parse("base_len(5, 25, least(4 * ADR20, 35))")) == 25 + 20 + 20
+    assert lookback(parse("base_len(5, 25, 15, 30, 15)")) == 25 + 30 + 20
 
 
 def test_resolve_path() -> None:

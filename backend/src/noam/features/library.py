@@ -115,7 +115,9 @@ def narrow_range(n: int) -> pl.Expr:
 # --- Bases (CON-001, TEC-007) ---------------------------------------------------------------
 
 
-def _base_window(length: int, max_range_pct: float, impulse_window: int, impulse_min_pct: float):
+def _base_window(
+    length: int, max_range_pct: float | pl.Expr, impulse_window: int, impulse_min_pct: float
+):
     """Columns of the window of `length` sessions ending at the evaluated session."""
     top = rolling_max(pl.col(HIGH), length)
     bottom = rolling_min(pl.col(LOW), length)
@@ -133,14 +135,15 @@ def base(
     what: str,
     min_len: int,
     max_len: int,
-    max_range_pct: float,
+    max_range_pct: float | pl.Expr,
     impulse_window: int,
     impulse_min_pct: float,
     updown_window: int = 20,
 ) -> pl.Expr:
     """Longest admissible base of min_len..max_len sessions ending at the evaluated session.
 
-    Admissible (CON-001): range 100 x (max H / min L - 1) <= max_range_pct and an impulse >=
+    Admissible (CON-001): range 100 x (max H / min L - 1) <= max_range_pct (a number, or a
+    dimensionless value of the evaluated session such as 4 x ADR20) and an impulse >=
     impulse_min_pct over the impulse_window sessions before the base. `what` selects the
     output: high (pivot), low, len, impulse, or updown (TEC-007: mean volume of the up
     sessions, C > O, over the updown_window sessions before the base, divided by the mean

@@ -437,9 +437,12 @@ def lookback(node: Node) -> int:
         case Call(func=func, args=args):
             nums = [int(a.value) for a in args if isinstance(a, Number)]
             inner = max((lookback(a) for a in args), default=0)
-            if func.startswith("base_") and len(nums) >= 2:
-                impulse = nums[3] if len(nums) >= 4 else 20
-                return nums[1] + impulse + 20
+            if func.startswith("base_") and len(args) >= 2 and isinstance(args[1], Number):
+                window = args[3] if len(args) >= 4 else None
+                impulse = int(window.value) if isinstance(window, Number) else 20
+                return max(int(args[1].value) + impulse + 20, inner)
+            if func in ("least", "greatest"):
+                return inner
             if func == "bear_div" and len(nums) >= 4:
                 return nums[3] + nums[0] + nums[1] + 15
             return inner + (nums[-1] if nums and func not in {"rank_pct"} else 0)
