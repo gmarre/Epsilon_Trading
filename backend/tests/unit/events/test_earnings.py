@@ -13,9 +13,11 @@ import polars as pl
 import pytest
 
 from fixtures.reference_factory import YEARS, build_reference_fixture
+from noam.core.calendar import xnys
 from noam.data.events.earnings import (
     build_earnings,
     earnings_path,
+    guard_dates,
     render_earnings_report,
 )
 from noam.data.ingest.layout import RawLayout
@@ -148,12 +150,53 @@ def test_periodic_report_without_8k_is_an_approximate_date(
     assert table.filter(pl.col("instrument_id") == "figi:S1")["proxy"].sum() == 0
 
 
-def test_6k_results_are_approximate_dates_without_follow_ups(
+def test_6k_results_are_exact_dates_without_follow_ups(
     earnings: tuple[Path, pl.DataFrame, str],
 ) -> None:
     _, table, _ = earnings
     adr = table.filter(pl.col("instrument_id") == "figi:S11").sort("session")
     assert adr.select("session", "reaction_session", "form", "source", "proxy").rows() == [
-        (date(2019, 4, 18), date(2019, 4, 18), "6-K", "6k_exhibit", True),
-        (date(2019, 10, 17), date(2019, 10, 18), "6-K", "6k_exhibit", True),
+        (date(2019, 4, 18), date(2019, 4, 18), "6-K", "6k_exhibit", False),
+        (date(2019, 10, 17), date(2019, 10, 18), "6-K", "6k_exhibit", False),
     ]
+
+
+def _rows() -> pl.DataFrame:
+    return pl.DataFrame(
+        {
+            "source": ["8k_202", "6k_exhibit", "6k_exhibit", "6k_exhibit", "10q_proxy"],
+            "session": [
+                date(2019, 10, 17),
+                date(2019, 10, 17),  # after the close: reacts on Friday 10-18
+                date(2019, 11, 18),  # Monday
+                date(2019, 7, 5),  # the day after Independence Day
+                date(2019, 5, 8),
+            ],
+            "reaction_session": [
+                date(2019, 10, 18),
+                date(2019, 10, 18),
+                date(2019, 11, 18),
+                date(2019, 7, 5),
+                date(2019, 5, 9),
+            ],
+            "timing": ["after_close", "after_close", "before_open", "before_open", "after_close"],
+        }
+    )
+
+
+def test_guard_dates_move_6k_one_session_earlier_as_exact_dates() -> None:
+    moved = guard_dates(_rows(), sixk_shift_sessions=1, calendar=xnys())
+    assert moved.select("session", "reaction_session", "timing", "shifted").rows() == [
+        (date(2019, 10, 17), date(2019, 10, 18), "after_close", 0),
+        (date(2019, 10, 17), date(2019, 10, 17), "before_open", 1),
+        (date(2019, 11, 15), date(2019, 11, 15), "before_open", 1),
+        (date(2019, 7, 3), date(2019, 7, 3), "before_open", 1),
+        (date(2019, 5, 8), date(2019, 5, 9), "after_close", 0),
+    ]
+
+
+def test_guard_dates_without_shift_keep_the_reaction_session() -> None:
+    same = guard_dates(_rows(), sixk_shift_sessions=0, calendar=xnys())
+    assert same["reaction_session"].to_list() == _rows()["reaction_session"].to_list()
+    with pytest.raises(ValueError, match="sixk_shift_sessions"):
+        guard_dates(_rows(), sixk_shift_sessions=-1, calendar=xnys())

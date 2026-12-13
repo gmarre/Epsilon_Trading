@@ -263,6 +263,6 @@ EARNINGS_SCHEMA = pa.schema(
         pa.field("form", pa.string(), nullable=False),  # 8-K | 10-Q | 10-K | 6-K
         pa.field("accession", pa.string(), nullable=False),
         pa.field("source", pa.string(), nullable=False),  # 8k_202 | 10q_proxy | 6k_exhibit
-        pa.field("proxy", pa.bool_(), nullable=False),  # approximate date (earnings_proxy)
+        pa.field("proxy", pa.bool_(), nullable=False),  # approximate date (10q_proxy only)
     ]
 )

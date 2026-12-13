@@ -17,10 +17,13 @@ Approximate dates (`proxy`, earnings_proxy): a 10-Q or 10-K with no 8-K 2.02 of 
 CIK within 75 days before or 5 days after it stands for the announcement of a company that
 publishes its results without an 8-K 2.02. The guards widen their window around it.
 
-Foreign private issuers (6-K, D58): a 6-K whose primary document, downloaded into
-raw/sec/6k by `noam data download --source sec-6k`, announces results (`events.sixk`) is also
-an approximate date (`6k_exhibit`): on the 2024 test ADRs the 6-K came one session after
-the press release for 12 announcements out of 40 (BABA, PDD, SAP).
+Foreign private issuers (6-K: D58 and owner decision of 2026-12-13): a 6-K whose primary
+document (or exhibit 99.1), downloaded by `noam data download --source sec-6k` (and
+`sec-6k-exhibits`), announces results (`events.sixk`) is an announcement of source
+`6k_exhibit`, stored at the session of the 6-K itself. The 6-K often comes after the press
+release (one session late for 12 of the 40 announcements of the 2024 test ADRs): the
+guards use `guard_dates`, which moves it `sixk_shift_sessions` sessions earlier (HR-04 and
+HR-05 in config/hard_rules.yaml) and then treats it as an exact date.
 
 Filings are keyed by CIK and mapped to every instrument that carried this CIK in the
 snapshots (`base/reference/instrument_ciks.parquet`), within the trading life of the
@@ -61,6 +64,7 @@ SOURCE_8K = "8k_202"
 SOURCE_PROXY = "10q_proxy"
 SOURCE_6K = "6k_exhibit"
 SOURCES = (SOURCE_8K, SOURCE_PROXY, SOURCE_6K)
+SOURCE_RANK = {SOURCE_8K: 0, SOURCE_6K: 1, SOURCE_PROXY: 2}  # kept first at the same session
 TIMINGS = ("before_open", "during_session", "after_close", "unknown")
 
 FILING_COLUMNS = {
@@ -269,9 +273,11 @@ def build_earnings(data_root: Path, years: Sequence[int], *, log: logging.Logger
             links.select("cik", "instrument_id", "first_session", "last_session"), on="cik"
         )
         .filter(pl.col("session").is_between(pl.col("first_session"), pl.col("last_session")))
-        .with_columns(proxy=pl.col("source") != SOURCE_8K)
-        # One row per (instrument, session): an 8-K 2.02 wins over an approximate date.
-        .sort("instrument_id", "session", "proxy", "accepted_at", nulls_last=True)
+        .with_columns(proxy=pl.col("source") == SOURCE_PROXY)
+        # One row per (instrument, session): an 8-K 2.02 wins over a 6-K, a 6-K over an
+        # approximate date.
+        .with_columns(rank=pl.col("source").replace_strict(SOURCE_RANK, return_dtype=pl.Int8))
+        .sort("instrument_id", "session", "rank", "accepted_at", nulls_last=True)
         .unique(["instrument_id", "session"], keep="first", maintain_order=True)
         .select(EARNINGS_SCHEMA.names)
     )
@@ -318,7 +324,7 @@ def render_earnings_report(result: EarningsResult) -> str:
         "Source : "
         + ", ".join(f"{k} {result.sources.get(k, 0):,}" for k in SOURCES)
         + f" (dates approchées, earnings_proxy : 10-Q/10-K sans 8-K 2.02 à -{PROXY_LOOKBACK.days}"
-        f"/+{PROXY_LOOKAHEAD.days} jours, et 6-K de résultats)",
+        f"/+{PROXY_LOOKAHEAD.days} jours ; 6-K : date du dépôt, avancée par les garde-fous)",
         f"6-K : {result.sixk.documents:,} documents (raw/sec/6k) sur {result.sixk.filings:,} "
         f"dépôts, {result.sixk.flagged:,} classés résultats, {result.sixk.announcements:,} "
         f"annonces après retrait des suites à {CLUSTER_DAYS.days} jours",
@@ -329,3 +335,38 @@ def render_earnings_report(result: EarningsResult) -> str:
         share = covered / members if members else 0.0
         lines.append(f"{year:<6} {count:>9,} {covered:>33,} {members:>8,} {share:>10.0%}")
     return "\n".join(lines)
+
+
+def guard_dates(
+    earnings: pl.DataFrame, *, sixk_shift_sessions: int, calendar: TradingCalendar
+) -> pl.DataFrame:
+    """Announcement dates as the guards see them (HR-04, HR-05; owner decision of 2026-12-13).
+
+    A `6k_exhibit` row is moved `sixk_shift_sessions` sessions earlier than the reaction
+    session of its 6-K and treated as an exact date announced before that session opens
+    (`session` = `reaction_session` = the moved session, timing `before_open`): HR-04 then
+    blocks the days before it and HR-05 exits at the close of the session before. Other rows
+    are unchanged. `shifted` gives the number of sessions moved.
+    """
+    if sixk_shift_sessions < 0:
+        raise ValueError("sixk_shift_sessions must be >= 0")
+
+    def back(day: date) -> date:
+        for _ in range(sixk_shift_sessions):
+            day = calendar.previous_session(day)
+        return day
+
+    is_6k = pl.col("source") == SOURCE_6K
+    moved = earnings["reaction_session"].map_elements(back, return_dtype=pl.Date)
+    return (
+        earnings.with_columns(moved=moved)
+        .with_columns(
+            session=pl.when(is_6k).then(pl.col("moved")).otherwise(pl.col("session")),
+            reaction_session=pl.when(is_6k)
+            .then(pl.col("moved"))
+            .otherwise(pl.col("reaction_session")),
+            timing=pl.when(is_6k).then(pl.lit("before_open")).otherwise(pl.col("timing")),
+            shifted=pl.when(is_6k).then(sixk_shift_sessions).otherwise(0).cast(pl.Int32),
+        )
+        .drop("moved")
+    )

@@ -43,9 +43,11 @@ rules:
       Titre sans date d'annonce connue : entrée NON bloquée, trade marqué earnings_unknown (D52) ;
       variante unknown_date_blocks: true pour comparaison. Date inconnue = aucune annonce connue à
       ±unknown_window_days jours de la séance. Date approchée (10-Q/10-K sans 8-K 2.02, earnings_proxy) :
-      entrées bloquées sur les proxy_blackout_days jours calendaires qui la précèdent. Non applicable aux ETF.
+      entrées bloquées sur les proxy_blackout_days jours calendaires qui la précèdent. Date tirée d'un 6-K
+      (émetteur étranger, source 6k_exhibit) : date exacte, avancée de sixk_shift_sessions séances avant
+      la séance de réaction du 6-K (décision du 2026-12-13), puis règle normale. Non applicable aux ETF.
     enabled: true
-    params: { days: 3, unknown_date_blocks: false, unknown_window_days: 100, proxy_blackout_days: 7 }
+    params: { days: 3, unknown_date_blocks: false, unknown_window_days: 100, proxy_blackout_days: 7, sixk_shift_sessions: 1 }
     spec_refs: [EXP-004]
 
   - id: HR-05
@@ -55,7 +57,8 @@ rules:
       l'entrée (en %) est >= K × ADR% (ADR de D−1). Sinon clôturer avant l'annonce, à la dernière fenêtre
       de cotation qui la précède. Heure inconnue ou dépôt pendant la séance = traité comme avant l'ouverture (D53).
       Date approchée (earnings_proxy) : l'annonce est supposée au début des proxy_window_days jours qui précèdent
-      le dépôt du 10-Q/10-K.
+      le dépôt du 10-Q/10-K. Date tirée d'un 6-K : avancée de sixk_shift_sessions séances (décision du 2026-12-13), annonce
+      supposée avant l'ouverture de cette séance, donc sortie à la clôture de la veille.
     enabled: true
-    params: { adr_multiple: 3, review_minutes_before_close: 15, unknown_time: before_open, intraday_filing: before_open, proxy_window_days: 7 }
+    params: { adr_multiple: 3, review_minutes_before_close: 15, unknown_time: before_open, intraday_filing: before_open, proxy_window_days: 7, sixk_shift_sessions: 1 }
     spec_refs: [EXP-005]

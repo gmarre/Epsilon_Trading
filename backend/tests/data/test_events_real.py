@@ -100,7 +100,7 @@ def test_2024_results_of_foreign_issuers_from_6k(ticker: str) -> None:
         pl.col("instrument_id").is_in(listings["instrument_id"].to_list())
         & (pl.col("reaction_session").dt.year() == 2024)
     )
-    assert earnings.select("source", "proxy").unique().rows() == [("6k_exhibit", True)]
+    assert earnings.select("source", "proxy").unique().rows() == [("6k_exhibit", False)]
     reactions = set(earnings["reaction_session"].to_list())
     assert len(reactions) == 4
     for day in ADR_2024[ticker]:
