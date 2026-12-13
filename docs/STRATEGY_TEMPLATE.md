@@ -256,8 +256,11 @@ Un booléen vaut 1 ou 0 dans une addition : `(SPY.C > SPY.AVGC20) + (QQQ.C > QQQ
 
 `sma(x, n)`, `ema(x, n)`, `ref(x, n)`, `max(x, n)`, `min(x, n)`, `slope(x, n)` = x / ref(x, n) − 1, `rank_pct(x)` (percentile sur l'univers du jour), `count(cond, n)`.
 
+`least(a, b, …)` et `greatest(a, b, …)` : plus petite et plus grande de plusieurs valeurs **de la même séance** (à ne pas confondre avec `min(x, n)` et `max(x, n)`, glissants sur n séances) ; inconnu si une valeur l'est.
+
 Bases (CON-001, TEC-007) : `base_high`, `base_low`, `base_len`, `base_impulse`, `base_updown`, tous avec les arguments `(min_len, max_len, max_range_pct[, impulse_window, impulse_min_pct])`, par défaut `impulse_window = 20` et `impulse_min_pct = 15`.
 - La base retenue est la plus longue fenêtre de `min_len` à `max_len` séances qui se termine à la séance évaluée et qui est admissible : amplitude 100 × (max H / min L − 1) ≤ `max_range_pct`, et impulsion ≥ `impulse_min_pct` sur les `impulse_window` séances qui la précèdent.
+- `max_range_pct` est un nombre, ou une valeur sans dimension lue à la séance évaluée : `base_len(5, 25, least(4 * ADR20, 35))` (variante V1 de D66). Un prix y est refusé.
 - `base_high` en donne le pivot ; `base_len` vaut 0 sans base.
 - `base_updown` est le volume moyen des séances haussières divisé par celui des séances baissières, sur les 20 séances avant la base.
 

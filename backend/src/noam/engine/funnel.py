@@ -371,12 +371,12 @@ def _resolve(
     if plan.mode == "activation":
         active = _bool(row["regime:activation"])
         unknown = active is None
-        # TODO(RULE?): effect of an unknown regime that does not block entries; taken as
-        # the inactive outcome until a decision says otherwise.
+        # An unknown regime that does not block entries reads as the inactive outcome
+        # (defensive reading, decision of 2026-12-13, ADR 0015).
         resolved = rb.activation_outcome(active if active is not None else False)
     else:
-        # TODO(RULE?): same question in count mode; an unknown condition is counted as
-        # unfavourable (the defensive reading) until a decision says otherwise.
+        # Same case in count mode: an unknown condition counts as unfavourable (defensive
+        # reading, decision of 2026-12-13, ADR 0015).
         counted = {k: (True if v is None else v) for k, v in values.items()}
         resolved = rb.count_outcome(counted, plan.outcomes)
     blocked = unknown and plan.block_if_unknown

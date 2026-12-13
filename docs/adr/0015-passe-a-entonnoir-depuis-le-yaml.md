@@ -42,10 +42,10 @@ Elle doit aussi :
 
 - Le YAML de Noam (`strategies/noam_breakout_long/`) redonne la cascade de P1-06 ligne à ligne : mêmes candidats, même liste, mêmes rangs. Un test le vérifie sur un marché synthétique, un autre sur les données réelles de 2018 à 2024 (passe A en 30 s, BACKLOG P1-08).
 - **Variantes V0 à V3 (D66).**
-  - V0, V2 (TEC-007 en `bonus`, clé `-BONUS`) et V3 (`dollar_volume_min: 10000000`) s'écrivent dans le YAML.
-  - V1 (amplitude ≤ min(4 × ADR20, 35 %)) demande que les fonctions `base_*` acceptent une expression comme amplitude maximale. C'est une extension générique du langage.
+  - Les quatre variantes s'écrivent dans le YAML : V0 (règles actuelles), V1 (`base_len(5, 25, least(4 * ADR20, 35))` et de même pour `base_high` et `base_updown`), V2 (TEC-007 en `bonus`, clé `-BONUS`), V3 (`dollar_volume_min: 10000000`).
+  - Pour V1, le langage a reçu deux ajouts génériques : `least(a, b, …)` et `greatest(a, b, …)`, minimum et maximum d'une même séance, et une expression sans dimension, lue à la séance évaluée, comme amplitude maximale des fonctions `base_*`.
 - `features/cascade.py` reste l'outil de validation de P1-06. La passe A ne l'utilise pas.
-- **Point ouvert.** Un régime `rules` inconnu mais non bloquant (`block_entries_if_unknown: false`) est lu de façon défensive : les conditions inconnues comptent comme défavorables en mode count, et le mode activation donne `inactive`. Cette lecture est marquée `TODO(RULE?)` en attendant une décision.
+- **Régime inconnu non bloquant** (`block_entries_if_unknown: false`, décision du 2026-12-13) : lecture défensive. En mode count, une condition inconnue compte comme défavorable ; en mode activation, le régime est lu `inactive`.
 
 ## Alternatives écartées
 

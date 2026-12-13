@@ -102,7 +102,12 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
   - Données réelles, 2018–2024 : magasin de la stratégie calculé une fois en 8 min, puis **passe A en 30 s**. Le YAML redonne la cascade de P1-06 ligne à ligne : mêmes candidats, même liste ACTIONNABLE, mêmes rangs (test `tests/data/test_funnel_real.py`).
   - Médianes par séance : univers 5 017, watchlist 107, ACTIONNABLE 4 (p95 10, max 20) ; 161 séances sur 1 761 sans ACTIONNABLE. La SA à D−1 ne bloque aucune séance (VIX toujours présent) ; conditions défavorables daily : 0 sur 658 séances, 1 sur 707, 2 sur 396.
   - Critères ratés (D65) : enregistrés par titre et par séance sous forme de deux listes (FAUX, INCONNU), sans valeurs ni seuils. Ceux-ci se relisent avec `noam features explain`, qui lit pour l'instant le catalogue P1-06, identique à V0. Sur l'entraînement, par séance en médiane : 3 titres passent tout, 14 sont écartés par un seul critère (p95 38) ; 25 (p95 66) si l'on ne compte pas TEC-007, INCONNU dès que CON-001 ne trouve pas de base. Ces derniers n'ont pas de pivot.
-  - Reste : V1 demande que `base_*` accepte une expression comme amplitude maximale (min(4 × ADR20, 35 %)), extension générique du langage ; V0, V2 et V3 s'écrivent déjà dans le YAML. `explain` sur une stratégie YAML quelconque (`--strategy`).
+  - V1 s'écrit dans le YAML depuis l'ajout de `least` / `greatest` et d'une amplitude de base en expression (`base_len(5, 25, least(4 * ADR20, 35))`) ; les quatre variantes V0 à V3 sont donc des réglages.
+  - Décisions du 2026-12-13 sur P1-08 :
+    - identifiants seuls dans le journal des critères ratés ;
+    - `noam funnel` sur le test ne compte pas comme essai ;
+    - lecture défensive d'un régime inconnu non bloquant (ADR 0015) ;
+    - `explain --strategy` reporté en P1-18.
 
 ## Moteur
 
@@ -111,7 +116,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - Déclencheurs `opening_range_breakout`, `level_breakout` (et versions `breakdown`), `daily_next_open`, `daily_level_break` ; filtres intraday ; stop initial.
 - Modèle d'entrée EXE-003 (limite, proxy de l'Open suivant, non-exécutions).
 - Pré-lecture asynchrone des barres minute de la séance suivante pendant le traitement de la séance courante (lecture à froid de 0,5 à 2 s sur le disque dur USB, ADR 0007).
-- **Trajectoires fantômes (D65), en option** (`--ghosts`, désactivée par défaut) : mêmes déclencheurs, même stop et même gestion appliqués aux titres écartés par un seul critère (liste de P1-08) et aux signaux refusés par une hard rule ou faute de place (renvoyés par la passe C). Marquées `ghost` avec leur motif, jamais comptées dans le portefeuille ni dans les métriques du run.
+- **Trajectoires fantômes (D65), en option** (`--ghosts`, désactivée par défaut) : mêmes déclencheurs, même stop et même gestion appliqués aux titres écartés par un seul critère (liste de P1-08 : `n_failed = 1`, FAUX et INCONNU comptés, donc titres sans base exclus ; environ 14 par séance sur l'entraînement ; l'effet de CON-001 se mesure par les variantes V0 à V3) et aux signaux refusés par une hard rule ou faute de place (renvoyés par la passe C). Marquées `ghost` avec leur motif, jamais comptées dans le portefeuille ni dans les métriques du run.
 - **Acceptation** : cas SPEC V01, V04, V05, V19 en tests golden.
 
 ### P1-10 Gestion des trades (passe B, partie 2) 🟡
@@ -125,6 +130,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 ### P1-11 Portefeuille (passe C) 🟡
 - Régime intraday (SA, terme Holdings), hard rules HR-01 à HR-05, sizing (taux × SA × palier, plafonds), tranches entières (MM-006), coûts (D21), cash et exposition, R_monétaire et r (MM-008), paliers DD (MM-004), MM-009 (désactivée par défaut), splits sur positions.
 - Journal des décisions (motif de chaque refus).
+- Choix de la variante (D66) : compter les trades par mois avec un capital initial de 10 000 $ et de 50 000 $. Cela sépare l'effet du capital (SA 0,25 et règle de coût EXE-004, qui refusent les petits budgets) de celui de l'entonnoir.
 - Earnings (ADR 0010) : HR-04 avec `unknown_date_blocks: false` (D52), date inconnue = aucune annonce à ±100 jours, dates approchées (`proxy`, 10-Q/10-K) bloquantes sur les 7 jours qui précèdent (HR-05 : même fenêtre), dates 6-K lues par `guard_dates` (avancées de `sixk_shift_sessions` séances, puis règles normales ; marque `source = 6k_exhibit` gardée dans le journal), trades d'un titre sans date connue marqués `earnings_unknown` et rapportés à part, variante `true` comparée ; HR-05 avec `intraday_filing: before_open` (D53). HR-03 lit `events/macro_calendar.csv` (ADR 0011) et bloque `eve_session` (dernière séance avant l'événement, même un jour de bourse fermée) ; calendrier absent = entrées bloquées.
 - **Acceptation** : cas V02, V10, V11, V12, V13, V16, V17, V18, V20 ; rejeu identique.
 
@@ -191,6 +197,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
   - nombre de conditions testées affiché avec le nombre attendu par hasard (test par permutation).
 - Trades fantômes (P1-09) : espérance des signaux écartés par un seul critère ou par une hard rule, comparée à celle des trades retenus ; les hard rules sont mesurées, jamais assouplies depuis cet écran.
 - Voisinage des paramètres déclarés dans `research.tunable`.
+- `noam features explain --strategy <id>` : valeurs et seuils des critères d'une stratégie YAML quelconque (le journal de P1-08 ne garde que les identifiants des critères ratés).
 - Toute proposition devient une variante jouée sur le test et comptée comme un essai (P1-13).
 - **Acceptation** : sur un run de fixture, chaque section du rapport est remplie ; une condition qui ne respecte pas un garde-fou n'est pas proposée et le motif est affiché.
 
