@@ -10,6 +10,7 @@ from datetime import date
 import polars as pl
 import pytest
 
+from noam.core.calendar import xnys
 from noam.data.events.earnings import earnings_path
 from noam.data.reference.build import reference_dir
 from noam.settings import get_settings
@@ -70,3 +71,38 @@ def test_2024_approximate_dates_from_periodic_reports() -> None:
     assert [f"{d:%m-%d}" for d in cprx["session"]] == ["02-28", "05-08", "08-07", "11-06"]
     sample = listings.filter(pl.col("ticker").is_in(sorted(SAMPLE)))["instrument_id"].unique()
     assert earnings.filter(pl.col("instrument_id").is_in(sample.to_list()))["proxy"].sum() == 0
+
+
+# Foreign private issuers (6-K, ADR 0012): first US session that can react to the 2024
+# results, as published by the companies. The 6-K can come one session later.
+ADR_2024 = {
+    "TSM": ["01-18", "04-18", "07-18", "10-17"],
+    "BABA": ["02-07", "05-14", "08-15", "11-15"],
+    "ASML": ["01-24", "04-17", "07-17", "10-15"],
+    "NVO": ["01-31", "05-02", "08-07", "11-06"],
+    "SHOP": ["02-13", "05-08", "08-07", "11-12"],
+    "SAP": ["01-24", "04-23", "07-23", "10-22"],
+    "SONY": ["02-14", "05-14", "08-07", "11-08"],
+    "TM": ["02-06", "05-08", "08-01", "11-06"],
+    "INFY": ["01-11", "04-18", "07-18", "10-17"],
+    "PDD": ["03-20", "05-22", "08-26", "11-21"],
+}
+
+
+@pytest.mark.parametrize("ticker", sorted(ADR_2024))
+def test_2024_results_of_foreign_issuers_from_6k(ticker: str) -> None:
+    root = get_settings().data_root
+    calendar = xnys()
+    listings = pl.read_parquet(reference_dir(root) / "listings.parquet").filter(
+        (pl.col("ticker") == ticker) & (pl.col("last_session") >= date(2024, 12, 31))
+    )
+    earnings = pl.read_parquet(earnings_path(root)).filter(
+        pl.col("instrument_id").is_in(listings["instrument_id"].to_list())
+        & (pl.col("reaction_session").dt.year() == 2024)
+    )
+    assert earnings.select("source", "proxy").unique().rows() == [("6k_exhibit", True)]
+    reactions = set(earnings["reaction_session"].to_list())
+    assert len(reactions) == 4
+    for day in ADR_2024[ticker]:
+        known = date.fromisoformat(f"2024-{day}")
+        assert reactions & {known, calendar.next_session(known)}, day
