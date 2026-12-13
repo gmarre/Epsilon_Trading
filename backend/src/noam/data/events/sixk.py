@@ -35,7 +35,7 @@ from typing import Any
 import polars as pl
 
 from noam.data.ingest.layout import RawLayout
-from noam.data.ingest.sec_6k import sixk_file
+from noam.data.ingest.sec_6k import sixk_dir, sixk_file
 from noam.data.reference.build import daily_adj_partition, reference_dir, universe_partition
 
 SIXK_FORMS = ("6-K",)
@@ -216,6 +216,14 @@ def sixk_plan(
 
 # --- Earnings classification of 6-K primary documents -------------------------------------
 
+# Bump when the classification rules change: the cache of results is then rebuilt.
+RULES_VERSION = "3"
+FLAG_COLUMNS = {
+    "cik": pl.String,
+    "accession": pl.String,
+    "earnings": pl.Boolean,
+    "rules": pl.String,
+}
 BODY_CHARS = 1500
 CLUSTER_DAYS = timedelta(days=14)
 _COVER_SCAN = 6000
@@ -225,7 +233,9 @@ _NEG_AFTER_CHARS = 60
 _TAGS = re.compile(r"(?s)<[^>]+>")
 _SCRIPTS = re.compile(r"(?is)<(script|style)[^>]*>.*?</\1>")
 _SPACES = re.compile(r"\s+")
-_COVER_END = re.compile(r"(?i)form 40-f|101\(b\)\(7\)|12g3-2\(b\)|82-\s*_*\s*\.?")
+_COVER_END = re.compile(
+    r"(?i)form 40-f|101\(b\)\(7\)|12g3-2\(b\)|82-\s*_*\s*\.?|filing on edgar\.?"
+)
 _SIGNATURE = re.compile(
     r"(?is)signatures?\s+pursuant to the requirements of the securities exchange act"
     r".{0,300}?(duly authorized|authorised)\.?"
@@ -266,7 +276,8 @@ _SUBJECTS = (
 _NEG_BEFORE = re.compile(
     rf"(?i){_SUBJECTS}|forward[- ]looking|future|impact|following the announcement|"
     r"after the announcement|dividend|forecast|revision|expected|anticipat|outlook|"
-    r"communicated|approv"
+    r"communicated|approv|to announce|to report|to release|will (announce|report|release)|"
+    r"invitation|notification|notice of|date of|announces? (the )?(date|timing)"
 )
 _NEG_AFTER = re.compile(rf"(?i)^.{{0,40}}?({_SUBJECTS})")
 
@@ -308,25 +319,75 @@ def first_of_clusters(flagged: pl.DataFrame, gap: timedelta = CLUSTER_DAYS) -> p
 @dataclass
 class SixKScan:
     filings: int = 0  # 6-K filings of the CIKs in the archive
-    documents: int = 0  # primary documents on disk (raw/sec/6k)
+    documents: int = 0  # of which the primary document is on disk (raw/sec/6k)
+    classified: int = 0  # documents read and classified in this run (others from the cache)
     flagged: int = 0  # classified as an earnings announcement
     announcements: int = 0  # after removal of follow-ups
 
 
-def sixk_announcements(layout: RawLayout, filings: pl.DataFrame) -> tuple[pl.DataFrame, SixKScan]:
+def stored_documents(layout: RawLayout) -> pl.DataFrame:
+    """(cik, accession) of the 6-K primary documents in raw/sec/6k (one listing per CIK)."""
+    rows: list[tuple[str, str]] = []
+    root = sixk_dir(layout)
+    if root.is_dir():
+        for folder in sorted(root.iterdir()):
+            if folder.is_dir():
+                rows += [
+                    (folder.name, entry.name.removesuffix(".gz"))
+                    for entry in sorted(folder.iterdir())
+                    if entry.name.endswith(".gz")
+                ]
+    return pl.DataFrame(rows, schema={"cik": pl.String, "accession": pl.String}, orient="row")
+
+
+def classify_documents(layout: RawLayout, cache: Path) -> tuple[pl.DataFrame, int]:
+    """Classification (cik, accession, earnings) of every stored 6-K document.
+
+    Results are kept in `cache` (regenerable, outside raw/) with RULES_VERSION: only the
+    documents missing from it, or classified under other rules, are read. Returns the table
+    and the number of documents read in this run.
+    """
+    stored = stored_documents(layout)
+    known = pl.DataFrame(schema=FLAG_COLUMNS)
+    if cache.is_file():
+        known = pl.read_parquet(cache).filter(pl.col("rules") == RULES_VERSION)
+    todo = stored.join(known, on=["cik", "accession"], how="anti")
+    flags = [
+        is_earnings_text(
+            document_text(gzip.decompress(sixk_file(layout, cik, accession).read_bytes()))
+        )
+        for cik, accession in todo.iter_rows()
+    ]
+    new = todo.with_columns(
+        earnings=pl.Series(flags, dtype=pl.Boolean), rules=pl.lit(RULES_VERSION)
+    )
+    table = (
+        pl.concat([known.join(stored, on=["cik", "accession"], how="semi"), new])
+        .select(FLAG_COLUMNS.keys())
+        .sort("cik", "accession")
+    )
+    if todo.height or not cache.is_file():
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        partial = cache.with_name(cache.name + ".tmp")
+        table.write_parquet(partial)
+        partial.replace(cache)
+    return table, todo.height
+
+
+def sixk_announcements(
+    layout: RawLayout, filings: pl.DataFrame, cache: Path
+) -> tuple[pl.DataFrame, SixKScan]:
     """6-K filings of `filings` (cik, accession, filing_date, accepted_at...) whose primary
     document is on disk and announces results, follow-ups removed."""
-    scan = SixKScan(filings=filings.height)
-    keep: list[bool] = []
-    for cik, accession in filings.select("cik", "accession").iter_rows():
-        path = sixk_file(layout, cik, accession)
-        if not path.is_file():
-            keep.append(False)
-            continue
-        scan.documents += 1
-        keep.append(is_earnings_text(document_text(gzip.decompress(path.read_bytes()))))
-    flagged = filings.filter(pl.Series(keep, dtype=pl.Boolean))
-    scan.flagged = flagged.height
+    flags, classified = classify_documents(layout, cache)
+    on_disk = filings.join(flags, on=["cik", "accession"], how="inner")
+    flagged = on_disk.filter("earnings").select(filings.columns)
     announcements = first_of_clusters(flagged)
-    scan.announcements = announcements.height
+    scan = SixKScan(
+        filings=filings.height,
+        documents=on_disk.height,
+        classified=classified,
+        flagged=flagged.height,
+        announcements=announcements.height,
+    )
     return announcements, scan

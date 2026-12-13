@@ -1,18 +1,24 @@
 from __future__ import annotations
 
+import gzip
 from datetime import date, timedelta
+from pathlib import Path
 
 import polars as pl
 import pytest
 
+from noam.data.events import sixk
 from noam.data.events.sixk import (
     body,
+    classify_documents,
     document_text,
     first_of_clusters,
     is_earnings_text,
     near_passing,
     technical_filter,
 )
+from noam.data.ingest.layout import RawLayout
+from noam.data.ingest.sec_6k import sixk_file
 
 FILINGS = pl.DataFrame(
     {
@@ -98,6 +104,11 @@ def test_results_announcements_are_recognised(exhibits: str) -> None:
         "compared to the operating profit outlook communicated in the financial report for the "
         "period 1 January 2024 to 31 March 2024",
         "Novo Nordisk A/S - Share repurchase programme",
+        "News Release dated October 29, 2019. IMV Inc. to Announce Third Quarter 2019 Results "
+        "and Host a Conference Call",
+        "Exhibits 99.1 Invitation to MorphoSys' Third Quarter and First Nine Months 2023 "
+        "Financial Results Conference Call on November 16, 2023",
+        "Notification of Earnings Release Conference Call 1) Date & Time : 14:00 (KST)",
     ],
 )
 def test_other_6k_subjects_are_not_results(exhibits: str) -> None:
@@ -145,3 +156,30 @@ def test_a_flagged_6k_within_14_days_of_the_previous_one_is_a_follow_up() -> Non
         ("1", date(2024, 4, 18)),
         ("2", date(2024, 1, 17)),
     ]
+
+
+def _store(layout: RawLayout, cik: str, accession: str, exhibits: str) -> None:
+    path = sixk_file(layout, cik, accession)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(gzip.compress((COVER + exhibits).encode()))
+
+
+def test_classification_is_cached_and_redone_when_the_rules_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    layout = RawLayout(tmp_path)
+    cache = tmp_path / "events" / "sixk_flags.parquet"
+    _store(layout, "0000000001", "a-1", "Exhibit 99.1 - Foo Announces Q1 2024 Results")
+    _store(layout, "0000000001", "a-2", "Exhibit 99.1 - Voting Results of Annual General Meeting")
+    table, read = classify_documents(layout, cache)
+    assert read == 2
+    assert table.select("accession", "earnings").rows() == [("a-1", True), ("a-2", False)]
+    _store(layout, "0000000002", "b-1", "Exhibit 99.1 - Bar Reports Second Quarter 2024 Results")
+    table, read = classify_documents(layout, cache)
+    assert read == 1
+    assert table.height == 3
+    assert classify_documents(layout, cache)[1] == 0
+    monkeypatch.setattr(sixk, "RULES_VERSION", "test")
+    table, read = classify_documents(layout, cache)
+    assert read == 3
+    assert set(table["rules"].to_list()) == {"test"}

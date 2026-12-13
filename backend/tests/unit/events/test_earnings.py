@@ -131,7 +131,7 @@ def test_linked_successor_gets_the_earnings_of_both_issuers(
     assert table.height == 11
     assert "after_close 6" in report
     assert "8k_202 8, 10q_proxy 1, 6k_exhibit 2" in report
-    assert "6-K : 4 documents lus (raw/sec/6k) sur 5 dépôts, 3 classés résultats, 2 annonces" in (
+    assert "6-K : 4 documents (raw/sec/6k) sur 5 dépôts, 3 classés résultats, 2 annonces" in (
         report
     )
 

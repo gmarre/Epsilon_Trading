@@ -81,6 +81,11 @@ def earnings_path(data_root: Path) -> Path:
     return events_dir(data_root) / "earnings.parquet"
 
 
+def sixk_flags_path(data_root: Path) -> Path:
+    """Cache of the 6-K classification (regenerable)."""
+    return events_dir(data_root) / "sixk_flags.parquet"
+
+
 def _parse_accepted(value: Any) -> datetime | None:
     if not value:
         return None
@@ -248,11 +253,14 @@ def build_earnings(data_root: Path, years: Sequence[int], *, log: logging.Logger
     ciks = links["cik"].unique().to_list()
     log.info("Lecture de %s pour %d CIK…", archives[-1].name, len(ciks))
     raw_filings = read_filings(archives[-1], ciks, since)
-    sixk, scan = sixk_announcements(layout, raw_filings.filter(pl.col("source") == SOURCE_6K))
+    sixk, scan = sixk_announcements(
+        layout, raw_filings.filter(pl.col("source") == SOURCE_6K), sixk_flags_path(data_root)
+    )
     log.info(
-        "6-K : %d documents lus sur %d dépôts, %d annonces de résultats.",
+        "6-K : %d documents sur %d dépôts (%d lus, les autres en cache), %d annonces.",
         scan.documents,
         scan.filings,
+        scan.classified,
         scan.announcements,
     )
     filings = place_on_calendar(pl.concat([select_announcements(raw_filings), sixk]), xnys())
@@ -311,7 +319,7 @@ def render_earnings_report(result: EarningsResult) -> str:
         + ", ".join(f"{k} {result.sources.get(k, 0):,}" for k in SOURCES)
         + f" (dates approchées, earnings_proxy : 10-Q/10-K sans 8-K 2.02 à -{PROXY_LOOKBACK.days}"
         f"/+{PROXY_LOOKAHEAD.days} jours, et 6-K de résultats)",
-        f"6-K : {result.sixk.documents:,} documents lus (raw/sec/6k) sur {result.sixk.filings:,} "
+        f"6-K : {result.sixk.documents:,} documents (raw/sec/6k) sur {result.sixk.filings:,} "
         f"dépôts, {result.sixk.flagged:,} classés résultats, {result.sixk.announcements:,} "
         f"annonces après retrait des suites à {CLUSTER_DAYS.days} jours",
         f"{'Année':<6} {'Annonces':>9} {"Titres de l'univers avec annonce":>33} {'Univers':>8} "
