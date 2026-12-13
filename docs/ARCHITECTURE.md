@@ -143,7 +143,7 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
   `manifest.json` (hash stratégie, commit git, version des données, paramètres), `funnel_log.parquet`, `trade_paths.parquet`, `trades.parquet`, `fills.parquet`, `equity.parquet`, `decisions.parquet`, `metrics.json`, `report.html`.
 - La table `runs` (SQLite) indexe les runs pour l'API et la comparaison.
 - **Métriques** : espérance en R (monétaire), taux de réussite, gain et perte moyens en R, profit factor, CAGR, drawdown max (valeur par part, flux externes corrigés), Sharpe, Sortino, exposition, trades par mois, durée moyenne, coût par trade, non-exécutions ; comparaison SPY ; découpage par année et par régime de marché ; statistiques de l'entonnoir.
-- **Périodes** (D23) : déclarées dans la stratégie (`research.periods`), modifiables dans l'interface. Défauts : échauffement 252 séances, exploration 2018–2024, verrouillée 2025–2026.
+- **Périodes** (D62, remplace D23) : déclarées dans la stratégie (`research.periods`), modifiables dans l'interface, sans chevauchement. Défauts : échauffement 252 séances, entraînement 2018–2022 (runs libres), test 2023–2024 (chaque run incrémente le compteur d'essais de la famille), validation 2025–2026 (verrouillée : refusée sans `--unlock-validation`, chaque déverrouillage journalisé). Contrôle : `noam.research.periods.check_run_period`.
 - **Compteur d'essais** : chaque run incrémente le compteur de la *famille* de stratégie (hash de la stratégie sans les valeurs de paramètres). Affiché à côté des métriques.
 - **P2** : walk-forward, sensibilité des paramètres (± X %), Monte Carlo (ordre des trades, bruit d'exécution, perturbation des paramètres), coûts ×2 et ×3.
 

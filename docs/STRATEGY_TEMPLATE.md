@@ -187,13 +187,16 @@ research:
   benchmark: SPY
   periods:
     warmup_sessions: 252
-    exploration: { from: 2018-01-01, to: 2024-12-31 }
-    holdout:     { from: 2025-01-01, to: 2026-12-31 }   # verrouillée : run seulement avec --unlock-holdout
+    train:      { from: 2018-01-01, to: 2022-12-31 }   # entraînement : runs libres
+    test:       { from: 2023-01-01, to: 2024-12-31 }   # chaque run incrémente le compteur d'essais
+    validation: { from: 2025-01-01, to: 2026-12-31 }   # verrouillée : run seulement avec --unlock-validation
   tunable:                          # seuls paramètres que l'on s'autorise à faire varier
     - { path: "funnel.stages[1].all[3]", values: ["EXT50 < 4", "EXT50 < 5", "EXT50 < 6"] }
   max_trials: 20
   initial_capital_usd: 10000
 ```
+
+Périodes (D62, remplace D23) : les trois périodes ne se chevauchent pas. On explore sur l'**entraînement** ; un run qui touche le **test** compte comme un essai de la famille (plafond `max_trials`) ; un run qui touche la **validation** est refusé sans `--unlock-validation`, et chaque déverrouillage est journalisé. Premier verdict d'une stratégie : entraînement, puis test.
 
 ## 3. Mono-ticker, multi-ticker, long et short
 
@@ -273,9 +276,12 @@ Un étage marqué `at: open` est évalué à 09:30 sur la ligne de D−1. Il peu
 
 `uv run noam strategy validate strategies/<id>` vérifie :
 
-1. Le YAML respecte le schéma ; les dix sections sont présentes.
-2. Toutes les expressions se compilent et ne référencent que des champs connus, dans le bon espace (daily ou intraday).
-3. Cohérence du sens (long/short) entre déclencheurs, stop initial et gestion.
-4. `account_rules` n'assouplit aucune hard rule.
-5. Les périodes `research` ne se chevauchent pas ; l'échauffement couvre la plus longue fenêtre utilisée.
-6. `meta.version` a changé si le contenu a changé depuis le dernier run enregistré (comparaison des hashes).
+1. Le YAML respecte le schéma (`uv run noam strategy schema` en exporte le JSON Schema) ; les dix sections sont présentes, dans l'ordre ; `meta.id` = nom du dossier.
+2. Toutes les expressions se compilent et ne référencent que des champs connus, dans le bon espace (daily, ouverture ou intraday) et avec le bon type (condition ou valeur).
+3. Cohérence du sens (long/short) entre déclencheurs, stop initial, gestion, régime et frais d'emprunt.
+4. Les niveaux cités par les déclencheurs et les stops existent dans `funnel.levels` ; une règle `after` cite une règle précédente ; les chemins `tunable` existent.
+5. `account_rules` n'assouplit aucune hard rule (`config/hard_rules.yaml`, lui-même validé).
+6. Les périodes `research` (entraînement, test, validation) ne se chevauchent pas ; l'échauffement couvre la plus longue fenêtre utilisée.
+7. `meta.version` a changé si le contenu a changé depuis le dernier run enregistré (comparaison des hashes) : contrôle branché avec le registre des runs (P1-13) ; le hash du contenu est déjà calculé par le validateur.
+
+Erreurs et avertissements donnent l'emplacement (`funnel.stages[1].all[0]`) et un message en français ; le code de sortie est 1 s'il y a au moins une erreur.

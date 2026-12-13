@@ -36,7 +36,7 @@ En cas de conflit : **décisions > SPEC v1.1 > autres docs**. Si une règle de t
 4. **Hard rules toujours appliquées.** `config/hard_rules.yaml` est vérifié avant chaque entrée, en backtest comme en live. Une stratégie peut les durcir, jamais les assouplir.
 5. **Même code pour backtest et live.** Les blocs (entrée, gestion, sizing, garde-fous) sont des fonctions pures appelées par les deux runtimes.
 6. **Reproductibilité.** Chaque run enregistre : hash de la stratégie, commit git, version des données, paramètres, graine aléatoire. Rejouer un run donne le même résultat à l'octet près.
-7. **Période verrouillée.** Le moteur refuse de lancer un run sur la période verrouillée d'une stratégie sans le drapeau explicite `--unlock-holdout`, et journalise chaque déverrouillage.
+7. **Périodes (D62).** Trois périodes sans chevauchement : entraînement (libre), test (chaque run incrémente le compteur d'essais de la famille), validation (verrouillée). Le moteur refuse tout run qui touche la validation sans le drapeau explicite `--unlock-validation`, et journalise chaque déverrouillage.
 8. **Dépôt public.** Jamais de secret, clé API, identifiant ou numéro de compte IBKR, ni de donnée de marché dans git. Secrets dans `.env` (ignoré). Données sur `DATA_ROOT`.
 
 ## Stack

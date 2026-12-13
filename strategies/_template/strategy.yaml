@@ -99,7 +99,8 @@ research:
   initial_capital_usd: 10000
   periods:
     warmup_sessions: 252
-    exploration: { from: 2018-01-01, to: 2024-12-31 }
-    holdout:     { from: 2025-01-01, to: 2026-12-31 }
+    train:      { from: 2018-01-01, to: 2022-12-31 }   # entraînement : runs libres
+    test:       { from: 2023-01-01, to: 2024-12-31 }   # chaque run incrémente le compteur d'essais
+    validation: { from: 2025-01-01, to: 2026-12-31 }   # verrouillée : run seulement avec --unlock-validation
   tunable: []
   max_trials: 20

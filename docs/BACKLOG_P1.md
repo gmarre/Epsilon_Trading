@@ -77,11 +77,13 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 ### P1-07 Schéma des stratégies 🟢
 - Modèles Pydantic des dix sections, chargeur YAML, validateur (STRATEGY_TEMPLATE §5), export JSON Schema, registre de blocs.
 - `config/hard_rules.yaml` chargé et validé ; refus de tout assouplissement dans `account_rules`.
+- Périodes D62 intégrées au schéma : `train`, `test`, `validation` sans chevauchement ; contrôle d'un run (`noam.research.periods.check_run_period`) prêt pour P1-13.
 - **Acceptation** : `noam strategy validate strategies/_template` passe ; des fixtures invalides échouent avec un message précis.
 
 ### P1-08 Passe A — entonnoir 🟡
 - Exécution des sections `universe`, `regime` (D−1) et `funnel` sur une période ; cadences daily et weekly ; `valid_sessions` ; niveaux figés (`pivot`, ADR, ATR…).
 - Sortie `funnel_log` et statistiques par étage (médiane, p95, max par jour).
+- Brancher `VIX` dans les séries de référence du store (le compilateur l'accepte déjà, P1-07 : `VIX.C > 20` du modèle).
 - **Acceptation** : `noam funnel --strategy <id> --from 2018-01-01 --to 2024-12-31` en < 2 min ; test de causalité (tronquer après T ne change rien avant T).
 
 ## Moteur
@@ -97,6 +99,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - Règles de `management` : tranches, BE, partiels en R, J4, paliers d'extension (D28), sortie sous MM, trailing, sortie temporelle ; règle earnings HR-05 ; slippage D24 ; gaps ; ambiguïté même barre.
 - Sortie `trade_paths` (événements en % du restant, sans quantités), horodatage du passage risky → free.
 - Option `path_resolution: daily_with_minute_fallback`.
+- Qualité des données (D63) : lire le minute nettoyé (`read_clean_minute`, table de corrections) ; marquer chaque trade dont l'entrée, un stop ou un objectif dépend d'une barre corrigée ou d'une barre de 09:30 exemptée (un faux High peut créer une fausse entrée ou un faux objectif atteint).
 - **Acceptation** : cas V03, V06, V09, V15 ; parallélisation par séance ; cache des chemins.
 
 ### P1-11 Portefeuille (passe C) 🟡
@@ -112,9 +115,10 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 ## Recherche
 
 ### P1-13 Registre des runs et métriques 🟢
-- Dossier de run (manifest, parquets, `metrics.json`), table `runs`, compteur d'essais par famille, verrouillage de la période `holdout`.
+- Dossier de run (manifest avec `data_quality_version` (D63), parquets, `metrics.json`), table `runs`, compteur d'essais par famille incrémenté par chaque run qui touche la période `test`, verrouillage de la période `validation` (D62, `check_run_period`), journal des déverrouillages. Contrôle « `meta.version` a changé si le contenu a changé » (STRATEGY_TEMPLATE §5.7).
+- Rapport : nombre de trades marqués « barre corrigée » ou « barre de 09:30 exemptée » (D63).
 - Métriques et découpages d'ARCHITECTURE §6, rapport HTML simple.
-- **Acceptation** : `noam backtest --strategy <id>` produit un run complet ; un second lancement identique donne les mêmes fichiers ; run sur `holdout` refusé sans `--unlock-holdout`.
+- **Acceptation** : `noam backtest --strategy <id>` produit un run complet ; un second lancement identique donne les mêmes fichiers ; run qui touche `validation` refusé sans `--unlock-validation`, déverrouillage journalisé ; run sur `test` compté comme essai.
 
 ## API et application
 
@@ -135,7 +139,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 
 ### P1-17 Stratégie NOAM et premier verdict 🟡🔴
 - `strategies/noam_breakout_long/` à partir de la SPEC v1.1 (correspondance dans `docs/NOAM_RULES.md`) ; README avec l'hypothèse.
-- Run d'exploration 2018–2024, rapport par année et par régime, contrôle de robustesse avec slippage doublé.
+- Premier verdict (D62) : run sur l'entraînement 2018–2022, puis sur le test 2023–2024 (compté comme essai) ; la validation 2025–2026 reste verrouillée. Rapport par année et par régime, contrôle de robustesse avec slippage doublé.
 - **Acceptation** : rapport lisible répondant à « la stratégie de Noam a-t-elle un edge, net de coûts ? », avec le nombre de trades et l'intervalle d'incertitude de l'espérance.
 
 ## Hors P1 (rappel)

@@ -85,8 +85,9 @@ research:
   initial_capital_usd: 10000
   periods:
     warmup_sessions: 252
-    exploration: { from: 2018-01-01, to: 2024-12-31 }
-    holdout:     { from: 2025-01-01, to: 2026-12-31 }
+    train:      { from: 2018-01-01, to: 2022-12-31 }   # entraînement : runs libres
+    test:       { from: 2023-01-01, to: 2024-12-31 }   # chaque run incrémente le compteur d'essais
+    validation: { from: 2025-01-01, to: 2026-12-31 }   # verrouillée : run seulement avec --unlock-validation
   tunable:
     - { path: "entry.filters[0]", values: ["(stop - price) / ATR_D1 <= 2.0", "(stop - price) / ATR_D1 <= 2.5", "(stop - price) / ATR_D1 <= 3.0"] }
   max_trials: 10
