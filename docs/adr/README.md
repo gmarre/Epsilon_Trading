@@ -17,6 +17,7 @@ Format des fichiers : `NNNN-titre-en-kebab-case.md`.
 | [0009](0009-ajustement-des-splits-a-l-echelle-du-jour.md) | Ajustement des splits à l'échelle du jour t | Acceptée |
 | [0010](0010-earnings-edgar-moment-de-l-annonce.md) | Earnings depuis EDGAR : date et moment de l'annonce | Acceptée |
 | [0011](0011-calendrier-macro-programme.md) | Calendrier macro : événements programmés, source sur chaque ligne | Acceptée |
+| [0012](0012-dates-de-resultats-des-6-k.md) | Dates de résultats des émetteurs étrangers (6-K) | Acceptée |
 
 ## Modèle
 

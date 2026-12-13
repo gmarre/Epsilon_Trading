@@ -39,7 +39,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - **Acceptation** : série VIX et proxys sans trou sur 10 ans ; `is_session`, `previous_session`, `minutes_since_open` testés (dont une séance écourtée).
 
 ### P1-05 Événements 🟢
-- `earnings.parquet` depuis EDGAR submissions (8-K item 2.02), avec heure si connue (D31) : `noam data build-earnings`, moment de l'annonce et séance de réaction (ADR 0010).
+- `earnings.parquet` depuis EDGAR submissions (8-K item 2.02), avec heure si connue (D31) : `noam data build-earnings`, moment de l'annonce et séance de réaction (ADR 0010). Dates approchées : 10-Q/10-K sans 8-K 2.02 (D56) et 6-K de résultats des émetteurs étrangers, documents téléchargés par `download --source sec-6k` (D58, ADR 0012).
 - `config/macro_calendar.csv` 2016–2026 : FOMC (Fed), CPI (BLS, relevé par ALFRED), PCE (BEA), Jackson Hole, avec la source de chaque ligne ; événements programmés seulement (D54) ; `noam data build-macro` le valide et le copie dans `events/` (ADR 0011).
 - **Acceptation** : contrôle par échantillon (10 sociétés, 10 événements macro) contre les sources officielles.
 
