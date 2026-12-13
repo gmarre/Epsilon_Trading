@@ -1,6 +1,6 @@
 # NOAM — Contexte et journal des décisions
 
-Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 13 décembre 2026 (r17).
+Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 13 décembre 2026 (r18).
 
 ## 1. Le projet
 
@@ -26,7 +26,7 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 
 | Rang | Document | Version | Emplacement projet |
 |---|---|---|---|
-| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 13/12/2026 r17 | `claude/NOAM_Contexte_et_decisions.md` |
+| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 13/12/2026 r18 | `claude/NOAM_Contexte_et_decisions.md` |
 | 1 | **Spécification fonctionnelle v1.1** : 83 exigences (dont scans SCN-001 à SCN-007), cas V01 à V32 ; intègre DEC 01–06, D07–D37 et D62 (périodes) | v1.1 r6 du 13/12/2026 | `claude/Specification_Trading_Automatise_v1_1.md` |
 | 2 | Dossier d'architecture IBKR | v1.0 du 22/10/2026 | `Dossier_Architecture_Trading_Automatise_IBKR_v1_0.docx` |
 | 2bis | Kit Claude Code : CLAUDE.md, ARCHITECTURE, STRATEGY_TEMPLATE, BACKLOG_P1, NOAM_RULES (correspondance SPEC → YAML) | v0.2 du 12/12/2026 | `claude/app/` |
@@ -109,6 +109,8 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 | 13/12 | D63 | **Bad ticks** (mesure du 13/12, ADR 0014) : filtre minute à **5 %** au-dessus (ou au-dessous) des corps des 5 barres de chaque côté, sans confirmation par une voisine ; exemptions : barre de 9 h 30 (enchère) et reprise après suspension ≥ 5 min ; la barre de 16 h 00 reste filtrée. Corrections stockées dans une **table à part** appliquée à la lecture (base minute et raw/ inchangées), version des réglages dans le manifest de chaque run. `high_rth` / `low_rth` du daily calculés sur le minute nettoyé, correction de day_aggs au-delà de **X = 1 %** ; Open, Close, Volume de day_aggs conservés. Incidents connus listés à part (NYSE 2024-06-03 : barres ignorées). Les trades dont l'entrée, un stop ou un objectif dépend d'une barre corrigée ou exemptée sont marqués et comptés. Tout nouveau défaut de données va dans `docs/data_issues.md` et ne bloque l'avancement que s'il fausse des trades. |
 | 13/12 | D64 | **Critères du verdict, fixés avant tout résultat** (P1-17), nets de coûts : sur l'entraînement, au moins **100 trades** ; espérance **> 0,15 R** avec borne basse de l'intervalle à 95 % **> 0** ; profit factor **≥ 1,3** ; espérance toujours > 0 avec **coûts × 2** et **sans les 5 meilleurs trades** ; drawdown maximal **≤ 27 %** ; durée maximale **sous l'eau ≤ 12 mois** ; espérance supérieure à au moins **90 % des tirages d'entrée au hasard** (mêmes titres ACTIONNABLES, même gestion, dates d'entrée tirées au sort, 200 tirages) ; puis espérance **> 0 sur le test** 2023–2024. Tous les critères doivent être remplis ; un critère manqué ne se rattrape pas en changeant le seuil après coup. |
 | 13/12 | D65 | **Diagnostic d'un run** (écran et rapport, P1-18, après le premier verdict) : (1) classement des pertes par façon de sortir, MAE/MFE ; (2) conditions simples à l'entrée qui reviennent dans les pertes ; (3) **trades fantômes** : même entrée et même gestion sur les signaux écartés par un seul critère ou par une hard rule, espérance comparée aux trades retenus ; (4) voisinage des paramètres déclarés réglables (`research.tunable`). **Garde-fous contre le surapprentissage** : analyse sur l'entraînement seulement ; une condition n'est proposée que si elle porte sur ≥ 30 trades, garde le même signe au moins 4 années sur 5 et une explication de trading écrite ; une seule condition par proposition (pas de combinaisons) ; nombre de conditions testées affiché avec le nombre attendu par hasard (test par permutation) ; toute proposition devient une variante jouée sur le test et comptée comme un essai ; les hard rules sont mesurées, jamais assouplies depuis cet écran. |
+| 13/12 | D66 | **Choix de la variante de base** (V0 à V3, réglages du YAML) : on retient la plus fidèle aux règles de Noam, dans l'ordre V0, V1, V2, V3, qui atteint en moyenne **8 à 10 trades par mois sur l'entraînement**. Mesure faite dès que les passes A à C tournent, en comptant les trades **sans regarder les gains**. |
+| 13/12 | D67 | **Entrée au hasard** (référence de D64) : même liste ACTIONNABLE, jour tiré au sort dans la fenêtre de validité du titre ; entrée à l'**Open de la barre de 09:35** (aucune entrée avant, MAR-003), slippage et coûts normaux ; stop à entrée − k × ATR14 de D−1, avec k = distance médiane entrée–stop (en ATR) des vrais trades du même run ; gestion en R, dimensionnement, hard rules et passe C identiques ; 200 tirages, graine fixée. Variante pour information seulement : entrée au premier déclenchement de la stratégie ce jour-là (isole l'apport du choix du jour). |
 
 ## 3bis. Avancement
 
