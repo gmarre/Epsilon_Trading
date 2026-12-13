@@ -71,3 +71,14 @@ def test_calendar_validates_its_inputs() -> None:
         TradingCalendar([day], [datetime(2020, 1, 2, 14, 30)], closes)  # noqa: DTZ001
     with pytest.raises(ValueError, match="increasing"):
         TradingCalendar([day, day], opens * 2, closes * 2)
+
+
+def test_week_end_is_thursday_when_friday_is_closed() -> None:
+    cal = xnys()
+    assert cal.is_week_end(date(2024, 3, 28))  # Good Friday 2024-03-29 closed
+    assert not cal.is_week_end(date(2024, 3, 27))
+    assert cal.is_week_end(date(2025, 7, 3))  # Independence Day on a Friday
+    assert cal.is_week_end(date(2026, 12, 24))  # Christmas on a Friday
+    assert cal.is_week_end(date(2024, 6, 14))  # an ordinary Friday
+    assert not cal.is_week_end(date(2024, 6, 13))
+    assert cal.is_week_end(date(2018, 12, 4)) is False  # closure on Wed 2018-12-05

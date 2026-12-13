@@ -88,6 +88,15 @@ class TradingCalendar:
             raise LookupError(f"décalage de {count} séances hors du calendrier")
         return self._sessions[i]
 
+    def is_week_end(self, day: date) -> bool:
+        """True for the last session of its calendar week (Monday to Sunday): the Friday, or
+        the Thursday when the Friday is closed (Good Friday, Independence Day…). Weekly scans
+        run after this session (SCN-001, SCN-006)."""
+        i = self._position(day)
+        if i + 1 >= len(self._sessions):
+            raise LookupError(f"fin de semaine du {day.isoformat()} hors du calendrier")
+        return self._sessions[i + 1].isocalendar()[:2] != day.isocalendar()[:2]
+
     def session_open(self, day: date) -> datetime:
         return self._opens[self._position(day)]
 
