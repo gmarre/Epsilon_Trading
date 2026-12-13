@@ -30,6 +30,7 @@ class Cascade:
     per_session: pl.DataFrame  # session, week_end, counts by scan and by stage
     eliminations: pl.DataFrame  # session, stage, rule, eliminated
     actionable: pl.DataFrame  # session, instrument_id, rank, labels
+    candidates: pl.DataFrame  # session, instrument_id, labels (after retention)
 
 
 def _ids(df: pl.DataFrame, column: str) -> dict[date, frozenset[str]]:
@@ -117,7 +118,7 @@ def cascade(
     per_session = per_session.join(staged, on="session", how="left").with_columns(
         [pl.col(s).fill_null(0) for s in STAGES[1:]]
     )
-    return Cascade(per_session, eliminations, _actionable(checked, max_size))
+    return Cascade(per_session, eliminations, _actionable(checked, max_size), candidates)
 
 
 def _next(calendar: TradingCalendar, day: date) -> date:

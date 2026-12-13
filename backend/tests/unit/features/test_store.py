@@ -1,0 +1,69 @@
+"""Feature store: buckets and per-year percentiles give the same values as a single frame."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import polars as pl
+import pytest
+
+from fixtures.features_factory import frame, write_market
+from noam.core.calendar import xnys
+from noam.features import report, scans
+from noam.features.evaluate import evaluate
+from noam.features.store import FeatureStore, Inputs, bucket_of
+
+
+@pytest.fixture(scope="module")
+def market(tmp_path_factory: pytest.TempPathFactory) -> tuple[Inputs, pl.DataFrame, Path]:
+    root = tmp_path_factory.mktemp("data")
+    rows = write_market(root)  # two yearly partitions, 2024 and 2025
+    return report.inputs(root), rows, root
+
+
+def test_store_matches_a_single_frame(market: tuple[Inputs, pl.DataFrame, Path]) -> None:
+    inputs, rows, root = market
+    programs = scans.programs()
+    store = FeatureStore(root / "features", inputs, programs)
+    logs: list[str] = []
+    store.build(xnys(), log=logs.append)
+    assert store.is_built()
+    stored = store.results().collect().sort("instrument_id", "session")
+    expected = evaluate(
+        frame(rows.filter(pl.col("instrument_id") != "ETF")),
+        programs,
+        {"SPY": pl.read_parquet(inputs.proxies)},
+    ).sort("instrument_id", "session")
+    assert stored.height == expected.height  # the ETF never enters the universe: left out
+    for name in programs:
+        assert stored[name].to_list() == expected[name].to_list(), name
+    assert stored.filter(pl.col("SC-W04")).height > 0
+    # A second build reuses the cache.
+    again: list[str] = []
+    FeatureStore(root / "features", inputs, programs).build(xnys(), log=again.append)
+    assert again == [f"Features déjà calculées ({store.key}) : cache réutilisé."]
+
+
+def test_store_frame_carries_the_percentiles(market: tuple[Inputs, pl.DataFrame, Path]) -> None:
+    inputs, _, root = market
+    programs = scans.programs()
+    store = FeatureStore(root / "features", inputs, programs)
+    store.build(xnys(), log=lambda _: None)
+    lead = store.frame(["LEAD"])
+    assert lead.get_column("instrument_id").unique().to_list() == ["LEAD"]
+    single = evaluate(lead, {"r": programs[scans.RANK_BY]}, store.references())
+    full = store.results(["session", "instrument_id", scans.RANK_BY]).collect()
+    expected = full.filter(pl.col("instrument_id") == "LEAD").sort("session")[scans.RANK_BY]
+    assert single["r"].to_list() == expected.to_list()
+
+
+def test_key_changes_with_the_rules(market: tuple[Inputs, pl.DataFrame, Path]) -> None:
+    inputs, _, root = market
+    programs = scans.programs()
+    fewer = {k: v for k, v in programs.items() if k != "SC-W06"}
+    assert FeatureStore(root, inputs, programs).key != FeatureStore(root, inputs, fewer).key
+
+
+def test_bucket_is_stable() -> None:
+    assert bucket_of("FIGI:BBG000B9XRY4") == bucket_of("FIGI:BBG000B9XRY4")
+    assert 0 <= bucket_of("x") < 32

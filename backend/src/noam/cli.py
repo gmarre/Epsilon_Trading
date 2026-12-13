@@ -10,6 +10,7 @@ import typer
 from noam import __version__
 from noam.cli_support import FrenchCommand, new_app, use_utf8_output
 from noam.data.cli import data_app
+from noam.features.cli import features_app
 
 app = new_app(
     "NOAM : backtest et automatisation de stratégies en entonnoir (actions US).",
@@ -18,7 +19,6 @@ app = new_app(
     pretty_exceptions_show_locals=False,
 )
 
-features_app = new_app("Indicateurs et langage d'expressions (P1-06).")
 strategy_app = new_app("Stratégies YAML : validation, schéma (P1-07).")
 runs_app = new_app("Registre des runs : liste, détail, comparaison (P1-13).")
 
