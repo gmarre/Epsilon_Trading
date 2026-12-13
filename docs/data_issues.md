@@ -6,7 +6,7 @@ Registre des défauts de données relevés, avec leur impact estimé et leur tra
 |---|---|---|---|
 | 1 | High et Low aberrants isolés dans la base minute | Filtre bad tick (D63), table de corrections | Voir § 1 |
 | 2 | High et Low de `day_aggs` hors de la séance normale | Plage daily à 1 % de `high_rth`/`low_rth` (D63) | Voir § 2 |
-| 3 | Incident NYSE du 2024-06-03 (bandes LULD) | Barres ignorées de 09:30 à 10:00 | Une séance ; fenêtre à confirmer |
+| 3 | Incident NYSE du 2024-06-03 (bandes LULD) | Barres ignorées de 09:30 à 10:00 | Une séance ; fenêtre validée le 13/12 |
 | 4 | HAPP / PAVS : High à 2 669 $ dans `daily_adj` | Aucun : vrai mouvement | Nul sur l'entonnoir |
 | 5 | Splits rejetés et sauts de type split sans split | Rapport `build-reference` ; hausses exclues 252 séances | Faible |
 | 6 | Corrections minute sans `instrument_id` | Gardées par ticker | Nul sur l'entonnoir |
@@ -46,7 +46,7 @@ Reconstruction du 13/12/2026 (`daily_raw` v2) :
 
 Les bandes LULD publiées par la CTA étaient erronées en début de séance. Exemples : BRK.A affiché en baisse de 99,97 %, SMR à 0,13 $, GOLD à 0,25 $.
 
-La fenêtre ignorée (09:30–10:00, heure de New York, titres cotés au NYSE) est un choix prudent fondé sur les barres observées, soit 45 869 barres. Une impression aberrante plus tardive reste prise par le filtre bad tick ; par exemple, le High de SMR à 11:32 passe de 9,11 $ à 8,47 $. À élargir si d'autres barres aberrantes apparaissent après 10:00.
+La fenêtre ignorée (09:30–10:00, heure de New York, titres cotés au NYSE) est un choix prudent fondé sur les barres observées, soit 45 869 barres. Une impression aberrante plus tardive reste prise par le filtre bad tick ; par exemple, le High de SMR à 11:32 passe de 9,11 $ à 8,47 $. Fenêtre validée par le propriétaire le 13/12/2026.
 
 ## 4. HAPP / PAVS (instrument `cik:0001751876:HAPP:2019-10-31`)
 

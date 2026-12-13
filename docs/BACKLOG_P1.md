@@ -92,6 +92,8 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - Exécution des sections `universe`, `regime` (D−1) et `funnel` sur une période ; cadences daily et weekly ; `valid_sessions` ; niveaux figés (`pivot`, ADR, ATR…).
 - Sortie `funnel_log` et statistiques par étage (médiane, p95, max par jour).
 - Brancher `VIX` dans les séries de référence du store (le compilateur l'accepte déjà, P1-07 : `VIX.C > 20` du modèle).
+- **Critères ratés (D65)** : pour chaque titre de la watchlist et chaque séance, la liste des critères non remplis (FAUX ou INCONNU) avec leurs valeurs et seuils. Elle sert à repérer les titres écartés par un seul critère, les candidats aux trades fantômes de P1-09. Mesure sur l'entraînement 2018–2022 : médiane de 4 titres par séance qui passent tout, 29 écartés par un seul critère (p95 59).
+- **Variantes de base V0 à V3** : ce sont des réglages du YAML (paramètres de `base_len` et `base_updown`, amplitude maximale fonction de l'ADR pour V1, TEC-007 en bonus de classement pour V2, seuil de DVOL20 pour V3), pas du code. Le choix se fera sur le nombre de trades par mois sur l'entraînement, sans regarder les gains, dès que les passes A à C tournent.
 - **Acceptation** : `noam funnel --strategy <id> --from 2018-01-01 --to 2024-12-31` en < 2 min ; test de causalité (tronquer après T ne change rien avant T).
 
 ## Moteur
@@ -101,6 +103,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - Déclencheurs `opening_range_breakout`, `level_breakout` (et versions `breakdown`), `daily_next_open`, `daily_level_break` ; filtres intraday ; stop initial.
 - Modèle d'entrée EXE-003 (limite, proxy de l'Open suivant, non-exécutions).
 - Pré-lecture asynchrone des barres minute de la séance suivante pendant le traitement de la séance courante (lecture à froid de 0,5 à 2 s sur le disque dur USB, ADR 0007).
+- **Trajectoires fantômes (D65), en option** (`--ghosts`, désactivée par défaut) : mêmes déclencheurs, même stop et même gestion appliqués aux titres écartés par un seul critère (liste de P1-08) et aux signaux refusés par une hard rule ou faute de place (renvoyés par la passe C). Marquées `ghost` avec leur motif, jamais comptées dans le portefeuille ni dans les métriques du run.
 - **Acceptation** : cas SPEC V01, V04, V05, V19 en tests golden.
 
 ### P1-10 Gestion des trades (passe B, partie 2) 🟡
@@ -108,6 +111,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - Sortie `trade_paths` (événements en % du restant, sans quantités), horodatage du passage risky → free.
 - Option `path_resolution: daily_with_minute_fallback`.
 - Qualité des données (D63) : lire le minute nettoyé (`read_clean_minute`, table de corrections) ; marquer chaque trade dont l'entrée, un stop ou un objectif dépend d'une barre corrigée ou d'une barre de 09:30 exemptée (un faux High peut créer une fausse entrée ou un faux objectif atteint).
+- Pour chaque trade (réel ou fantôme) : **MAE et MFE en R** (pire et meilleur écart au prix d'entrée pendant la détention, rapportés à R_prix) et **type de sortie** (stop initial, BE, partiel, objectif, sortie sous MM, trailing, temporelle, earnings HR-05, fin de données).
 - **Acceptation** : cas V03, V06, V09, V15 ; parallélisation par séance ; cache des chemins.
 
 ### P1-11 Portefeuille (passe C) 🟡
@@ -147,8 +151,34 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 
 ### P1-17 Stratégie NOAM et premier verdict 🟡🔴
 - `strategies/noam_breakout_long/` à partir de la SPEC v1.1 (correspondance dans `docs/NOAM_RULES.md`) ; README avec l'hypothèse.
-- Premier verdict (D62) : run sur l'entraînement 2018–2022, puis sur le test 2023–2024 (compté comme essai) ; la validation 2025–2026 reste verrouillée. Rapport par année et par régime, contrôle de robustesse avec slippage doublé.
-- **Acceptation** : rapport lisible répondant à « la stratégie de Noam a-t-elle un edge, net de coûts ? », avec le nombre de trades et l'intervalle d'incertitude de l'espérance.
+- Premier verdict (D62) : run sur l'entraînement 2018–2022, puis sur le test 2023–2024 (compté comme essai) ; la validation 2025–2026 reste verrouillée. Rapport par année et par régime.
+- **Critères du verdict (D64)**, fixés avant tout résultat, nets de coûts. Le rapport les affiche un par un, avec la valeur mesurée, le seuil et « rempli » ou « non rempli » :
+  1. au moins 100 trades sur l'entraînement ;
+  2. espérance > 0,15 R ;
+  3. borne basse de l'intervalle à 95 % de l'espérance > 0 ;
+  4. profit factor ≥ 1,3 ;
+  5. espérance > 0 avec les coûts doublés ;
+  6. espérance > 0 sans les 5 meilleurs trades ;
+  7. drawdown maximal ≤ 27 % ;
+  8. durée maximale sous l'eau ≤ 12 mois ;
+  9. espérance supérieure à au moins 90 % de 200 tirages d'entrée au hasard : mêmes titres ACTIONNABLES, même gestion, date d'entrée tirée au sort dans la fenêtre de validité (`valid_sessions`), graine fixée et enregistrée ;
+  10. puis espérance > 0 sur le test 2023–2024.
+- Tous les critères doivent être remplis ; un seuil ne change pas après coup.
+- **Acceptation** : rapport lisible répondant à « la stratégie de Noam a-t-elle un edge, net de coûts ? », avec le nombre de trades, l'intervalle d'incertitude de l'espérance et le tableau des dix critères ; les 200 tirages sont rejoués à l'identique avec la même graine.
+
+### P1-18 Diagnostic d'un run 🟢
+- Écran et rapport (D65), après le premier verdict. Toutes les analyses portent sur l'**entraînement seulement**.
+- Classement des pertes par type de sortie ; distributions de MAE et MFE en R (P1-10).
+- Conditions simples à l'entrée qui reviennent dans les pertes, avec les garde-fous de D65 :
+  - au moins 30 trades concernés ;
+  - même signe au moins 4 années sur 5 ;
+  - explication de trading écrite ;
+  - une seule condition par proposition, sans combinaison ;
+  - nombre de conditions testées affiché avec le nombre attendu par hasard (test par permutation).
+- Trades fantômes (P1-09) : espérance des signaux écartés par un seul critère ou par une hard rule, comparée à celle des trades retenus ; les hard rules sont mesurées, jamais assouplies depuis cet écran.
+- Voisinage des paramètres déclarés dans `research.tunable`.
+- Toute proposition devient une variante jouée sur le test et comptée comme un essai (P1-13).
+- **Acceptation** : sur un run de fixture, chaque section du rapport est remplie ; une condition qui ne respecte pas un garde-fou n'est pas proposée et le motif est affiché.
 
 ## Hors P1 (rappel)
 
