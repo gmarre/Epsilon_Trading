@@ -16,7 +16,7 @@ Weekly cohort (hysteresis mode, profile of reference):
   SCN-001 base holds and percentile(MOM) >= 80 (`keep`); otherwise it leaves at this week end;
 - maximum age: a member kept only by hysteresis leaves once `max_sessions_without_detection`
   sessions have passed since its last detection; a new detection resets the count.
-In fixed mode a member leaves at the first week end without a new detection.
+In fixed mode a member leaves at the first week end without a new detection (D61).
 
 The registry knows nothing of the mandatory filters: a member that breaks its MA50 on a
 Wednesday stays in the cohort (it is simply not ACTIONNABLE the next session).
@@ -49,8 +49,7 @@ class RetentionParams:
         if self.max_sessions_without_detection < 1 or self.power_valid_sessions < 1:
             raise ValueError("validity windows must be at least one session")
         if self.gap_valid_sessions != 1:
-            # TODO(RULE?): D43 fixes the gap validity at one session; a longer validity would
-            # need to say whether the gap must be re-confirmed. Not supported.
+            # D43 and D61: a gap candidate is valid for its own session only.
             raise ValueError("gap_valid_sessions other than 1 is not supported")
 
 

@@ -120,9 +120,9 @@ def _base_window(length: int, max_range_pct: float, impulse_window: int, impulse
     top = rolling_max(pl.col(HIGH), length)
     bottom = rolling_min(pl.col(LOW), length)
     width = 100.0 * (top / bottom - 1.0)
-    # TODO(RULE?): CON-001 does not define how the impulse is measured. Close-to-close return
-    # over the impulse_window sessions that precede the base: C(start - 1) / C(start - 1 -
-    # impulse_window) - 1, where start is the first session of the base.
+    # Impulse (D61): close-to-close return over the impulse_window sessions that precede the
+    # base: C(start - 1) / C(start - 1 - impulse_window) - 1, where start is the first session
+    # of the base.
     before = pl.col(CLOSE).shift(length)
     impulse = 100.0 * (before / pl.col(CLOSE).shift(length + impulse_window) - 1.0)
     ok = (width <= max_range_pct) & (impulse >= impulse_min_pct)
@@ -202,9 +202,9 @@ def bearish_divergence(
     lower by at least `rsi_delta` points; it is active while the second pivot is less than
     `max_age` sessions old. Fewer than two pivots: no divergence (false).
     """
-    # TODO(RULE?): TEC-001 and TEC-005 do not say whether a tie with a neighbouring High
-    # breaks the pivot (here: yes, strict on both sides) nor whether the age counts from the
-    # pivot session or from its confirmation (here: from the pivot session).
+    # A tie with a neighbouring High breaks the pivot: strict on both sides (D61).
+    # TODO(RULE?): TEC-005 does not say whether the age of the divergence counts from the pivot
+    # session or from its confirmation `right` sessions later (here: from the pivot session).
     h = pl.col(HIGH)
     centre = h.shift(right)  # candidate pivot, confirmed at the evaluated session
     sides = [centre > h.shift(right + k) for k in range(1, left + 1)]
