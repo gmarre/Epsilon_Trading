@@ -86,7 +86,9 @@ def evaluate(
     """Add one column per program (named by the mapping key) to a prepared frame.
 
     `references` maps a symbol (SPY…) to its daily frame (same columns, one instrument).
-    Intermediate columns are dropped unless listed in `keep`.
+    A percentile column already present in the frame (computed over the whole universe by
+    the feature store) is used as is. Intermediate columns are dropped unless listed in
+    `keep`.
     """
     out = frame
     ref_columns: dict[str, dict[str, pl.Expr]] = {}
@@ -110,6 +112,8 @@ def evaluate(
         out = out.join(joined, on=lib.SESSION, how="left")
         temporary += list(columns)
     for stage in ranks:
+        if stage.pct_column in out.columns:  # percentile computed beforehand (feature store)
+            continue
         out = out.with_columns(stage.arg.over(lib.GROUP).alias(stage.arg_column))
         out = out.with_columns(percentile(pl.col(stage.arg_column)).alias(stage.pct_column))
         temporary += [stage.arg_column, stage.pct_column]
