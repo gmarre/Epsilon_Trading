@@ -52,7 +52,8 @@ Kind = Literal["num", "bool"]
 SPACES: tuple[Space, ...] = ("daily", "open", "intraday")
 
 TOLERANCE = 1e-9
-REFERENCE_SYMBOLS = ("SPY", "QQQ", "IWM")
+# VIX: regime conditions (STRATEGY_TEMPLATE section 2); wired into evaluation by P1-08.
+REFERENCE_SYMBOLS = ("SPY", "QQQ", "IWM", "VIX")
 BENCHMARK = "SPY"  # RSL, RS25 (D27, MOM-001)
 
 PRICE_FIELDS = {"O": lib.OPEN, "H": lib.HIGH, "L": lib.LOW, "C": lib.CLOSE}
