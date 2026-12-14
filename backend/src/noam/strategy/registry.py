@@ -76,7 +76,7 @@ def used_blocks(strategy: s.Strategy) -> set[tuple[Family, str]]:
     return used
 
 
-ENGINE_MODULES = ("noam.engine.funnel",)  # register their blocks on import
+ENGINE_MODULES = ("noam.engine.funnel", "noam.engine.signals")  # register their blocks on import
 
 
 def load_engine_blocks() -> None:

@@ -72,6 +72,28 @@ def funnel(
 
 
 @app.command(cls=FrenchCommand)
+def signals(
+    strategy: str = typer.Option(
+        ..., "--strategy", help="Identifiant (strategies/<id>) ou dossier de la stratégie."
+    ),
+    start: str = typer.Option(..., "--from", help="Première séance (AAAA-MM-JJ)."),
+    end: str = typer.Option(..., "--to", help="Dernière séance (AAAA-MM-JJ)."),
+    ghosts: bool = typer.Option(
+        False, "--ghosts", help="Ajoute les candidats refusés par un seul critère (fantômes, D65)."
+    ),
+    unlock_validation: bool = typer.Option(
+        False,
+        "--unlock-validation",
+        help="Autorise un run qui touche la période de validation (déverrouillage journalisé).",
+    ),
+) -> None:
+    """Passe B (1) : signaux d'entrée intraday des titres ACTIONNABLES (P1-09)."""
+    from noam.engine.cli import run_signals_command
+
+    run_signals_command(strategy, start, end, unlock_validation=unlock_validation, ghosts=ghosts)
+
+
+@app.command(cls=FrenchCommand)
 def backtest() -> None:
     """Lance un backtest complet et enregistre le run (P1-13)."""
     _not_implemented("P1-13")

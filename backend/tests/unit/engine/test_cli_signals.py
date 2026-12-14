@@ -1,0 +1,164 @@
+"""`noam signals` on a synthetic DATA_ROOT: outputs, manifest and the validation lock (D62)."""
+
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Iterator
+from datetime import timedelta
+from pathlib import Path
+
+import polars as pl
+import pytest
+import yaml
+
+from fixtures.cli_runner import Cli
+from fixtures.features_factory import bars, write_market
+from noam.core.calendar import xnys
+from noam.data.base.minute import minute_partition
+from noam.settings import REPO_ROOT, Settings, get_settings
+
+COUNT = 300  # sessions from 2024-01-02 to early 2025
+START, END = "2024-11-01", "2024-11-29"
+
+
+def _write_minutes(root: Path, daily: pl.DataFrame) -> None:
+    """Each session rises from 98 % to 103 % of its close, one bar a minute."""
+    calendar = xnys()
+    rows = daily.filter(pl.col("session").is_between(pl.date(2024, 11, 1), pl.date(2024, 11, 29)))
+    for (day,), part in rows.partition_by("session", as_dict=True).items():
+        opening = calendar.session_open(day)  # pyright: ignore[reportArgumentType]
+        n = calendar.session_minutes(day)  # pyright: ignore[reportArgumentType]
+        frames = []
+        for ticker, close in part.select("ticker", "close").iter_rows():
+            path = [close * (0.98 + 0.05 * m / n) for m in range(n)]
+            frames.append(
+                pl.DataFrame(
+                    {
+                        "ticker": [ticker] * n,
+                        "ts": [opening + timedelta(minutes=m) for m in range(n)],
+                        "open": path,
+                        "high": [p * 1.001 for p in path],
+                        "low": [p * 0.999 for p in path],
+                        "close": path,
+                        "volume": [5_000.0] * n,
+                        "transactions": [10] * n,
+                        "is_close_bar": [False] * n,
+                    }
+                )
+            )
+        out = minute_partition(root, day)  # pyright: ignore[reportArgumentType]
+        out.parent.mkdir(parents=True, exist_ok=True)
+        pl.concat(frames).with_columns(
+            pl.col("ticker").cast(pl.Categorical), pl.col("ts").dt.cast_time_unit("ns")
+        ).sort("ticker", "ts").write_parquet(out)
+
+
+@pytest.fixture(scope="module")
+def data_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("noam_data")
+    rows = write_market(root, COUNT)
+    market = root / "base" / "market"
+    proxies = [
+        bars(name, [level * math.exp(drift * i) for i in range(COUNT)])
+        .with_columns(pl.lit(name).alias("ticker"))
+        .drop("in_universe")
+        for name, level, drift in (("SPY", 400.0, 0.0005), ("QQQ", 300, 0.0006), ("IWM", 200, 0))
+    ]
+    pl.concat(proxies).write_parquet(market / "proxies.parquet")
+    proxies[0].select(
+        "session",
+        pl.lit(15.0).alias("open"),
+        pl.lit(16.0).alias("high"),
+        pl.lit(14.0).alias("low"),
+        pl.lit(15.0).alias("close"),
+    ).write_parquet(market / "vix.parquet")
+    _write_minutes(root, rows.with_columns(pl.col("instrument_id").alias("ticker")))
+    return root
+
+
+@pytest.fixture
+def settings(monkeypatch: pytest.MonkeyPatch, data_root: Path) -> Iterator[Path]:
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    monkeypatch.setenv("DATA_ROOT", str(data_root))
+    get_settings.cache_clear()
+    yield data_root
+    get_settings.cache_clear()
+
+
+def test_the_validation_period_is_locked(cli: Cli, settings: Path) -> None:
+    args = ["signals", "--strategy", "noam_breakout_long", "--from", "2024-12-02"]
+    refused = cli([*args, "--to", "2025-01-31"])
+    assert refused.exit_code == 1
+    assert "verrouillée" in refused.output
+    assert not (settings / "runs" / "signals").exists()
+
+
+def test_pass_b_writes_its_outputs(cli: Cli, settings: Path) -> None:
+    args = ["signals", "--strategy", "noam_breakout_long", "--from", START, "--to", END]
+    result = cli([*args, "--ghosts"])
+    assert result.exit_code == 0, result.output
+    assert "Passe B terminée" in result.output
+    runs = list((settings / "runs" / "signals" / "noam_breakout_long").glob(f"{START}_*"))
+    assert len(runs) == 1
+    out = runs[0]
+    signals = pl.read_parquet(out / "signals.parquet")
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["kind"] == "signals" and manifest["ghosts"] is True
+    assert manifest["periods_touched"] == ["test"]
+    assert manifest["rows"]["signals"] == signals.height
+    assert set(manifest["timing_s"]) == {"pass_a", "context", "minute_read", "signals"}
+    assert (Path(manifest["funnel_run"]) / "funnel_log.parquet").is_file()
+    assert "# Passe B (1)" in (out / "stats.md").read_text(encoding="utf-8")
+    if signals.height:
+        assert {"kind", "outcome", "f:ENT-004", "f:ENT-002", "f:ENT-003"} <= set(signals.columns)
+        assert signals.get_column("minute").min() >= 5  # pyright: ignore[reportOperatorIssue]
+
+
+@pytest.fixture(scope="module")
+def loose(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Noam's file with a funnel that lets every stock through and a 5-session pivot, so
+    that the synthetic market gives signals (same entry section)."""
+    source = REPO_ROOT / "strategies" / "noam_breakout_long" / "strategy.yaml"
+    doc = yaml.safe_load(source.read_text(encoding="utf-8"))
+    doc["universe"]["dollar_volume_min"] = 0
+    for stage in doc["funnel"]["stages"]:
+        if stage["kind"] == "union":
+            for branch in stage["branches"]:
+                branch["when"] = "C > 0"
+            stage["retention"]["keep_while"] = "C > 0"
+        elif stage["kind"] == "filter":
+            stage["all"] = [{"id": f"{stage['id']}.ok", "when": "C > 0"}]
+    doc["funnel"]["levels"]["pivot"] = "MAXH5"
+    folder = tmp_path_factory.mktemp("strategies") / "noam_breakout_long"
+    folder.mkdir()
+    text = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True)
+    (folder / "strategy.yaml").write_text(text, encoding="utf-8")
+    return folder
+
+
+def test_pass_b_end_to_end_on_minute_bars(cli: Cli, settings: Path, loose: Path) -> None:
+    args = ["signals", "--strategy", str(loose), "--from", START, "--to", END]
+    result = cli(args)
+    assert result.exit_code == 0, result.output
+    runs = (settings / "runs" / "signals" / "noam_breakout_long").glob(f"{START}_*")
+    manifests = {r: json.loads((r / "manifest.json").read_text(encoding="utf-8")) for r in runs}
+    out, manifest = next(
+        (r, m) for r, m in manifests.items() if Path(m["strategy"]["path"]).parent == loose
+    )
+    signals = pl.read_parquet(out / "signals.parquet")
+    assert manifest["rows"]["candidates"] > 0
+    assert signals.height > 0
+    assert signals.get_column("kind").unique().to_list() == ["actionable"]
+    assert signals.get_column("minute").min() >= 5  # pyright: ignore[reportOperatorIssue]
+    assert (
+        signals.get_column("ts").dt.hour() * 60 + signals.get_column("ts").dt.minute()
+    ).max() < 21 * 60  # pyright: ignore[reportOperatorIssue]
+    # the threshold is the pivot (MAXH5 of D-1) + 1 tick, or the opening-range high + 1 tick
+    assert (signals.get_column("threshold") >= signals.get_column("pivot") + 0.01 - 1e-9).all()
+    filled = signals.filter(pl.col("outcome") == "filled")
+    assert (filled.get_column("fill_price") <= filled.get_column("limit") + 1e-9).all()
+    # replay: the same run gives the same signals
+    again = cli(args)
+    assert again.exit_code == 0, again.output
+    assert pl.read_parquet(out / "signals.parquet").equals(signals)

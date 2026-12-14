@@ -1,24 +1,32 @@
-"""`noam funnel` (P1-08): pass A of a strategy over a period, with the D62 period lock."""
+"""`noam funnel` (P1-08, pass A) and `noam signals` (P1-09, pass B part 1) over a period,
+with the D62 period lock."""
 
 from __future__ import annotations
 
 import json
 import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+import polars as pl
 import typer
 from pydantic import ValidationError
 
 from noam.cli_support import fail
 from noam.core.calendar import xnys
-from noam.core.clock import SystemClock
+from noam.core.clock import Clock, SystemClock
 from noam.data.ingest.runlog import human_duration, run_logger
-from noam.engine.funnel import FunnelError, compile_plan
+from noam.engine.funnel import FunnelError, FunnelPlan, compile_plan
 from noam.engine.pass_a import run_pass_a, stage_columns, strategy_folder, strategy_store
-from noam.research.periods import LockedPeriodError, check_run_period
+from noam.engine.pass_b import ACTIONABLE, GHOST, run_pass_b
+from noam.engine.signals import FILLED, EntryError, compile_entry
+from noam.research.periods import LockedPeriodError, PeriodUse, check_run_period
 from noam.settings import get_settings
-from noam.strategy.validate import load_strategy
+from noam.strategy.blocks.orders import BandError
+from noam.strategy.schema import Strategy
+from noam.strategy.validate import Loaded, load_strategy
 
 UNLOCKS_FILE = "validation_unlocks.jsonl"
 
@@ -40,9 +48,18 @@ def _data_root() -> Path:
     return root
 
 
-def run_funnel_command(
-    reference: str, start_text: str, end_text: str, *, unlock_validation: bool
-) -> None:
+@dataclass(frozen=True)
+class Prepared:
+    loaded: Loaded
+    strategy: Strategy
+    use: PeriodUse
+    plan: FunnelPlan
+    start: date
+    end: date
+    data_root: Path
+
+
+def _prepare(reference: str, start_text: str, end_text: str, unlock_validation: bool) -> Prepared:
     start, end = _date(start_text, "--from"), _date(end_text, "--to")
     folder = strategy_folder(reference)
     loaded = load_strategy(folder)
@@ -61,7 +78,34 @@ def run_funnel_command(
         plan = compile_plan(strategy)
     except FunnelError as exc:
         fail(str(exc))
-    data_root = _data_root()
+    return Prepared(loaded, strategy, use, plan, start, end, _data_root())
+
+
+def _record_unlock(p: Prepared, command: str, clock: Clock, warn: Callable[[str], None]) -> None:
+    if not p.use.unlocks_validation:
+        return
+    warn("DÉVERROUILLAGE de la période de validation (--unlock-validation)")
+    entry = {
+        "at": clock.now().isoformat(),
+        "command": command,
+        "strategy": p.strategy.meta.id,
+        "version": p.strategy.meta.version,
+        "content_hash": p.loaded.content_hash,
+        "from": p.start.isoformat(),
+        "to": p.end.isoformat(),
+    }
+    unlocks = p.data_root / "logs" / UNLOCKS_FILE
+    with unlocks.open("a", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def run_funnel_command(
+    reference: str, start_text: str, end_text: str, *, unlock_validation: bool
+) -> None:
+    p = _prepare(reference, start_text, end_text, unlock_validation)
+    loaded, strategy, use, plan, start, end, data_root = (
+        p.loaded, p.strategy, p.use, p.plan, p.start, p.end, p.data_root
+    )  # fmt: skip
     clock = SystemClock()
     with run_logger("funnel", data_root / "logs", clock) as log:
         log.info(
@@ -69,20 +113,7 @@ def run_funnel_command(
             f"(hash {loaded.content_hash[:12]}), {start} → {end}, "
             f"périodes touchées : {', '.join(use.touched) or 'aucune'}"
         )
-        if use.unlocks_validation:
-            log.warning("DÉVERROUILLAGE de la période de validation (--unlock-validation)")
-            entry = {
-                "at": clock.now().isoformat(),
-                "command": "funnel",
-                "strategy": strategy.meta.id,
-                "version": strategy.meta.version,
-                "content_hash": loaded.content_hash,
-                "from": start.isoformat(),
-                "to": end.isoformat(),
-            }
-            unlocks = data_root / "logs" / UNLOCKS_FILE
-            with unlocks.open("a", encoding="utf-8", newline="\n") as f:
-                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        _record_unlock(p, "funnel", clock, log.warning)
         if use.counts_as_trial:
             log.info(
                 "La période de test est touchée : la passe A seule ne mesure aucun gain ; "
@@ -103,3 +134,56 @@ def run_funnel_command(
             )
         zero = per.filter(per.get_column("actionable") == 0).height
         log.info(f"  séances sans ACTIONNABLE : {zero} sur {per.height}")
+
+
+def run_signals_command(
+    reference: str, start_text: str, end_text: str, *, unlock_validation: bool, ghosts: bool
+) -> None:
+    p = _prepare(reference, start_text, end_text, unlock_validation)
+    try:
+        entry = compile_entry(p.strategy, p.plan)
+    except (EntryError, BandError) as exc:
+        fail(str(exc))
+    clock = SystemClock()
+    with run_logger("signals", p.data_root / "logs", clock) as log:
+        log.info(
+            f"Passe B (signaux d'entrée) : {p.strategy.meta.id} v{p.strategy.meta.version} "
+            f"(hash {p.loaded.content_hash[:12]}), {p.start} → {p.end}, "
+            f"fantômes : {'oui' if ghosts else 'non'}, "
+            f"périodes touchées : {', '.join(p.use.touched) or 'aucune'}"
+        )
+        _record_unlock(p, "signals", clock, log.warning)
+        if p.use.counts_as_trial:
+            log.info(
+                "La période de test est touchée : les signaux seuls ne mesurent aucun gain ; "
+                "le compteur d'essais est tenu par les backtests (P1-13)."
+            )
+        began = time.perf_counter()
+        strategy_store(p.data_root, p.plan).build(xnys(), log=log.info)  # once per program set
+        store_s = time.perf_counter() - began
+        began = time.perf_counter()
+        done = run_pass_b(
+            p.data_root, p.loaded, p.plan, entry, xnys(), p.start, p.end, p.use,
+            ghosts=ghosts, log=log.info,
+        )  # fmt: skip
+        elapsed = time.perf_counter() - began
+        log.info(f"Magasin de features : {human_duration(store_s)} (construit une fois)")
+        log.info(f"Passe B terminée en {human_duration(elapsed)} ; sorties dans {done.out}")
+        for name, seconds in done.timing.items():
+            log.info(f"  {name:<12} {human_duration(seconds)}")
+        sig = done.signals
+        if sig.height:
+            act = sig.filter(pl.col("kind") == ACTIONABLE)
+            filled = act.filter(pl.col("outcome") == FILLED)
+            log.info(
+                f"  ACTIONNABLES : {act.height} signaux, "
+                f"{act.filter(pl.col('accepted')).height} acceptés, {filled.height} exécutés"
+                f" ({filled.filter(pl.col('flagged')).height} marqués D63)"
+            )
+            if ghosts:
+                ghost = sig.filter(pl.col("kind") == GHOST)
+                log.info(
+                    f"  fantômes : {ghost.height} signaux, "
+                    f"{ghost.filter(pl.col('outcome') == FILLED).height} exécutés"
+                )
+        log.info("Détail par année et par filtre : stats.md")

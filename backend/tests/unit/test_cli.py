@@ -5,7 +5,17 @@ import pytest
 from fixtures.cli_runner import USAGE_ERROR, Cli
 from noam import __version__
 
-SUBCOMMANDS = ("data", "features", "strategy", "funnel", "backtest", "runs", "serve", "worker")
+SUBCOMMANDS = (
+    "data",
+    "features",
+    "strategy",
+    "funnel",
+    "signals",
+    "backtest",
+    "runs",
+    "serve",
+    "worker",
+)
 GROUPS = ("data", "features", "strategy", "runs")
 STUBS = ("backtest", "serve", "worker")
 

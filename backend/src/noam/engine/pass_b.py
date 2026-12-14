@@ -1,0 +1,383 @@
+"""`noam signals`: pass B part 1 (entry signals) of a strategy on DATA_ROOT (P1-09).
+
+Pass A runs first (its outputs are written as by `noam funnel`). Its ACTIONNABLE rows, and
+with `--ghosts` the rows refused by a single criterion (D65 ghost trajectories), go through
+the entry of the strategy on the minute bars of their session (`engine.signals`).
+
+Values frozen at D-1 (levels, `D1.<NAME>`) are quoted at the scale of D-1: they are brought
+to the scale of D by (F(D) / F(D-1)) ** e, e being the split exponent of their program
+(-1 for a price, +1 for a volume; F = adj_factor of base/daily_adj, adjusted = raw x F).
+The minute bars are raw prices of D. The gap of D compares the official open of D to the
+close of D-1, both adjusted (an equal open is not a gap, within a relative 1e-9).
+
+Outputs (`DATA_ROOT/runs/signals/<strategy id>/<from>_<to>_<hash12>/`, regenerable):
+`signals.parquet` (one row per signal), `stats.md`, `manifest.json`.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+
+import polars as pl
+
+from noam.core.calendar import TradingCalendar
+from noam.data.base.quality import data_quality_version, load_quality, read_clean_minute
+from noam.data.base.quality import read_corrections as read_year_corrections
+from noam.data.ingest.runlog import human_duration
+from noam.engine.funnel import FunnelPlan
+from noam.engine.pass_a import git_commit, run_pass_a
+from noam.engine.signals import FILLED, NOT_FILLED, REFUSED, EntryPlan, session_signals
+from noam.features.intraday import session_state
+from noam.features.report import inputs
+from noam.research.periods import PeriodUse
+from noam.strategy.validate import Loaded
+
+Log = Callable[[str], None]
+FACTOR = "adj_factor"
+MINUTE_COLUMNS = ("ticker", "ts", "open", "high", "low", "close", "volume", "is_close_bar")
+ACTIONABLE, GHOST = "actionable", "ghost"
+
+
+def signals_dir(data_root: Path, loaded: Loaded, start: date, end: date) -> Path:
+    assert loaded.strategy is not None
+    name = f"{start.isoformat()}_{end.isoformat()}_{loaded.content_hash[:12]}"
+    return data_root / "runs" / "signals" / loaded.strategy.meta.id / name
+
+
+def select_candidates(log: pl.DataFrame, ghosts: bool) -> pl.DataFrame:
+    """ACTIONNABLE rows, and the rows refused by exactly one criterion (FALSE or UNKNOWN)."""
+    kind = pl.when(pl.col("actionable")).then(pl.lit(ACTIONABLE))
+    if ghosts:
+        kind = kind.when(pl.col("n_failed") == 1).then(pl.lit(GHOST))
+    out = log.with_columns(kind.otherwise(None).alias("kind")).filter(pl.col("kind").is_not_null())
+    return out.with_columns(
+        pl.when(pl.col("kind") == GHOST)
+        .then(pl.concat_list("failed", "unknown").list.first())
+        .otherwise(None)
+        .alias("ghost_reason")
+    )
+
+
+def daily_context(data_root: Path, calendar: TradingCalendar, keys: pl.DataFrame) -> pl.DataFrame:
+    """session, instrument_id, official_open (raw at D), gap_pct and f_ratio = F(D)/F(D-1)."""
+    sessions = sorted(keys.get_column("session").unique().to_list())
+    if not sessions:
+        return pl.DataFrame(
+            schema={
+                "session": pl.Date,
+                "instrument_id": pl.String,
+                "official_open": pl.Float64,
+                "gap_pct": pl.Float64,
+                "f_ratio": pl.Float64,
+            }
+        )
+    prev = pl.DataFrame(
+        {"session": sessions, "prev": [calendar.previous_session(d) for d in sessions]},
+        schema={"session": pl.Date, "prev": pl.Date},
+    )
+    years = sorted({d.year for d in sessions} | {calendar.previous_session(sessions[0]).year})
+    daily = inputs(data_root).daily
+    ids = keys.get_column("instrument_id").unique().to_list()
+    rows = (
+        pl.scan_parquet([daily[y] for y in years if y in daily])
+        .select("session", "instrument_id", "open", "close", FACTOR)
+        .filter(pl.col("instrument_id").is_in(ids))
+        .collect()
+    )
+    before = rows.select(
+        pl.col("session").alias("prev"),
+        "instrument_id",
+        pl.col("close").alias("prev_close"),
+        pl.col(FACTOR).alias("prev_factor"),
+    )
+    ratio = pl.col("open") / pl.col("prev_close") - 1.0
+    return (
+        keys.select("session", "instrument_id")
+        .unique()
+        .join(prev, on="session", how="left")
+        .join(rows, on=["session", "instrument_id"], how="left")
+        .join(before, on=["prev", "instrument_id"], how="left")
+        .select(
+            "session",
+            "instrument_id",
+            (pl.col("open") / pl.col(FACTOR)).alias("official_open"),
+            (100.0 * pl.when(ratio.abs() <= 1e-9).then(0.0).otherwise(ratio)).alias("gap_pct"),
+            (pl.col(FACTOR) / pl.col("prev_factor")).alias("f_ratio"),
+        )
+    )
+
+
+def _exponent(plan: FunnelPlan, column: str) -> int:
+    """Split exponent of a program's value (own adjustment factor only)."""
+    return dict(plan.programs[column].scale).get(FACTOR, 0)
+
+
+def to_session_scale(cands: pl.DataFrame, plan: FunnelPlan) -> pl.DataFrame:
+    """Levels (as `<name>`) and `D1.<NAME>` columns brought to the scale of D."""
+    exprs: list[pl.Expr] = []
+    for name, column in plan.levels.items():
+        e = _exponent(plan, column)
+        exprs.append((pl.col(f"level_{name}") * pl.col("f_ratio").pow(e)).alias(name))
+    for name, column in plan.entry_inputs.items():
+        e = _exponent(plan, column)
+        value = pl.col(f"D1.{name}")
+        exprs.append((value * pl.col("f_ratio").pow(e) if e else value).alias(f"D1.{name}"))
+    return cands.with_columns(exprs)
+
+
+@dataclass(frozen=True)
+class PassB:
+    signals: pl.DataFrame
+    candidates: pl.DataFrame
+    out: Path
+    timing: dict[str, float]
+
+
+def _sessions_minutes(
+    data_root: Path,
+    sessions: Sequence[date],
+    tickers: dict[date, list[str]],
+) -> Iterator[tuple[date, pl.DataFrame]]:
+    """Minute bars of each session (tickers of the session only), the next one prefetched."""
+    corrections: dict[int, pl.DataFrame] = {}
+
+    def read(day: date) -> pl.DataFrame:
+        if day.year not in corrections:
+            corrections[day.year] = read_year_corrections(data_root, day.year)
+        return read_clean_minute(
+            data_root, day, corrections[day.year], columns=MINUTE_COLUMNS, tickers=tickers[day]
+        )
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending: Future[pl.DataFrame] | None = None
+        for i, day in enumerate(sessions):
+            frame = pending.result() if pending is not None else read(day)
+            pending = pool.submit(read, sessions[i + 1]) if i + 1 < len(sessions) else None
+            yield day, frame
+
+
+def run_pass_b(
+    data_root: Path,
+    loaded: Loaded,
+    plan: FunnelPlan,
+    entry: EntryPlan,
+    calendar: TradingCalendar,
+    start: date,
+    end: date,
+    use: PeriodUse,
+    *,
+    ghosts: bool,
+    log: Log = print,
+) -> PassB:
+    timing: dict[str, float] = {}
+    began = time.perf_counter()
+    pass_a = run_pass_a(data_root, loaded, plan, calendar, start, end, use, log=log)
+    timing["pass_a"] = time.perf_counter() - began
+    log(f"Passe A : {human_duration(timing['pass_a'])}")
+
+    began = time.perf_counter()
+    cands = select_candidates(pass_a.result.log, ghosts)
+    context = daily_context(data_root, calendar, cands)
+    cands = to_session_scale(
+        cands.join(context, on=["session", "instrument_id"], how="left"), plan
+    ).filter(pl.col("ticker").is_not_null())
+    timing["context"] = time.perf_counter() - began
+
+    quality = load_quality().minute_bad_ticks
+    by_day = cands.partition_by("session", as_dict=True, maintain_order=True)
+    days = sorted(key[0] for key in by_day)  # pyright: ignore[reportUnknownVariableType]
+    sessions: list[date] = [d for d in days if isinstance(d, date)]
+    tickers = {d: by_day[(d,)].get_column("ticker").unique().sort().to_list() for d in sessions}
+    keep = [
+        "session",
+        "instrument_id",
+        "ticker",
+        "kind",
+        "ghost_reason",
+        "rank",
+        "gap_pct",
+        "f_ratio",
+        *plan.levels,
+        *[f"D1.{n}" for n in plan.entry_inputs],
+    ]
+    parts: list[pl.DataFrame] = []
+    read_s = compute_s = 0.0
+    began = time.perf_counter()
+    mark = began
+    for i, (day, minute) in enumerate(_sessions_minutes(data_root, sessions, tickers)):
+        now = time.perf_counter()
+        read_s += now - mark
+        day_cands = by_day[(day,)]
+        opens = day_cands.select("ticker", "official_open")
+        state = session_state(
+            minute,
+            calendar.session_open(day),
+            opens,
+            exempt_open_bar=quality.exempt_open_bar,
+            exempt_after_gap_minutes=quality.exempt_after_gap_minutes,
+        )
+        sig = session_signals(
+            day_cands.select(keep),
+            state,
+            entry,
+            session_minutes=calendar.session_minutes(day),
+        )
+        if sig.height:
+            parts.append(sig)
+        mark = time.perf_counter()
+        compute_s += mark - now
+        if (i + 1) % 250 == 0:
+            log(f"  séances : {i + 1} / {len(sessions)} ({human_duration(mark - began)})")
+    timing["minute_read"] = read_s
+    timing["signals"] = compute_s
+    signals = (
+        pl.concat(parts, how="diagonal_relaxed")
+        if parts
+        else pl.DataFrame(schema={"session": pl.Date})
+    )
+    out = signals_dir(data_root, loaded, start, end)
+    out.mkdir(parents=True, exist_ok=True)
+    signals.write_parquet(out / "signals.parquet")
+    text = stats_report(signals, cands, entry, ghosts, timing)
+    (out / "stats.md").write_text(text + "\n", encoding="utf-8", newline="\n")
+    assert loaded.strategy is not None
+    manifest = {
+        "kind": "signals",
+        "strategy": {
+            "id": loaded.strategy.meta.id,
+            "version": loaded.strategy.meta.version,
+            "content_hash": loaded.content_hash,
+            "path": str(loaded.path),
+        },
+        "period": {"from": start.isoformat(), "to": end.isoformat()},
+        "periods_touched": list(use.touched),
+        "validation_unlocked": use.unlocks_validation,
+        "ghosts": ghosts,
+        "funnel_run": str(pass_a.out),
+        "feature_store": pass_a.store_key,
+        "data_quality_version": data_quality_version(),
+        "git_commit": git_commit(),
+        "rows": {"candidates": cands.height, "signals": signals.height},
+        "timing_s": {k: round(v, 1) for k, v in timing.items()},
+    }
+    (out / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+    )
+    return PassB(signals, cands, out, timing)
+
+
+def _table(df: pl.DataFrame) -> str:
+    with pl.Config(
+        tbl_rows=-1,
+        tbl_cols=-1,
+        tbl_width_chars=200,
+        tbl_hide_dataframe_shape=True,
+        tbl_hide_column_data_types=True,
+        float_precision=2,
+    ):
+        return str(df)
+
+
+def summary(signals: pl.DataFrame, cands: pl.DataFrame, kind: str) -> pl.DataFrame:
+    """Per year: candidates, candidates with a signal, signals, accepted, filled, flagged."""
+    c = cands.filter(pl.col("kind") == kind).with_columns(pl.col("session").dt.year().alias("year"))
+    per_c = c.group_by("year").agg(
+        pl.len().alias("candidats"), pl.col("session").n_unique().alias("séances")
+    )
+    if signals.height == 0 or "kind" not in signals.columns:
+        return per_c.sort("year")
+    s = signals.filter(pl.col("kind") == kind).with_columns(
+        pl.col("session").dt.year().alias("year")
+    )
+    first = (
+        s.group_by("session", "instrument_id")
+        .agg(pl.len())
+        .group_by(pl.col("session").dt.year().alias("year"))
+        .agg(pl.len().alias("avec signal"))
+    )
+    per_s = s.group_by("year").agg(
+        pl.len().alias("signaux"),
+        (pl.col("outcome") != REFUSED).sum().alias("acceptés"),
+        (pl.col("outcome") == FILLED).sum().alias("exécutés"),
+        (pl.col("outcome") == NOT_FILLED).sum().alias("non exécutés"),
+        (pl.col("flagged") & (pl.col("outcome") == FILLED)).sum().alias("exécutés marqués"),
+    )
+    return (
+        per_c.join(first, on="year", how="left")
+        .join(per_s, on="year", how="left")
+        .fill_null(0)
+        .sort("year")
+    )
+
+
+def filter_counts(signals: pl.DataFrame, entry: EntryPlan, kind: str) -> pl.DataFrame:
+    s = signals.filter(pl.col("kind") == kind) if "kind" in signals.columns else signals
+    rows: list[dict[str, object]] = []
+    for fid in entry.filter_ids:
+        col = f"f:{fid}"
+        if col not in s.columns:
+            continue
+        values = s.get_column(col)
+        rows.append(
+            {
+                "filtre": fid,
+                "VRAI": (values == "TRUE").sum(),
+                "FAUX": (values == "FALSE").sum(),
+                "INCONNU": (values == "UNKNOWN").sum(),
+                "seul refus": s.filter(pl.col("failed") == [fid]).height,
+            }
+        )
+    return pl.DataFrame(rows)
+
+
+def stats_report(
+    signals: pl.DataFrame,
+    cands: pl.DataFrame,
+    entry: EntryPlan,
+    ghosts: bool,
+    timing: dict[str, float],
+) -> str:
+    lines = [
+        "# Passe B (1) : signaux d'entrée",
+        "",
+        "Un signal = un nouveau franchissement du seuil dans la fenêtre d'entrée. Accepté : "
+        "tous les filtres d'entrée VRAIS ; exécuté : Open de la minute suivante dans la "
+        "limite (EXE-003). Marqué : seuil, barre du signal ou stop issus d'une barre corrigée "
+        "ou exemptée du filtre de bad ticks (D63).",
+        "",
+        "## Candidats ACTIONNABLES",
+        "",
+        _table(summary(signals, cands, ACTIONABLE)),
+        "",
+        "## Filtres d'entrée (signaux des ACTIONNABLES)",
+        "",
+        _table(filter_counts(signals, entry, ACTIONABLE)),
+    ]
+    if ghosts:
+        lines += [
+            "",
+            "## Fantômes (refusés par un seul critère de la passe A)",
+            "",
+            _table(summary(signals, cands, GHOST)),
+        ]
+        if signals.height and "kind" in signals.columns:
+            g = signals.filter((pl.col("kind") == GHOST) & (pl.col("outcome") == FILLED))
+            by = (
+                g.group_by("ghost_reason")
+                .agg(pl.len().alias("exécutés"))
+                .sort("exécutés", descending=True)
+            )
+            lines += ["", "Exécutés par critère manqué :", "", _table(by)]
+    lines += [
+        "",
+        "## Chronométrage",
+        "",
+        *[f"- {k} : {human_duration(v)}" for k, v in timing.items()],
+    ]
+    return "\n".join(lines)

@@ -39,7 +39,8 @@ import polars as pl
 from noam.core.calendar import TradingCalendar
 from noam.features import library as lib
 from noam.features.evaluate import evaluate, prepare
-from noam.features.expr.compiler import Program, compile_expression
+from noam.features.expr.compiler import INTRADAY_NAMES, Program, compile_expression
+from noam.features.expr.syntax import Binary, Call, Compare, Name, Node, Number, Unary, parse
 from noam.strategy.blocks import candidates as reg
 from noam.strategy.blocks import regime as rb
 from noam.strategy.registry import REGISTRY, Registry
@@ -51,6 +52,8 @@ from noam.strategy.schema import (
     RankStage,
     RegimeDisabled,
     RegimeRules,
+    StopAtrMultiple,
+    StopExpression,
     Strategy,
     UnionStage,
     UsEquities,
@@ -109,6 +112,7 @@ class FunnelPlan:
     steps: tuple[Step, ...]
     bonus: tuple[tuple[str, float], ...]  # (column, points), all filter stages
     levels: Mapping[str, str]  # level name -> column
+    entry_inputs: Mapping[str, str]  # daily name read at D-1 by the entry (D1.<name>) -> column
     programs: Mapping[str, Program]  # instrument programs, for the feature store
     direction: Literal["long", "short"]
     regime: RegimePlan
@@ -122,7 +126,7 @@ class FunnelPlan:
         """Columns read on the row of D-1 for a candidate of D."""
         out = [col for _, col in self.criteria] + [col for col, _ in self.bonus]
         out += [c for s in self.steps if isinstance(s, RankStep) for c, _ in s.keys]
-        out += list(self.levels.values())
+        out += list(self.levels.values()) + list(self.entry_inputs.values())
         return list(dict.fromkeys(c for c in out if c != TIE_BREAKER))
 
 
@@ -210,6 +214,9 @@ def compile_plan(strategy: Strategy) -> FunnelPlan:
         name: add(f"level:{name}", text, "daily", False)
         for name, text in strategy.funnel.levels.items()
     }
+    entry_inputs = {
+        name: add(f"d1:{name}", name, "daily", False) for name in entry_daily_names(strategy)
+    }
     return FunnelPlan(
         union_id=union.id,
         branches=branches,
@@ -219,10 +226,48 @@ def compile_plan(strategy: Strategy) -> FunnelPlan:
         steps=tuple(steps),
         bonus=tuple(bonus),
         levels=levels,
+        entry_inputs=entry_inputs,
         programs=programs,
         direction=strategy.meta.direction,
         regime=_regime_plan(strategy),
     )
+
+
+# Daily values the intraday runtime always reads at D-1: ATR_D1, ADR_D1, the RVOL
+# denominator (ENT-001, D37) and the liquidity tier of the slippage (D24).
+ENTRY_BUILTINS = ("ATR14", "ADR20", "AVGV_RTH50", "DVOL20")
+ATR_D1, ADR_D1, RVOL_BASE, LIQUIDITY = ENTRY_BUILTINS
+
+
+def _daily_names(node: Node) -> set[str]:
+    match node:
+        case Name(name=name):
+            return set() if name in INTRADAY_NAMES else {name}
+        case Call(args=args):
+            return set[str]().union(*(_daily_names(a) for a in args))
+        case Unary(operand=operand):
+            return _daily_names(operand)
+        case Binary(left=left, right=right):
+            return _daily_names(left) | _daily_names(right)
+        case Compare(operands=operands):
+            return set[str]().union(*(_daily_names(o) for o in operands))
+        case Number():
+            return set()
+
+
+def entry_daily_names(strategy: Strategy) -> list[str]:
+    """Daily names read at D-1 by the entry section (`ATR14` in a filter means its value
+    frozen at D-1), plus the built-in inputs of the intraday runtime."""
+    names: set[str] = set(ENTRY_BUILTINS)
+    texts = [c.when for c in strategy.entry.filters]
+    stop = strategy.entry.initial_stop
+    if isinstance(stop, StopExpression):
+        texts.append(stop.expression)
+    elif isinstance(stop, StopAtrMultiple):
+        names.add(stop.atr.strip().upper())
+    for text in texts:
+        names |= _daily_names(parse(text))
+    return sorted(names)
 
 
 def _tradable(universe: UsEquities) -> str | None:
@@ -645,6 +690,7 @@ def _final_columns(log: pl.DataFrame, plan: FunnelPlan) -> pl.DataFrame:
         "unknown",
         BONUS_COLUMN,
         *levels,
+        *[pl.col(col).alias(f"D1.{name}") for name, col in plan.entry_inputs.items()],
     )
 
 
