@@ -7,7 +7,9 @@ locale (`HttpNoamApi`, P1-14, ADR 0019).
 
 Le schéma `app/openapi.json` fait foi. Un test du backend (`tests/unit/api/test_contract.py`)
 valide toutes les fixtures contre les modèles de l'API. Toutes les ressources sont servies
-par l'API locale (ADR 0019 et 0020).
+par l'API locale (ADR 0019 et 0020), sauf le **diagnostic** (P1-18) : son contrat est
+**proposé** plus bas (ADR 0023) et ses calculs viendront après le premier verdict (P1-17).
+D'ici là, `HttpNoamApi` répond « pas encore servi » et seule l'API factice le montre.
 
 **Toutes les données sont d'illustration** : trades, equity et barres synthétiques, produits
 par `tool/generate_fixtures.dart` à partir de graines fixes. Ce ne sont ni des données de
@@ -56,6 +58,8 @@ uv run noam strategy schema -o ../app/assets/fixtures/api/strategy_schema.json
 | `GET /data/status` | `api/data/status.json` |
 | `POST /data/verify` | réponse simulée par l'API factice |
 | `GET /runs/compare?ids=` | calculé par l'API factice à partir de `api/runs/{id}.json` |
+| `GET /runs/{id}/diagnostic` (proposé) | `api/runs/{id}.diagnostic.json` (run 125 seulement) |
+| `POST /runs/{id}/diagnostic/variants` (proposé) | simulé par l'API factice (jobs simulés) |
 
 ## Contrat provisoire
 
@@ -152,3 +156,71 @@ deux échelles. Seul NVDA a un split (10:1, 10/06/2024), une correction
 `problems[]`, `checked_at` nul si jamais vérifié) et `quality[]` par année (`sessions`, `universe_per_session`, `minute_bars`,
 `bad_ticks_fixed`, `earnings_known`, `jumps_excluded`). `POST /data/verify` renvoie un
 `integrity` à jour. Chiffres d'illustration.
+
+## Diagnostic d'un run (proposé, P1-18, D65, ADR 0023)
+
+Contrat **proposé**, pas encore dans `openapi.json` : le backend le servira après P1-17, avec
+ses modèles Pydantic ; le test de contrat validera alors `api/runs/125.diagnostic.json`. Le
+fichier est généré à partir des trades du run 125 (pertes, MAE et MFE) ; les conditions, les
+trades fantômes et le voisinage sont des chiffres d'illustration cohérents avec son nombre de
+trades et son espérance.
+
+**`GET /runs/{id}/diagnostic`** : analyse de la partie **entraînement** du run seulement (D65).
+Les trades du test et de la validation ne sont jamais lus. 404 si le run n'existe pas ; 409 si
+le run n'est pas terminé (`succeeded`) ou ne touche pas l'entraînement.
+
+- `run_id`, `strategy` (comme dans le résumé d'un run), `period` (`from`, `to` : la partie
+  entraînement analysée), `trades`, `expectancy_r`.
+- `losses` : `trades` (nombre de pertes), `expectancy_r` (R moyen des pertes), `kinds[]` triés
+  par nombre décroissant : `key`, `label`, `trades`, `share` (part des pertes), `avg_r`. Les
+  types de perte sont fixés par le moteur à partir du motif de sortie (P1-10), sans recherche
+  libre : par exemple `failed_breakout`, `gap_below_stop`, `slow_bleed`, `partial_stops`,
+  `forced_exit` (HR-05), `breakeven`.
+- `excursions` : `threshold_r` (seuil de MFE mis en avant, 1 R), `points[]` un par trade :
+  `trade_id` (celui de `GET /runs/{id}/trades`), `mae_r` (pire point, ≤ 0), `mfe_r` (meilleur
+  point, ≥ 0), `result_r`.
+- `conditions` : `tested` (conditions simples testées), `permutations` (tirages du test par
+  permutation), `alpha`, `expected_by_chance` (conditions qui sembleraient significatives par
+  pur hasard), `items[]` :
+  - `id`, `label`, `explanation` (explication de trading écrite à l'avance dans le catalogue
+    des conditions, `null` si absente) ;
+  - `trades` (trades qui remplissent la condition), `expectancy_with_r`,
+    `expectancy_without_r`, `years_same_sign` et `years` (années de l'entraînement où l'effet
+    a le signe de l'ensemble), `p_value` ;
+  - `refused[]` : garde-fous de D65 non remplis, parmi `min_trades` (moins de 30 trades),
+    `same_sign_years` (moins de 4 années sur 5 de même signe), `explanation` (pas
+    d'explication écrite) ;
+  - `proposal_id` : la proposition qui en découle, `null` dès qu'un garde-fou manque.
+  - Une condition est **une seule** expression : jamais de combinaison.
+- `phantoms` : `kept` (`trades`, `expectancy_r` des trades retenus), `items[]` :
+  - `id` (critère ou hard rule), `label`, `kind` (`criterion | hard_rule`) ;
+  - `phantoms` (signaux écartés par ce seul critère ou cette seule hard rule, joués avec la
+    même entrée et la même gestion), `expectancy_r`, `delta_r` (par rapport aux retenus),
+    `years_same_sign`, `years` ;
+  - `reading` : `too_strict | useful | unclear | hard_rule_cost | hard_rule_protects` ;
+  - `refused[]` (mêmes clés, plus `hard_rule` : une hard rule est mesurée, **jamais**
+    assouplie, donc jamais proposée) et `proposal_id`.
+- `neighbourhood[]` : une grille par paire de paramètres déclarés dans `research.tunable`
+  (une seule grille à un axe s'il n'y en a qu'un ; liste vide s'il n'y en a aucun) :
+  - `axes[]` (1 ou 2) : `path` (emplacement dans le YAML, comme les messages du validateur),
+    `label`, `values[]` (libellés), `current` (indice du réglage actuel) ;
+  - `cells[]` : `index` (un indice par axe), `expectancy_r`, `trades`, `proposal_id` (seules
+    les cases à **un** cran d'écart sur **un** seul paramètre peuvent porter une proposition).
+  - Ces runs de voisinage portent sur l'entraînement : ils ne comptent pas comme essais.
+- `proposals[]` : `id`, `label`, `sources[]` (`conditions | phantoms | neighbourhood`),
+  `change` (`path`, `from`, `to` : une **seule** modification du fichier ; `from` nul pour un
+  ajout, `to` nul pour un retrait).
+- `trials` : `family` (`meta.family`, D72), `used`, `max` (`research.max_trials`).
+
+**`POST /runs/{id}/diagnostic/variants`**, corps `{"proposals": ["late_entry", ...]}` :
+
+- chaque proposition devient une stratégie de la **même famille** (nouvel identifiant
+  `<stratégie>_d<run>_<n>`, version initiale, README qui cite le run et la proposition),
+  avec sa seule modification ; les propositions ne se combinent jamais ;
+- puis un run sur l'entraînement et le test, qui **compte comme un essai** de la famille
+  (D62, D72) ;
+- réponse : `variants[]` (`proposal_id`, `strategy_id`, `run_id`, `job_id`, progression par
+  `WS /ws/jobs/{id}`) et `trials` après le lancement ;
+- refus : 404 pour une proposition inconnue ; 409 si la liste est vide ou si le lancement
+  dépasse `max_trials` (rien n'est créé) ; 422 si une proposition ne passe plus les
+  garde-fous.
