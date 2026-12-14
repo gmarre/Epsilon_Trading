@@ -171,7 +171,8 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
   - automate par trade (`engine/paths.py`) sur la section `management` et HR-05 ;
   - deux chemins par signal exécuté (trois stops et stop unique) ;
   - événements en % du restant dans `trade_paths.parquet`, une ligne par chemin dans `paths.parquet` (type de sortie, MAE/MFE en R, passage à libre, `late_1r` / `late_2r`, revues HR-05, marque D63) ;
-  - golden V03, V06, V09, V15 (avec TG-001 et TG-005), causalité et rejeu.
+  - golden V03, V06, V09, V15 (avec TG-001 et TG-005), causalité et rejeu ;
+  - run réel 2018–2022 (stratégie 0.3.0, fantômes compris) : passe B en 15 min 29 s, dont 11 s pour les chemins ; 2 137 trades exécutés parmi les actionnables et 4 236 fantômes, soit 6 373 chemins par disposition.
 - **Reporté** :
   - option `path_resolution: daily_with_minute_fallback`, sans gain ici : la partition minute de chaque séance est lue de toute façon pour les candidats ;
   - parallélisation par blocs de séances ;
