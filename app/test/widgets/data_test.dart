@@ -79,10 +79,10 @@ void main() {
     final mm20 = chart.overlays.first.values;
     final split = chart.bars.indexWhere((b) => b.time == DateTime.utc(2024, 6, 10));
     expect(mm20[split]! / mm20[split - 1]!, closeTo(0.1, 0.02));
-    expect(find.textContaining('High corrigé le 10/06/2024 : 195,95 → 21,01'), findsOneWidget);
+    expect(find.textContaining('High corrigé le 10/06/2024 : 195,95 reçu → 21,01'), findsOneWidget);
   });
 
-  testWidgets('raw prices show the bad tick, adjusted ones remove the split jump', (tester) async {
+  testWidgets('raw prices keep the split jump, adjusted ones remove it', (tester) async {
     await pumpApp(tester, location: '/data');
     double highOf(String day) => tester
         .widget<PriceChart>(find.byType(PriceChart))
@@ -90,17 +90,14 @@ void main() {
         .firstWhere((b) => b.time == DateTime.parse('${day}T00:00:00Z'))
         .high;
     expect(highOf('2024-06-10'), 21.01);
+    expect(highOf('2024-06-07'), greaterThan(100));
+    expect(find.textContaining('le split crée un saut'), findsOneWidget);
 
-    await tester.tap(find.text('À l\'échelle du jour'));
+    await tester.tap(find.text('Bruts (tels que cotés)'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bruts').last);
-    await tester.pumpAndSettle();
-    expect(highOf('2024-06-10'), 195.95);
-    expect(find.textContaining('High brut du 10/06/2024 affiché : 195,95'), findsOneWidget);
-
-    await tester.tap(find.text('Bruts'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Ajustés aujourd\'hui').last);
+    expect(find.text('Ajustés (continus)'), findsWidgets);
+    expect(find.text('À l\'échelle du jour'), findsNothing);
+    await tester.tap(find.text('Ajustés (continus)').last);
     await tester.pumpAndSettle();
     expect(highOf('2024-06-07'), lessThan(30));
     expect(find.textContaining('divisés par son ratio'), findsOneWidget);

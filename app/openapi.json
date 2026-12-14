@@ -1153,7 +1153,7 @@
           "instruments"
         ],
         "summary": "Get Bars",
-        "description": "Bars at the scale of their session by default (as traded, D63 corrections applied\nand marked), split-adjusted to today (`adjusted`, ADR 0009) or as received (`raw`).",
+        "description": "Bars as traded by default, each at the scale of its session (`session`, D63\ncorrections applied and marked), or split-adjusted to today (`adjusted`, ADR 0009).",
         "operationId": "get_bars",
         "parameters": [
           {
@@ -1187,8 +1187,7 @@
             "schema": {
               "enum": [
                 "session",
-                "adjusted",
-                "raw"
+                "adjusted"
               ],
               "type": "string",
               "default": "session",

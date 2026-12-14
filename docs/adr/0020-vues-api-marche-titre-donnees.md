@@ -44,14 +44,14 @@ Contraintes :
 6. **Barres d'un titre.**
    - Daily : les lignes du magasin de features (rangées par instrument, environ 9 Mo par seau), sinon `base/daily_adj`.
      - `adjusted` : prix ajustés aux splits.
-     - `session` et `raw` : prix ajustés divisés par F. Les deux échelles donnent les mêmes barres daily, puisque la correction de plage D63 est déjà dans `daily_raw` et que les valeurs d'avant ne sont pas gardées.
+     - `session` (« Bruts, tels que cotés ») : prix ajustés divisés par F (la correction de plage D63 est déjà dans `daily_raw`).
      - Une séance qui contient une minute corrigée est marquée `corrected`.
    - Intraday :
      - par fenêtre (`from`, 5 séances en 5 min, 1 en 1 min, 20 au plus) ;
      - `session` : `read_clean_minute` (corrections appliquées, barres écartées retirées, barre corrigée marquée) ;
-     - `raw` : la base telle que reçue ;
      - `adjusted` : divisé par le produit des splits validés postérieurs.
      - La barre de l'enchère de clôture est exclue.
+   - Deux échelles seulement : une barre n'a qu'une valeur brute, celle de sa séance. L'option « brut avant correction » a été retirée (révision du 14/12) : la valeur reçue reste dans `corrections[]` de la fiche.
 7. **État des données.**
    - Comptes tirés des pieds de page Parquet et des listings, jamais d'une lecture complète.
    - Les lignes de chaque partition minute sont gardées dans `DATA_ROOT/tmp/api/minute_footers.json` (régénérable, hors `raw/`) : un redémarrage ne relit que les partitions nouvelles.

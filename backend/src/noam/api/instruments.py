@@ -2,13 +2,14 @@
 
 Prices come from the base, never recomputed:
 
-- daily `adjusted`: `base/daily_adj` (split-adjusted to the scale of the last session,
-  ADR 0009); `session`: the same rows put back at the scale of their session
-  (x close_raw / close); `raw`: `base/daily_raw` by symbol (the range fix of D63 is already in
-  it: `high_fixed` / `low_fixed` mark the bars);
-- intraday `session`: `base/minute` with the corrections of D63 applied (`read_clean_minute`),
-  each bar marked `corrected`; `raw`: as received; `adjusted`: session prices divided by the
-  product of the later validated splits.
+- `session` (shown as raw, as traded): each bar at the scale of its session. Daily: the
+  adjusted rows put back at that scale (x close_raw / close); the range fix of D63 is already
+  in the daily base. Intraday: `base/minute` with the corrections of D63 applied
+  (`read_clean_minute`), each corrected bar marked `corrected`. A bar has a single raw value:
+  there is no separate scale for the values before the corrections, listed in the card.
+- `adjusted` (continuous): daily from `base/daily_adj` (split-adjusted to the scale of the last
+  session, ADR 0009); intraday: session prices divided by the product of the later validated
+  splits.
 
 Intraday bars come by window (`from`, a few sessions): ten years of minutes do not fit a
 response.
@@ -27,13 +28,13 @@ import polars as pl
 
 from noam.api.market import MarketNotFound, MarketViews
 from noam.core.calendar import TradingCalendar
-from noam.data.base.minute import minute_partition, read_minute_bars
+from noam.data.base.minute import minute_partition
 from noam.data.base.quality import corrections_partition, read_clean_minute, read_corrections
 from noam.data.reference.build import daily_adj_partition, reference_dir, universe_partition
 from noam.features.store import bucket_of
 
 Timeframe = Literal["1d", "5m", "1m"]
-Prices = Literal["session", "adjusted", "raw"]
+Prices = Literal["session", "adjusted"]
 
 SEARCH_LIMIT = 30
 WINDOW_SESSIONS: dict[str, int] = {"5m": 5, "1m": 1}
@@ -436,8 +437,7 @@ class InstrumentViews:
         fixed = {c["date"] for c in self._corrections(instrument_id, first, last)}
         if prices != "adjusted":
             # each session at its own scale. The range fix of D63 is already in the daily
-            # base (the values before it are not kept): raw and session daily bars are the
-            # same; a session with a corrected minute bar is marked.
+            # base; a session with a corrected minute bar is marked.
             f = pl.col("factor")
             rows = rows.with_columns(
                 *[(pl.col(c) / f).alias(c) for c in ("open", "high", "low", "close")],
@@ -484,16 +484,9 @@ class InstrumentViews:
             ticker = self._ticker_at(instrument_id, day)
             if ticker is None or not minute_partition(self.data_root, day).is_file():
                 continue
-            if prices == "raw":
-                bars = read_minute_bars(self.data_root, day, [ticker]).with_columns(
-                    pl.lit(False).alias("corrected")
-                )
-            else:
-                if day.year not in corrections:
-                    corrections[day.year] = read_corrections(self.data_root, day.year)
-                bars = read_clean_minute(
-                    self.data_root, day, corrections[day.year], tickers=[ticker]
-                )
+            if day.year not in corrections:
+                corrections[day.year] = read_corrections(self.data_root, day.year)
+            bars = read_clean_minute(self.data_root, day, corrections[day.year], tickers=[ticker])
             if "is_close_bar" in bars.columns:
                 bars = bars.filter(~pl.col("is_close_bar").fill_null(False))
             bars = bars.sort("ts").select(

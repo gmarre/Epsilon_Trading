@@ -133,11 +133,15 @@ première séance à la nouvelle échelle, `ratio` `10:1`), `earnings[]` (`date`
 temps : `from`, `to`) et `funnel[]` (`from`, `to`, `level` : `universe`, `watchlist`,
 `actionable`).
 
-**Échelles de prix** (`prices=` des barres) : `session` par défaut, corrections appliquées et
-chaque séance à son échelle (exécution, ADR 0006) ; `adjusted`, ajustés des splits à l'échelle
-de la dernière séance, volumes multipliés (indicateurs, ADR 0009) ; `raw`, valeurs reçues avant
-corrections. Les fichiers marqués `"prices": "raw"` gardent les valeurs brutes : l'API factice
-en dérive les deux autres échelles. Seul NVDA a un split (10:1, 10/06/2024), une correction
+**Échelles de prix** (`prices=` des barres), deux choix :
+- `session` par défaut, « Bruts (tels que cotés) » : chaque séance à son échelle, corrections
+  D63 appliquées et barres corrigées marquées `corrected` (exécution, ADR 0006) ; la valeur reçue
+  avant correction se lit dans `corrections[]` de la fiche ;
+- `adjusted`, « Ajustés (continus) » : ajustés des splits à l'échelle de la dernière séance,
+  volumes multipliés (indicateurs, ADR 0009).
+
+Les fichiers marqués `"prices": "raw"` gardent les valeurs reçues : l'API factice en dérive les
+deux échelles. Seul NVDA a un split (10:1, 10/06/2024), une correction
 (High du 10/06/2024) et des barres 5 min et 1 min. Les barres intraday viennent par fenêtre
 (`from`, `sessions` : 5 séances en 5 min, 1 en 1 min par défaut) ; chaque barre porte
 `corrected` quand une correction D63 la touche.

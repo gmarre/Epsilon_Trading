@@ -680,8 +680,8 @@ def get_bars(
         description="Intraday : séances de la fenêtre (5 m : 5, 1 m : 1).",
     ),
 ) -> dict[str, Any]:
-    """Bars at the scale of their session by default (as traded, D63 corrections applied
-    and marked), split-adjusted to today (`adjusted`, ADR 0009) or as received (`raw`)."""
+    """Bars as traded by default, each at the scale of its session (`session`, D63
+    corrections applied and marked), or split-adjusted to today (`adjusted`, ADR 0009)."""
     try:
         return _services(request).instruments.bars(instrument_id, tf, prices, from_, sessions)
     except InstrumentNotFound as exc:

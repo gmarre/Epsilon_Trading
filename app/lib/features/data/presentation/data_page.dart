@@ -24,9 +24,9 @@ const dailyWindow = 126;
 
 /// State of DATA_ROOT, an instrument as the base holds it, and quality by year (`/data`).
 ///
-/// Mock-up: `docs/design/Donnees.dc.html`. The prices can be read at the scale of each
-/// session (what the engine executes on), adjusted to today (what the indicators use)
-/// or raw, before the corrections of the data.
+/// Mock-up: `docs/design/Donnees.dc.html`. The prices are read raw, as traded at the scale
+/// of each session (what the engine executes on, corrections of the data marked), or
+/// adjusted and continuous (what the indicators use).
 class DataPage extends ConsumerStatefulWidget {
   const DataPage({super.key, this.instrumentId});
 
@@ -455,11 +455,8 @@ class _ExplorerState extends ConsumerState<_Explorer> {
     final notes = [
       if (_corrections)
         for (final k in corrections)
-          _prices == PriceScale.raw
-              ? '${k.fieldLabel} brut du ${Fr.date(k.date)} affiché : ${Fr.price(k.raw)} '
-                    '(corrigé : ${Fr.price(k.corrected)}, ${k.reason}).'
-              : '${k.fieldLabel} corrigé le ${Fr.date(k.date)} : ${Fr.price(k.raw)} → '
-                    '${Fr.price(k.corrected)} (${k.reason}).',
+          '${k.fieldLabel} corrigé le ${Fr.date(k.date)} : ${Fr.price(k.raw)} reçu → '
+              '${Fr.price(k.corrected)} (${k.reason}).',
       if (_prices == PriceScale.adjusted && d.splits.any((s) => inside(s.date))) 'Prix d\'avant le split divisés par son ratio, volumes multipliés : lecture des indicateurs.',
       if (_prices == PriceScale.session && d.splits.any((s) => inside(s.date)))
         'Chaque séance à son échelle : le split crée un saut, comme sur le marché.',

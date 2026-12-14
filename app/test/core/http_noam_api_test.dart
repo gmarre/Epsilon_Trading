@@ -175,11 +175,11 @@ void main() {
     final bars = await api.getBars(
       'tkr:NVDA:2018-01-31',
       tf: Timeframe.m5,
-      prices: PriceScale.raw,
+      prices: PriceScale.adjusted,
       from: DateTime.utc(2024, 9, 23),
     );
     expect(bars.bars, isNotEmpty);
-    expect(seen.last.url.queryParameters, {'tf': '5m', 'prices': 'raw', 'from': '2024-09-23'});
+    expect(seen.last.url.queryParameters, {'tf': '5m', 'prices': 'adjusted', 'from': '2024-09-23'});
     await api.getBars('tkr:NVDA:2018-01-31', tf: Timeframe.d1, from: DateTime.utc(2024, 9, 23));
     expect(seen.last.url.queryParameters, {'tf': '1d', 'prices': 'session'}); // whole history
     expect((await api.getDataStatus()).sessions, 2500);

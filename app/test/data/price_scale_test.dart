@@ -13,9 +13,11 @@ void main() {
     return s.bars.firstWhere((b) => b.time == DateTime.parse('${day}T00:00:00Z'));
   }
 
-  test('raw keeps the bad tick, the session scale corrects it', () async {
-    expect((await bar(PriceScale.raw, '2024-06-10')).high, 195.95);
-    expect((await bar(PriceScale.session, '2024-06-10')).high, 21.01);
+  test('two scales only: raw as traded (corrected and marked) and adjusted', () async {
+    expect(PriceScale.values.map((p) => p.label), ['Bruts (tels que cotés)', 'Ajustés (continus)']);
+    final fixed = await bar(PriceScale.session, '2024-06-10');
+    expect(fixed.high, 21.01);
+    expect(fixed.corrected, isTrue);
   });
 
   test('adjusted divides the bars before the 10:1 split and multiplies their volume', () async {

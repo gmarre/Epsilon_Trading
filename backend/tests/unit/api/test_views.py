@@ -379,9 +379,8 @@ def test_intraday_bars_by_window_with_the_corrections_marked(client: TestClient)
     assert bad["corrected"] is True
     assert bad["high"] == 50.1
     assert all(not b["time"].endswith("T14:40:00Z") for b in one["bars"])  # dropped bar
-    raw = client.get(url, params={"tf": "1m", "prices": "raw"}).json()
-    raw_bad = next(b for b in raw["bars"] if b["time"].endswith("T14:35:00Z"))
-    assert raw_bad["high"] == 99.0
+    # one raw scale only: the value before the correction is in the card (99.0)
+    assert client.get(url, params={"tf": "1m", "prices": "raw"}).status_code == 422
     five = client.get(
         url, params={"tf": "5m", "from": MINUTE_DAYS[0].isoformat(), "sessions": 2}
     ).json()

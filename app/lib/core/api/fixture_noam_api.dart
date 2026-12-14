@@ -92,7 +92,7 @@ class FixtureNoamApi implements NoamApi {
     final series = BarSeries.fromJson(json);
     // Files marked `raw` keep the vendor values: the scales are derived here, as the
     // backend does from daily_raw, the corrections (D63) and the splits (ADR 0009).
-    if (json['prices'] != 'raw' || prices == PriceScale.raw) return series;
+    if (json['prices'] != 'raw') return series;
     final detail = await getInstrument(instrumentId);
     return BarSeries(
       instrumentId: series.instrumentId,
@@ -120,6 +120,7 @@ class FixtureNoamApi implements NoamApi {
         low: c.field == 'low' ? c.corrected : b.low,
         close: c.field == 'close' ? c.corrected : b.close,
         volume: c.field == 'volume' ? c.corrected.round() : b.volume,
+        corrected: true, // marked, as the backend does (D63)
       );
     }
     return b;
@@ -134,6 +135,7 @@ class FixtureNoamApi implements NoamApi {
           low: _cents(b.low / divisor),
           close: _cents(b.close / divisor),
           volume: (b.volume * divisor).round(),
+          corrected: b.corrected,
         );
 
   static double _cents(double v) => (v * 100).roundToDouble() / 100;

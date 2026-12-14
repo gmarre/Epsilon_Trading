@@ -1140,15 +1140,15 @@ String _isoDate(DateTime d) => d.toIso8601String().substring(0, 10);
 // --- Données (`/data`) ---------------------------------------------------------------
 
 /// Scale of the prices of a bar series (`GET /instruments/{id}/bars?prices=`).
+///
+/// A bar has a single raw value: as traded, at the scale of its session. The values
+/// before the corrections of the data (D63) are listed in the instrument's card.
 enum PriceScale {
-  /// As traded, corrections applied: each session at its own scale (execution, ADR 0006).
-  session('session', 'À l\'échelle du jour'),
+  /// As traded, each session at its own scale, corrections applied and marked (ADR 0006).
+  session('session', 'Bruts (tels que cotés)'),
 
-  /// Split-adjusted to the scale of the last session (`daily_adj`, ADR 0009).
-  adjusted('adjusted', 'Ajustés aujourd\'hui'),
-
-  /// As received, before the corrections of the data (D63).
-  raw('raw', 'Bruts');
+  /// Split-adjusted to the scale of the last session, continuous (`daily_adj`, ADR 0009).
+  adjusted('adjusted', 'Ajustés (continus)');
 
   const PriceScale(this.wire, this.label);
   final String wire;
