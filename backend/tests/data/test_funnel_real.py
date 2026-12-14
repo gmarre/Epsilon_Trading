@@ -1,6 +1,7 @@
-"""P1-08 acceptance on the real data: pass A from the Noam YAML gives the P1-06 cascade, in
-less than two minutes over 2018-2024 (run `noam features build` and `noam funnel --strategy
-noam_breakout_long ...` first: both feature stores must exist)."""
+"""P1-08 acceptance on the real data: pass A from Noam's rules as written (V0, D70) gives the
+P1-06 cascade, in less than two minutes over 2018-2024 (run `noam features build` and
+`noam funnel --strategy strategies/_drafts/noam_breakout_long_v0 ...` first: both feature
+stores must exist). The reference YAML is V2 since D70: its base differs from P1-06."""
 
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ START, END = date(2018, 1, 2), date(2024, 12, 31)  # train and test (D62)
 
 def test_pass_a_gives_the_p1_06_cascade_in_less_than_two_minutes() -> None:
     root = get_settings().data_root
-    loaded = load_strategy(strategy_folder("noam_breakout_long"))
+    loaded = load_strategy(strategy_folder("_drafts/noam_breakout_long_v0"))
     assert loaded.ok and loaded.strategy is not None
     plan = compile_plan(loaded.strategy)
     new_store = strategy_store(root, plan)
