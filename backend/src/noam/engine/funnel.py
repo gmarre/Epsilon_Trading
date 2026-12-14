@@ -127,7 +127,8 @@ class FunnelPlan:
         out = [col for _, col in self.criteria] + [col for col, _ in self.bonus]
         out += [c for s in self.steps if isinstance(s, RankStep) for c, _ in s.keys]
         out += list(self.levels.values()) + list(self.entry_inputs.values())
-        return list(dict.fromkeys(c for c in out if c != TIE_BREAKER))
+        # TIE_BREAKER is a key of the log; BONUS_COLUMN is computed later by `_statuses`
+        return list(dict.fromkeys(c for c in out if c not in (TIE_BREAKER, BONUS_COLUMN)))
 
 
 def _number(value: float) -> str:

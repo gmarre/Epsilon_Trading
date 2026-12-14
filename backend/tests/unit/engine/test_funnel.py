@@ -337,6 +337,20 @@ def test_truncation_stops_the_rows_beyond_max_size(daily: pl.DataFrame, strategy
     assert (cut.get_column("rank") > 1).all()
 
 
+def test_a_rank_on_bonus_puts_the_bonus_rows_first(daily: pl.DataFrame, strategy: Strategy) -> None:
+    document = strategy.model_dump(mode="json", by_alias=True)
+    base = next(s for s in document["funnel"]["stages"] if s["id"] == "base")
+    base["bonus"] = [{"when": "C > 0"}]  # one point for every row: the order stays total
+    document["funnel"]["stages"][-1]["by"] = ["-BONUS", "-MOM_RATING", "instrument_id"]
+    plan = compile_plan(Strategy.model_validate(document))
+    assert "bonus" not in plan.row_columns  # computed by pass A, never read on D-1
+    refs = references()
+    log = run_funnel(evaluated(daily, plan, refs), refs, CAL, plan, start=START, end=END).log
+    assert log.height > 0
+    ranked = log.filter(pl.col("rank").is_not_null())
+    assert (ranked.get_column("bonus") == 1.0).all()
+
+
 # --- causality and replay -----------------------------------------------------------------
 
 
