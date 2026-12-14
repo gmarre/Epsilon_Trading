@@ -18,6 +18,7 @@ from noam.api.strategy_files import (
 from noam.settings import REPO_ROOT
 
 NOAM = "noam_breakout_long"
+VERSION = str(read_strategy(REPO_ROOT / "strategies", NOAM).meta["version"])  # reference file
 
 
 @pytest.fixture
@@ -33,7 +34,7 @@ def _changed_lines(a: str, b: str) -> list[tuple[str, str]]:
 def test_an_unchanged_document_gives_the_same_bytes(root: Path) -> None:
     f = read_strategy(root, NOAM)
     edited = apply_document(f, json_document(f.document))
-    assert edited.text == f.text and not edited.changed and edited.version == "0.1.0"
+    assert edited.text == f.text and not edited.changed and edited.version == VERSION
 
 
 def test_a_shorthand_stays_a_shorthand(root: Path) -> None:
@@ -69,7 +70,7 @@ def test_a_date_left_alone_is_not_quoted(root: Path) -> None:
     edited = apply_document(f, doc)
     lines = _changed_lines(f.text, edited.text)
     assert lines[-1][1].strip().startswith("train:") and "to: 2022-06-30" in lines[-1][1]
-    assert edited.version == "0.2.0"
+    assert edited.version == next_minor(VERSION)
 
 
 def test_an_edited_version_is_kept(root: Path) -> None:

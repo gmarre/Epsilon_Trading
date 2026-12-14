@@ -13,7 +13,7 @@ meta:
   id: noam_breakout_long_v3
   family: noam_breakout_long         # D72 : V0 à V3 dans la même famille, un seul compteur d'essais
   name: "NOAM — Breakout momentum long, variante V3"
-  version: 0.1.0
+  version: 0.2.0
   status: draft
   direction: long
   scope: multi
@@ -139,13 +139,30 @@ risk:                                # PROVISOIRE (P1-11)
   sizing: { type: risk_pct_equity, base_pct: 1.0, apply_regime_multiplier: true, cap_pct: 2.5 }
   drawdown_ladder: { enabled: false }
   exceptional_permission: { enabled: false }
-  tranches: { stops: [1.0], min_qty_for_tranches: 1 }
+  tranches: { stops: [0.3333, 0.6667, 1.0], min_qty_for_tranches: 3 }   # MM-006 : E − D/3, E − 2D/3, E − D ; stop unique sous 3 actions
   portfolio_caps: { gross_exposure_pct: 100, symbol_exposure_pct: 20, aggregate_stop_risk_pct: 3 }
 
-management:                          # PROVISOIRE (P1-10)
+management:                          # P1-10 : TG-002 à TG-006 (D71, D73)
   rules:
-    - { type: move_stops_to_be, at_R: 2 }
-    - { type: exit_on_close_condition, expression: "C < AVGC20", execute: next_open }
+    # TG-002 (D73) : à 1R, les stops encore actifs des tranches 1 et 2 par construction au BE ;
+    # le stop final reste jusqu'à 2R. Stop unique : rien à 1R. J1 à J3 seulement (D71).
+    - { type: move_stops_to_be, at_R: 1, tranches: [1, 2], select: by_design, layouts: [tranches], to_day: 3 }
+    - { type: move_stops_to_be, at_R: 2, to_day: 3 }
+    # TG-003 : 30 % du restant une seule fois à E + 3R (limite posée, dépassée d'un tick, D71)
+    - { type: partial_at_R, at_R: 3, pct_of_remaining: 30, once: true, through_ticks: 1 }
+    # TG-004 : réexamen J4 sur la clôture de 09:34, actions à l'Open de 09:35 (D71) ;
+    # stops au BE au-dessus du prix : sortie immédiate (EXE-001, « J4 temps »)
+    - type: review_on_day
+      day: 4
+      at_minute: 5
+      actions:
+        - { when: "NOT STOPPED AND GAIN_R < 3", partial_pct: 30, stops_to_be: true }
+        - { when: "STOPPED AND GAIN_R < 0" }                  # partiellement stoppé, perdant : stops conservés
+        - { when: "STOPPED AND GAIN_R >= 0", stops_to_be: true }
+    # TG-005 : paliers EXT50 = 8, 9, 10, 11 à partir de J4 (DEC 01 : AVGC50 et ATR14 de D−1)
+    - { type: partial_at_extension, levels: [8, 9, 10, 11], pct_of_remaining: 30, average: AVGC50, atr: ATR14, from_day: 4, through_ticks: 1 }
+    # TG-006 : clôture sous la MM20 à partir de J4, sortie de tout le détenu à l'Open suivant (D71)
+    - { type: exit_on_close_condition, expression: "C < AVGC20", execute: next_open, from_day: 4 }
 
 account_rules:
   enabled: false

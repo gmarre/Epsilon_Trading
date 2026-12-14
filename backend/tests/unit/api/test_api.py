@@ -18,12 +18,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from noam.api.app import ApiConfig, create_app
+from noam.api.strategy_files import next_minor, read_strategy
 from noam.api.worker import Cancelled, Outcome, Progress, Worker
 from noam.core.clock import FixedClock
 from noam.research.registry import PreparedRun, RunRecord, default_db_url
 from noam.settings import REPO_ROOT
 
 NOAM = "noam_breakout_long"
+VERSION = str(read_strategy(REPO_ROOT / "strategies", NOAM).meta["version"])  # reference file
+NEXT = next_minor(VERSION)
 CLOCK = FixedClock(datetime(2026, 12, 14, 10, 0, tzinfo=UTC))
 ORIGIN = "http://localhost:53000"
 
@@ -285,7 +288,7 @@ def test_saving_keeps_the_comments_and_bumps_the_version(
     body = _edit(client, lambda d: d["universe"].update(price_min=7))
 
     check = client.post(f"/strategies/{NOAM}/validate", json=body).json()
-    assert check["ok"] and check["changed"] and check["version"] == "0.2.0"
+    assert check["ok"] and check["changed"] and check["version"] == NEXT
     assert path.read_text(encoding="utf-8") == before  # validate writes nothing
 
     r = client.put(f"/strategies/{NOAM}", json=body)
@@ -297,13 +300,13 @@ def test_saving_keeps_the_comments_and_bumps_the_version(
     ]
     # only the edited value and the version change; comments and layout stay
     assert len(changed) == 2
-    assert changed[0] == ("  version: 0.1.0", "  version: 0.2.0")
+    assert changed[0] == (f"  version: {VERSION}", f"  version: {NEXT}")
     assert changed[1][1].startswith("  price_min: 7 ") and "# MAR-002" in changed[1][1]
     saved = r.json()["strategy"]
-    assert saved["version"] == "0.2.0" and saved["yaml"] == after
+    assert saved["version"] == NEXT and saved["yaml"] == after
     download = client.get(f"/strategies/{NOAM}/file")
     assert download.text == after
-    assert "0.2.0" in download.headers["content-disposition"]
+    assert NEXT in download.headers["content-disposition"]
 
 
 def test_a_save_on_a_stale_file_is_refused(client: TestClient) -> None:

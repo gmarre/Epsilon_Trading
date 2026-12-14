@@ -24,6 +24,7 @@ from pydantic import ValidationError
 from noam.features.expr import ExpressionError, compile_expression
 from noam.features.expr.compiler import Kind, Space
 from noam.features.expr.syntax import Binary, Call, Compare, Name, Node, Number, Unary, parse
+from noam.strategy.blocks.management import ConditionError, check_condition
 from noam.strategy.blocks.orders import BandError, check_band
 from noam.strategy.hard_rules import HardRules, check_account_rules, load_hard_rules
 from noam.strategy.registry import MODELS
@@ -267,9 +268,16 @@ def _expressions(s: Strategy, issues: list[Issue]) -> None:
             _compile(issues, f"{where}.expression", rule.expression, "daily", "bool")
         elif rule.type == "trailing_atr":
             _compile(issues, f"{where}.atr", rule.atr, "daily", "num")
+        elif rule.type == "partial_at_extension":
+            _compile(issues, f"{where}.average", rule.average, "daily", "num")
+            _compile(issues, f"{where}.atr", rule.atr, "daily", "num")
         elif rule.type == "review_on_day":
             for k, action in enumerate(rule.actions):
-                _compile(issues, f"{where}.actions[{k}].when", action.when, "intraday", "bool")
+                try:
+                    check_condition(action.when)
+                except (ConditionError, ExpressionError) as exc:
+                    message = exc.message if isinstance(exc, ExpressionError) else str(exc)
+                    issues.append(Issue("error", f"{where}.actions[{k}].when", message))
     band = s.execution.entry_order.band
     if band is not None:
         try:
@@ -308,6 +316,14 @@ def _direction(s: Strategy, issues: list[Issue]) -> None:
             )
         )
     for i, rule in enumerate(s.management.rules):
+        if rule.type == "partial_at_extension" and short:
+            issues.append(
+                Issue(
+                    "error",
+                    f"management.rules[{i}]",
+                    "partial_at_extension (EXT50, DEC 01) n'est défini que pour un long",
+                )
+            )
         if rule.type == "trailing_atr":
             expected = "lowest_low_since_entry" if short else "highest_high_since_entry"
             if rule.reference != expected:
@@ -358,6 +374,18 @@ def _references(s: Strategy, issues: list[Issue]) -> None:
                 f"niveau « {stop.level} » absent de funnel.levels",
             )
         )
+    n_stops = len(s.risk.tranches.stops)
+    for i, rule in enumerate(s.management.rules):
+        if rule.type == "move_stops_to_be" and rule.tranches is not None:
+            beyond = [t for t in rule.tranches if t > n_stops]
+            if beyond:
+                issues.append(
+                    Issue(
+                        "error",
+                        f"management.rules[{i}].tranches",
+                        f"tranche {beyond[0]} absente de risk.tranches ({n_stops} stops)",
+                    )
+                )
     seen: list[str] = []
     for i, rule in enumerate(s.management.rules):
         if rule.type == "move_stops_to_be" and rule.after is not None and rule.after not in seen:
@@ -483,7 +511,13 @@ def _all_daily_expressions(s: Strategy) -> list[str]:
                 if t.strip().removeprefix("-") not in (TIE_BREAKER, BONUS)
             ]
     out += list(s.funnel.levels.values())
-    out += [r.expression for r in s.management.rules if r.type == "exit_on_close_condition"]
+    for r in s.management.rules:
+        if r.type == "exit_on_close_condition":
+            out.append(r.expression)
+        elif r.type == "partial_at_extension":
+            out += [r.average, r.atr]
+        elif r.type == "trailing_atr":
+            out.append(r.atr)
     return out
 
 

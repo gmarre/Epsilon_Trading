@@ -507,16 +507,39 @@ class ExceptionalPermission(Model):
 
 
 class Tranches(Model):
+    """MM-006: one stop per tranche at E - f x D (f in `stops`, D = E - final stop), equal
+    quantities floor(Q / n) and the remainder on the final stop; under `min_qty_for_tranches`
+    shares, a single final stop. A value within 5e-4 of a simple fraction (1/3, 2/3...) is
+    read as that fraction, so that 0.3333 x 3.00 gives 1.00."""
+
     stops: list[Annotated[float, Field(gt=0, le=1)]] = Field(min_length=1)
     min_qty_for_tranches: int = Field(ge=1)
 
+    @field_validator("stops")
+    @classmethod
+    def _simple_fractions(cls, values: list[float]) -> list[float]:
+        return [_snap_fraction(v) for v in values]
+
     @model_validator(mode="after")
-    def _cumulative_shares(self) -> Self:
+    def _increasing(self) -> Self:
         if any(b <= a for a, b in zip(self.stops, self.stops[1:], strict=False)):
-            raise ValueError("tranches.stops : parts cumulées strictement croissantes")
+            raise ValueError("tranches.stops : fractions de D strictement croissantes")
         if abs(self.stops[-1] - 1.0) > 1e-9:
-            raise ValueError("tranches.stops : la dernière part cumulée doit valoir 1.0")
+            raise ValueError("tranches.stops : la dernière fraction (stop final) doit valoir 1.0")
+        if len(self.stops) > 1 and self.min_qty_for_tranches < len(self.stops):
+            raise ValueError(
+                "tranches.min_qty_for_tranches : au moins une action par tranche "
+                f"({len(self.stops)} tranches)"
+            )
         return self
+
+
+def _snap_fraction(value: float) -> float:
+    for q in range(2, 13):
+        p = round(value * q)
+        if abs(value - p / q) < 5e-4:
+            return p / q
+    return value
 
 
 class PortfolioCaps(Model):
@@ -536,57 +559,119 @@ class Risk(Model):
 # --- 6. management ------------------------------------------------------------------------
 
 Execute = Literal["next_open", "close"]
+Layout = Literal["tranches", "single"]
+LAYOUTS: tuple[Layout, ...] = ("tranches", "single")
 
 
-class MoveStopsToBe(Model):
+class _Days(Model):
+    """Sessions of the trade where a rule applies: J1 is the session of the entry fill."""
+
+    from_day: int = Field(default=1, ge=1)
+    to_day: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def _ordered_days(self) -> Self:
+        if self.to_day is not None and self.to_day < self.from_day:
+            raise ValueError("to_day doit être >= from_day")
+        return self
+
+
+class MoveStopsToBe(_Days):
+    """TG-002: stops raised to break-even (BE = entry price) once the high touches
+    E + at_R x R_prix, or right after the first execution of an earlier rule (`after`).
+
+    `tranches` (numbers from 1, the closest stop first; all when omitted) names the stops
+    moved: by construction (`select: by_design`, D73: those still active among them), or the
+    `len(tranches)` highest stops still active (`nearest_active`). `layouts`: tranche layout
+    (several stops) and/or single stop. A stop is never lowered. The move takes effect from
+    the next bar."""
+
     type: Literal["move_stops_to_be"]
     at_R: float | None = Field(default=None, gt=0)
     after: str | None = None  # type of an earlier rule
-    tranches: list[int] | None = None
+    tranches: list[Annotated[int, Field(ge=1)]] | None = None
+    select: Literal["by_design", "nearest_active"] = "by_design"
+    layouts: list[Layout] = Field(default_factory=lambda: list(LAYOUTS), min_length=1)
 
     @model_validator(mode="after")
     def _one_trigger(self) -> Self:
         if (self.at_R is None) == (self.after is None):
             raise ValueError("move_stops_to_be : renseigner exactement un de at_R ou after")
+        if self.tranches is not None and len(set(self.tranches)) != len(self.tranches):
+            raise ValueError("move_stops_to_be.tranches : numéros en double")
+        if self.select == "nearest_active" and self.tranches is None:
+            raise ValueError("move_stops_to_be : nearest_active demande tranches")
         return self
 
 
-class PartialAtR(Model):
+class PartialAtR(_Days):
+    """TG-003: limit sell of `pct_of_remaining` % at E + at_R x R_prix, posted in advance.
+    Filled at the level when the high of a minute exceeds it by `through_ticks` ticks, or at
+    the Open when the minute opens that far above it (D71)."""
+
     type: Literal["partial_at_R"]
     at_R: float = Field(gt=0)
     pct_of_remaining: Pct
     once: bool = True
+    through_ticks: int = Field(default=1, ge=0)
 
 
 class ReviewAction(Model):
+    """First action of the list whose `when` is TRUE runs. Names: GAIN_R (gain of the last
+    price over the entry, in R_prix), GAIN_PCT (in %), STOPPED (a stop of the trade was
+    executed), DAY. An action without effect keeps the trade as it is."""
+
     when: Expression
-    action: Literal["exit", "partial", "move_stops_to_be", "hold"]
-    pct_of_remaining: Pct | None = None
+    partial_pct: Pct | None = None  # sell this % of the remaining shares
+    stops_to_be: bool = False  # every remaining stop to BE at least (EXE-001 if above)
+    exit: bool = False  # sell everything
 
 
 class ReviewOnDay(Model):
-    """TG-004 (J4 review). The detail of the conditional actions is set by P1-10."""
+    """TG-004: one review on session J`day`, on the close of the bar before minute
+    `at_minute` (minute 0 = the opening bar); the actions run at the Open of minute
+    `at_minute` (D71: 09:34 close, 09:35 Open)."""
 
     type: Literal["review_on_day"]
     day: int = Field(ge=1)
-    at: str = "first_5m_close"
-    actions: list[ReviewAction] = Field(default_factory=list[ReviewAction])
+    at_minute: int = Field(default=5, ge=1)
+    actions: list[ReviewAction] = Field(min_length=1)
 
 
-class PartialAtExtension(Model):
+class PartialAtExtension(_Days):
+    """TG-005: sell `pct_of_remaining` % at each first cross of EXT = (P - A) x P / (A x ATR)
+    over each level, A and ATR read at D-1 (`average`, `atr`; DEC 01). Limit orders posted
+    in advance, filled as `partial_at_R` (D71); levels crossed at once go in ascending
+    order; a consumed level never comes back."""
+
     type: Literal["partial_at_extension"]
-    levels: list[float] = Field(min_length=1)
+    levels: list[Annotated[float, Field(gt=0)]] = Field(min_length=1)
     pct_of_remaining: Pct
-    from_day: int = Field(default=1, ge=1)
+    average: str = "AVGC50"
+    atr: str = "ATR14"
+    through_ticks: int = Field(default=1, ge=0)
+
+    @model_validator(mode="after")
+    def _ascending(self) -> Self:
+        if any(b <= a for a, b in zip(self.levels, self.levels[1:], strict=False)):
+            raise ValueError("partial_at_extension.levels : valeurs strictement croissantes")
+        return self
 
 
-class ExitOnCloseCondition(Model):
+class ExitOnCloseCondition(_Days):
+    """TG-006: daily condition read at the close of a session from J`from_day`; TRUE sells
+    everything at the next Open (`next_open`) or at that close (`close`). Stops stay until
+    then."""
+
     type: Literal["exit_on_close_condition"]
     expression: Expression
     execute: Execute = "next_open"
 
 
 class TrailingAtr(Model):
+    """Every stop raised to (highest high since the entry - multiple x ATR of D-1) at the
+    close of each minute, from the next bar; never lowered."""
+
     type: Literal["trailing_atr"]
     atr: str = "ATR14"
     multiple: float = Field(gt=0)
@@ -594,6 +679,8 @@ class TrailingAtr(Model):
 
 
 class TimeExit(Model):
+    """Exit after `sessions` sessions (J1 included): at the next Open or at that close."""
+
     type: Literal["time_exit"]
     sessions: int = Field(ge=1)
     execute: Execute = "next_open"
