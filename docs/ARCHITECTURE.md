@@ -154,12 +154,19 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
 - Ressources principales :
   `GET /market/regime?from&to` · `GET /universe/{date}` (tickers et données daily du jour) · `GET /instruments/{id}/bars?tf=1d|5m|1m` · `GET /fundamentals/compare?ids=` (P2) · `GET|POST|PUT /strategies` + `POST /strategies/validate` · `POST /runs` (crée un job) · `GET /runs`, `GET /runs/{id}`, `/runs/{id}/trades`, `/equity`, `/funnel` · `GET /runs/compare?ids=` · `WS /ws/jobs/{id}` (progression).
 - **Jobs** : table `jobs` en SQLite + un process worker (`noam worker`, lancé par `noam serve`) qui exécute les backtests avec un pool de processus pour les passes A et B. Pas de broker de messages en P1.
+- **Servi en P1-14** (ADR 0019) :
+  - `GET /runs`, `POST /runs`, `GET /runs/{id}` et ses `/trades`, `/equity`, `/funnel` ;
+  - `GET|DELETE /jobs/{id}`, `WS /ws/jobs/{id}` ;
+  - `GET /strategies`, `GET /strategies/schema`, `GET|PUT /strategies/{id}`, `POST /strategies/{id}/validate`, `GET /strategies/{id}/file` ;
+  - `GET /health`.
+- Les règles (hard rules, verrou D62, compteur d'essais) passent par le registre partagé `noam/research/registry.py`, pour la CLI comme pour l'API.
+- Un run sans passe C est `partial` : aucune métrique de gain, jamais un essai.
 - Sécurité P1 : écoute sur `127.0.0.1` uniquement. P3 : authentification (jeton) et accès via VPN.
 
 ## 8. Application Flutter
 
 - Web en P1 (usage bureau), mobile en P3. Architecture par fonctionnalité : `lib/features/<feature>/{data,domain,presentation}` ; socle commun dans `lib/core/` (API, thème, routage, mise en page, graphiques).
-- Les écrans ne connaissent que l'interface `NoamApi` (`lib/core/api/`). En P1-15 elle est servie par `FixtureNoamApi` (JSON de `app/assets/fixtures/`, contrat provisoire décrit dans leur README) ; P1-14 la fera servir par le client généré depuis `app/openapi.json`.
+- Les écrans ne connaissent que l'interface `NoamApi` (`lib/core/api/`). Elle est servie par `HttpNoamApi`, qui passe par le client généré depuis `app/openapi.json` (`tool/generate_api_client.dart`, ADR 0019). `FixtureNoamApi` (JSON de `app/assets/fixtures/`) reste disponible pour les tests et avec `--dart-define=NOAM_API=fixtures`.
 - Graphiques : Syncfusion, derrière des widgets maison (`EquityChart`, `TradeChart`) ; choix et limites dans l'ADR 0018.
 - Écrans P1 : **Marché** (VIX, SPY/QQQ/IWM et leurs MM, SA historique) · **Univers du jour** (tickers listés à une date, filtres, données daily) · **Stratégies** (liste, fiche, éditeur YAML avec validation, formulaire des paramètres) · **Backtest** (lancement, progression) · **Résultats** (métriques, courbe d'equity, drawdown, tableau des trades, graphique d'un trade avec entrée, stops et sorties, statistiques de l'entonnoir) · **Comparaison** de runs.
 - P2 : **Fondamentaux** (tableau comparatif). P3 : **Live** (positions, P&L, alertes, kill switch, promotion d'une stratégie validée vers paper puis réel).

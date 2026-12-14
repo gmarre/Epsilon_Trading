@@ -185,12 +185,34 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - Rapport : nombre de trades marqués « barre corrigée » ou « barre de 09:30 exemptée » (D63).
 - Métriques et découpages d'ARCHITECTURE §6, rapport HTML simple.
 - **Acceptation** : `noam backtest --strategy <id>` produit un run complet ; un second lancement identique donne les mêmes fichiers ; run qui touche `validation` refusé sans `--unlock-validation`, déverrouillage journalisé ; run sur `test` compté comme essai.
+- **Déjà en place (P1-14, ADR 0019)** : la session moteur s'appuie sur `noam/research/registry.py` au lieu de le recréer.
+  - Il contient la table `runs`, le dossier `DATA_ROOT/runs/<id>/` (manifest, copie `_strategy/strategy.yaml`), la famille, le verrou D62 (`check_run_period`, journal de P1-08) et le plafond `max_trials`.
+  - Il reste à P1-13 :
+    - écrire `metrics.json`, `trades.json` et `equity.json` dans le dossier ;
+    - appeler `Registry.finish(..., "succeeded", headline=...)` ;
+    - `noam backtest` et `noam runs` sur ce registre.
+  - Seul un run `succeeded` avec des résultats chiffrés qui touche le test compte comme essai. Un run `partial` (passes A et B) ne compte jamais.
 
 ## API et application
 
 ### P1-14 API et worker 🟢
 - Endpoints d'ARCHITECTURE §7, jobs en SQLite, progression par WebSocket, export OpenAPI.
 - **Acceptation** : lancer un backtest via l'API et suivre sa progression ; tests d'API avec données de fixture.
+- **Fait (2026-12-14, ADR 0019)** :
+  - `noam/api/` (FastAPI sur 127.0.0.1) :
+    - runs : liste, détail, trades, equity, entonnoir, création ;
+    - jobs : progression, annulation, `WS /ws/jobs/{id}` ;
+    - stratégies : liste, détail, schéma, validation, enregistrement, téléchargement du fichier.
+  - `noam serve` (API + worker), `noam worker`, `noam openapi` → `app/openapi.json`.
+  - Le worker joue les passes A et B ; sans passe C, le run finit `partial` (aucune métrique de gain, jamais un essai).
+  - Enregistrement d'une stratégie par ruamel.yaml : commentaires conservés, lignes non touchées identiques, validation (schéma, hard rules), puis version mineure suivante.
+  - App : `HttpNoamApi` derrière `NoamApi`, client généré par `tool/generate_api_client.dart`. L'API factice reste disponible (`--dart-define=NOAM_API=fixtures`, tests).
+  - Tests : API sur un DATA_ROOT temporaire et un worker à faux moteur ; fixtures de l'app validées par les modèles de l'API ; client Dart à jour.
+  - Vérifié : `flutter build web` sur l'API locale affiche la liste des runs servie par `noam serve`.
+- Reste :
+  - endpoints Marché, Titre (barres), Données et Sensibilité, que l'app signale « pas encore servi » ;
+  - `GET /runs/compare` (la comparaison est calculée dans l'app) ;
+  - un run réel de bout en bout sur DATA_ROOT par l'API, pas encore lancé.
 
 ### P1-15 Squelette Flutter 🟢
 - Guide d'installation Windows (`docs/SETUP_FLUTTER.md` : SDK, Chrome, `flutter doctor`), projet `app/`, Riverpod, go_router, thème, mise en page responsive, client généré depuis l'OpenAPI.

@@ -24,6 +24,7 @@ Format des fichiers : `NNNN-titre-en-kebab-case.md`.
 | [0016](0016-passe-b-signaux-d-entree.md) | Passe B, partie 1 : les signaux d'entrée intraday | Acceptée |
 | [0017](0017-capitalisation-point-in-time.md) | Capitalisation point-in-time et motifs de refus des filtres d'entrée | Acceptée |
 | [0018](0018-graphiques-syncfusion.md) | Graphiques de l'application : Syncfusion plutôt que Lightweight Charts | Acceptée |
+| [0019](0019-registre-des-runs-api-et-worker.md) | Registre des runs partagé, API locale et worker de jobs | Acceptée |
 
 ## Modèle
 

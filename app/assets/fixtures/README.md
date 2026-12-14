@@ -1,9 +1,13 @@
 # Fixtures de l'API factice (P1-15, P1-16)
 
-L'API du backend n'existe pas encore (P1-14). En attendant, l'application lit ces fichiers
-JSON à travers `FixtureNoamApi` (`lib/core/api/fixture_noam_api.dart`), derrière l'interface
-`NoamApi`. Quand P1-14 exportera `app/openapi.json`, le client Dart généré remplacera
-l'implémentation factice sans toucher aux écrans.
+L'API factice lit ces fichiers JSON à travers `FixtureNoamApi`
+(`lib/core/api/fixture_noam_api.dart`), derrière l'interface `NoamApi`. Elle sert aux tests et
+à `flutter run -d chrome --dart-define=NOAM_API=fixtures`. Par défaut, l'application lit l'API
+locale (`HttpNoamApi`, P1-14, ADR 0019).
+
+Le schéma `app/openapi.json` fait foi. Un test du backend (`tests/unit/api/test_contract.py`)
+valide les fixtures des runs et des stratégies contre les modèles de l'API. Les ressources
+marquées « proposé » ne sont pas encore servies par l'API locale.
 
 **Toutes les données sont d'illustration** : trades, equity et barres synthétiques, produits
 par `tool/generate_fixtures.dart` à partir de graines fixes. Ce ne sont ni des données de
@@ -60,7 +64,8 @@ séance en `AAAA-MM-JJ` ; ratios en fraction (`0.106` = 10,6 %) ; résultats en 
 en USD (`float`) ; listes enveloppées (`{"items": [...]}`, `{"points": [...]}`).
 
 **Résumé d'un run** (`GET /runs` → `items[]`) :
-`id`, `status` (`queued | running | succeeded | failed | cancelled`), `strategy`
+`id`, `status` (`queued | running | succeeded | partial | failed | cancelled` ; `partial` :
+passes A et B seulement, `headline` toujours `null`, jamais un essai), `strategy`
 (`id`, `name`, `version`, `hash`, `family_hash`), `git_commit`, `data_version`, `created_at`,
 `finished_at`, `period` (`start`, `end`, `touched` ⊂ `train | test | validation`),
 `counts_as_trial`, `validation_unlocked`, `family_trial_count`, `capital`, `cost_multiplier`,
@@ -89,7 +94,8 @@ en USD (`float`) ; listes enveloppées (`{"items": [...]}`, `{"points": [...]}`)
 (`time`, `open`, `high`, `low`, `close`, `volume`).
 
 **Stratégie** (`GET /strategies` → `items[]`) : `id`, `name`, `version`, `status`, `direction`,
-`scope`, `path` (fichier dans le dépôt), `family_hash` (famille du compteur d'essais, D62).
+`scope`, `path` (fichier dans le dépôt), `family_hash` (famille du compteur d'essais, D62),
+`content_hash` (servi par l'API, absent des fixtures : base d'un enregistrement).
 `GET /strategies/{id}` ajoute `yaml` (le fichier tel qu'écrit, commentaires compris) et
 `document` (le même en JSON, formes abrégées développées : un critère, un filtre ou un bonus
 écrit comme une simple chaîne devient `{"when": "..."}`, comme le fait le chargeur).
