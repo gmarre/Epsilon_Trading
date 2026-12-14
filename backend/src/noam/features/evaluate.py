@@ -91,6 +91,11 @@ def evaluate(
     `keep`.
     """
     out = frame
+    # an optional input absent from the frame is unknown (MKT_CAP without shares, D69)
+    wanted = set[str]().union(*(p.inputs for p in programs.values()))
+    out = out.with_columns(
+        pl.lit(None, dtype=pl.Float64).alias(c) for c in sorted(wanted) if c not in out.columns
+    )
     ref_columns: dict[str, dict[str, pl.Expr]] = {}
     ranks: list[RankStage] = []
     for program in programs.values():

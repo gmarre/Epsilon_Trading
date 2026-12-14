@@ -24,6 +24,9 @@ VOLUME, VOLUME_RTH = "volume", "volume_rth"
 FACTOR = "adj_factor"
 IN_UNIVERSE = "in_universe"
 NEXT_OPEN = "next_open"
+# shares outstanding of the last filing known at the session (D69), split-adjusted like a
+# volume: shares at the scale of t = SHARES x F(t)
+SHARES = "shares_out"
 
 
 def row_index() -> pl.Expr:

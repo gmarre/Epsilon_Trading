@@ -28,6 +28,7 @@ from pathlib import Path
 import polars as pl
 
 from noam.core.calendar import TradingCalendar
+from noam.data.fundamentals.shares import attach_shares
 from noam.features import library as lib
 from noam.features.evaluate import evaluate, percentile, prepare
 from noam.features.expr.compiler import Program, RankStage
@@ -58,10 +59,17 @@ class Inputs:
     universe: Mapping[int, Path]  # year -> reference universe partition
     proxies: Path  # base/market/proxies.parquet
     vix: Path | None = None  # base/market/vix.parquet (regime conditions, P1-08)
+    shares: Path | None = None  # base/fundamentals/shares_outstanding.parquet (MKT_CAP, D69)
 
-    def files(self, *, vix: bool = True) -> list[Path]:
+    def files(self, *, vix: bool = True, shares: bool = True) -> list[Path]:
         extra = [self.vix] if vix and self.vix is not None else []
+        if shares and self.shares is not None:
+            extra.append(self.shares)
         return [*self.daily.values(), *self.universe.values(), self.proxies, *extra]
+
+
+def uses_shares(programs: Mapping[str, Program]) -> bool:
+    return any(lib.SHARES in program.inputs for program in programs.values())
 
 
 def bucket_of(instrument_id: str, buckets: int = BUCKETS) -> int:
@@ -77,7 +85,8 @@ def store_key(inputs: Inputs, programs: Mapping[str, Program]) -> str:
         for program in programs.values()
         for symbol, _ in program.references.values()
     )
-    for path in inputs.files(vix=uses_vix):
+    # same for the shares file, read by MKT_CAP only
+    for path in inputs.files(vix=uses_vix, shares=uses_shares(programs)):
         size = path.stat().st_size if path.exists() else -1
         digest.update(f"{path.parent.name}/{path.name}:{size}\n".encode())
     for name in sorted(programs):
@@ -92,6 +101,7 @@ class FeatureStore:
         self.programs = dict(programs)
         self.key = store_key(inputs, programs)
         self.dir = root / self.key
+        self.with_shares = uses_shares(programs)
 
     # --- paths --------------------------------------------------------------------------
 
@@ -178,6 +188,7 @@ class FeatureStore:
             .collect()
         )
         ever = members.get_column("instrument_id").unique().to_list()
+        shares = self._shares(log)
         staging = self.dir / "staging"
         for year, path in sorted(self.inputs.daily.items()):
             rows = (
@@ -208,8 +219,28 @@ class FeatureStore:
             )
             out = self.path("buckets", bucket)
             out.parent.mkdir(parents=True, exist_ok=True)
-            prepare(frame, calendar).write_parquet(out)
+            frame = prepare(frame, calendar)
+            if shares is not None:
+                frame = attach_shares(frame, shares)
+            frame.write_parquet(out)
         shutil.rmtree(staging, ignore_errors=True)
+
+    def _shares(self, log: Log) -> pl.DataFrame | None:
+        """Share counts when a program reads MKT_CAP; an absent file leaves it unknown."""
+        if not self.with_shares:
+            return None
+        path = self.inputs.shares
+        if path is None or not path.is_file():
+            log("  nombre d'actions absent (noam data build-shares) : MKT_CAP inconnue")
+            return pl.DataFrame(
+                schema={
+                    lib.GROUP: pl.String,
+                    "end": pl.Date,
+                    "filed": pl.Date,
+                    "shares": pl.Float64,
+                }
+            )
+        return pl.read_parquet(path)
 
     def _percentiles(self, stages: Sequence[RankStage], log: Log) -> None:
         keys = ["session", "instrument_id", lib.IN_UNIVERSE]

@@ -82,3 +82,36 @@ def test_the_vix_file_enters_the_key_only_when_a_program_reads_it(
 def test_bucket_is_stable() -> None:
     assert bucket_of("FIGI:BBG000B9XRY4") == bucket_of("FIGI:BBG000B9XRY4")
     assert 0 <= bucket_of("x") < 32
+
+
+def test_store_reads_the_shares_only_for_mkt_cap(
+    market: tuple[Inputs, pl.DataFrame, Path], tmp_path: Path
+) -> None:
+    from dataclasses import replace
+
+    from noam.data.fundamentals.shares import shares_path
+
+    inputs, rows, root = market
+    lead = rows.filter(pl.col("instrument_id") == "LEAD").sort("session")
+    filed = lead["session"][10]
+    path = shares_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    pl.DataFrame(
+        {"instrument_id": ["LEAD"], "end": [filed], "filed": [filed], "shares": [1e6]}
+    ).write_parquet(path)
+    with_shares = replace(inputs, shares=path)
+    plain = {"c": compile_expression("C > 0")}
+    cap = {"cap": compile_expression("MKT_CAP")}
+    # the shares file enters the key of MKT_CAP programs only
+    assert store_key(with_shares, plain) == store_key(inputs, plain)
+    assert store_key(with_shares, cap) != store_key(inputs, cap)
+    store = FeatureStore(root / "features_cap", with_shares, cap)
+    store.build(xnys(), log=lambda _: None)
+    got = (
+        store.results(["session", "instrument_id", "cap"])
+        .filter(pl.col("instrument_id") == "LEAD")
+        .collect()
+        .sort("session")
+    )
+    assert got["cap"][:10].is_null().all()
+    assert got["cap"][10] == pytest.approx(lead["close"][10] * 1e6)

@@ -614,6 +614,23 @@ def build_earnings_cmd(
         log.info("%s", describe_peak_memory())
 
 
+@data_app.command("build-shares", cls=FrenchCommand)
+def build_shares_cmd() -> None:
+    """Construit base/fundamentals/shares_outstanding.parquet depuis SEC companyfacts (D69)."""
+    from noam.data.fundamentals.shares import build_shares, render_shares_report
+
+    settings = _settings()
+    layout = _layout(settings)
+    with run_logger("data_build_shares", layout.logs_dir, clock_factory()) as log:
+        try:
+            result = build_shares(settings.data_root, log=log)
+        except FileNotFoundError as exc:
+            fail(str(exc))
+        for line in render_shares_report(result).splitlines():
+            log.info("%s", line)
+        log.info("%s", describe_peak_memory())
+
+
 @data_app.command("build-macro", cls=FrenchCommand)
 def build_macro_cmd() -> None:
     """Valide config/macro_calendar.csv (FOMC, CPI, PCE, Jackson Hole) et le copie dans events/."""

@@ -8,6 +8,7 @@ from pathlib import Path
 import polars as pl
 
 from noam.core.calendar import TradingCalendar
+from noam.data.fundamentals.shares import shares_path
 from noam.data.market.build import market_dir
 from noam.data.reference.build import daily_adj_partition, universe_partition
 from noam.features import scans
@@ -44,6 +45,7 @@ def inputs(data_root: Path) -> Inputs:
         },
         proxies=market_dir(data_root) / "proxies.parquet",
         vix=market_dir(data_root) / "vix.parquet",
+        shares=shares_path(data_root),
     )
 
 

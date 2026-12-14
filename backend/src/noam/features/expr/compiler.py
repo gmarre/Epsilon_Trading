@@ -93,7 +93,9 @@ PATTERN_MACROS: list[tuple[re.Pattern[str], Callable[[int], str]]] = [
     ),
     (re.compile(r"DVOL(\d+)"), lambda n: f"sma(C * V, {n})"),
 ]
-UNKNOWN_NAMES = {"MKT_CAP", "QG_SCORE"}  # P2: unknown until the fundamentals exist
+UNKNOWN_NAMES = {"QG_SCORE"}  # P2: unknown until the fundamentals exist
+# D69: market cap = shares of the last EDGAR filing known at t x close of t (split-safe)
+MARKET_CAP = "MKT_CAP"
 
 _FIELD = re.compile(r"(V_RTH|O|H|L|C|V)(\d*)")
 _WINDOW = re.compile(r"(XAVG|AVG|MAX|MIN)(V_RTH|O|H|L|C|V)(\d+)")
@@ -102,7 +104,7 @@ _PARAM = re.compile(r"(ATR|ADR|RSI|NR)(\d+)")
 TIME_SERIES = {"sma", "ema", "ref", "max", "min", "slope", "count"}
 BASE_FUNCS = {"base_high", "base_low", "base_len", "base_impulse", "base_updown"}
 HORIZONTAL = {"least", "greatest"}  # smallest or largest of values of the same session
-FUNCTIONS = TIME_SERIES | BASE_FUNCS | HORIZONTAL | {"rank_pct", "bear_div"}
+FUNCTIONS = TIME_SERIES | BASE_FUNCS | HORIZONTAL | {"rank_pct", "bear_div", "known"}
 BASE_DEFAULTS = (20.0, 15.0)  # CON-001: impulse_window, impulse_return_min (%)
 
 Scale = tuple[tuple[str, int], ...]
@@ -142,6 +144,8 @@ class Program:
     # split exponents of the value before it was brought to the scale of t: a value frozen
     # at D-1 is carried to the scale of D by (F(D) / F(D-1)) ** exponent (pass B)
     scale: Scale = ()
+    # optional input columns read beyond the daily base (lib.SHARES for MKT_CAP)
+    inputs: frozenset[str] = frozenset()
 
 
 def _scale(items: dict[str, int]) -> Scale:
@@ -173,6 +177,7 @@ class _Compiler:
         self.symbol = symbol
         self.references: dict[str, tuple[str, pl.Expr]] = {}
         self.ranks: list[RankStage] = []
+        self.inputs: set[str] = set()
 
     # --- helpers ------------------------------------------------------------------------
 
@@ -275,6 +280,12 @@ class _Compiler:
             return Value(pl.col(f"D1.{name}"), daily.kind)
         if name in UNKNOWN_NAMES:
             return Value(pl.lit(None, dtype=pl.Float64), "num")
+        if name == MARKET_CAP:
+            if self.symbol is not None:
+                raise self.fail(f"« {name} » : indisponible sur une série de référence.", node)
+            self.inputs.add(lib.SHARES)
+            # close x shares: price exponent -1 and shares exponent +1, so no scale
+            return Value(self.col(lib.CLOSE) * pl.col(lib.SHARES), "num")
         macro = self.macro(name)
         if macro is not None:
             return self.expand(macro, node)
@@ -322,6 +333,7 @@ class _Compiler:
         inner = _Compiler(source, self.space, prefix=self.prefix, symbol=self.symbol)
         value = inner.compile(parse(source))
         self.references.update(inner.references)
+        self.inputs |= inner.inputs
         for stage in inner.ranks:
             self.add_rank(stage)
         return value
@@ -379,6 +391,8 @@ class _Compiler:
             raise self.fail(f"Fonction « {func} » inconnue.{hint}", node)
         if func in HORIZONTAL:
             return self.horizontal(node)
+        if func == "known":
+            return self.known(node)
         if self.space == "intraday":
             raise self.fail(
                 f"« {func}( » : fonction daily, à calculer dans un étage daily du funnel "
@@ -479,6 +493,16 @@ class _Compiler:
             all(v.constant for v in values),
         )
 
+    def known(self, node: Call) -> Value:
+        """known(x): TRUE when x has a value at the session, FALSE otherwise; never unknown
+        (D69: `known(MKT_CAP) AND MKT_CAP >= ...` is FALSE, not UNKNOWN, without a cap)."""
+        self.arity(node, 1, 1)
+        value = self.compile(node.args[0])
+        expr = value.expr.is_not_null()
+        if value.kind == "num":
+            expr = expr & value.expr.is_finite().fill_null(False)
+        return Value(expr, "bool", at_t=value.at_t)
+
     def base(self, node: Call) -> Value:
         self.arity(node, 3, 5)
         min_len = int(self.literal(node, 0))
@@ -565,4 +589,5 @@ def compile_expression(text: str, space: Space = "daily", *, want: Kind | None =
         references=compiler.references,
         ranks=compiler.ranks,
         scale=scale,
+        inputs=frozenset(compiler.inputs),
     )
