@@ -25,6 +25,9 @@ Format des fichiers : `NNNN-titre-en-kebab-case.md`.
 | [0017](0017-capitalisation-point-in-time.md) | Capitalisation point-in-time et motifs de refus des filtres d'entrée | Acceptée |
 | [0018](0018-graphiques-syncfusion.md) | Graphiques de l'application : Syncfusion plutôt que Lightweight Charts | Acceptée |
 | [0019](0019-registre-des-runs-api-et-worker.md) | Registre des runs partagé, API locale et worker de jobs | Acceptée |
+| [0020](0020-vues-api-marche-titre-donnees.md) | Vues de l'API pour les écrans Marché, Titre, Données et Sensibilité | Acceptée (point 6 modifié par 0022) |
+| [0021](0021-passe-b-chemins-des-trades.md) | Passe B, partie 2 : les chemins des trades | Acceptée |
+| [0022](0022-deux-echelles-de-prix-d-un-titre.md) | Deux échelles de prix pour les barres d'un titre | Acceptée |
 
 ## Modèle
 
