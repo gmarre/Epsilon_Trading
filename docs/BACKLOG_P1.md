@@ -140,6 +140,23 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
       - Le RVOL (ENT-002) refuse 830 des 911 premiers signaux. La capitalisation étant inconnue en P1, ENT-002 vaut VRAI ou INCONNU, jamais FAUX.
       - Médiane de 5 signaux par titre-jour : une barre qui touche T et clôture dessous réarme aussitôt (36 % des barres de signal).
     - Fantômes : 23 201 candidats, 1 122 exécutions, 242 titres-jours. Exécutions par critère manqué : TEC-007 374, MOM-004 345, seuils `tradable` 239.
+- **Fait (2026-12-14, D69)** :
+  - **Capitalisation point-in-time** (ADR 0017).
+    - `noam data build-shares` lit `dei:EntityCommonStockSharesOutstanding` (10-Q, 10-K, 20-F) dans l'archive companyfacts d'S1, sans téléchargement.
+    - `MKT_CAP` = clôture × actions du dernier dépôt connu, à l'échelle du jour ; nouvelle fonction `known()`.
+    - ENT-002 vaut FAUX quand la capitalisation est inconnue, avec le motif `cap_unknown` (`notes` d'un filtre d'entrée), jamais INCONNU.
+  - **Variantes V1 à V3** dans `strategies/_drafts/` (D66) ; correction d'un classement sur `BONUS` en passe A (V2 et V3).
+  - **Comptages sur l'entraînement 2018–2022, sans gains** : titres-jours avec au moins une exécution, sur 60 mois. « Sans RVOL » retire ENT-002 ; « sans ATR » garde seulement une distance positive.
+
+    | variante | règles D69 | sans RVOL | sans distance ATR 0,60 | cap connue (% des signaux) | signaux ≥ 10 Md$ |
+    |---|---|---|---|---|---|
+    | V0 | 102 (1,70/mois) | 396 (6,60/mois) | 253 (4,22/mois) | 77,0 % | 797 |
+    | V1 | 146 (2,43/mois) | 484 (8,07/mois) | 422 (7,03/mois) | 80,8 % | 1 072 |
+    | V2 | 384 (6,40/mois) | 1 392 (23,2/mois) | 1 088 (18,1/mois) | 78,7 % | 3 251 |
+    | V3 | 449 (7,48/mois) | 1 717 (28,6/mois) | 1 370 (22,8/mois) | 80,7 % | 3 406 |
+
+    - Refus des premiers signaux de chaque titre-jour : ENT-002 en échec sur 81 % (V0) à 79 % (V3), seul en échec sur 45 % à 42 % ; ENT-003 sur 47 % à 50 % ; ENT-004 marginal. Environ 10 % des premiers signaux sont refusés pour la seule capitalisation inconnue.
+    - Durée : magasin de features 9 à 12 min par variante, passe B 24 à 28 min, dominée par la lecture des barres minute.
 
 ### P1-10 Gestion des trades (passe B, partie 2) 🟡
 - Règles de `management` : tranches, BE, partiels en R, J4, paliers d'extension (D28), sortie sous MM, trailing, sortie temporelle ; règle earnings HR-05 ; slippage D24 ; gaps ; ambiguïté même barre.

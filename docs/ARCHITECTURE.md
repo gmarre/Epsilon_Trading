@@ -50,6 +50,7 @@ DATA_ROOT/
     minute/      date=AAAA-MM-JJ/part.parquet  barres 1 min de séance normale, 16:00 incluse (is_close_bar), triées par ticker
     reference/   instruments, listings (intervalles de cotation datés), instrument_ciks, successors, splits (contrôlés), sic ; universe/year=AAAA/ (MAR-001, ADR 0008)
     market/      vix.parquet, proxies.parquet (SPY, QQQ, IWM, ETF sectoriels)
+    fundamentals/ shares_outstanding.parquet  nombre d'actions par dépôt 10-Q/10-K/20-F, pour MKT_CAP point-in-time (D69, ADR 0017)
   events/        earnings.parquet (EDGAR 8-K 2.02), macro_calendar.csv (FOMC, CPI, PCE, Jackson Hole)
   fundamentals/  facts_pit.parquet (P2)
   features/      <clé>/{buckets,pct,results}/bucket=NN.parquet, cascade/ (ADR 0013)

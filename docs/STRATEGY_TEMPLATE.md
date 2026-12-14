@@ -139,6 +139,10 @@ entry:
   filters:                         # expressions intraday, toutes VRAIES au signal
     - { id: ENT-004, when: "PRICE > VWAP" }
     - "(PRICE - STOP) / ATR_D1 <= 0.60"      # sans id : entry.2
+    - id: ENT-002                  # motif journalisé quand le filtre est FAUX (D69)
+      when: "(known(MKT_CAP) AND MKT_CAP >= 10000000000) OR RVOL_DAY > 40"
+      notes:
+        - { id: cap_unknown, when: "NOT known(MKT_CAP)", label: "capitalisation inconnue" }
   window: { first_minute: 5, last_minute_before_close: 30 }
   initial_stop: { type: lod, buffer_ticks: 1 }   # lod | hod | atr_multiple | swing_high | swing_low | expression
 ```
@@ -174,6 +178,7 @@ Types de déclencheurs disponibles : `opening_range_breakout`, `level_breakout`,
   - le stop initial est calculé avec l'état connu à l'instant du signal et arrondi au tick, en s'éloignant de l'entrée. Par exemple `lod` = plus bas du jour − tampon ;
   - chaque filtre vaut VRAI, FAUX ou INCONNU. Le signal n'est accepté que si tous sont VRAIS.
   - Les filtres prennent un `id` facultatif, par défaut `entry.<rang>` : les refus sont journalisés par identifiant.
+  - Un filtre peut porter des `notes` (`id`, `when`, `label`) : quand le filtre est FAUX, l'id de la première note VRAIE est journalisé dans la colonne `r:<id du filtre>` (motif du refus, D69). Une note ne change jamais le statut du filtre.
 - **Ordre** (EXE-003). Limite = T + bande pour un long (T − bande pour un short), la bande étant la formule `execution.entry_order.band`. Le backtest exécute à l'Open de la minute m + 1 s'il est dans la limite. Sinon le signal est journalisé `not_filled`, y compris quand la minute suivante n'a pas de barre ou que le signal tombe dans la dernière minute. Un ordre `market` exécute à l'Open suivant sans limite.
 - **Qualité (D63).** Un signal est marqué (`flagged`) quand son seuil, sa barre de signal ou son stop vient d'une barre corrigée par le filtre de bad ticks ou exemptée de ce filtre : barre de 09:30, ou reprise après une suspension de 5 minutes ou plus.
 
@@ -280,13 +285,15 @@ Un booléen vaut 1 ou 0 dans une addition : `(SPY.C > SPY.AVGC20) + (QQQ.C > QQQ
 | `EXT50` | ((C − AVGC50)/AVGC50 × 100) / ((ATR14/C) × 100) |
 | `DVOL20` | Moyenne de C × V sur 20 séances |
 | `NR7` | Amplitude H − L strictement la plus faible des 7 dernières séances |
-| `MKT_CAP` | Capitalisation connue à la date (P2 ; inconnue → filtres concernés en `UNKNOWN`) |
+| `MKT_CAP` | Capitalisation point-in-time (D69) : nombre d'actions du dernier dépôt 10-Q, 10-K ou 20-F connu à la séance (dei:EntityCommonStockSharesOutstanding, date de dépôt ≤ séance) × clôture de la séance ; nombre ramené à l'échelle de la séance malgré les splits ; inconnue sans dépôt (`noam data build-shares`) |
 | `MOM_RATING` | Percentile sur l'univers de la moyenne de PERF21, PERF63, PERF126 (MOM-002) |
 | `QG_SCORE` | Moyenne Quality / Growth (P2) ; inconnu → 50 pour le classement seulement (FON-009) |
 
 ### Fonctions
 
 `sma(x, n)`, `ema(x, n)`, `ref(x, n)`, `max(x, n)`, `min(x, n)`, `slope(x, n)` = x / ref(x, n) − 1, `rank_pct(x)` (percentile sur l'univers du jour), `count(cond, n)`.
+
+`known(x)` : VRAI quand x a une valeur à la séance, FAUX sinon ; jamais inconnu. Sert à écrire une règle qui s'applique faute de donnée : `known(MKT_CAP) AND MKT_CAP >= 10000000000` vaut FAUX, pas INCONNU, sans capitalisation (D69).
 
 `least(a, b, …)` et `greatest(a, b, …)` : plus petite et plus grande de plusieurs valeurs **de la même séance** (à ne pas confondre avec `min(x, n)` et `max(x, n)`, glissants sur n séances) ; inconnu si une valeur l'est.
 
@@ -329,11 +336,11 @@ Valeurs au signal, dans la barre m (conventions validées le 2026-12-13, ADR 001
 | `gap_pct` | 100 × (ouverture officielle de D / clôture de D−1 − 1), prix ajustés |
 | `stop` | stop initial estimé au signal |
 | `ATR_D1`, `ADR_D1` | ATR14 et ADR20 de D−1 |
-| `MKT_CAP` | inconnu en P1 (fondamentaux en P2) |
+| `MKT_CAP` | capitalisation de D−1 (voir les indicateurs intégrés) |
 
 Les niveaux et les valeurs figés à D−1 sont convertis à l'échelle de D par (F(D) / F(D−1))^e. Ici F est le facteur d'ajustement de `daily_adj` et e l'exposant de split de leur programme : −1 pour un prix, +1 pour un volume. Les barres minute sont les prix bruts de D.
 
-Logique à trois valeurs : `MKT_CAP >= 10000000000 OR (… AND RVOL_DAY > 40)` vaut INCONNU quand la capitalisation est inconnue et le RVOL insuffisant, VRAI quand le RVOL suffit. Le filtre est donc appliqué quand la capitalisation est inconnue (ENT-002, V05).
+Logique à trois valeurs : `MKT_CAP >= 10000000000 OR (… AND RVOL_DAY > 40)` vaudrait INCONNU quand la capitalisation est inconnue et le RVOL insuffisant. D69 veut FAUX : la fiche de Noam écrit donc `(known(MKT_CAP) AND MKT_CAP >= 10000000000) OR …`, et la note `cap_unknown` distingue ce refus (ENT-002, V05). Le filtre est appliqué quand la capitalisation est inconnue.
 
 ### Espace d'ouverture (`at: open`)
 

@@ -22,6 +22,7 @@ Format des fichiers : `NNNN-titre-en-kebab-case.md`.
 | [0014](0014-qualite-des-donnees-minute-et-daily.md) | Qualité des données : bad ticks minute, plage daily, incidents (D63) | Acceptée |
 | [0015](0015-passe-a-entonnoir-depuis-le-yaml.md) | Passe A : l'entonnoir exécuté depuis le YAML | Acceptée |
 | [0016](0016-passe-b-signaux-d-entree.md) | Passe B, partie 1 : les signaux d'entrée intraday | Acceptée |
+| [0017](0017-capitalisation-point-in-time.md) | Capitalisation point-in-time et motifs de refus des filtres d'entrée | Acceptée |
 
 ## Modèle
 
