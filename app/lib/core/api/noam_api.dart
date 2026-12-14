@@ -2,9 +2,9 @@ import 'models.dart';
 
 /// Client of the NOAM backend (ARCHITECTURE §7).
 ///
-/// Screens depend on this interface only. P1-15 ships [FixtureNoamApi]; the client
-/// generated from `app/openapi.json` (P1-14) will implement it against
-/// `http://127.0.0.1:8000`.
+/// Screens depend on this interface only. [HttpNoamApi] calls the local backend
+/// (`noam serve`, client generated from `app/openapi.json`); [FixtureNoamApi] reads the
+/// illustrative fixtures (tests, `--dart-define=NOAM_API=fixtures`).
 abstract interface class NoamApi {
   /// Short description of the data source, shown in the interface.
   String get sourceLabel;
@@ -53,8 +53,32 @@ abstract interface class NoamApi {
   Future<StrategyDetail> getStrategy(String strategyId);
 
   /// JSON Schema of the strategy format, as `noam strategy schema` exports it
-  /// (`GET /strategies/schema`, endpoint to add in P1-14).
+  /// (`GET /strategies/schema`).
   Future<Json> getStrategySchema();
+
+  /// True when [saveStrategy] writes the file (the backend); the fake API cannot.
+  bool get canSaveStrategies;
+
+  /// `POST /strategies/{id}/validate`: the file a save of [document] would write
+  /// (comments of the file kept, version bumped) and its issues. Writes nothing.
+  /// [baseHash] is the `content_hash` of the version being edited.
+  Future<StrategyCheck> checkStrategy(
+    String strategyId, {
+    required String baseHash,
+    required Json document,
+  });
+
+  /// `PUT /strategies/{id}`: saves [document] as a new version of the file. The
+  /// backend validates it (schema, hard rules) and refuses it with
+  /// [StrategyRejectedException] if it has errors.
+  Future<StrategyDetail> saveStrategy(
+    String strategyId, {
+    required String baseHash,
+    required Json document,
+  });
+
+  /// `GET /strategies/{id}/file`: the YAML file as saved, comments included.
+  Future<String> downloadStrategyFile(String strategyId);
 
   /// `POST /runs`: creates the run and its job. Refuses a run that touches the
   /// validation period without [RunRequest.unlockValidation] (D62).
@@ -63,7 +87,7 @@ abstract interface class NoamApi {
   /// `WS /ws/jobs/{id}`: the job's progress until it ends.
   Stream<JobProgress> watchJob(String jobId);
 
-  /// `DELETE /jobs/{id}` (cancel; endpoint to add in P1-14).
+  /// `DELETE /jobs/{id}`: cancels the job.
   Future<void> cancelJob(String jobId);
 
   /// `GET /market/sessions`: sessions whose funnel can be shown (endpoint proposed
@@ -89,4 +113,24 @@ class NoamApiException implements Exception {
 /// The resource does not exist (HTTP 404).
 class NotFoundException extends NoamApiException {
   const NotFoundException(super.message);
+}
+
+/// The backend refused a request by a rule (D62 lock, trial budget, stale version:
+/// HTTP 403, 409 or 422); [message] says which.
+class RefusedException extends NoamApiException {
+  const RefusedException(super.message, {required this.statusCode});
+
+  final int statusCode;
+}
+
+/// A save refused by the validator: nothing was written.
+class StrategyRejectedException extends NoamApiException {
+  const StrategyRejectedException(super.message, {required this.check});
+
+  final StrategyCheck check;
+}
+
+/// The local API does not serve this resource yet.
+class NotServedException extends NoamApiException {
+  const NotServedException(super.message);
 }

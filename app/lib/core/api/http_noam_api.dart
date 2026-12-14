@@ -1,0 +1,210 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:web_socket_channel/web_socket_channel.dart';
+
+import 'generated/noam_api_client.dart';
+import 'models.dart';
+import 'noam_api.dart';
+
+/// [NoamApi] against the local backend (`noam serve`, http://127.0.0.1:8000 by default).
+///
+/// Requests go through [NoamApiClient], generated from `app/openapi.json`; answers are
+/// read by the models of `models.dart`. The rules (D62 lock, trial counter, hard
+/// rules) are applied by the backend: its refusals come back as [RefusedException]
+/// with its message. Resources the backend does not serve yet raise
+/// [NotServedException] (market, instruments, data).
+class HttpNoamApi implements NoamApi {
+  HttpNoamApi(this.baseUri, {http.Client? client, WebSocketConnector? connect})
+    : _client = NoamApiClient(baseUri, client: client),
+      _connect = connect ?? WebSocketChannel.connect;
+
+  final Uri baseUri;
+  final NoamApiClient _client;
+  final WebSocketConnector _connect;
+
+  @override
+  String get sourceLabel => 'API locale · ${baseUri.authority}';
+
+  @override
+  bool get isIllustrative => false;
+
+  /// Runs [call], turning the errors of the client into the exceptions of [NoamApi].
+  Future<T> _guard<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on ApiResponseException catch (e) {
+      throw switch (e.statusCode) {
+        404 => NotFoundException(e.detail),
+        403 || 409 || 422 => RefusedException(e.detail, statusCode: e.statusCode),
+        _ => NoamApiException('Erreur ${e.statusCode} de l\'API : ${e.detail}'),
+      };
+    } on http.ClientException catch (e) {
+      throw NoamApiException(
+        'API locale injoignable (${baseUri.authority}) : lancer `noam serve`. ${e.message}',
+      );
+    }
+  }
+
+  @override
+  Future<List<RunSummary>> listRuns() => _guard(() async {
+    final json = await _client.listRuns() as Json;
+    return [for (final r in json['items'] as List<Object?>) RunSummary.fromJson(r as Json)];
+  });
+
+  @override
+  Future<RunDetail> getRun(String runId) =>
+      _guard(() async => RunDetail.fromJson(await _client.getRun(runId: runId) as Json));
+
+  @override
+  Future<List<Trade>> getRunTrades(String runId) => _guard(() async {
+    final json = await _client.getRunTrades(runId: runId) as Json;
+    return [for (final t in json['items'] as List<Object?>) Trade.fromJson(t as Json)];
+  });
+
+  @override
+  Future<List<EquityPoint>> getRunEquity(String runId) => _guard(() async {
+    final json = await _client.getRunEquity(runId: runId) as Json;
+    return [for (final p in json['points'] as List<Object?>) EquityPoint.fromJson(p as Json)];
+  });
+
+  @override
+  Future<FunnelStats> getRunFunnel(String runId) =>
+      _guard(() async => FunnelStats.fromJson(await _client.getRunFunnel(runId: runId) as Json));
+
+  @override
+  Future<List<StrategySummary>> listStrategies() => _guard(() async {
+    final json = await _client.listStrategies() as Json;
+    return [for (final s in json['items'] as List<Object?>) StrategySummary.fromJson(s as Json)];
+  });
+
+  @override
+  Future<StrategyDetail> getStrategy(String strategyId) => _guard(
+    () async => StrategyDetail.fromJson(await _client.getStrategy(strategyId: strategyId) as Json),
+  );
+
+  @override
+  Future<Json> getStrategySchema() => _guard(() async => await _client.getStrategySchema() as Json);
+
+  @override
+  bool get canSaveStrategies => true;
+
+  @override
+  Future<StrategyCheck> checkStrategy(
+    String strategyId, {
+    required String baseHash,
+    required Json document,
+  }) => _guard(() async {
+    final json = await _client.validateStrategy(
+      strategyId: strategyId,
+      body: {'base_hash': baseHash, 'document': document},
+    );
+    return StrategyCheck.fromJson(json as Json);
+  });
+
+  @override
+  Future<StrategyDetail> saveStrategy(
+    String strategyId, {
+    required String baseHash,
+    required Json document,
+  }) async {
+    try {
+      final json = await _client.saveStrategy(
+        strategyId: strategyId,
+        body: {'base_hash': baseHash, 'document': document},
+      );
+      return StrategyDetail.fromJson((json as Json)['strategy'] as Json);
+    } on ApiResponseException catch (e) {
+      final body = e.body;
+      if (e.statusCode == 422 && body is Json && body.containsKey('issues')) {
+        final check = StrategyCheck.fromJson(body);
+        final errors = check.issues.where((i) => i.isError).toList();
+        throw StrategyRejectedException(
+          errors.isEmpty
+              ? 'Stratégie refusée par le validateur.'
+              : errors.map((i) => '${i.where} : ${i.message}').join('\n'),
+          check: check,
+        );
+      }
+      return _guard(() => Future<StrategyDetail>.error(e));
+    }
+  }
+
+  @override
+  Future<String> downloadStrategyFile(String strategyId) =>
+      _guard(() => _client.downloadStrategy(strategyId: strategyId));
+
+  @override
+  Future<LaunchedRun> createRun(RunRequest request) => _guard(() async {
+    final json = await _client.createRun(body: request.toJson()) as Json;
+    return LaunchedRun.fromJson(json);
+  });
+
+  @override
+  Stream<JobProgress> watchJob(String jobId) async* {
+    final uri = baseUri.replace(
+      scheme: baseUri.scheme == 'https' ? 'wss' : 'ws',
+      path: '${baseUri.path.replaceAll(RegExp(r'/$'), '')}/ws/jobs/${Uri.encodeComponent(jobId)}',
+    );
+    final channel = _connect(uri);
+    try {
+      await channel.ready;
+    } on Object catch (e) {
+      throw NoamApiException('Suivi du job $jobId impossible : $e');
+    }
+    try {
+      await for (final message in channel.stream) {
+        yield JobProgress.fromJson(jsonDecode(message as String) as Json);
+      }
+      if (channel.closeCode == 4404) throw NotFoundException('job inconnu : $jobId');
+    } finally {
+      await channel.sink.close();
+    }
+  }
+
+  @override
+  Future<void> cancelJob(String jobId) => _guard(() => _client.cancelJob(jobId: jobId));
+
+  // --- not served yet by the local API -------------------------------------------------
+
+  Never _notServed(String what) => throw NotServedException(
+    '$what : pas encore servi par l\'API locale (P1-14 sert les runs, les jobs et les '
+    'stratégies).',
+  );
+
+  @override
+  Future<BarSeries> getBars(
+    String instrumentId, {
+    required Timeframe tf,
+    PriceScale prices = PriceScale.session,
+  }) async => _notServed('Barres d\'un titre');
+
+  @override
+  Future<List<InstrumentRef>> searchInstruments(String query) async =>
+      _notServed('Recherche de titres');
+
+  @override
+  Future<InstrumentDetail> getInstrument(String instrumentId) async =>
+      _notServed('Fiche d\'un titre');
+
+  @override
+  Future<DataStatus> getDataStatus() async => _notServed('État des données');
+
+  @override
+  Future<IntegrityReport> verifyData() async => _notServed('Vérification des données');
+
+  @override
+  Future<MarketSessions> listMarketSessions() async => _notServed('Séances de marché');
+
+  @override
+  Future<MarketSession> getMarketSession(DateTime date) async =>
+      _notServed('Entonnoir d\'une séance');
+
+  @override
+  Future<FunnelSensitivity> getFunnelSensitivity(String strategyId) async =>
+      _notServed('Sensibilité de l\'entonnoir');
+}
+
+/// Opens a WebSocket (injected in tests).
+typedef WebSocketConnector = WebSocketChannel Function(Uri uri);

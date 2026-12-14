@@ -46,6 +46,12 @@ class RunStatusBadge extends StatelessWidget {
         );
       case RunStatus.queued || RunStatus.cancelled:
         return Text(run.status.label, style: TextStyle(color: c.muted));
+      case RunStatus.partial:
+        return Tooltip(
+          message: 'Passes A et B seulement (passe C absente) : aucune métrique de gain, '
+              'ne compte pas comme essai (D62).',
+          child: Text(run.status.label, style: TextStyle(color: c.muted)),
+        );
       case RunStatus.succeeded:
         return Text(run.status.label);
     }

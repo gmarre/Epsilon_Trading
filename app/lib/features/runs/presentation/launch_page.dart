@@ -583,6 +583,7 @@ class _JobPanel extends ConsumerWidget {
     final p = progress.value;
     final title = switch (p?.status) {
       RunStatus.succeeded => 'Run #${launched.runId} terminé',
+      RunStatus.partial => 'Run #${launched.runId} terminé (passes A et B)',
       RunStatus.cancelled => 'Run #${launched.runId} annulé',
       RunStatus.failed => 'Run #${launched.runId} en échec',
       _ => 'Run #${launched.runId} en cours',
@@ -685,7 +686,7 @@ class _JobPanel extends ConsumerWidget {
                     children: [
                       if (!p.finished) ...[
                         const Tooltip(
-                          message: 'Pause : endpoint à prévoir en P1-14',
+                          message: 'Pas de pause côté backend : annuler puis relancer',
                           child: OutlinedButton(onPressed: null, child: Text('Mettre en pause')),
                         ),
                         OutlinedButton(
@@ -696,7 +697,12 @@ class _JobPanel extends ConsumerWidget {
                           onPressed: onCancel,
                           child: const Text('Annuler le run'),
                         ),
-                      ] else if (p.status == RunStatus.succeeded)
+                      ] else if (p.status == RunStatus.partial)
+                        FilledButton(
+                          onPressed: () => context.go('/runs/${launched.runId}'),
+                          child: const Text('Voir le run'),
+                        )
+                      else if (p.status == RunStatus.succeeded)
                         FilledButton(
                           onPressed: () =>
                               context.go(illustrative ? '/runs/128' : '/runs/${launched.runId}'),

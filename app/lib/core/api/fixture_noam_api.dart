@@ -187,6 +187,31 @@ class FixtureNoamApi implements NoamApi {
   Future<Json> getStrategySchema() => _get('strategy_schema.json');
 
   @override
+  bool get canSaveStrategies => false;
+
+  static const _readOnly = NoamApiException(
+    'L\'API factice n\'enregistre pas les stratégies : lancer `noam serve`.',
+  );
+
+  @override
+  Future<StrategyCheck> checkStrategy(
+    String strategyId, {
+    required String baseHash,
+    required Json document,
+  }) async => throw _readOnly;
+
+  @override
+  Future<StrategyDetail> saveStrategy(
+    String strategyId, {
+    required String baseHash,
+    required Json document,
+  }) async => throw _readOnly;
+
+  @override
+  Future<String> downloadStrategyFile(String strategyId) async =>
+      (await getStrategy(strategyId)).yaml;
+
+  @override
   Future<LaunchedRun> createRun(RunRequest request) async {
     if (latency > Duration.zero) await Future<void>.delayed(latency);
     final ranges = [request.train, request.test, request.validation];

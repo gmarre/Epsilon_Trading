@@ -132,9 +132,11 @@ class _RunDetailView extends StatelessWidget {
             ),
           ],
         ),
-        if (m == null)
-          _NotFinished(run: s)
-        else ...[
+        if (m == null) ...[
+          _NotFinished(run: s, notes: detail.notes),
+          // a partial run (passes A and B) has its funnel, never a gain metric
+          if (s.status == RunStatus.partial) _FunnelPanel(runId: s.id),
+        ] else ...[
           KpiGrid(metrics: m),
           ResponsiveRow(
             flex: const [3, 1],
@@ -160,9 +162,10 @@ class _RunDetailView extends StatelessWidget {
 }
 
 class _NotFinished extends StatelessWidget {
-  const _NotFinished({required this.run});
+  const _NotFinished({required this.run, this.notes = const []});
 
   final RunSummary run;
+  final List<String> notes;
 
   @override
   Widget build(BuildContext context) {
@@ -176,10 +179,12 @@ class _NotFinished extends StatelessWidget {
           RunStatusBadge(run: run),
           if (run.status == RunStatus.running) ProgressLine(value: run.progress ?? 0),
           if (run.error != null) SelectableText(run.error!, style: TextStyle(color: c.loss)),
-          Text(
-            'Les résultats s\'affichent quand le run est terminé.',
-            style: TextStyle(color: c.muted, fontSize: 13),
-          ),
+          for (final n in notes) Text(n, style: TextStyle(color: c.muted, fontSize: 13)),
+          if (notes.isEmpty && !run.status.finished)
+            Text(
+              'Les résultats s\'affichent quand le run est terminé.',
+              style: TextStyle(color: c.muted, fontSize: 13),
+            ),
         ],
       ),
     );

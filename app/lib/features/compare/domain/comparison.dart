@@ -168,8 +168,8 @@ final runSettings = <RunSetting>[
   RunSetting('Périodes D62', (r) => r.period.touched.map((p) => p.label.toLowerCase()).join(', ')),
   RunSetting('Coûts', (r) => '×${Fr.nbsp}${Fr.compact(r.costMultiplier)}'),
   RunSetting('Capital', (r) => Fr.usd(r.capital)),
-  RunSetting('Données', (r) => r.dataVersion),
-  RunSetting('Commit', (r) => r.gitCommit),
+  RunSetting('Données', (r) => r.dataVersion ?? 'inconnue'),
+  RunSetting('Commit', (r) => r.gitCommit ?? 'inconnu'),
 ];
 
 /// Settings split into those that differ between [runs] and those shared by all.

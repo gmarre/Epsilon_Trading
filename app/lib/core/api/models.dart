@@ -9,6 +9,9 @@ enum RunStatus {
   queued('En attente'),
   running('En cours'),
   succeeded('Terminé'),
+
+  /// Passes A and B only (pass C not written yet): no gain metric, never a trial (D62).
+  partial('Partiel'),
   failed('Échec'),
   cancelled('Annulé');
 
@@ -128,14 +131,15 @@ class RunSummary {
     required this.progress,
     required this.error,
     required this.headline,
+    this.jobId,
   });
 
   factory RunSummary.fromJson(Json j) => RunSummary(
     id: j['id'] as String,
     status: RunStatus.values.byName(j['status'] as String),
     strategy: StrategyRef.fromJson(j['strategy'] as Json),
-    gitCommit: j['git_commit'] as String,
-    dataVersion: j['data_version'] as String,
+    gitCommit: j['git_commit'] as String?,
+    dataVersion: j['data_version'] as String?,
     createdAt: DateTime.parse(j['created_at'] as String),
     finishedAt: _instantOrNull(j['finished_at']),
     period: RunPeriod.fromJson(j['period'] as Json),
@@ -148,13 +152,16 @@ class RunSummary {
     progress: _doubleOrNull(j['progress']),
     error: j['error'] as String?,
     headline: j['headline'] == null ? null : RunHeadline.fromJson(j['headline'] as Json),
+    jobId: j['job_id'] as String?,
   );
 
   final String id;
   final RunStatus status;
   final StrategyRef strategy;
-  final String gitCommit;
-  final String dataVersion;
+
+  /// Unknown when the backend could not read git (null).
+  final String? gitCommit;
+  final String? dataVersion;
   final DateTime createdAt;
   final DateTime? finishedAt;
   final RunPeriod period;
@@ -167,6 +174,9 @@ class RunSummary {
   final double? progress;
   final String? error;
   final RunHeadline? headline;
+
+  /// The job that computes the run (backend only).
+  final String? jobId;
 }
 
 class Benchmark {
@@ -297,6 +307,7 @@ class RunDetail {
     required this.metrics,
     required this.byYear,
     required this.byRegime,
+    this.notes = const [],
   });
 
   factory RunDetail.fromJson(Json j) => RunDetail(
@@ -309,12 +320,16 @@ class RunDetail {
       for (final r in (j['by_regime'] as List<Object?>?) ?? const [])
         RegimeStats.fromJson(r as Json),
     ],
+    notes: [for (final n in (j['notes'] as List<Object?>?) ?? const []) n as String],
   );
 
   final RunSummary summary;
   final RunMetrics? metrics;
   final List<YearStats> byYear;
   final List<RegimeStats> byRegime;
+
+  /// Remarks of the backend on the run (e.g. why a partial run has no metric).
+  final List<String> notes;
 }
 
 class Trade {
@@ -487,6 +502,7 @@ class StrategySummary {
     required this.scope,
     required this.path,
     this.familyHash,
+    this.contentHash,
   });
 
   factory StrategySummary.fromJson(Json j) => StrategySummary(
@@ -498,6 +514,7 @@ class StrategySummary {
     scope: j['scope'] as String,
     path: j['path'] as String,
     familyHash: j['family_hash'] as String?,
+    contentHash: j['content_hash'] as String?,
   );
 
   final String id;
@@ -514,6 +531,9 @@ class StrategySummary {
 
   /// Family of the strategy for the trial counter (D62), when it has runs.
   final String? familyHash;
+
+  /// Hash of the file's content: the base of a save (`base_hash`); null in fixtures.
+  final String? contentHash;
 }
 
 /// A strategy with its file (`GET /strategies/{id}`).
@@ -703,8 +723,61 @@ class JobProgress {
   final List<String> log;
   final String? error;
 
-  bool get finished =>
-      status == RunStatus.succeeded || status == RunStatus.failed || status == RunStatus.cancelled;
+  bool get finished => status.finished;
+}
+
+extension RunStatusFinished on RunStatus {
+  bool get finished => switch (this) {
+    RunStatus.queued || RunStatus.running => false,
+    _ => true,
+  };
+}
+
+/// A remark of the strategy validator (schema, hard rules).
+class StrategyIssue {
+  const StrategyIssue({required this.level, required this.where, required this.message});
+
+  factory StrategyIssue.fromJson(Json j) => StrategyIssue(
+    level: j['level'] as String,
+    where: j['where'] as String,
+    message: j['message'] as String,
+  );
+
+  /// `error` or `warning`.
+  final String level;
+  final String where;
+  final String message;
+
+  bool get isError => level == 'error';
+}
+
+/// Answer of `POST /strategies/{id}/validate`: the file a save would write.
+class StrategyCheck {
+  const StrategyCheck({
+    required this.ok,
+    required this.changed,
+    required this.version,
+    required this.yaml,
+    required this.issues,
+  });
+
+  factory StrategyCheck.fromJson(Json j) => StrategyCheck(
+    ok: j['ok'] as bool,
+    changed: j['changed'] as bool,
+    version: j['version'] as String,
+    yaml: j['yaml'] as String,
+    issues: [for (final i in j['issues'] as List<Object?>) StrategyIssue.fromJson(i as Json)],
+  );
+
+  final bool ok;
+  final bool changed;
+
+  /// Version written (the next minor one unless `meta.version` was edited).
+  final String version;
+
+  /// The file, comments of the original kept.
+  final String yaml;
+  final List<StrategyIssue> issues;
 }
 
 /// Result of a rule (EXE-007): UNKNOWN on a mandatory filter blocks.

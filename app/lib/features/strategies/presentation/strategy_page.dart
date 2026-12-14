@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/api/api_providers.dart';
 import '../../../core/api/models.dart';
+import '../../../core/api/noam_api.dart';
 import '../../../core/download/file_saver.dart';
 import '../../../core/theme/noam_colors.dart';
 import '../../../core/widgets/notice_banner.dart';
@@ -128,17 +130,72 @@ class _StrategyViewState extends ConsumerState<_StrategyView> {
     return mine.map((r) => r.familyTrialCount).reduce((a, b) => a > b ? a : b);
   }
 
+  bool _saving = false;
+
+  void _snack(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  /// The file the backend writes (comments kept): the saved file, or the one a save
+  /// of the draft would write. The fake API cannot merge: its own rendering then.
   Future<void> _download(StrategyDraft draft) async {
     final s = widget.detail.summary;
+    final api = ref.read(noamApiProvider);
+    final String text;
+    var version = draft.targetVersion;
+    try {
+      if (!draft.isModified) {
+        text = await api.downloadStrategyFile(s.id);
+      } else if (api.canSaveStrategies && s.contentHash != null) {
+        final check = await api.checkStrategy(
+          s.id,
+          baseHash: s.contentHash!,
+          document: draft.output,
+        );
+        text = check.yaml;
+        version = check.version;
+      } else {
+        text = draft.outputYaml;
+      }
+    } on NoamApiException catch (e) {
+      if (mounted) _snack(e.message);
+      return;
+    }
     final message = await ref
         .read(fileSaverProvider)
-        .saveText(
-          '${s.id}-v${draft.targetVersion}.strategy.yaml',
-          draft.outputYaml,
-          mimeType: 'application/yaml',
+        .saveText('${s.id}-v$version.strategy.yaml', text, mimeType: 'application/yaml');
+    if (mounted) _snack(message);
+  }
+
+  /// `PUT /strategies/{id}`: the backend validates (schema, hard rules) and writes a
+  /// new version of the file; the page then reloads it.
+  Future<void> _save(StrategyDraft draft) async {
+    final s = widget.detail.summary;
+    setState(() => _saving = true);
+    try {
+      final saved = await ref
+          .read(noamApiProvider)
+          .saveStrategy(s.id, baseHash: s.contentHash!, document: draft.output);
+      ref.invalidate(strategyProvider(s.id));
+      ref.invalidate(strategiesProvider);
+      if (mounted) _snack('Enregistrée en v${saved.summary.version}');
+    } on StrategyRejectedException catch (e) {
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Enregistrement refusé'),
+            content: SelectableText(e.message),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fermer')),
+            ],
+          ),
         );
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } on NoamApiException catch (e) {
+      if (mounted) _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -154,6 +211,12 @@ class _StrategyViewState extends ConsumerState<_StrategyView> {
         ? 'v${draft.originalVersion} → v${draft.targetVersion}'
         : 'v${draft.originalVersion}';
     final count = draft.modifiedPaths.length;
+    final api = ref.watch(noamApiProvider);
+    final canSave = api.canSaveStrategies && s.contentHash != null;
+    final hasErrors = draft.isModified && draft.issues.isNotEmpty;
+    final saveBlocker = !canSave
+        ? 'L\'API factice n\'enregistre pas : lancer `noam serve`'
+        : 'Corriger les erreurs avant d\'enregistrer';
 
     return PageFrame(
       children: [
@@ -177,9 +240,14 @@ class _StrategyViewState extends ConsumerState<_StrategyView> {
               label: const Text('Télécharger le YAML'),
             ),
             Tooltip(
-              message: 'Enregistrement par l\'API (PUT /strategies, P1-14)',
+              message: canSave
+                  ? 'Le backend valide puis enregistre une nouvelle version du fichier, '
+                        'commentaires conservés'
+                  : saveBlocker,
               child: FilledButton(
-                onPressed: null,
+                onPressed: canSave && draft.isModified && !hasErrors && !_saving
+                    ? () => _save(draft)
+                    : null,
                 child: Text('Enregistrer en v${draft.targetVersion}'),
               ),
             ),
