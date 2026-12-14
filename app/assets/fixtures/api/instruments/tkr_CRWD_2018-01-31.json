@@ -1,0 +1,186 @@
+{
+  "id": "tkr:CRWD:2018-01-31",
+  "symbol": "CRWD",
+  "name": "CrowdStrike Holdings",
+  "exchange": "XNAS",
+  "type": "CS",
+  "listed_since": "2017-01-03",
+  "listed_before_data": true,
+  "delisted_at": null,
+  "sic": "7372 · logiciels",
+  "dvol20": 1369935000.0,
+  "splits": [],
+  "earnings": [
+    {
+      "date": "2023-02-24",
+      "form": "8-K"
+    },
+    {
+      "date": "2023-05-22",
+      "form": "8-K"
+    },
+    {
+      "date": "2023-08-23",
+      "form": "8-K"
+    },
+    {
+      "date": "2023-11-24",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-02-26",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-05-23",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-08-23",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-11-25",
+      "form": "8-K"
+    }
+  ],
+  "corrections": [],
+  "coverage": {
+    "1d": {
+      "from": "2023-01-03",
+      "to": "2024-09-30"
+    }
+  },
+  "funnel": [
+    {
+      "from": "2023-01-03",
+      "to": "2023-01-13",
+      "level": "actionable"
+    },
+    {
+      "from": "2023-01-16",
+      "to": "2023-02-09",
+      "level": "universe"
+    },
+    {
+      "from": "2023-02-10",
+      "to": "2023-02-17",
+      "level": "watchlist"
+    },
+    {
+      "from": "2023-02-20",
+      "to": "2023-03-14",
+      "level": "universe"
+    },
+    {
+      "from": "2023-03-15",
+      "to": "2023-04-03",
+      "level": "universe"
+    },
+    {
+      "from": "2023-04-04",
+      "to": "2023-04-13",
+      "level": "universe"
+    },
+    {
+      "from": "2023-04-14",
+      "to": "2023-05-09",
+      "level": "universe"
+    },
+    {
+      "from": "2023-05-10",
+      "to": "2023-06-16",
+      "level": "universe"
+    },
+    {
+      "from": "2023-06-19",
+      "to": "2023-06-30",
+      "level": "universe"
+    },
+    {
+      "from": "2023-07-03",
+      "to": "2023-08-02",
+      "level": "universe"
+    },
+    {
+      "from": "2023-08-03",
+      "to": "2023-08-14",
+      "level": "universe"
+    },
+    {
+      "from": "2023-08-15",
+      "to": "2023-09-13",
+      "level": "universe"
+    },
+    {
+      "from": "2023-09-14",
+      "to": "2023-10-11",
+      "level": "universe"
+    },
+    {
+      "from": "2023-10-12",
+      "to": "2023-11-01",
+      "level": "watchlist"
+    },
+    {
+      "from": "2023-11-02",
+      "to": "2023-11-28",
+      "level": "actionable"
+    },
+    {
+      "from": "2023-11-29",
+      "to": "2023-12-12",
+      "level": "actionable"
+    },
+    {
+      "from": "2023-12-13",
+      "to": "2023-12-27",
+      "level": "universe"
+    },
+    {
+      "from": "2023-12-28",
+      "to": "2024-02-02",
+      "level": "watchlist"
+    },
+    {
+      "from": "2024-02-05",
+      "to": "2024-02-26",
+      "level": "universe"
+    },
+    {
+      "from": "2024-02-27",
+      "to": "2024-04-02",
+      "level": "watchlist"
+    },
+    {
+      "from": "2024-04-03",
+      "to": "2024-05-02",
+      "level": "actionable"
+    },
+    {
+      "from": "2024-05-03",
+      "to": "2024-06-17",
+      "level": "watchlist"
+    },
+    {
+      "from": "2024-06-18",
+      "to": "2024-07-24",
+      "level": "universe"
+    },
+    {
+      "from": "2024-07-25",
+      "to": "2024-09-06",
+      "level": "universe"
+    },
+    {
+      "from": "2024-09-09",
+      "to": "2024-09-20",
+      "level": "universe"
+    },
+    {
+      "from": "2024-09-23",
+      "to": "2024-09-30",
+      "level": "universe"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "items": [
+    {"id":"tkr:NVDA:2018-01-31","symbol":"NVDA","name":"NVIDIA Corp","exchange":"XNAS"},
+    {"id":"tkr:VRT:2018-01-31","symbol":"VRT","name":"Vertiv Holdings","exchange":"XNYS"},
+    {"id":"tkr:ANF:2018-01-31","symbol":"ANF","name":"Abercrombie & Fitch","exchange":"XNYS"},
+    {"id":"tkr:APP:2018-01-31","symbol":"APP","name":"AppLovin Corp","exchange":"XNAS"},
+    {"id":"tkr:CRWD:2018-01-31","symbol":"CRWD","name":"CrowdStrike Holdings","exchange":"XNAS"},
+    {"id":"tkr:MELI:2018-01-31","symbol":"MELI","name":"MercadoLibre","exchange":"XNAS"},
+    {"id":"tkr:POWL:2018-01-31","symbol":"POWL","name":"Powell Industries","exchange":"XNAS"}
+  ]
+}

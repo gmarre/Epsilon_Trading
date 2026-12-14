@@ -63,8 +63,120 @@ class FixtureNoamApi implements NoamApi {
       FunnelStats.fromJson(await _get('runs/${_id(runId)}.funnel.json'));
 
   @override
-  Future<BarSeries> getBars(String instrumentId, {required Timeframe tf}) async =>
-      BarSeries.fromJson(await _get('instruments/${_id(instrumentId)}.bars_${tf.wire}.json'));
+  Future<BarSeries> getBars(
+    String instrumentId, {
+    required Timeframe tf,
+    PriceScale prices = PriceScale.session,
+  }) async {
+    final json = await _get('instruments/${_id(instrumentId)}.bars_${tf.wire}.json');
+    final series = BarSeries.fromJson(json);
+    // Files marked `raw` keep the vendor values: the scales are derived here, as the
+    // backend does from daily_raw, the corrections (D63) and the splits (ADR 0009).
+    if (json['prices'] != 'raw' || prices == PriceScale.raw) return series;
+    final detail = await getInstrument(instrumentId);
+    return BarSeries(
+      instrumentId: series.instrumentId,
+      symbol: series.symbol,
+      timeframe: series.timeframe,
+      bars: [
+        for (final b in series.bars)
+          rescale(
+            correct(b, detail.corrections),
+            prices == PriceScale.adjusted ? splitDivisor(b.time, detail.splits) : 1,
+          ),
+      ],
+    );
+  }
+
+  /// [bar] with the corrections of its session applied.
+  static Bar correct(Bar bar, List<DataCorrection> corrections) {
+    final day = DateTime.utc(bar.time.year, bar.time.month, bar.time.day);
+    var b = bar;
+    for (final c in corrections.where((c) => c.date == day)) {
+      b = Bar(
+        time: b.time,
+        open: c.field == 'open' ? c.corrected : b.open,
+        high: c.field == 'high' ? c.corrected : b.high,
+        low: c.field == 'low' ? c.corrected : b.low,
+        close: c.field == 'close' ? c.corrected : b.close,
+        volume: c.field == 'volume' ? c.corrected.round() : b.volume,
+      );
+    }
+    return b;
+  }
+
+  /// Product of the factors of the splits after [time]: prices before a 10:1 split
+  /// are divided by 10 to read at today's scale.
+  static double splitDivisor(DateTime time, List<SplitEvent> splits) =>
+      splits.where((s) => s.date.isAfter(time)).fold<double>(1, (f, s) => f * s.factor);
+
+  static Bar rescale(Bar b, double divisor) => divisor == 1
+      ? b
+      : Bar(
+          time: b.time,
+          open: _cents(b.open / divisor),
+          high: _cents(b.high / divisor),
+          low: _cents(b.low / divisor),
+          close: _cents(b.close / divisor),
+          volume: (b.volume * divisor).round(),
+        );
+
+  static double _cents(double v) => (v * 100).roundToDouble() / 100;
+
+  @override
+  Future<List<InstrumentRef>> searchInstruments(String query) async {
+    final json = await _get('instruments.json');
+    final q = query.trim().toLowerCase();
+    return [
+      for (final i in json['items'] as List<Object?>)
+        if (q.isEmpty ||
+            ((i as Json)['symbol'] as String).toLowerCase().contains(q) ||
+            (i['name'] as String).toLowerCase().contains(q))
+          InstrumentRef.fromJson(i as Json),
+    ];
+  }
+
+  @override
+  Future<InstrumentDetail> getInstrument(String instrumentId) async =>
+      InstrumentDetail.fromJson(await _get('instruments/${_id(instrumentId)}.json'));
+
+  @override
+  Future<DataStatus> getDataStatus() async {
+    final status = DataStatus.fromJson(await _get('data/status.json'));
+    final check = _lastCheck;
+    if (check == null) return status;
+    return DataStatus(
+      dataRoot: status.dataRoot,
+      updatedAt: status.updatedAt,
+      sessions: status.sessions,
+      from: status.from,
+      to: status.to,
+      minuteSizeGb: status.minuteSizeGb,
+      minuteBars: status.minuteBars,
+      instruments: status.instruments,
+      delistedIncluded: status.delistedIncluded,
+      earnings: status.earnings,
+      earningsForms: status.earningsForms,
+      macroEvents: status.macroEvents,
+      macroTypes: status.macroTypes,
+      integrity: check,
+      quality: status.quality,
+    );
+  }
+
+  IntegrityReport? _lastCheck;
+
+  @override
+  Future<IntegrityReport> verifyData() async {
+    // A few ticks of work, then the same verdict as the last real check.
+    await Future<void>.delayed(jobTick * 6);
+    final status = DataStatus.fromJson(await _get('data/status.json'));
+    return _lastCheck = IntegrityReport(
+      ok: status.integrity.ok,
+      checkedAt: DateTime.now().toUtc(),
+      problems: status.integrity.problems,
+    );
+  }
 
   @override
   Future<List<StrategySummary>> listStrategies() async {

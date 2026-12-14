@@ -1,0 +1,191 @@
+{
+  "id": "tkr:VRT:2018-01-31",
+  "symbol": "VRT",
+  "name": "Vertiv Holdings",
+  "exchange": "XNYS",
+  "type": "CS",
+  "listed_since": "2017-01-03",
+  "listed_before_data": true,
+  "delisted_at": null,
+  "sic": "3679 · composants électroniques",
+  "dvol20": 129735000.0,
+  "splits": [],
+  "earnings": [
+    {
+      "date": "2023-02-27",
+      "form": "8-K"
+    },
+    {
+      "date": "2023-05-22",
+      "form": "8-K"
+    },
+    {
+      "date": "2023-08-23",
+      "form": "8-K"
+    },
+    {
+      "date": "2023-11-20",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-02-23",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-05-23",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-08-26",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-11-21",
+      "form": "8-K"
+    }
+  ],
+  "corrections": [],
+  "coverage": {
+    "1d": {
+      "from": "2023-01-03",
+      "to": "2024-09-30"
+    }
+  },
+  "funnel": [
+    {
+      "from": "2023-01-03",
+      "to": "2023-01-11",
+      "level": "universe"
+    },
+    {
+      "from": "2023-01-12",
+      "to": "2023-02-01",
+      "level": "universe"
+    },
+    {
+      "from": "2023-02-02",
+      "to": "2023-03-06",
+      "level": "actionable"
+    },
+    {
+      "from": "2023-03-07",
+      "to": "2023-03-14",
+      "level": "universe"
+    },
+    {
+      "from": "2023-03-15",
+      "to": "2023-03-27",
+      "level": "universe"
+    },
+    {
+      "from": "2023-03-28",
+      "to": "2023-04-25",
+      "level": "watchlist"
+    },
+    {
+      "from": "2023-04-26",
+      "to": "2023-06-05",
+      "level": "universe"
+    },
+    {
+      "from": "2023-06-06",
+      "to": "2023-06-14",
+      "level": "universe"
+    },
+    {
+      "from": "2023-06-15",
+      "to": "2023-06-27",
+      "level": "actionable"
+    },
+    {
+      "from": "2023-06-28",
+      "to": "2023-07-12",
+      "level": "universe"
+    },
+    {
+      "from": "2023-07-13",
+      "to": "2023-08-10",
+      "level": "universe"
+    },
+    {
+      "from": "2023-08-11",
+      "to": "2023-09-11",
+      "level": "watchlist"
+    },
+    {
+      "from": "2023-09-12",
+      "to": "2023-10-11",
+      "level": "universe"
+    },
+    {
+      "from": "2023-10-12",
+      "to": "2023-10-25",
+      "level": "universe"
+    },
+    {
+      "from": "2023-10-26",
+      "to": "2023-11-01",
+      "level": "universe"
+    },
+    {
+      "from": "2023-11-02",
+      "to": "2023-11-13",
+      "level": "universe"
+    },
+    {
+      "from": "2023-11-14",
+      "to": "2023-12-05",
+      "level": "actionable"
+    },
+    {
+      "from": "2023-12-06",
+      "to": "2023-12-14",
+      "level": "universe"
+    },
+    {
+      "from": "2023-12-15",
+      "to": "2024-01-24",
+      "level": "watchlist"
+    },
+    {
+      "from": "2024-01-25",
+      "to": "2024-02-07",
+      "level": "universe"
+    },
+    {
+      "from": "2024-02-08",
+      "to": "2024-03-14",
+      "level": "universe"
+    },
+    {
+      "from": "2024-03-15",
+      "to": "2024-05-01",
+      "level": "universe"
+    },
+    {
+      "from": "2024-05-02",
+      "to": "2024-06-11",
+      "level": "universe"
+    },
+    {
+      "from": "2024-06-12",
+      "to": "2024-07-22",
+      "level": "actionable"
+    },
+    {
+      "from": "2024-07-23",
+      "to": "2024-09-03",
+      "level": "universe"
+    },
+    {
+      "from": "2024-09-04",
+      "to": "2024-09-18",
+      "level": "universe"
+    },
+    {
+      "from": "2024-09-19",
+      "to": "2024-09-30",
+      "level": "watchlist"
+    }
+  ]
+}

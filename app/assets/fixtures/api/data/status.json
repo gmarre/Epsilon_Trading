@@ -1,0 +1,131 @@
+{
+  "data_root": "Disque N:",
+  "updated_at": "2026-12-12T06:40:00Z",
+  "coverage": {
+    "sessions": 2500,
+    "from": "2017-01-03",
+    "to": "2026-12-11"
+  },
+  "minute": {
+    "size_gb": 52,
+    "bars": 3530000000
+  },
+  "instruments": {
+    "count": 25086,
+    "delisted_included": true
+  },
+  "earnings": {
+    "count": 174580,
+    "forms": [
+      "8-K",
+      "10-Q",
+      "6-K"
+    ]
+  },
+  "macro": {
+    "count": 359,
+    "types": [
+      "FOMC",
+      "CPI",
+      "PCE",
+      "Jackson Hole"
+    ]
+  },
+  "integrity": {
+    "ok": true,
+    "checked_at": "2026-12-12T06:52:00Z",
+    "problems": []
+  },
+  "quality": [
+    {
+      "year": 2017,
+      "sessions": 252,
+      "universe_per_session": 4655,
+      "minute_bars": 301822241,
+      "bad_ticks_fixed": 107,
+      "earnings_known": 0.954,
+      "jumps_excluded": 1
+    },
+    {
+      "year": 2018,
+      "sessions": 252,
+      "universe_per_session": 4650,
+      "minute_bars": 315964805,
+      "bad_ticks_fixed": 152,
+      "earnings_known": 0.958,
+      "jumps_excluded": 1
+    },
+    {
+      "year": 2019,
+      "sessions": 251,
+      "universe_per_session": 4840,
+      "minute_bars": 324741323,
+      "bad_ticks_fixed": 73,
+      "earnings_known": 0.963,
+      "jumps_excluded": 0
+    },
+    {
+      "year": 2020,
+      "sessions": 252,
+      "universe_per_session": 4919,
+      "minute_bars": 343692430,
+      "bad_ticks_fixed": 46,
+      "earnings_known": 0.964,
+      "jumps_excluded": 0
+    },
+    {
+      "year": 2021,
+      "sessions": 251,
+      "universe_per_session": 5011,
+      "minute_bars": 338466896,
+      "bad_ticks_fixed": 112,
+      "earnings_known": 0.935,
+      "jumps_excluded": 3
+    },
+    {
+      "year": 2022,
+      "sessions": 251,
+      "universe_per_session": 5144,
+      "minute_bars": 363348976,
+      "bad_ticks_fixed": 145,
+      "earnings_known": 0.955,
+      "jumps_excluded": 3
+    },
+    {
+      "year": 2023,
+      "sessions": 252,
+      "universe_per_session": 5055,
+      "minute_bars": 372489656,
+      "bad_ticks_fixed": 94,
+      "earnings_known": 0.968,
+      "jumps_excluded": 4
+    },
+    {
+      "year": 2024,
+      "sessions": 250,
+      "universe_per_session": 5135,
+      "minute_bars": 379110035,
+      "bad_ticks_fixed": 61,
+      "earnings_known": 0.943,
+      "jumps_excluded": 0
+    },
+    {
+      "year": 2025,
+      "sessions": 251,
+      "universe_per_session": 5292,
+      "minute_bars": 377214219,
+      "bad_ticks_fixed": 187,
+      "earnings_known": 0.943,
+      "jumps_excluded": 2
+    },
+    {
+      "year": 2026,
+      "sessions": 238,
+      "universe_per_session": 5509,
+      "minute_bars": 381259671,
+      "bad_ticks_fixed": 52,
+      "earnings_known": 0.96,
+      "jumps_excluded": 3
+    }
+  ]
+}

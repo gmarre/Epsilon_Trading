@@ -1024,3 +1024,305 @@ DateTime _date(Object? v) => DateTime.parse('${v as String}T00:00:00Z');
 DateTime? _instantOrNull(Object? v) => v == null ? null : DateTime.parse(v as String);
 
 String _isoDate(DateTime d) => d.toIso8601String().substring(0, 10);
+
+// --- Données (`/data`) ---------------------------------------------------------------
+
+/// Scale of the prices of a bar series (`GET /instruments/{id}/bars?prices=`).
+enum PriceScale {
+  /// As traded, corrections applied: each session at its own scale (execution, ADR 0006).
+  session('session', 'À l\'échelle du jour'),
+
+  /// Split-adjusted to the scale of the last session (`daily_adj`, ADR 0009).
+  adjusted('adjusted', 'Ajustés aujourd\'hui'),
+
+  /// As received, before the corrections of the data (D63).
+  raw('raw', 'Bruts');
+
+  const PriceScale(this.wire, this.label);
+  final String wire;
+  final String label;
+}
+
+/// An instrument found by the search (`GET /instruments?q=`).
+class InstrumentRef {
+  const InstrumentRef({
+    required this.id,
+    required this.symbol,
+    required this.name,
+    required this.exchange,
+  });
+
+  factory InstrumentRef.fromJson(Json j) => InstrumentRef(
+    id: j['id'] as String,
+    symbol: j['symbol'] as String,
+    name: j['name'] as String,
+    exchange: j['exchange'] as String,
+  );
+
+  final String id;
+  final String symbol;
+  final String name;
+  final String exchange;
+}
+
+class SplitEvent {
+  const SplitEvent({required this.date, required this.ratio});
+
+  factory SplitEvent.fromJson(Json j) =>
+      SplitEvent(date: _date(j['date']), ratio: j['ratio'] as String);
+
+  /// First session at the new scale.
+  final DateTime date;
+
+  /// `10:1`: ten new shares for one.
+  final String ratio;
+
+  /// Price divisor of the split (`10:1` → 10).
+  double get factor {
+    final parts = ratio.split(':');
+    return double.parse(parts[0]) / double.parse(parts[1]);
+  }
+}
+
+class EarningsEvent {
+  const EarningsEvent({required this.date, required this.form});
+
+  factory EarningsEvent.fromJson(Json j) =>
+      EarningsEvent(date: _date(j['date']), form: j['form'] as String);
+
+  final DateTime date;
+  final String form;
+}
+
+/// A value of the raw data replaced when the base was built (D63).
+class DataCorrection {
+  const DataCorrection({
+    required this.date,
+    required this.field,
+    required this.raw,
+    required this.corrected,
+    required this.reason,
+  });
+
+  factory DataCorrection.fromJson(Json j) => DataCorrection(
+    date: _date(j['date']),
+    field: j['field'] as String,
+    raw: _double(j['raw']),
+    corrected: _double(j['corrected']),
+    reason: j['reason'] as String,
+  );
+
+  final DateTime date;
+
+  /// `open`, `high`, `low`, `close` or `volume`.
+  final String field;
+  final double raw;
+  final double corrected;
+  final String reason;
+
+  String get fieldLabel => switch (field) {
+    'open' => 'Open',
+    'high' => 'High',
+    'low' => 'Low',
+    'close' => 'Close',
+    _ => 'Volume',
+  };
+}
+
+enum PresenceLevel {
+  universe('universe', 'univers seulement'),
+  watchlist('watchlist', 'watchlist'),
+  actionable('actionable', 'ACTIONNABLE');
+
+  const PresenceLevel(this.wire, this.label);
+  final String wire;
+  final String label;
+}
+
+/// Sessions during which the instrument stood at a level of the funnel.
+class FunnelPresence {
+  const FunnelPresence({required this.from, required this.to, required this.level});
+
+  factory FunnelPresence.fromJson(Json j) => FunnelPresence(
+    from: _date(j['from']),
+    to: _date(j['to']),
+    level: PresenceLevel.values.firstWhere((l) => l.wire == j['level']),
+  );
+
+  final DateTime from;
+  final DateTime to;
+  final PresenceLevel level;
+}
+
+/// Card of an instrument (`GET /instruments/{id}`).
+class InstrumentDetail {
+  const InstrumentDetail({
+    required this.ref,
+    required this.type,
+    required this.listedSince,
+    required this.listedBeforeData,
+    required this.delistedAt,
+    required this.sic,
+    required this.dvol20,
+    required this.splits,
+    required this.earnings,
+    required this.corrections,
+    required this.coverage,
+    required this.funnel,
+  });
+
+  factory InstrumentDetail.fromJson(Json j) => InstrumentDetail(
+    ref: InstrumentRef.fromJson(j),
+    type: j['type'] as String,
+    listedSince: _date(j['listed_since']),
+    listedBeforeData: j['listed_before_data'] as bool? ?? false,
+    delistedAt: j['delisted_at'] == null ? null : _date(j['delisted_at']),
+    sic: j['sic'] as String?,
+    dvol20: j['dvol20'] == null ? null : _double(j['dvol20']),
+    splits: [for (final s in j['splits'] as List<Object?>) SplitEvent.fromJson(s as Json)],
+    earnings: [for (final e in j['earnings'] as List<Object?>) EarningsEvent.fromJson(e as Json)],
+    corrections: [
+      for (final c in j['corrections'] as List<Object?>) DataCorrection.fromJson(c as Json),
+    ],
+    coverage: {
+      for (final e in (j['coverage'] as Json).entries)
+        Timeframe.values.firstWhere((t) => t.wire == e.key): (
+          from: _date((e.value as Json)['from']),
+          to: _date((e.value as Json)['to']),
+        ),
+    },
+    funnel: [for (final f in j['funnel'] as List<Object?>) FunnelPresence.fromJson(f as Json)],
+  );
+
+  final InstrumentRef ref;
+
+  /// Security type (`CS` common stock, `ADRC` ADR…).
+  final String type;
+  final DateTime listedSince;
+
+  /// Listed before the first session of the data.
+  final bool listedBeforeData;
+  final DateTime? delistedAt;
+  final String? sic;
+
+  /// Average traded value over 20 sessions, in dollars.
+  final double? dvol20;
+  final List<SplitEvent> splits;
+  final List<EarningsEvent> earnings;
+  final List<DataCorrection> corrections;
+
+  /// Sessions with bars, by timeframe.
+  final Map<Timeframe, ({DateTime from, DateTime to})> coverage;
+  final List<FunnelPresence> funnel;
+}
+
+class IntegrityReport {
+  const IntegrityReport({required this.ok, required this.checkedAt, required this.problems});
+
+  factory IntegrityReport.fromJson(Json j) => IntegrityReport(
+    ok: j['ok'] as bool,
+    checkedAt: DateTime.parse(j['checked_at'] as String),
+    problems: [for (final p in j['problems'] as List<Object?>) p as String],
+  );
+
+  final bool ok;
+  final DateTime checkedAt;
+  final List<String> problems;
+}
+
+class YearQuality {
+  const YearQuality({
+    required this.year,
+    required this.sessions,
+    required this.universePerSession,
+    required this.minuteBars,
+    required this.badTicksFixed,
+    required this.earningsKnown,
+    required this.jumpsExcluded,
+  });
+
+  factory YearQuality.fromJson(Json j) => YearQuality(
+    year: j['year'] as int,
+    sessions: j['sessions'] as int,
+    universePerSession: j['universe_per_session'] as int,
+    minuteBars: j['minute_bars'] as int,
+    badTicksFixed: j['bad_ticks_fixed'] as int,
+    earningsKnown: _double(j['earnings_known']),
+    jumpsExcluded: j['jumps_excluded'] as int,
+  );
+
+  final int year;
+  final int sessions;
+  final int universePerSession;
+  final int minuteBars;
+  final int badTicksFixed;
+
+  /// Share of the universe with a known next earnings date.
+  final double earningsKnown;
+
+  /// Split-like jumps without a validated split, excluded from the universe (ADR 0009).
+  final int jumpsExcluded;
+}
+
+/// State of DATA_ROOT (`GET /data/status`).
+class DataStatus {
+  const DataStatus({
+    required this.dataRoot,
+    required this.updatedAt,
+    required this.sessions,
+    required this.from,
+    required this.to,
+    required this.minuteSizeGb,
+    required this.minuteBars,
+    required this.instruments,
+    required this.delistedIncluded,
+    required this.earnings,
+    required this.earningsForms,
+    required this.macroEvents,
+    required this.macroTypes,
+    required this.integrity,
+    required this.quality,
+  });
+
+  factory DataStatus.fromJson(Json j) {
+    final coverage = j['coverage'] as Json;
+    final minute = j['minute'] as Json;
+    final instruments = j['instruments'] as Json;
+    final earnings = j['earnings'] as Json;
+    final macro = j['macro'] as Json;
+    return DataStatus(
+      dataRoot: j['data_root'] as String,
+      updatedAt: DateTime.parse(j['updated_at'] as String),
+      sessions: coverage['sessions'] as int,
+      from: _date(coverage['from']),
+      to: _date(coverage['to']),
+      minuteSizeGb: _double(minute['size_gb']),
+      minuteBars: minute['bars'] as int,
+      instruments: instruments['count'] as int,
+      delistedIncluded: instruments['delisted_included'] as bool,
+      earnings: earnings['count'] as int,
+      earningsForms: [for (final f in earnings['forms'] as List<Object?>) f as String],
+      macroEvents: macro['count'] as int,
+      macroTypes: [for (final t in macro['types'] as List<Object?>) t as String],
+      integrity: IntegrityReport.fromJson(j['integrity'] as Json),
+      quality: [for (final q in j['quality'] as List<Object?>) YearQuality.fromJson(q as Json)],
+    );
+  }
+
+  /// Where DATA_ROOT is, as the owner names it (`Disque N:`).
+  final String dataRoot;
+  final DateTime updatedAt;
+  final int sessions;
+  final DateTime from;
+  final DateTime to;
+  final double minuteSizeGb;
+  final int minuteBars;
+  final int instruments;
+  final bool delistedIncluded;
+  final int earnings;
+  final List<String> earningsForms;
+  final int macroEvents;
+  final List<String> macroTypes;
+  final IntegrityReport integrity;
+  final List<YearQuality> quality;
+}

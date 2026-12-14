@@ -1,0 +1,166 @@
+{
+  "id": "tkr:ANF:2018-01-31",
+  "symbol": "ANF",
+  "name": "Abercrombie & Fitch",
+  "exchange": "XNYS",
+  "type": "CS",
+  "listed_since": "2017-01-03",
+  "listed_before_data": true,
+  "delisted_at": null,
+  "sic": "5651 · habillement",
+  "dvol20": 220995000.0,
+  "splits": [],
+  "earnings": [
+    {
+      "date": "2023-02-21",
+      "form": "8-K"
+    },
+    {
+      "date": "2023-05-22",
+      "form": "8-K"
+    },
+    {
+      "date": "2023-08-25",
+      "form": "8-K"
+    },
+    {
+      "date": "2023-11-27",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-02-20",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-05-21",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-08-26",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-11-21",
+      "form": "8-K"
+    }
+  ],
+  "corrections": [],
+  "coverage": {
+    "1d": {
+      "from": "2023-01-03",
+      "to": "2024-09-30"
+    }
+  },
+  "funnel": [
+    {
+      "from": "2023-01-03",
+      "to": "2023-01-27",
+      "level": "actionable"
+    },
+    {
+      "from": "2023-01-30",
+      "to": "2023-02-28",
+      "level": "watchlist"
+    },
+    {
+      "from": "2023-03-01",
+      "to": "2023-03-27",
+      "level": "actionable"
+    },
+    {
+      "from": "2023-03-28",
+      "to": "2023-04-17",
+      "level": "watchlist"
+    },
+    {
+      "from": "2023-04-18",
+      "to": "2023-04-28",
+      "level": "universe"
+    },
+    {
+      "from": "2023-05-01",
+      "to": "2023-06-14",
+      "level": "universe"
+    },
+    {
+      "from": "2023-06-15",
+      "to": "2023-07-31",
+      "level": "watchlist"
+    },
+    {
+      "from": "2023-08-01",
+      "to": "2023-08-25",
+      "level": "universe"
+    },
+    {
+      "from": "2023-08-28",
+      "to": "2023-09-25",
+      "level": "universe"
+    },
+    {
+      "from": "2023-09-26",
+      "to": "2023-10-06",
+      "level": "watchlist"
+    },
+    {
+      "from": "2023-10-09",
+      "to": "2023-11-13",
+      "level": "actionable"
+    },
+    {
+      "from": "2023-11-14",
+      "to": "2023-12-22",
+      "level": "universe"
+    },
+    {
+      "from": "2023-12-26",
+      "to": "2024-02-07",
+      "level": "universe"
+    },
+    {
+      "from": "2024-02-08",
+      "to": "2024-02-14",
+      "level": "actionable"
+    },
+    {
+      "from": "2024-02-15",
+      "to": "2024-03-04",
+      "level": "universe"
+    },
+    {
+      "from": "2024-03-05",
+      "to": "2024-03-27",
+      "level": "universe"
+    },
+    {
+      "from": "2024-03-28",
+      "to": "2024-04-10",
+      "level": "universe"
+    },
+    {
+      "from": "2024-04-11",
+      "to": "2024-05-13",
+      "level": "universe"
+    },
+    {
+      "from": "2024-05-14",
+      "to": "2024-06-18",
+      "level": "actionable"
+    },
+    {
+      "from": "2024-06-19",
+      "to": "2024-08-05",
+      "level": "watchlist"
+    },
+    {
+      "from": "2024-08-06",
+      "to": "2024-08-23",
+      "level": "universe"
+    },
+    {
+      "from": "2024-08-26",
+      "to": "2024-09-30",
+      "level": "universe"
+    }
+  ]
+}

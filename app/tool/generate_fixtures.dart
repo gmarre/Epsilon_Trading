@@ -176,6 +176,7 @@ void main() {
   _write('runs.json', {'items': items});
   _writeStrategies();
   _writeMarket();
+  _writeData();
   stdout.writeln('Fixtures written to $_root/');
 }
 
@@ -547,6 +548,191 @@ Map<String, Object?> _barsForTrade(_Trade t, List<DateTime> sessions, Random rnd
 }
 
 /// US Eastern time (rules in force since 2007) to UTC.
+// --- Données (`/data`) -------------------------------------------------------------
+
+/// Instruments of the data screen: (symbol, name, exchange, SIC, price at 2023-01-03).
+const _dataInstruments = [
+  ('NVDA', 'NVIDIA Corp', 'XNAS', '3674 · semi-conducteurs', 146.0),
+  ('VRT', 'Vertiv Holdings', 'XNYS', '3679 · composants électroniques', 13.5),
+  ('ANF', 'Abercrombie & Fitch', 'XNYS', '5651 · habillement', 23.0),
+  ('APP', 'AppLovin Corp', 'XNAS', '7372 · logiciels', 10.8),
+  ('CRWD', 'CrowdStrike Holdings', 'XNAS', '7372 · logiciels', 108.0),
+  ('MELI', 'MercadoLibre', 'XNAS', '5961 · vente à distance', 870.0),
+  ('POWL', 'Powell Industries', 'XNAS', '3613 · équipements électriques', 36.0),
+];
+
+/// NVDA split of the fixtures (10:1, effective at the open of 2024-06-10).
+final _nvdaSplit = DateTime.utc(2024, 6, 10);
+
+/// [d], or the Monday after when it falls on a weekend.
+DateTime _weekday(DateTime d) => d.weekday <= 5 ? d : d.add(Duration(days: 8 - d.weekday));
+
+List<DateTime> _weekdays(DateTime from, DateTime to) => [
+  for (var d = from; !d.isAfter(to); d = d.add(const Duration(days: 1)))
+    if (d.weekday <= 5 && !(d.month == 12 && d.day == 25) && !(d.month == 1 && d.day == 1)) d,
+];
+
+void _writeData() {
+  final rnd = Random(4242);
+  final sessions = _weekdays(DateTime.utc(2023, 1, 3), DateTime.utc(2024, 9, 30));
+  final items = <Map<String, Object?>>[];
+  for (final (symbol, name, exchange, sic, start) in _dataInstruments) {
+    final id = 'tkr:$symbol:2018-01-31';
+    final nvda = symbol == 'NVDA';
+    // Raw daily bars: as traded, before the split adjustment and the corrections.
+    final bars = <Map<String, Object?>>[];
+    var close = start;
+    final drift = 0.0012 + rnd.nextDouble() * 0.0015;
+    for (final d in sessions) {
+      if (nvda && d == _nvdaSplit) close /= 10;
+      final open = close * (1 + (rnd.nextDouble() - 0.5) * 0.02);
+      close = open * (1 + drift + (rnd.nextDouble() - 0.5) * 0.05);
+      final high = max(open, close) * (1 + rnd.nextDouble() * 0.02);
+      final low = min(open, close) * (1 - rnd.nextDouble() * 0.02);
+      var volume = (2e6 + rnd.nextDouble() * 6e6).round();
+      if (nvda && d.isBefore(_nvdaSplit)) volume ~/= 10;
+      bars.add({
+        'time': _date(d),
+        'open': _round2(open),
+        'high': _round2(high),
+        'low': _round2(low),
+        'close': _round2(close),
+        'volume': volume,
+      });
+    }
+    final corrections = <Map<String, Object?>>[];
+    if (nvda) {
+      // A bad tick of the split day: the vendor high still at the old scale.
+      final bar = bars.firstWhere((b) => b['time'] == _date(_nvdaSplit));
+      corrections.add({
+        'date': _date(_nvdaSplit),
+        'field': 'high',
+        'raw': 195.95,
+        'corrected': bar['high'],
+        'reason': 'bad tick minute (D63)',
+      });
+      bar['high'] = 195.95;
+    }
+    _write('instruments/${_safeId(id)}.bars_1d.json', {
+      'instrument_id': id,
+      'symbol': symbol,
+      'tf': '1d',
+      'prices': 'raw',
+      'bars': bars,
+    });
+    // Earnings each quarter, the next one after the data.
+    final earnings = [
+      for (final m in [2, 5, 8, 11])
+        for (final y in [2023, 2024])
+          {'date': _date(_weekday(DateTime.utc(y, m, 20 + rnd.nextInt(6)))), 'form': '8-K'},
+    ]..sort((a, b) => a['date']!.compareTo(b['date']!));
+    // Funnel presence of the NOAM strategy, by spans of sessions.
+    final presence = <Map<String, Object?>>[];
+    var i = 0;
+    while (i < sessions.length) {
+      final len = 5 + rnd.nextInt(30);
+      final level = const [
+        'universe',
+        'universe',
+        'universe',
+        'watchlist',
+        'actionable',
+      ][rnd.nextInt(5)];
+      final end = min(sessions.length - 1, i + len - 1);
+      presence.add({'from': _date(sessions[i]), 'to': _date(sessions[end]), 'level': level});
+      i = end + 1;
+    }
+    final last = bars.last;
+    final detail = {
+      'id': id,
+      'symbol': symbol,
+      'name': name,
+      'exchange': exchange,
+      'type': 'CS',
+      'listed_since': '2017-01-03',
+      'listed_before_data': true,
+      'delisted_at': null,
+      'sic': sic,
+      'dvol20': _round((last['close']! as double) * 4.5e6, 0),
+      'splits': [
+        if (nvda) {'date': '2021-07-20', 'ratio': '4:1'},
+        if (nvda) {'date': _date(_nvdaSplit), 'ratio': '10:1'},
+      ],
+      'earnings': earnings,
+      'corrections': corrections,
+      'coverage': {
+        '1d': {'from': _date(sessions.first), 'to': _date(sessions.last)},
+        if (nvda) '5m': {'from': '2024-09-23', 'to': '2024-09-27'},
+        if (nvda) '1m': {'from': '2024-09-27', 'to': '2024-09-27'},
+      },
+      'funnel': presence,
+    };
+    _write('instruments/${_safeId(id)}.json', detail);
+    items.add({'id': id, 'symbol': symbol, 'name': name, 'exchange': exchange});
+    if (nvda) {
+      for (final (tf, step, days) in [
+        ('5m', 5, _weekdays(DateTime.utc(2024, 9, 23), DateTime.utc(2024, 9, 27))),
+        ('1m', 1, [DateTime.utc(2024, 9, 27)]),
+      ]) {
+        final intraday = <Map<String, Object?>>[];
+        var px = (bars.last['close']! as double) * 0.97;
+        for (final d in days) {
+          for (var m = 0; m < 390; m += step) {
+            final open = px;
+            px = open * (1 + (rnd.nextDouble() - 0.49) * 0.004 * sqrt(step));
+            intraday.add({
+              'time': _iso(_etToUtc(d, 9, 30 + m)),
+              'open': _round2(open),
+              'high': _round2(max(open, px) * (1 + rnd.nextDouble() * 0.001)),
+              'low': _round2(min(open, px) * (1 - rnd.nextDouble() * 0.001)),
+              'close': _round2(px),
+              'volume': ((m < 30 || m > 360 ? 3 : 1) * (20000 + rnd.nextInt(60000)) * step),
+            });
+          }
+        }
+        _write('instruments/${_safeId(id)}.bars_$tf.json', {
+          'instrument_id': id,
+          'symbol': symbol,
+          'tf': tf,
+          'prices': 'raw',
+          'bars': intraday,
+        });
+      }
+    }
+  }
+  _write('instruments.json', {'items': items});
+  // Own seed: adding an instrument must not change the quality table.
+  final quality = Random(4243);
+  _write('data/status.json', {
+    'data_root': 'Disque N:',
+    'updated_at': '2026-12-12T06:40:00Z',
+    'coverage': {'sessions': 2500, 'from': '2017-01-03', 'to': '2026-12-11'},
+    'minute': {'size_gb': 52, 'bars': 3530000000},
+    'instruments': {'count': 25086, 'delisted_included': true},
+    'earnings': {
+      'count': 174580,
+      'forms': ['8-K', '10-Q', '6-K'],
+    },
+    'macro': {
+      'count': 359,
+      'types': ['FOMC', 'CPI', 'PCE', 'Jackson Hole'],
+    },
+    'integrity': {'ok': true, 'checked_at': '2026-12-12T06:52:00Z', 'problems': <Object?>[]},
+    'quality': [
+      for (var y = 2017; y <= 2026; y++)
+        {
+          'year': y,
+          'sessions': y == 2026 ? 238 : 250 + quality.nextInt(3),
+          'universe_per_session': 4500 + (y - 2017) * 90 + quality.nextInt(200),
+          'minute_bars': 300000000 + (y - 2017) * 9000000 + quality.nextInt(20000000),
+          'bad_ticks_fixed': 40 + quality.nextInt(160),
+          'earnings_known': _round(0.93 + quality.nextDouble() * 0.04, 3),
+          'jumps_excluded': quality.nextInt(5),
+        },
+    ],
+  });
+}
+
 DateTime _etToUtc(DateTime day, int hour, int minute) {
   DateTime nthSunday(int month, int nth) {
     final first = DateTime.utc(day.year, month, 1);

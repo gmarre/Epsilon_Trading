@@ -1,0 +1,181 @@
+{
+  "id": "tkr:POWL:2018-01-31",
+  "symbol": "POWL",
+  "name": "Powell Industries",
+  "exchange": "XNAS",
+  "type": "CS",
+  "listed_since": "2017-01-03",
+  "listed_before_data": true,
+  "delisted_at": null,
+  "sic": "3613 · équipements électriques",
+  "dvol20": 344610000.0,
+  "splits": [],
+  "earnings": [
+    {
+      "date": "2023-02-24",
+      "form": "8-K"
+    },
+    {
+      "date": "2023-05-22",
+      "form": "8-K"
+    },
+    {
+      "date": "2023-08-21",
+      "form": "8-K"
+    },
+    {
+      "date": "2023-11-21",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-02-21",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-05-20",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-08-21",
+      "form": "8-K"
+    },
+    {
+      "date": "2024-11-25",
+      "form": "8-K"
+    }
+  ],
+  "corrections": [],
+  "coverage": {
+    "1d": {
+      "from": "2023-01-03",
+      "to": "2024-09-30"
+    }
+  },
+  "funnel": [
+    {
+      "from": "2023-01-03",
+      "to": "2023-01-16",
+      "level": "universe"
+    },
+    {
+      "from": "2023-01-17",
+      "to": "2023-02-13",
+      "level": "universe"
+    },
+    {
+      "from": "2023-02-14",
+      "to": "2023-03-29",
+      "level": "universe"
+    },
+    {
+      "from": "2023-03-30",
+      "to": "2023-05-01",
+      "level": "universe"
+    },
+    {
+      "from": "2023-05-02",
+      "to": "2023-05-17",
+      "level": "watchlist"
+    },
+    {
+      "from": "2023-05-18",
+      "to": "2023-06-30",
+      "level": "universe"
+    },
+    {
+      "from": "2023-07-03",
+      "to": "2023-08-07",
+      "level": "universe"
+    },
+    {
+      "from": "2023-08-08",
+      "to": "2023-08-28",
+      "level": "actionable"
+    },
+    {
+      "from": "2023-08-29",
+      "to": "2023-09-05",
+      "level": "watchlist"
+    },
+    {
+      "from": "2023-09-06",
+      "to": "2023-10-05",
+      "level": "universe"
+    },
+    {
+      "from": "2023-10-06",
+      "to": "2023-11-10",
+      "level": "universe"
+    },
+    {
+      "from": "2023-11-13",
+      "to": "2023-11-23",
+      "level": "watchlist"
+    },
+    {
+      "from": "2023-11-24",
+      "to": "2023-12-07",
+      "level": "actionable"
+    },
+    {
+      "from": "2023-12-08",
+      "to": "2023-12-27",
+      "level": "universe"
+    },
+    {
+      "from": "2023-12-28",
+      "to": "2024-01-09",
+      "level": "universe"
+    },
+    {
+      "from": "2024-01-10",
+      "to": "2024-02-12",
+      "level": "watchlist"
+    },
+    {
+      "from": "2024-02-13",
+      "to": "2024-02-29",
+      "level": "universe"
+    },
+    {
+      "from": "2024-03-01",
+      "to": "2024-03-18",
+      "level": "universe"
+    },
+    {
+      "from": "2024-03-19",
+      "to": "2024-04-24",
+      "level": "universe"
+    },
+    {
+      "from": "2024-04-25",
+      "to": "2024-05-08",
+      "level": "universe"
+    },
+    {
+      "from": "2024-05-09",
+      "to": "2024-06-14",
+      "level": "actionable"
+    },
+    {
+      "from": "2024-06-17",
+      "to": "2024-07-04",
+      "level": "universe"
+    },
+    {
+      "from": "2024-07-05",
+      "to": "2024-08-08",
+      "level": "universe"
+    },
+    {
+      "from": "2024-08-09",
+      "to": "2024-09-20",
+      "level": "universe"
+    },
+    {
+      "from": "2024-09-23",
+      "to": "2024-09-30",
+      "level": "universe"
+    }
+  ]
+}

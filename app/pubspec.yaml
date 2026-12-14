@@ -37,6 +37,7 @@ flutter:
     - assets/fixtures/api/strategies/
     - assets/fixtures/api/market/
     - assets/fixtures/api/market/sessions/
+    - assets/fixtures/api/data/
     - assets/fonts/inter/OFL.txt
     - assets/fonts/jetbrains_mono/OFL.txt
 

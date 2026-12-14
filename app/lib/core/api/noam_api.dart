@@ -27,8 +27,24 @@ abstract interface class NoamApi {
   /// `GET /runs/{id}/funnel`.
   Future<FunnelStats> getRunFunnel(String runId);
 
-  /// `GET /instruments/{id}/bars?tf=`.
-  Future<BarSeries> getBars(String instrumentId, {required Timeframe tf});
+  /// `GET /instruments/{id}/bars?tf=&prices=`, at the session scale by default.
+  Future<BarSeries> getBars(
+    String instrumentId, {
+    required Timeframe tf,
+    PriceScale prices = PriceScale.session,
+  });
+
+  /// `GET /instruments?q=`: instruments whose symbol or name contains [query].
+  Future<List<InstrumentRef>> searchInstruments(String query);
+
+  /// `GET /instruments/{id}`: card, splits, earnings, corrections, funnel presence.
+  Future<InstrumentDetail> getInstrument(String instrumentId);
+
+  /// `GET /data/status`: state of DATA_ROOT and quality by year (proposed for P1-14).
+  Future<DataStatus> getDataStatus();
+
+  /// `POST /data/verify`: integrity check, as `noam data verify` (proposed for P1-14).
+  Future<IntegrityReport> verifyData();
 
   /// `GET /strategies`.
   Future<List<StrategySummary>> listStrategies();

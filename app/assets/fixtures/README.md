@@ -46,6 +46,11 @@ uv run noam strategy schema -o ../app/assets/fixtures/api/strategy_schema.json
 | `GET /market/sessions` (proposé pour P1-14) | `api/market/sessions.json` |
 | `GET /market/sessions/{date}` (proposé) | `api/market/sessions/{date}.json` |
 | `GET /strategies/{id}/sensitivity` (proposé) | `api/strategies/{id}.sensitivity.json` |
+| `GET /instruments?q=` | `api/instruments.json` (filtré par l'API factice) |
+| `GET /instruments/{id}` | `api/instruments/{id}.json` |
+| `GET /instruments/{id}/bars?tf=&prices=` | `api/instruments/{id}.bars_{tf}.json` (échelles dérivées par l'API factice) |
+| `GET /data/status` (proposé) | `api/data/status.json` |
+| `POST /data/verify` (proposé) | réponse simulée par l'API factice |
 
 ## Contrat provisoire
 
@@ -111,3 +116,24 @@ Les valeurs (multiplicateur SA, comptes, titres) sont d'illustration.
 `items[]` (`id`, `label`, `threshold`, `sole_failure` : part des titres arrêtés par ce seul
 critère, `actionable_median_relaxed`, `note` ou `null`). Des comptes de titres uniquement,
 aucune performance.
+
+**Instrument** (`GET /instruments/{id}`) : `id`, `symbol`, `name`, `exchange`, `type`,
+`listed_since`, `listed_before_data`, `delisted_at`, `sic`, `dvol20` ($), `splits[]` (`date` :
+première séance à la nouvelle échelle, `ratio` `10:1`), `earnings[]` (`date`, `form`),
+`corrections[]` (`date`, `field`, `raw`, `corrected`, `reason`, D63), `coverage` (par unité de
+temps : `from`, `to`) et `funnel[]` (`from`, `to`, `level` : `universe`, `watchlist`,
+`actionable`).
+
+**Échelles de prix** (`prices=` des barres) : `session` par défaut, corrections appliquées et
+chaque séance à son échelle (exécution, ADR 0006) ; `adjusted`, ajustés des splits à l'échelle
+de la dernière séance, volumes multipliés (indicateurs, ADR 0009) ; `raw`, valeurs reçues avant
+corrections. Les fichiers marqués `"prices": "raw"` gardent les valeurs brutes : l'API factice
+en dérive les deux autres échelles. Seul NVDA a un split (10:1, 10/06/2024), une correction
+(High du 10/06/2024) et des barres 5 min et 1 min.
+
+**État des données** (`GET /data/status`) : `data_root`, `updated_at`, `coverage` (`sessions`,
+`from`, `to`), `minute` (`size_gb`, `bars`), `instruments` (`count`, `delisted_included`),
+`earnings` (`count`, `forms`), `macro` (`count`, `types`), `integrity` (`ok`, `checked_at`,
+`problems[]`) et `quality[]` par année (`sessions`, `universe_per_session`, `minute_bars`,
+`bad_ticks_fixed`, `earnings_known`, `jumps_excluded`). `POST /data/verify` renvoie un
+`integrity` à jour. Chiffres d'illustration.

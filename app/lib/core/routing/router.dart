@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/compare/presentation/compare_page.dart';
+import '../../features/data/presentation/data_page.dart';
 import '../../features/lab/presentation/charts_lab_page.dart';
 import '../../features/market/presentation/market_page.dart';
 import '../../features/runs/presentation/launch_page.dart';
@@ -96,11 +97,10 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
               ),
             ),
           ),
-          soon(
-            '/data',
-            'Données',
-            'P1-16',
-            'État de DATA_ROOT : couverture, versions, incidents de qualité.',
+          GoRoute(
+            path: '/data',
+            pageBuilder: (context, state) =>
+                page(state, DataPage(instrumentId: state.uri.queryParameters['id'])),
           ),
           GoRoute(
             path: '/labo/graphiques',
