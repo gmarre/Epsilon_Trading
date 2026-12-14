@@ -31,7 +31,7 @@ class StrategyRef(Model):
     name: str
     version: str
     hash: str = Field(description="Hash du contenu de la stratégie (commentaires exclus).")
-    family_hash: str = Field(description="Famille du compteur d'essais (D62).")
+    family: str = Field(description="Famille du compteur d'essais (meta.family, D62, D72).")
 
 
 class RunPeriod(Model):
@@ -246,7 +246,7 @@ class StrategySummary(Model):
     direction: str
     scope: str
     path: str
-    family_hash: str | None
+    family: str | None = Field(description="meta.family (D72).")
     content_hash: str | None = Field(
         default=None, description="À renvoyer en `base_hash` pour enregistrer une modification."
     )
@@ -268,6 +268,16 @@ class StrategyEdit(Model):
 
     base_hash: str = Field(description="`content_hash` de la version modifiée.")
     document: dict[str, Any]
+
+
+class StrategyCreate(Model):
+    """Body of `POST /strategies`: an edited copy of `source_id` saved under the new
+    `document.meta.id`, with its README (the hypothesis). Needed to change family (D72)."""
+
+    source_id: str
+    base_hash: str = Field(description="`content_hash` de la version source.")
+    document: dict[str, Any]
+    readme: str = Field(description="README.md de la nouvelle stratégie : son hypothèse.")
 
 
 class IssueOut(Model):

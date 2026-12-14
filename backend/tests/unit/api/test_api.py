@@ -98,7 +98,7 @@ def test_the_list_of_runs_starts_empty_and_shows_a_created_run(client: TestClien
     run = items[0]
     assert run["status"] == "queued"
     assert run["period"] == {"start": "2018-01-01", "end": "2022-12-31", "touched": ["train"]}
-    assert run["strategy"]["id"] == NOAM and run["strategy"]["family_hash"].startswith("sha256:")
+    assert run["strategy"]["id"] == NOAM and run["strategy"]["family"] == NOAM
     assert run["headline"] is None and run["job_id"] == "1"
 
 
@@ -256,7 +256,7 @@ def test_strategies_are_listed_without_template_or_drafts(client: TestClient) ->
     assert [i["id"] for i in items] == [NOAM]
     s = items[0]
     assert s["path"] == f"strategies/{NOAM}/strategy.yaml"
-    assert s["content_hash"] and s["family_hash"].startswith("sha256:")
+    assert s["content_hash"] and s["family"] == NOAM
 
 
 def test_a_strategy_comes_with_its_file_and_its_document(client: TestClient) -> None:
@@ -347,3 +347,50 @@ def test_local_browser_origins_only(client: TestClient) -> None:
 def test_health(client: TestClient, config: ApiConfig) -> None:
     h = client.get("/health").json()
     assert h["status"] == "ok" and h["data_root_present"] is True
+
+
+# --- families (D72) ------------------------------------------------------------------------
+
+
+def test_the_family_cannot_change_in_place(client: TestClient, config: ApiConfig) -> None:
+    path = config.strategies_root / NOAM / "strategy.yaml"
+    before = path.read_bytes()
+    body = _edit(client, lambda d: d["meta"].update(family="autre_famille"))
+    check = client.post(f"/strategies/{NOAM}/validate", json=body).json()
+    assert not check["ok"]
+    assert any(i["where"] == "meta.family" and "D72" in i["message"] for i in check["issues"])
+    r = client.put(f"/strategies/{NOAM}", json=body)
+    assert r.status_code == 422 and path.read_bytes() == before
+
+
+def test_a_new_family_is_a_new_strategy_with_its_readme(
+    client: TestClient, config: ApiConfig
+) -> None:
+    def new_family(d: dict[str, Any]) -> None:
+        d["meta"].update(id="noam_breakout_tight", family="noam_breakout_tight")
+        d["universe"].update(price_min=10)
+
+    body = _edit(client, new_family)
+    create = {"source_id": NOAM, "base_hash": body["base_hash"], "document": body["document"]}
+
+    short = client.post("/strategies", json={**create, "readme": "court"})
+    assert short.status_code == 422
+    assert any(i["where"] == "README.md" for i in short.json()["issues"])
+    assert not (config.strategies_root / "noam_breakout_tight").exists()
+
+    readme = (
+        "# Breakout serré\n\nHypothèse : un prix minimal de 10 $ écarte les titres trop volatils.\n"
+    )
+    r = client.post("/strategies", json={**create, "readme": readme})
+    assert r.status_code == 201, r.text
+    saved = r.json()["strategy"]
+    assert saved["id"] == "noam_breakout_tight" and saved["family"] == "noam_breakout_tight"
+    folder = config.strategies_root / "noam_breakout_tight"
+    assert (folder / "README.md").read_text(encoding="utf-8") == readme
+    text = (folder / "strategy.yaml").read_text(encoding="utf-8")
+    assert text.startswith("# NOAM") and "price_min: 10 " in text  # comments of the source kept
+    ids = [i["id"] for i in client.get("/strategies").json()["items"]]
+    assert ids == [NOAM, "noam_breakout_tight"]
+
+    again = client.post("/strategies", json={**create, "readme": readme})
+    assert again.status_code in (409, 422)  # the source changed nothing, but the id is taken

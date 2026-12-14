@@ -10,15 +10,15 @@ Rules enforced here, for the CLI and the API alike:
   by the same function as `noam funnel` and `noam signals`.
 - The hard rules are checked by `load_strategy` (`config/hard_rules.yaml`).
 - The trial counter of a family (D62) counts only the runs that produced numeric results
-  (pass C) and touched the test period. A run that stops after passes A and B is
-  `partial`: it never counts, shows no gain metric, and is not refused by `max_trials`.
+  (pass C) and touched the test period. The family is declared in the file
+  (`meta.family`, D72): every run of any variant of the family counts, whatever changed.
+  A run that stops after passes A and B is `partial`: it never counts, shows no gain
+  metric, and is not refused by `max_trials`.
 """
 
 from __future__ import annotations
 
-import hashlib
 import json
-import re
 import shutil
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -59,7 +59,7 @@ runs_table = sa.Table(
     sa.Column("strategy_name", sa.String(256), nullable=False),
     sa.Column("strategy_version", sa.String(32), nullable=False),
     sa.Column("content_hash", sa.String(80), nullable=False),
-    sa.Column("family_hash", sa.String(80), nullable=False, index=True),
+    sa.Column("family", sa.String(128), nullable=False, index=True),  # meta.family (D72)
     sa.Column("strategy_path", sa.Text, nullable=False),
     sa.Column("git_commit", sa.String(64)),
     sa.Column("data_version", sa.String(64)),
@@ -94,45 +94,6 @@ class RunRefused(ValueError):
         self.kind: RefusalKind = kind
 
 
-# --- family (D62) -----------------------------------------------------------------------
-
-_NUMBER = re.compile(r"(?<![A-Za-z_\d.])\d+(?:\.\d+)?(?![A-Za-z_\d])")
-
-
-def family_hash(document: dict[str, Any]) -> str:
-    """Hash of the strategy without the values of its parameters (ARCHITECTURE §6).
-
-    `meta` is left out (id, name, version, status), every number, boolean and date becomes
-    a token, and so does every number written inside an expression (`ADR20 > 4`): two
-    variants that differ only by their thresholds or their periods share a family and its
-    trial budget.
-    """
-    # TODO(RULE?): the family is defined only as "the hash of the strategy without the
-    # values of its parameters". Are strings that are not numbers (a scan list, an
-    # exchange, a trigger type) structure or parameters? Here they are structure.
-
-    def strip(node: Any) -> Any:
-        if isinstance(node, dict):
-            items: dict[Any, Any] = node  # pyright: ignore[reportUnknownVariableType]
-            return {str(k): strip(v) for k, v in sorted(items.items(), key=lambda kv: str(kv[0]))}
-        if isinstance(node, list):
-            values: list[Any] = node  # pyright: ignore[reportUnknownVariableType]
-            return [strip(v) for v in values]
-        if isinstance(node, bool):
-            return "<bool>"
-        if isinstance(node, int | float):
-            return "<num>"
-        if isinstance(node, date):  # periods: changing them must not open a new budget
-            return "<date>"
-        if isinstance(node, str):
-            return _NUMBER.sub("<num>", node)
-        return node
-
-    body = {k: v for k, v in document.items() if k != "meta"}
-    text = json.dumps(strip(body), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
-
-
 # --- records ------------------------------------------------------------------------------
 
 
@@ -144,7 +105,7 @@ class RunRecord:
     strategy_name: str
     strategy_version: str
     content_hash: str
-    family_hash: str
+    family: str
     strategy_path: str
     git_commit: str | None
     data_version: str | None
@@ -179,7 +140,7 @@ def _record(row: sa.Row[Any]) -> RunRecord:
         strategy_name=m["strategy_name"],
         strategy_version=m["strategy_version"],
         content_hash=m["content_hash"],
-        family_hash=m["family_hash"],
+        family=m["family"],
         strategy_path=m["strategy_path"],
         git_commit=m["git_commit"],
         data_version=m["data_version"],
@@ -284,7 +245,7 @@ class Registry:
             n = conn.execute(
                 sa.select(sa.func.count())
                 .select_from(runs_table)
-                .where(runs_table.c.family_hash == family, runs_table.c.counts_as_trial)
+                .where(runs_table.c.family == family, runs_table.c.counts_as_trial)
             ).scalar_one()
         return int(n)
 
@@ -322,8 +283,7 @@ class Registry:
             plan = compile_plan(strategy)
         except FunnelError as exc:
             raise RunRefused(str(exc)) from exc
-        document = _document(loaded)
-        family = family_hash(document)
+        family = strategy.meta.family
         used = self.trials_used(family)
         would_count = use.counts_as_trial and produces_results
         warnings: list[str] = []
@@ -357,7 +317,7 @@ class Registry:
                     strategy_name=strategy.meta.name,
                     strategy_version=strategy.meta.version,
                     content_hash=p.loaded.content_hash,
-                    family_hash=p.family,
+                    family=p.family,
                     strategy_path=str(p.loaded.path),
                     git_commit=git_commit(),
                     data_version=data_quality_version(),
@@ -388,7 +348,7 @@ class Registry:
                 "id": strategy.meta.id,
                 "version": strategy.meta.version,
                 "content_hash": p.loaded.content_hash,
-                "family_hash": p.family,
+                "family": p.family,
                 "path": str(p.loaded.path),
                 "copy": STRATEGY_COPY.as_posix(),
             },
@@ -453,8 +413,8 @@ class Registry:
             unlock_validation=record.validation_unlocked,
             seed=record.seed,
         )
-        trials = self.trials_used(record.family_hash)
-        return PreparedRun(request, loaded, strategy, plan, use, record.family_hash, False, trials)
+        trials = self.trials_used(record.family)
+        return PreparedRun(request, loaded, strategy, plan, use, record.family, False, trials)
 
     def update(self, run_id: int, **values: Any) -> None:
         """Status, progress or error of a run (used by the worker)."""
@@ -487,7 +447,7 @@ class Registry:
                 sa.select(sa.func.count())
                 .select_from(runs_table)
                 .where(
-                    runs_table.c.family_hash == record.family_hash,
+                    runs_table.c.family == record.family,
                     runs_table.c.counts_as_trial,
                 )
             ).scalar_one() + (1 if counts else 0)
@@ -517,13 +477,6 @@ class Registry:
         done = self.get(run_id)
         assert done is not None
         return done
-
-
-def _document(loaded: Loaded) -> dict[str, Any]:
-    import yaml
-
-    data: Any = yaml.safe_load(loaded.path.read_text(encoding="utf-8"))
-    return {str(k): v for k, v in data.items()} if isinstance(data, dict) else {}  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
 
 
 def _write_json(path: Path, data: Any) -> None:

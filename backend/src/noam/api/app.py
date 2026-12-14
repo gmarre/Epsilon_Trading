@@ -26,6 +26,7 @@ from noam.api.strategy_files import (
     StrategyConflict,
     StrategyNotFound,
     apply_document,
+    create_strategy,
     json_document,
     read_strategy,
     save_document,
@@ -92,7 +93,7 @@ def _summary(record: RunRecord, job: Job | None) -> dict[str, Any]:
             "name": record.strategy_name,
             "version": record.strategy_version,
             "hash": record.content_hash,
-            "family_hash": record.family_hash,
+            "family": record.family,
         },
         "git_commit": record.git_commit,
         "data_version": record.data_version,
@@ -329,7 +330,7 @@ def _strategy_summary(root: Path, strategy_id: str) -> dict[str, Any]:
         "direction": str(meta.get("direction", "")),
         "scope": str(meta.get("scope", "")),
         "path": path,
-        "family_hash": f.family_hash,
+        "family": f.family,
         "content_hash": f.content_hash,
     }
 
@@ -444,6 +445,42 @@ def save_strategy(strategy_id: str, body: s.StrategyEdit, request: Request) -> A
     if not edited.changed:
         raise HTTPException(409, "aucune modification à enregistrer")
     return {"strategy": _strategy_detail(root, saved.id), "issues": issues}
+
+
+@strategies.post(
+    "",
+    response_model=s.StrategySaved,
+    status_code=201,
+    responses={
+        404: {"model": s.ApiError},
+        409: {"model": s.ApiError, "description": "Le fichier source a changé entre-temps."},
+        422: {"model": s.StrategyCheck, "description": "Stratégie invalide : rien n'est écrit."},
+    },
+)
+def create_new_strategy(body: s.StrategyCreate, request: Request) -> Any:
+    """Save an edited copy of a strategy as a new strategy (new id, README with the
+    hypothesis). The only way to change family (D72): the trial counter of a new family
+    starts from zero."""
+    root = _root(request)
+    try:
+        created, edited = create_strategy(
+            root, body.source_id, body.document, body.base_hash, body.readme
+        )
+    except StrategyNotFound as exc:
+        raise HTTPException(404, f"stratégie {body.source_id} introuvable") from exc
+    except StrategyConflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+    issues = [_issue(i) for i in edited.issues]
+    if created is None:
+        check = s.StrategyCheck(
+            ok=False,
+            changed=edited.changed,
+            version=edited.version,
+            yaml=edited.text,
+            issues=issues,
+        )
+        return JSONResponse(status_code=422, content=check.model_dump(mode="json"))
+    return {"strategy": _strategy_detail(root, created.id), "issues": issues}
 
 
 # --- application ---------------------------------------------------------------------------

@@ -15,7 +15,6 @@ from noam.research.registry import (
     RunRefused,
     RunRequest,
     default_db_url,
-    family_hash,
     open_engine,
 )
 from noam.settings import REPO_ROOT
@@ -124,26 +123,28 @@ def test_an_invalid_strategy_or_a_hard_rule_breach_is_refused(
         registry.prepare(_request(folder, "2018-01-02", "2022-12-30"), produces_results=False)
 
 
-def test_the_family_ignores_meta_and_parameter_values() -> None:
-    base = {
-        "meta": {"id": "a", "version": "1.0.0"},
-        "funnel": {"stages": [{"when": "ADR20 > 4", "max_size": 300, "on": True}]},
-    }
-    variant = {
-        "meta": {"id": "b", "version": "1.1.0"},
-        "funnel": {"stages": [{"when": "ADR20 > 4.5", "max_size": 200, "on": False}]},
-    }
-    other = {
-        "meta": {"id": "a", "version": "1.0.0"},
-        "funnel": {"stages": [{"when": "ADR20 > 4 AND RS25 > 0", "max_size": 300, "on": True}]},
-    }
-    assert family_hash(base) == family_hash(variant)
-    assert family_hash(base) != family_hash(other)
-    # indicator names keep their digits: ADR20 and ADR10 are different structures
-    assert family_hash({"x": "ADR20 > 4"}) != family_hash({"x": "ADR10 > 4"})
+def test_the_family_is_the_declared_one(registry: Registry, folder: Path, tmp_path: Path) -> None:
+    """D72: any change inside the family counts, even a change of structure; a variant
+    with another id but the same `meta.family` shares the trial budget."""
+    p = registry.prepare(_request(folder, "2018-01-02", "2024-12-31"), produces_results=True)
+    assert p.family == "noam_breakout_long"
+    run = registry.register(p, command="api", warn=lambda _: None)
+    registry.finish(run.id, "succeeded", headline={"trades": 1})
+
+    variant = tmp_path / "strategies" / "noam_breakout_long_vx"
+    shutil.copytree(folder, variant)
+    text = (variant / "strategy.yaml").read_text(encoding="utf-8")
+    text = text.replace("id: noam_breakout_long\n", "id: noam_breakout_long_vx\n", 1)
+    text = text.replace("price_min: 5 ", "price_min: 9 ", 1)  # a value
+    text = text.replace('label: "Force relative"', 'label: "RS"', 1)  # a string
+    (variant / "strategy.yaml").write_text(text, encoding="utf-8")
+    q = registry.prepare(_request(variant, "2018-01-02", "2024-12-31"), produces_results=True)
+    assert q.family == "noam_breakout_long" and q.trials_used == 1
 
 
-def test_moving_the_periods_keeps_the_family() -> None:
-    a = {"research": {"periods": {"test": {"from": date(2023, 1, 1)}}}}
-    b = {"research": {"periods": {"test": {"from": date(2024, 1, 1)}}}}
-    assert family_hash(a) == family_hash(b)
+def test_a_strategy_without_a_family_is_refused(registry: Registry, folder: Path) -> None:
+    text = (folder / "strategy.yaml").read_text(encoding="utf-8")
+    lines = [ln for ln in text.splitlines(keepends=True) if not ln.startswith("  family:")]
+    (folder / "strategy.yaml").write_text("".join(lines), encoding="utf-8")
+    with pytest.raises(RunRefused, match=r"meta\.family"):
+        registry.prepare(_request(folder, "2018-01-02", "2022-12-30"), produces_results=False)

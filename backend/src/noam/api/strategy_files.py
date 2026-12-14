@@ -25,10 +25,10 @@ from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap, CommentedSeq
 from ruamel.yaml.scalarstring import ScalarString
 
-from noam.research.registry import family_hash
 from noam.strategy.validate import STRATEGY_FILE, Issue, content_hash, load_strategy
 
 _VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+_IDENTIFIER = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
 class StrategyNotFound(LookupError):
@@ -104,20 +104,23 @@ class StrategyFile:
     text: str
     document: dict[str, Any]
     content_hash: str
-    family_hash: str
 
     @property
     def meta(self) -> dict[str, Any]:
         return cast(dict[str, Any], self.document.get("meta") or {})
+
+    @property
+    def family(self) -> str | None:
+        """`meta.family` (D72), None if the file has none."""
+        value = self.meta.get("family")
+        return str(value) if value else None
 
 
 def read_strategy(root: Path, strategy_id: str) -> StrategyFile:
     path = strategy_path(root, strategy_id)
     text = read_text(path)
     document = plain_document(text)
-    return StrategyFile(
-        strategy_id, path, text, document, content_hash(document), family_hash(document)
-    )
+    return StrategyFile(strategy_id, path, text, document, content_hash(document))
 
 
 # --- merging an edited document into the YAML --------------------------------------------
@@ -224,9 +227,15 @@ class Edited:
         return not any(i.level == "error" for i in self.issues)
 
 
-def apply_document(current: StrategyFile, document: dict[str, Any]) -> Edited:
-    """The file with `document` merged in and validated. When the content changes and
-    `meta.version` was not edited, the version goes to the next minor (§5.7)."""
+def apply_document(
+    current: StrategyFile, document: dict[str, Any], *, new_id: str | None = None
+) -> Edited:
+    """The file with `document` merged in and validated.
+
+    In place (`new_id` None): `meta.id` and `meta.family` cannot change (D72: a new
+    family needs a new id and a README), and when the content changes without an edited
+    `meta.version`, the version goes to the next minor (§5.7). For a new strategy
+    (`new_id`), the version is the one of the document."""
     y = _yaml()
     data = y.load(current.text)
     before = _dump(data)
@@ -235,12 +244,42 @@ def apply_document(current: StrategyFile, document: dict[str, Any]) -> Edited:
     text = _splice(current.text, before, _dump(merged))
     changed = content_hash(plain_document(text)) != current.content_hash
     meta = merged.get("meta") if isinstance(merged, CommentedMap) else None
-    if changed and isinstance(meta, CommentedMap) and str(meta.get("version")) == old_version:
+    in_place = new_id is None
+    if (
+        in_place
+        and changed
+        and isinstance(meta, CommentedMap)
+        and str(meta.get("version")) == old_version
+    ):
         meta["version"] = next_minor(old_version)
         text = _splice(current.text, before, _dump(merged))
-    issues = validate_text(current.id, text)
+    issues = validate_text(new_id or current.id, text)
+    if in_place and isinstance(meta, CommentedMap):
+        issues = _identity_issues(current, meta) + issues
     version = str(plain_document(text).get("meta", {}).get("version", old_version))
     return Edited(text, version, changed, issues)
+
+
+def _identity_issues(current: StrategyFile, meta: CommentedMap) -> list[Issue]:
+    out: list[Issue] = []
+    if meta.get("family") != current.family:
+        out.append(
+            Issue(
+                "error",
+                "meta.family",
+                "changer de famille exige un nouvel identifiant et un README avec l'hypothèse "
+                "(D72) : enregistrer comme nouvelle stratégie",
+            )
+        )
+    if meta.get("id") != current.id:
+        out.append(
+            Issue(
+                "error",
+                "meta.id",
+                "l'identifiant est le nom du dossier : enregistrer comme nouvelle stratégie",
+            )
+        )
+    return out
 
 
 def validate_text(strategy_id: str, text: str) -> list[Issue]:
@@ -269,3 +308,46 @@ def save_document(
     tmp.write_text(edited.text, encoding="utf-8", newline="\n")
     tmp.replace(current.path)
     return read_strategy(root, strategy_id), edited
+
+
+def create_strategy(
+    root: Path,
+    source_id: str,
+    document: dict[str, Any],
+    base_hash: str,
+    readme: str,
+) -> tuple[StrategyFile | None, Edited]:
+    """A new strategy folder `root/<meta.id>/` from an edited copy of `source_id`: the
+    YAML (comments of the source kept, validated) and a README with the hypothesis.
+    Needed to change family (D72). Nothing is written if the result has errors."""
+    current = read_strategy(root, source_id)
+    if current.content_hash != base_hash:
+        raise StrategyConflict(
+            "le fichier a changé depuis le début de la modification : rechargez la stratégie"
+        )
+    meta = cast(dict[str, Any], document.get("meta") or {})
+    new_id = str(meta.get("id") or "")
+    edited = apply_document(current, document, new_id=new_id or "invalide")
+    issues = list(edited.issues)
+    if not _IDENTIFIER.match(new_id):
+        issues.insert(0, Issue("error", "meta.id", "identifiant invalide (snake_case)"))
+    elif (root / new_id).exists() or new_id.startswith("_"):
+        issues.insert(0, Issue("error", "meta.id", f"le dossier strategies/{new_id} existe déjà"))
+    if len(readme.strip()) < 20:
+        issues.insert(
+            0,
+            Issue(
+                "error", "README.md", "le README doit exposer l'hypothèse (20 caractères au moins)"
+            ),
+        )
+    edited = Edited(edited.text, edited.version, edited.changed, issues)
+    if not edited.ok:
+        return None, edited
+    folder = root / new_id
+    folder.mkdir(parents=True)
+    (folder / STRATEGY_FILE).write_text(edited.text, encoding="utf-8", newline="\n")
+    text = readme.replace("\r\n", "\n")
+    (folder / "README.md").write_text(
+        text if text.endswith("\n") else text + "\n", encoding="utf-8", newline="\n"
+    )
+    return read_strategy(root, new_id), edited
