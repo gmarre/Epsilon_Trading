@@ -4,6 +4,8 @@ Une ADR consigne une décision technique structurante : contexte, décision, con
 
 Format des fichiers : `NNNN-titre-en-kebab-case.md`.
 
+Numérotation (D74) : la session moteur tient la suite principale ; les ADR de la session app prennent les numéros à partir de 0100.
+
 | ADR | Sujet | Statut |
 |---|---|---|
 | [0001](0001-monorepo-uv-python-flutter.md) | Monorepo, `uv`, Python 3.12, Flutter | Acceptée |
@@ -28,7 +30,7 @@ Format des fichiers : `NNNN-titre-en-kebab-case.md`.
 | [0020](0020-vues-api-marche-titre-donnees.md) | Vues de l'API pour les écrans Marché, Titre, Données et Sensibilité | Acceptée (point 6 modifié par 0022) |
 | [0021](0021-passe-b-chemins-des-trades.md) | Passe B, partie 2 : les chemins des trades | Acceptée |
 | [0022](0022-deux-echelles-de-prix-d-un-titre.md) | Deux échelles de prix pour les barres d'un titre | Acceptée |
-| [0023](0023-contrat-du-diagnostic-d-un-run.md) | Contrat de l'API du diagnostic d'un run | Proposée |
+| [0023](0023-contrat-du-diagnostic-d-un-run.md) | Contrat de l'API du diagnostic d'un run | Acceptée |
 
 ## Modèle
 

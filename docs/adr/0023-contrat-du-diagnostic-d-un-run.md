@@ -1,8 +1,8 @@
 # 0023 — Contrat de l'API du diagnostic d'un run
 
-- Statut : Proposée
+- Statut : Acceptée (D74)
 - Date : 2026-12-14
-- Exigences : BACKLOG P1-18 ; D62 (périodes, essais), D65 (diagnostic et garde-fous), D70 (règles d'entrée mesurées par les trades fantômes), D72 (famille déclarée) ; ADR 0019 (API et worker)
+- Exigences : BACKLOG P1-18 ; D62 (périodes, essais), D65 (diagnostic et garde-fous), D70 (règles d'entrée mesurées par les trades fantômes), D72 (famille déclarée), D74 (catalogue des conditions écrit à l'avance) ; ADR 0019 (API et worker)
 
 ## Contexte
 
@@ -26,7 +26,10 @@ D65 fixe le fond :
    - Chaque condition et chaque groupe de fantômes porte `refused[]` (`min_trades`, `same_sign_years`, `explanation`, `hard_rule`) et un `proposal_id` nul dès qu'un garde-fou manque.
    - L'app n'affiche un bouton « Proposer » que si `proposal_id` est donné, et écrit sinon le motif avec les valeurs (« Instable : même signe 3 années sur 5 »).
    - `tested`, `permutations`, `alpha` et `expected_by_chance` sont affichés en tête de la section des conditions.
-4. **Explication de trading écrite à l'avance.** Les conditions testées viennent d'un catalogue fermé, chacune avec son explication. Le nombre de conditions testées est ainsi connu avant de regarder les résultats ; une condition sans explication n'est pas proposée.
+4. **Explication de trading écrite à l'avance (validé par D74).**
+   - Les conditions testées viennent d'un catalogue fermé, chacune avec son explication. Le nombre de conditions testées est ainsi connu avant de regarder les résultats ; une condition sans explication n'est pas proposée.
+   - Le catalogue est **versionné**. Y ajouter une condition crée une nouvelle version, qui augmente le nombre de conditions testées (`tested`) des diagnostics faits avec elle.
+   - La réponse donne la version utilisée (`conditions.catalog_version`) et l'écran l'affiche avec `tested`.
 5. **Une proposition = une seule modification** (`change` : `path`, `from`, `to`).
    - Plusieurs propositions choisies donnent plusieurs variantes, jamais une combinaison.
    - Une même modification peut venir de plusieurs sections (`sources[]`) : elle reste une seule proposition.
@@ -51,12 +54,12 @@ D65 fixe le fond :
   - ajouter la fixture au test de contrat ;
   - régénérer `openapi.json` et le client Dart ;
   - définir les types de perte à partir des motifs de sortie (P1-10) ;
-  - définir le catalogue des conditions.
-- Le contrat peut encore changer quand les calculs existeront : statut « Proposée ».
+  - écrire la première version du catalogue des conditions.
+- Le contrat est accepté (D74). S'il doit changer quand les calculs existeront, le changement passera par une nouvelle ADR.
 
 ## Alternatives écartées
 
 - **L'app calcule les garde-fous** à partir des chiffres : deux implémentations du même filtre, avec un risque d'écart. Le backend reste la seule source ; l'app ne fait que formuler.
 - **Une variante comme nouvelle version de la même stratégie** : elle remplacerait la stratégie de base au lieu de tourner à côté d'elle, et l'historique des runs de la base se mélangerait à celui des variantes.
 - **Combiner plusieurs propositions en une variante** : interdit par D65.
-- **Explication saisie dans l'écran au moment de proposer** : elle viendrait après avoir vu les chiffres, ce que le garde-fou cherche justement à éviter.
+- **Explication saisie dans l'écran au moment de proposer** : elle viendrait après avoir vu les chiffres, ce que le garde-fou cherche justement à éviter (écartée par D74).

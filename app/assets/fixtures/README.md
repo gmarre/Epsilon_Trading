@@ -8,7 +8,7 @@ locale (`HttpNoamApi`, P1-14, ADR 0019).
 Le schéma `app/openapi.json` fait foi. Un test du backend (`tests/unit/api/test_contract.py`)
 valide toutes les fixtures contre les modèles de l'API. Toutes les ressources sont servies
 par l'API locale (ADR 0019 et 0020), sauf le **diagnostic** (P1-18) : son contrat est
-**proposé** plus bas (ADR 0023) et ses calculs viendront après le premier verdict (P1-17).
+**accepté** plus bas (ADR 0023, D74) et ses calculs viendront après le premier verdict (P1-17).
 D'ici là, `HttpNoamApi` répond « pas encore servi » et seule l'API factice le montre.
 
 **Toutes les données sont d'illustration** : trades, equity et barres synthétiques, produits
@@ -157,9 +157,9 @@ deux échelles. Seul NVDA a un split (10:1, 10/06/2024), une correction
 `bad_ticks_fixed`, `earnings_known`, `jumps_excluded`). `POST /data/verify` renvoie un
 `integrity` à jour. Chiffres d'illustration.
 
-## Diagnostic d'un run (proposé, P1-18, D65, ADR 0023)
+## Diagnostic d'un run (P1-18, D65, D74, ADR 0023)
 
-Contrat **proposé**, pas encore dans `openapi.json` : le backend le servira après P1-17, avec
+Contrat **accepté**, pas encore dans `openapi.json` : le backend le servira après P1-17, avec
 ses modèles Pydantic ; le test de contrat validera alors `api/runs/125.diagnostic.json`. Le
 fichier est généré à partir des trades du run 125 (pertes, MAE et MFE) ; les conditions, les
 trades fantômes et le voisinage sont des chiffres d'illustration cohérents avec son nombre de
@@ -179,7 +179,9 @@ le run n'est pas terminé (`succeeded`) ou ne touche pas l'entraînement.
 - `excursions` : `threshold_r` (seuil de MFE mis en avant, 1 R), `points[]` un par trade :
   `trade_id` (celui de `GET /runs/{id}/trades`), `mae_r` (pire point, ≤ 0), `mfe_r` (meilleur
   point, ≥ 0), `result_r`.
-- `conditions` : `tested` (conditions simples testées), `permutations` (tirages du test par
+- `conditions` : `catalog_version` (version du catalogue des conditions écrit à l'avance,
+  D74 : y ajouter une condition crée une nouvelle version), `tested` (conditions simples de
+  cette version, toutes testées), `permutations` (tirages du test par
   permutation), `alpha`, `expected_by_chance` (conditions qui sembleraient significatives par
   pur hasard), `items[]` :
   - `id`, `label`, `explanation` (explication de trading écrite à l'avance dans le catalogue
