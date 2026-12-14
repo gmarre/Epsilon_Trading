@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import polars as pl
@@ -16,10 +16,38 @@ from fixtures.cli_runner import Cli
 from fixtures.features_factory import bars, write_market
 from noam.core.calendar import xnys
 from noam.data.base.minute import minute_partition
+from noam.data.base.schemas import EARNINGS_SCHEMA
+from noam.data.events.earnings import earnings_path
+from noam.engine.paths import SELL_KINDS
 from noam.settings import REPO_ROOT, Settings, get_settings
 
 COUNT = 300  # sessions from 2024-01-02 to early 2025
 START, END = "2024-11-01", "2024-11-29"
+ANNOUNCED = date(2024, 11, 20)  # every instrument, after the close: HR-05 review that day
+
+
+def _write_earnings(root: Path, instruments: list[str]) -> None:
+    accepted = datetime(2024, 11, 20, 21, 30, tzinfo=UTC)
+    rows = [
+        {
+            "instrument_id": iid,
+            "cik": "0000000001",
+            "session": ANNOUNCED,
+            "reaction_session": date(2024, 11, 21),
+            "timing": "after_close",
+            "accepted_at": accepted,
+            "filing_date": ANNOUNCED,
+            "form": "8-K",
+            "accession": f"0000000001-24-{i:06d}",
+            "source": "8k_202",
+            "proxy": False,
+        }
+        for i, iid in enumerate(instruments)
+    ]
+    table = pl.DataFrame(rows).to_arrow().cast(EARNINGS_SCHEMA)
+    path = earnings_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pl.from_arrow(table).write_parquet(path)  # pyright: ignore[reportAttributeAccessIssue]
 
 
 def _write_minutes(root: Path, daily: pl.DataFrame) -> None:
@@ -74,6 +102,7 @@ def data_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
         pl.lit(15.0).alias("close"),
     ).write_parquet(market / "vix.parquet")
     _write_minutes(root, rows.with_columns(pl.col("instrument_id").alias("ticker")))
+    _write_earnings(root, rows.get_column("instrument_id").unique().sort().to_list())
     return root
 
 
@@ -107,7 +136,9 @@ def test_pass_b_writes_its_outputs(cli: Cli, settings: Path) -> None:
     assert manifest["kind"] == "signals" and manifest["ghosts"] is True
     assert manifest["periods_touched"] == ["test"]
     assert manifest["rows"]["signals"] == signals.height
-    assert set(manifest["timing_s"]) == {"pass_a", "context", "minute_read", "signals"}
+    assert set(manifest["timing_s"]) == {"pass_a", "context", "minute_read", "signals", "paths"}
+    assert manifest["earnings_reviews"] > 0
+    assert (out / "paths.parquet").is_file() and (out / "trade_paths.parquet").is_file()
     assert (Path(manifest["funnel_run"]) / "funnel_log.parquet").is_file()
     assert "# Passe B (1)" in (out / "stats.md").read_text(encoding="utf-8")
     if signals.height:
@@ -117,8 +148,9 @@ def test_pass_b_writes_its_outputs(cli: Cli, settings: Path) -> None:
 
 @pytest.fixture(scope="module")
 def loose(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Noam's file with a funnel that lets every stock through and a 5-session pivot, so
-    that the synthetic market gives signals (same entry section)."""
+    """Noam's file with a funnel that lets every stock through, a 5-session pivot and no
+    entry filter, so that the synthetic market gives filled signals (same triggers, stop and
+    management)."""
     source = REPO_ROOT / "strategies" / "noam_breakout_long" / "strategy.yaml"
     doc = yaml.safe_load(source.read_text(encoding="utf-8"))
     doc["universe"]["dollar_volume_min"] = 0
@@ -130,6 +162,7 @@ def loose(tmp_path_factory: pytest.TempPathFactory) -> Path:
         elif stage["kind"] == "filter":
             stage["all"] = [{"id": f"{stage['id']}.ok", "when": "C > 0"}]
     doc["funnel"]["levels"]["pivot"] = "MAXH5"
+    doc["entry"]["filters"] = []  # every signal accepted: fills for the paths (P1-10)
     folder = tmp_path_factory.mktemp("strategies") / "noam_breakout_long"
     folder.mkdir()
     text = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True)
@@ -158,6 +191,26 @@ def test_pass_b_end_to_end_on_minute_bars(cli: Cli, settings: Path, loose: Path)
     assert (signals.get_column("threshold") >= signals.get_column("pivot") + 0.01 - 1e-9).all()
     filled = signals.filter(pl.col("outcome") == "filled")
     assert (filled.get_column("fill_price") <= filled.get_column("limit") + 1e-9).all()
+    # P1-10: two paths per filled signal (three stops, single stop), each closed by a sale
+    paths = pl.read_parquet(out / "paths.parquet")
+    events = pl.read_parquet(out / "trade_paths.parquet")
+    assert filled.height > 0 and paths.height == 2 * filled.height
+    assert set(paths.get_column("layout").unique()) == {"tranches", "single"}
+    assert manifest["rows"]["paths"] == paths.height
+    assert paths.get_column("exit_session").max() <= date.fromisoformat(END)  # pyright: ignore[reportOperatorIssue]
+    last = events.group_by("path_id").agg(pl.col("kind").last(), pl.col("seq").max())
+    assert set(last.get_column("kind").unique()) <= SELL_KINDS
+    first = events.filter(pl.col("seq") == 0).get_column("kind").unique().to_list()
+    assert first == ["entry"]
+    # every path held at 15:45 on the day of the announcement was reviewed (HR-05)
+    held = paths.filter(
+        (pl.col("session") <= ANNOUNCED)
+        & (pl.col("exit_session") >= ANNOUNCED)
+        & ((pl.col("session") < ANNOUNCED) | (pl.col("exit_session") > ANNOUNCED))
+    )
+    assert (held.get_column("earnings_reviews") >= 1).all()
+    text = (out / "stats.md").read_text(encoding="utf-8")
+    assert "# Passe B (2) : chemins des trades" in text
     # replay: the same run gives the same signals
     again = cli(args)
     assert again.exit_code == 0, again.output

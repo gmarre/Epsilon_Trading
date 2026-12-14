@@ -1,4 +1,4 @@
-"""`noam signals`: pass B part 1 (entry signals) of a strategy on DATA_ROOT (P1-09).
+"""`noam signals`: pass B (entry signals, P1-09, and trade paths, P1-10) on DATA_ROOT.
 
 Pass A runs first (its outputs are written as by `noam funnel`). Its ACTIONNABLE rows, and
 with `--ghosts` the rows refused by a single criterion (D65 ghost trajectories), go through
@@ -10,8 +10,13 @@ to the scale of D by (F(D) / F(D-1)) ** e, e being the split exponent of their p
 The minute bars are raw prices of D. The gap of D compares the official open of D to the
 close of D-1, both adjusted (an equal open is not a gap, within a relative 1e-9).
 
+Each filled signal then gets its paths until the exit (`engine.paths`, `engine.path_book`):
+the loop runs over every session up to the end of the run, reading the minute bars of the
+candidates of the session and of the instruments held by an open path.
+
 Outputs (`DATA_ROOT/runs/signals/<strategy id>/<from>_<to>_<hash12>/`, regenerable):
-`signals.parquet` (one row per signal), `stats.md`, `manifest.json`.
+`signals.parquet` (one row per signal), `paths.parquet` (one row per path),
+`trade_paths.parquet` (events of the paths), `stats.md`, `manifest.json`.
 """
 
 from __future__ import annotations
@@ -27,15 +32,20 @@ from pathlib import Path
 import polars as pl
 
 from noam.core.calendar import TradingCalendar
+from noam.data.base.minute import minute_partition
 from noam.data.base.quality import data_quality_version, load_quality, read_clean_minute
 from noam.data.base.quality import read_corrections as read_year_corrections
 from noam.data.ingest.runlog import human_duration
 from noam.engine.funnel import FunnelPlan
 from noam.engine.pass_a import git_commit, run_pass_a
+from noam.engine.path_book import PathBook, earnings_reviews, path_context
+from noam.engine.paths import ManagementPlan, compile_management
 from noam.engine.signals import FILLED, NOT_FILLED, REFUSED, EntryPlan, session_signals
 from noam.features.intraday import session_state
 from noam.features.report import inputs
+from noam.guards.earnings import hold_rule
 from noam.research.periods import PeriodUse
+from noam.strategy.hard_rules import load_hard_rules
 from noam.strategy.validate import Loaded
 
 Log = Callable[[str], None]
@@ -135,6 +145,8 @@ def to_session_scale(cands: pl.DataFrame, plan: FunnelPlan) -> pl.DataFrame:
 class PassB:
     signals: pl.DataFrame
     candidates: pl.DataFrame
+    paths: pl.DataFrame
+    events: pl.DataFrame
     out: Path
     timing: dict[str, float]
 
@@ -142,24 +154,42 @@ class PassB:
 def _sessions_minutes(
     data_root: Path,
     sessions: Sequence[date],
-    tickers: dict[date, list[str]],
-) -> Iterator[tuple[date, pl.DataFrame]]:
-    """Minute bars of each session (tickers of the session only), the next one prefetched."""
+    tickers: Callable[[date], list[str]],
+) -> Iterator[tuple[date, pl.DataFrame | None]]:
+    """Minute bars of each session (the tickers asked for it), the next one prefetched.
+
+    `tickers(day)` is called just before the read of `day` is submitted, that is before the
+    previous session is processed: it must return a superset of the tickers needed. A
+    session without ticker or without minute partition gives None."""
     corrections: dict[int, pl.DataFrame] = {}
 
-    def read(day: date) -> pl.DataFrame:
+    def read(day: date, wanted: list[str]) -> pl.DataFrame | None:
+        if not wanted or not minute_partition(data_root, day).is_file():
+            return None
         if day.year not in corrections:
             corrections[day.year] = read_year_corrections(data_root, day.year)
         return read_clean_minute(
-            data_root, day, corrections[day.year], columns=MINUTE_COLUMNS, tickers=tickers[day]
+            data_root, day, corrections[day.year], columns=MINUTE_COLUMNS, tickers=wanted
         )
 
     with ThreadPoolExecutor(max_workers=1) as pool:
-        pending: Future[pl.DataFrame] | None = None
+        pending: Future[pl.DataFrame | None] | None = None
         for i, day in enumerate(sessions):
-            frame = pending.result() if pending is not None else read(day)
-            pending = pool.submit(read, sessions[i + 1]) if i + 1 < len(sessions) else None
+            frame = pending.result() if pending is not None else read(day, tickers(day))
+            if i + 1 < len(sessions):
+                nxt = sessions[i + 1]
+                pending = pool.submit(read, nxt, tickers(nxt))
+            else:
+                pending = None
             yield day, frame
+
+
+def management_of(loaded: Loaded) -> ManagementPlan:
+    """Management rules of the strategy and HR-05 (tightened by its account_rules)."""
+    assert loaded.strategy is not None
+    strategy = loaded.strategy
+    overrides = strategy.account_rules.overrides() if strategy.account_rules.enabled else {}
+    return compile_management(strategy, hold_rule(load_hard_rules(), overrides))
 
 
 def run_pass_b(
@@ -175,6 +205,9 @@ def run_pass_b(
     ghosts: bool,
     log: Log = print,
 ) -> PassB:
+    assert loaded.strategy is not None
+    management = management_of(loaded)
+    reviews = earnings_reviews(data_root, management, calendar)  # fails early without events
     timing: dict[str, float] = {}
     began = time.perf_counter()
     pass_a = run_pass_a(data_root, loaded, plan, calendar, start, end, use, log=log)
@@ -187,13 +220,34 @@ def run_pass_b(
     cands = to_session_scale(
         cands.join(context, on=["session", "instrument_id"], how="left"), plan
     ).filter(pl.col("ticker").is_not_null())
+    warmup = loaded.strategy.research.periods.warmup_sessions
+    instruments = cands.get_column("instrument_id").unique().to_list()
+    book = PathBook(
+        management,
+        calendar,
+        path_context(data_root, calendar, instruments, start, end, management, warmup),
+        reviews,
+        end,
+    )
     timing["context"] = time.perf_counter() - began
 
     quality = load_quality().minute_bad_ticks
     by_day = cands.partition_by("session", as_dict=True, maintain_order=True)
     days = sorted(key[0] for key in by_day)  # pyright: ignore[reportUnknownVariableType]
-    sessions: list[date] = [d for d in days if isinstance(d, date)]
-    tickers = {d: by_day[(d,)].get_column("ticker").unique().sort().to_list() for d in sessions}
+    cand_days: list[date] = [d for d in days if isinstance(d, date)]
+    sessions = calendar.sessions_in_range(cand_days[0], end) if cand_days else []
+    cand_tickers = {
+        d: by_day[(d,)].get_column("ticker").unique().sort().to_list() for d in cand_days
+    }
+    cand_ids = {d: by_day[(d,)].get_column("instrument_id").unique().to_list() for d in cand_days}
+    previous = {d: calendar.previous_session(d) for d in sessions}
+
+    def tickers(day: date) -> list[str]:
+        # candidates of the day, open paths, and the candidates of the session before (their
+        # fills open paths before this session is read)
+        held = book.held_tickers(day, cand_ids.get(previous[day], []))
+        return sorted(set(cand_tickers.get(day, [])) | held)
+
     keep = [
         "session",
         "instrument_id",
@@ -207,35 +261,49 @@ def run_pass_b(
         *[f"D1.{n}" for n in plan.entry_inputs],
     ]
     parts: list[pl.DataFrame] = []
-    read_s = compute_s = 0.0
+    read_s = compute_s = paths_s = 0.0
     began = time.perf_counter()
     mark = began
     for i, (day, minute) in enumerate(_sessions_minutes(data_root, sessions, tickers)):
         now = time.perf_counter()
         read_s += now - mark
-        day_cands = by_day[(day,)]
-        opens = day_cands.select("ticker", "official_open")
-        state = session_state(
-            minute,
-            calendar.session_open(day),
-            opens,
-            exempt_open_bar=quality.exempt_open_bar,
-            exempt_after_gap_minutes=quality.exempt_after_gap_minutes,
-        )
-        sig = session_signals(
-            day_cands.select(keep),
-            state,
-            entry,
-            session_minutes=calendar.session_minutes(day),
-        )
-        if sig.height:
-            parts.append(sig)
+        state = None
+        if minute is not None:
+            day_cands = by_day.get((day,))
+            opens = (
+                day_cands.select("ticker", "official_open")
+                if day_cands is not None
+                else pl.DataFrame(schema={"ticker": pl.String, "official_open": pl.Float64})
+            )
+            state = session_state(
+                minute,
+                calendar.session_open(day),
+                opens,
+                exempt_open_bar=quality.exempt_open_bar,
+                exempt_after_gap_minutes=quality.exempt_after_gap_minutes,
+            )
+            if day_cands is not None:
+                sig = session_signals(
+                    day_cands.select(keep),
+                    state,
+                    entry,
+                    session_minutes=calendar.session_minutes(day),
+                )
+                split = time.perf_counter()
+                compute_s += split - now
+                now = split
+                if sig.height:
+                    parts.append(sig)
+                    book.open_paths(day, sig)
+        book.advance(day, state)
         mark = time.perf_counter()
-        compute_s += mark - now
+        paths_s += mark - now
         if (i + 1) % 250 == 0:
             log(f"  séances : {i + 1} / {len(sessions)} ({human_duration(mark - began)})")
     timing["minute_read"] = read_s
     timing["signals"] = compute_s
+    timing["paths"] = paths_s
+    paths, events = book.results()
     signals = (
         pl.concat(parts, how="diagonal_relaxed")
         if parts
@@ -244,9 +312,10 @@ def run_pass_b(
     out = signals_dir(data_root, loaded, start, end)
     out.mkdir(parents=True, exist_ok=True)
     signals.write_parquet(out / "signals.parquet")
-    text = stats_report(signals, cands, entry, ghosts, timing)
+    paths.write_parquet(out / "paths.parquet")
+    events.write_parquet(out / "trade_paths.parquet")
+    text = stats_report(signals, cands, entry, ghosts, timing, paths)
     (out / "stats.md").write_text(text + "\n", encoding="utf-8", newline="\n")
-    assert loaded.strategy is not None
     manifest = {
         "kind": "signals",
         "strategy": {
@@ -262,14 +331,22 @@ def run_pass_b(
         "funnel_run": str(pass_a.out),
         "feature_store": pass_a.store_key,
         "data_quality_version": data_quality_version(),
+        "hard_rules_version": load_hard_rules().version,
+        "earnings_reviews": reviews.height,
         "git_commit": git_commit(),
-        "rows": {"candidates": cands.height, "signals": signals.height},
+        "rows": {
+            "candidates": cands.height,
+            "signals": signals.height,
+            "paths": paths.height,
+            "path_events": events.height,
+        },
+        "layouts": list(management.layouts),
         "timing_s": {k: round(v, 1) for k, v in timing.items()},
     }
     (out / "manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
     )
-    return PassB(signals, cands, out, timing)
+    return PassB(signals, cands, paths, events, out, timing)
 
 
 def _table(df: pl.DataFrame) -> str:
@@ -375,12 +452,65 @@ def market_cap_lines(signals: pl.DataFrame, kind: str) -> list[str]:
     ]
 
 
+EXIT_LABELS = {
+    "stop_initial": "stop initial",
+    "stop_be": "stop au BE",
+    "stop_trailing": "stop suiveur",
+    "target_r": "objectif en R",
+    "extension": "palier d'extension",
+    "review_partial": "réexamen (partiel)",
+    "review_exit": "J4 temps",
+    "close_exit": "sortie sous MM",
+    "time_exit": "sortie temporelle",
+    "earnings_exit": "earnings HR-05",
+    "period_end": "fin de période",
+    "data_end": "fin de données",
+}
+
+
+def path_lines(paths: pl.DataFrame) -> list[str]:
+    """Counts of the paths by exit type, without any result (D66: no gain looked at)."""
+    if paths.height == 0:
+        return ["Aucun chemin (aucun signal exécuté)."]
+    lines: list[str] = []
+    for (kind,), part in sorted(
+        paths.partition_by("kind", as_dict=True).items(),  # pyright: ignore[reportUnknownArgumentType]
+        key=lambda kv: str(kv[0][0]),  # pyright: ignore[reportUnknownLambdaType]
+    ):
+        by_exit = (
+            part.group_by("exit_type", "layout")
+            .agg(pl.len().alias("n"))
+            .pivot(on="layout", index="exit_type", values="n")
+            .fill_null(0)
+            .with_columns(
+                pl.col("exit_type").replace_strict(EXIT_LABELS, default=pl.col("exit_type"))
+            )
+            .rename({"exit_type": "sortie"})
+            .sort("sortie")
+        )
+        per = part.group_by("layout").agg(
+            pl.len().alias("chemins"),
+            pl.col("days").median().alias("séances (médiane)"),
+            pl.col("days").quantile(0.9).alias("séances (p90)"),
+            pl.col("free_ts").is_not_null().sum().alias("libres avant sortie"),
+            pl.col("late_1r").fill_null(False).sum().alias("1R après J3"),
+            pl.col("late_2r").fill_null(False).sum().alias("2R après J3"),
+            (pl.col("earnings_reviews") > 0).sum().alias("revues HR-05"),
+            pl.col("earnings_held").sum().alias("gardés HR-05"),
+            pl.col("flagged").sum().alias("marqués D63"),
+        )
+        label = "ACTIONNABLES" if kind == ACTIONABLE else "fantômes"
+        lines += [f"### {label}", "", _table(per.sort("layout")), "", _table(by_exit), ""]
+    return lines
+
+
 def stats_report(
     signals: pl.DataFrame,
     cands: pl.DataFrame,
     entry: EntryPlan,
     ghosts: bool,
     timing: dict[str, float],
+    paths: pl.DataFrame | None = None,
 ) -> str:
     lines = [
         "# Passe B (1) : signaux d'entrée",
@@ -418,6 +548,20 @@ def stats_report(
                 .sort("exécutés", descending=True)
             )
             lines += ["", "Exécutés par critère manqué :", "", _table(by)]
+    if paths is not None:
+        lines += [
+            "",
+            "# Passe B (2) : chemins des trades",
+            "",
+            "Un chemin par signal exécuté et par montage : `tranches` (trois stops, MM-006) et "
+            "`single` (stop final unique, sous 3 actions). Comptes par type de sortie, sans "
+            "aucun résultat en R ni en dollars (D66) ; « libre » : tous les stops au BE ou "
+            "au-dessus avant la sortie (HR-01) ; « 1R / 2R après J3 » : seuil atteint pour la "
+            "première fois après J3 (D71) ; marqué D63 : entrée, stop ou objectif sur une barre "
+            "corrigée ou exemptée.",
+            "",
+            *path_lines(paths),
+        ]
     lines += [
         "",
         "## Chronométrage",

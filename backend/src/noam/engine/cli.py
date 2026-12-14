@@ -21,6 +21,7 @@ from noam.data.ingest.runlog import human_duration, run_logger
 from noam.engine.funnel import FunnelError, FunnelPlan, compile_plan
 from noam.engine.pass_a import run_pass_a, stage_columns, strategy_folder, strategy_store
 from noam.engine.pass_b import ACTIONABLE, GHOST, run_pass_b
+from noam.engine.path_book import EarningsMissing
 from noam.engine.signals import FILLED, EntryError, compile_entry
 from noam.research.periods import LockedPeriodError, PeriodUse, check_run_period
 from noam.settings import get_settings
@@ -162,10 +163,13 @@ def run_signals_command(
         strategy_store(p.data_root, p.plan).build(xnys(), log=log.info)  # once per program set
         store_s = time.perf_counter() - began
         began = time.perf_counter()
-        done = run_pass_b(
-            p.data_root, p.loaded, p.plan, entry, xnys(), p.start, p.end, p.use,
-            ghosts=ghosts, log=log.info,
-        )  # fmt: skip
+        try:
+            done = run_pass_b(
+                p.data_root, p.loaded, p.plan, entry, xnys(), p.start, p.end, p.use,
+                ghosts=ghosts, log=log.info,
+            )  # fmt: skip
+        except EarningsMissing as exc:
+            fail(str(exc))
         elapsed = time.perf_counter() - began
         log.info(f"Magasin de features : {human_duration(store_s)} (construit une fois)")
         log.info(f"Passe B terminée en {human_duration(elapsed)} ; sorties dans {done.out}")
@@ -186,4 +190,7 @@ def run_signals_command(
                     f"  fantômes : {ghost.height} signaux, "
                     f"{ghost.filter(pl.col('outcome') == FILLED).height} exécutés"
                 )
-        log.info("Détail par année et par filtre : stats.md")
+        if done.paths.height:
+            per = done.paths.group_by("layout").agg(pl.len()).sort("layout").iter_rows()
+            log.info("  chemins : " + ", ".join(f"{n} ({layout})" for layout, n in per))
+        log.info("Détail par année, par filtre et par type de sortie : stats.md")
