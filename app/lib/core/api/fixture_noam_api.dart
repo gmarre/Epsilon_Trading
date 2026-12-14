@@ -47,6 +47,25 @@ class FixtureNoamApi implements NoamApi {
       RunDetail.fromJson(await _get('runs/${_id(runId)}.json'));
 
   @override
+  Future<RunComparison> compareRuns(List<String> runIds) async {
+    final runs = <RunDetail>[];
+    final skipped = <({String id, String reason})>[];
+    for (final id in {...runIds}) {
+      try {
+        final run = await getRun(id);
+        if (run.metrics == null) {
+          skipped.add((id: id, reason: 'pas de résultats chiffrés (${run.summary.status.name})'));
+        } else {
+          runs.add(run);
+        }
+      } on NotFoundException {
+        skipped.add((id: id, reason: 'run introuvable'));
+      }
+    }
+    return RunComparison(runs: runs, skipped: skipped);
+  }
+
+  @override
   Future<List<Trade>> getRunTrades(String runId) async {
     final json = await _get('runs/${_id(runId)}.trades.json');
     return [for (final t in json['items'] as List<Object?>) Trade.fromJson(t as Json)];
@@ -67,6 +86,7 @@ class FixtureNoamApi implements NoamApi {
     String instrumentId, {
     required Timeframe tf,
     PriceScale prices = PriceScale.session,
+    DateTime? from, // the fixtures hold a few sessions: all are returned
   }) async {
     final json = await _get('instruments/${_id(instrumentId)}.bars_${tf.wire}.json');
     final series = BarSeries.fromJson(json);

@@ -76,7 +76,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ENPH · pourquoi il est retenu'), findsOneWidget);
     expect(find.text('RSI14 ≥ 50'), findsOneWidget);
-    expect(find.text('+22 %'), findsNWidgets(2)); // in the list and in the checks
+    expect(find.text('+22 %'), findsOneWidget); // RS25 in the list, in points of %
     expect(find.text('8${Fr.nbsp}séances'), findsOneWidget);
     expect(find.text('✓ VRAI'), findsNWidgets(9));
   });

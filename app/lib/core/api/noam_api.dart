@@ -27,11 +27,17 @@ abstract interface class NoamApi {
   /// `GET /runs/{id}/funnel`.
   Future<FunnelStats> getRunFunnel(String runId);
 
-  /// `GET /instruments/{id}/bars?tf=&prices=`, at the session scale by default.
+  /// `GET /runs/compare?ids=`: the runs with figures, in order, and those left out.
+  Future<RunComparison> compareRuns(List<String> runIds);
+
+  /// `GET /instruments/{id}/bars?tf=&prices=&from=`, at the session scale by default.
+  /// Daily: the whole history. Intraday: a window of sessions from [from] (5 for 5 min,
+  /// 1 for 1 min; the last ones when [from] is null).
   Future<BarSeries> getBars(
     String instrumentId, {
     required Timeframe tf,
     PriceScale prices = PriceScale.session,
+    DateTime? from,
   });
 
   /// `GET /instruments?q=`: instruments whose symbol or name contains [query].
@@ -40,10 +46,10 @@ abstract interface class NoamApi {
   /// `GET /instruments/{id}`: card, splits, earnings, corrections, funnel presence.
   Future<InstrumentDetail> getInstrument(String instrumentId);
 
-  /// `GET /data/status`: state of DATA_ROOT and quality by year (proposed for P1-14).
+  /// `GET /data/status`: state of DATA_ROOT and quality by year.
   Future<DataStatus> getDataStatus();
 
-  /// `POST /data/verify`: integrity check, as `noam data verify` (proposed for P1-14).
+  /// `POST /data/verify`: integrity check, as `noam data verify` (without `--full`).
   Future<IntegrityReport> verifyData();
 
   /// `GET /strategies`.
@@ -100,8 +106,7 @@ abstract interface class NoamApi {
   /// `DELETE /jobs/{id}`: cancels the job.
   Future<void> cancelJob(String jobId);
 
-  /// `GET /market/sessions`: sessions whose funnel can be shown (endpoint proposed
-  /// for P1-14, built on `GET /market/regime` and `GET /universe/{date}`).
+  /// `GET /market/sessions`: sessions of the last pass A output of the strategy.
   Future<MarketSessions> listMarketSessions();
 
   /// `GET /market/sessions/{date}`: regime, funnel cascade and ACTIONNABLE list.

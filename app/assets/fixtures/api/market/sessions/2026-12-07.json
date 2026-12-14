@@ -514,7 +514,7 @@
       ],
       "ext50": 1.7,
       "adr20": 4.2,
-      "rs25": 0.02,
+      "rs25": 2.0,
       "pivot": 389.33,
       "base_sessions": 14,
       "base_depth_adr": 2.9,
@@ -544,8 +544,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.02,
-          "unit": "ratio",
+          "value": 2.0,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -592,7 +592,7 @@
       ],
       "ext50": 3.8,
       "adr20": 4.8,
-      "rs25": 0.155,
+      "rs25": 15.5,
       "pivot": 134.19,
       "base_sessions": 18,
       "base_depth_adr": 3.0,
@@ -622,8 +622,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.155,
-          "unit": "ratio",
+          "value": 15.5,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -669,7 +669,7 @@
       ],
       "ext50": 4.5,
       "adr20": 4.9,
-      "rs25": 0.115,
+      "rs25": 11.5,
       "pivot": 520.22,
       "base_sessions": 12,
       "base_depth_adr": 2.2,
@@ -699,8 +699,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.115,
-          "unit": "ratio",
+          "value": 11.5,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -747,7 +747,7 @@
       ],
       "ext50": 1.7,
       "adr20": 5.8,
-      "rs25": 0.183,
+      "rs25": 18.3,
       "pivot": 533.27,
       "base_sessions": 17,
       "base_depth_adr": 1.9,
@@ -774,8 +774,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.183,
-          "unit": "ratio",
+          "value": 18.3,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -821,7 +821,7 @@
       ],
       "ext50": 1.5,
       "adr20": 6.9,
-      "rs25": 0.194,
+      "rs25": 19.4,
       "pivot": 444.2,
       "base_sessions": 17,
       "base_depth_adr": 3.1,
@@ -851,8 +851,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.194,
-          "unit": "ratio",
+          "value": 19.4,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -900,7 +900,7 @@
       ],
       "ext50": 2.8,
       "adr20": 5.0,
-      "rs25": 0.036,
+      "rs25": 3.6,
       "pivot": 489.37,
       "base_sessions": 12,
       "base_depth_adr": 1.8,
@@ -930,8 +930,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.036,
-          "unit": "ratio",
+          "value": 3.6,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {

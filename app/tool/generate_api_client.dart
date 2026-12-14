@@ -63,12 +63,23 @@ String _camel(String snake) {
   return parts.first + parts.skip(1).map((p) => p[0].toUpperCase() + p.substring(1)).join();
 }
 
-String _dartType(Map<String, Object?>? schema) => switch (schema?['type']) {
-  'integer' => 'int',
-  'number' => 'double',
-  'boolean' => 'bool',
-  _ => 'String',
-};
+String _dartType(Map<String, Object?>? schema) {
+  // `X | None` of FastAPI: anyOf [X, {type: null}] -> the type of X (nullable anyway)
+  final any = schema?['anyOf'] as List<Object?>?;
+  if (any != null) {
+    final kinds = [
+      for (final s in any.cast<Map<String, Object?>>())
+        if (s['type'] != 'null') s,
+    ];
+    if (kinds.length == 1) return _dartType(kinds.single);
+  }
+  return switch (schema?['type']) {
+    'integer' => 'int',
+    'number' => 'double',
+    'boolean' => 'bool',
+    _ => 'String',
+  };
+}
 
 String _operation(String path, String method, Map<String, Object?> op) {
   final name = _camel(op['operationId'] as String);

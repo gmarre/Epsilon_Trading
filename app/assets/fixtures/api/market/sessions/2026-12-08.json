@@ -515,7 +515,7 @@
       ],
       "ext50": 4.0,
       "adr20": 7.0,
-      "rs25": 0.105,
+      "rs25": 10.5,
       "pivot": 596.59,
       "base_sessions": 18,
       "base_depth_adr": 2.8,
@@ -545,8 +545,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.105,
-          "unit": "ratio",
+          "value": 10.5,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -593,7 +593,7 @@
       ],
       "ext50": 3.9,
       "adr20": 6.3,
-      "rs25": 0.203,
+      "rs25": 20.3,
       "pivot": 539.4,
       "base_sessions": 17,
       "base_depth_adr": 2.7,
@@ -623,8 +623,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.203,
-          "unit": "ratio",
+          "value": 20.3,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -670,7 +670,7 @@
       ],
       "ext50": 3.8,
       "adr20": 7.5,
-      "rs25": 0.084,
+      "rs25": 8.4,
       "pivot": 42.42,
       "base_sessions": 8,
       "base_depth_adr": 2.7,
@@ -700,8 +700,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.084,
-          "unit": "ratio",
+          "value": 8.4,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -747,7 +747,7 @@
       ],
       "ext50": 1.6,
       "adr20": 4.1,
-      "rs25": 0.117,
+      "rs25": 11.7,
       "pivot": 123.65,
       "base_sessions": 7,
       "base_depth_adr": 2.0,
@@ -777,8 +777,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.117,
-          "unit": "ratio",
+          "value": 11.7,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -824,7 +824,7 @@
       ],
       "ext50": 1.8,
       "adr20": 5.5,
-      "rs25": 0.203,
+      "rs25": 20.3,
       "pivot": 191.93,
       "base_sessions": 6,
       "base_depth_adr": 2.1,
@@ -854,8 +854,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.203,
-          "unit": "ratio",
+          "value": 20.3,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -901,7 +901,7 @@
       ],
       "ext50": 1.9,
       "adr20": 5.9,
-      "rs25": 0.087,
+      "rs25": 8.7,
       "pivot": 312.49,
       "base_sessions": 9,
       "base_depth_adr": 3.4,
@@ -931,8 +931,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.087,
-          "unit": "ratio",
+          "value": 8.7,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -979,7 +979,7 @@
       ],
       "ext50": 4.4,
       "adr20": 5.2,
-      "rs25": 0.082,
+      "rs25": 8.2,
       "pivot": 533.29,
       "base_sessions": 12,
       "base_depth_adr": 3.1,
@@ -1009,8 +1009,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.082,
-          "unit": "ratio",
+          "value": 8.2,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -1057,7 +1057,7 @@
       ],
       "ext50": 3.7,
       "adr20": 5.1,
-      "rs25": 0.179,
+      "rs25": 17.9,
       "pivot": 77.38,
       "base_sessions": 12,
       "base_depth_adr": 2.3,
@@ -1087,8 +1087,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.179,
-          "unit": "ratio",
+          "value": 17.9,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -1134,7 +1134,7 @@
       ],
       "ext50": 3.5,
       "adr20": 7.2,
-      "rs25": 0.123,
+      "rs25": 12.3,
       "pivot": 56.6,
       "base_sessions": 12,
       "base_depth_adr": 3.2,
@@ -1164,8 +1164,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.123,
-          "unit": "ratio",
+          "value": 12.3,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -1211,7 +1211,7 @@
       ],
       "ext50": 1.4,
       "adr20": 4.3,
-      "rs25": 0.217,
+      "rs25": 21.7,
       "pivot": 385.48,
       "base_sessions": 6,
       "base_depth_adr": 1.6,
@@ -1241,8 +1241,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.217,
-          "unit": "ratio",
+          "value": 21.7,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -1288,7 +1288,7 @@
       ],
       "ext50": 3.5,
       "adr20": 6.7,
-      "rs25": 0.173,
+      "rs25": 17.3,
       "pivot": 114.67,
       "base_sessions": 9,
       "base_depth_adr": 1.5,
@@ -1318,8 +1318,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.173,
-          "unit": "ratio",
+          "value": 17.3,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -1366,7 +1366,7 @@
       ],
       "ext50": 2.7,
       "adr20": 4.7,
-      "rs25": 0.184,
+      "rs25": 18.4,
       "pivot": 234.81,
       "base_sessions": 5,
       "base_depth_adr": 1.9,
@@ -1396,8 +1396,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.184,
-          "unit": "ratio",
+          "value": 18.4,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {

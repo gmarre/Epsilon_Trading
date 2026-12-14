@@ -13,8 +13,7 @@ import 'noam_api.dart';
 /// Requests go through [NoamApiClient], generated from `app/openapi.json`; answers are
 /// read by the models of `models.dart`. The rules (D62 lock, trial counter, hard
 /// rules) are applied by the backend: its refusals come back as [RefusedException]
-/// with its message. Resources the backend does not serve yet raise
-/// [NotServedException] (market, instruments, data).
+/// with its message.
 class HttpNoamApi implements NoamApi {
   HttpNoamApi(this.baseUri, {http.Client? client, WebSocketConnector? connect})
     : _client = NoamApiClient(baseUri, client: client),
@@ -183,45 +182,68 @@ class HttpNoamApi implements NoamApi {
   @override
   Future<void> cancelJob(String jobId) => _guard(() => _client.cancelJob(jobId: jobId));
 
-  // --- not served yet by the local API -------------------------------------------------
-
-  Never _notServed(String what) => throw NotServedException(
-    '$what : pas encore servi par l\'API locale (P1-14 sert les runs, les jobs et les '
-    'stratégies).',
+  @override
+  Future<RunComparison> compareRuns(List<String> runIds) => _guard(
+    () async => RunComparison.fromJson(await _client.compareRuns(ids: runIds.join(',')) as Json),
   );
+
+  // --- market, instruments, data (read-only views of the engine outputs, ADR 0020) ------
 
   @override
   Future<BarSeries> getBars(
     String instrumentId, {
     required Timeframe tf,
     PriceScale prices = PriceScale.session,
-  }) async => _notServed('Barres d\'un titre');
+    DateTime? from,
+  }) => _guard(
+    () async => BarSeries.fromJson(
+      await _client.getBars(
+        instrumentId: instrumentId,
+        tf: tf.wire,
+        prices: prices.wire,
+        from: tf == Timeframe.d1 || from == null ? null : _isoDay(from),
+      ) as Json,
+    ),
+  );
 
   @override
-  Future<List<InstrumentRef>> searchInstruments(String query) async =>
-      _notServed('Recherche de titres');
+  Future<List<InstrumentRef>> searchInstruments(String query) => _guard(() async {
+    final json = await _client.searchInstruments(q: query.trim()) as Json;
+    return [for (final i in json['items'] as List<Object?>) InstrumentRef.fromJson(i as Json)];
+  });
 
   @override
-  Future<InstrumentDetail> getInstrument(String instrumentId) async =>
-      _notServed('Fiche d\'un titre');
+  Future<InstrumentDetail> getInstrument(String instrumentId) => _guard(
+    () async =>
+        InstrumentDetail.fromJson(await _client.getInstrument(instrumentId: instrumentId) as Json),
+  );
 
   @override
-  Future<DataStatus> getDataStatus() async => _notServed('État des données');
+  Future<DataStatus> getDataStatus() =>
+      _guard(() async => DataStatus.fromJson(await _client.getDataStatus() as Json));
 
   @override
-  Future<IntegrityReport> verifyData() async => _notServed('Vérification des données');
+  Future<IntegrityReport> verifyData() =>
+      _guard(() async => IntegrityReport.fromJson(await _client.verifyData() as Json));
 
   @override
-  Future<MarketSessions> listMarketSessions() async => _notServed('Séances de marché');
+  Future<MarketSessions> listMarketSessions() =>
+      _guard(() async => MarketSessions.fromJson(await _client.listMarketSessions() as Json));
 
   @override
-  Future<MarketSession> getMarketSession(DateTime date) async =>
-      _notServed('Entonnoir d\'une séance');
+  Future<MarketSession> getMarketSession(DateTime date) => _guard(
+    () async => MarketSession.fromJson(await _client.getMarketSession(day: _isoDay(date)) as Json),
+  );
 
   @override
-  Future<FunnelSensitivity> getFunnelSensitivity(String strategyId) async =>
-      _notServed('Sensibilité de l\'entonnoir');
+  Future<FunnelSensitivity> getFunnelSensitivity(String strategyId) => _guard(
+    () async => FunnelSensitivity.fromJson(
+      await _client.getStrategySensitivity(strategyId: strategyId) as Json,
+    ),
+  );
 }
+
+String _isoDay(DateTime d) => d.toIso8601String().substring(0, 10);
 
 /// Opens a WebSocket (injected in tests).
 typedef WebSocketConnector = WebSocketChannel Function(Uri uri);

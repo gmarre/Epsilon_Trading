@@ -15,8 +15,10 @@ final instrumentProvider = FutureProvider.autoDispose.family<InstrumentDetail, S
   (ref, id) => ref.watch(noamApiProvider).getInstrument(id),
 );
 
-typedef ScaledBarsQuery = ({String instrumentId, Timeframe tf, PriceScale prices});
+/// [from]: first session of an intraday window (null for the daily history).
+typedef ScaledBarsQuery = ({String instrumentId, Timeframe tf, PriceScale prices, DateTime? from});
 
 final scaledBarsProvider = FutureProvider.autoDispose.family<BarSeries, ScaledBarsQuery>(
-  (ref, q) => ref.watch(noamApiProvider).getBars(q.instrumentId, tf: q.tf, prices: q.prices),
+  (ref, q) =>
+      ref.watch(noamApiProvider).getBars(q.instrumentId, tf: q.tf, prices: q.prices, from: q.from),
 );

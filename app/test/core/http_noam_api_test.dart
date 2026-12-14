@@ -136,10 +136,76 @@ void main() {
     await expectLater(api.getStrategy('nope'), throwsA(isA<NotFoundException>()));
   });
 
-  test('resources the backend does not serve yet say so', () async {
-    final api = _api({});
-    await expectLater(api.getDataStatus(), throwsA(isA<NotServedException>()));
-    await expectLater(api.listMarketSessions(), throwsA(isA<NotServedException>()));
+  test('market, instruments and data are read from the backend', () async {
+    final seen = <http.Request>[];
+    final api = _api({
+      'GET /market/sessions': (200, _fixture('market/sessions.json')),
+      'GET /market/sessions/2026-12-11': (200, _fixture('market/sessions/2026-12-11.json')),
+      'GET /strategies/noam_breakout_long/sensitivity': (
+        200,
+        _fixture('strategies/noam_breakout_long.sensitivity.json'),
+      ),
+      'GET /instruments': (200, _fixture('instruments.json')),
+      'GET /instruments/tkr%3ANVDA%3A2018-01-31': (
+        200,
+        _fixture('instruments/tkr_NVDA_2018-01-31.json'),
+      ),
+      'GET /instruments/tkr%3ANVDA%3A2018-01-31/bars': (
+        200,
+        _fixture('instruments/tkr_NVDA_2018-01-31.bars_5m.json'),
+      ),
+      'GET /data/status': (200, _fixture('data/status.json')),
+      'POST /data/verify': (
+        200,
+        {
+          'ok': false,
+          'checked_at': null,
+          'problems': <Object?>['[minute] manquants : 1'],
+        },
+      ),
+    }, seen: seen);
+    final sessions = await api.listMarketSessions();
+    expect(sessions.dates.last, DateTime.utc(2026, 12, 11));
+    final session = await api.getMarketSession(DateTime.utc(2026, 12, 11));
+    expect(session.stages.first.key, 'universe');
+    expect((await api.getFunnelSensitivity('noam_breakout_long')).items, isNotEmpty);
+    expect((await api.searchInstruments(' nv ')).first.symbol, 'NVDA');
+    expect(seen.last.url.queryParameters, {'q': 'nv'});
+    expect((await api.getInstrument('tkr:NVDA:2018-01-31')).splits, hasLength(2));
+    final bars = await api.getBars(
+      'tkr:NVDA:2018-01-31',
+      tf: Timeframe.m5,
+      prices: PriceScale.raw,
+      from: DateTime.utc(2024, 9, 23),
+    );
+    expect(bars.bars, isNotEmpty);
+    expect(seen.last.url.queryParameters, {'tf': '5m', 'prices': 'raw', 'from': '2024-09-23'});
+    await api.getBars('tkr:NVDA:2018-01-31', tf: Timeframe.d1, from: DateTime.utc(2024, 9, 23));
+    expect(seen.last.url.queryParameters, {'tf': '1d', 'prices': 'session'}); // whole history
+    expect((await api.getDataStatus()).sessions, 2500);
+    final check = await api.verifyData();
+    expect((check.ok, check.checkedAt), (false, null));
+    expect(check.problems, ['[minute] manquants : 1']);
+  });
+
+  test('compare returns the runs with figures and the others apart', () async {
+    final run = _fixture('runs/129.json');
+    final api = _api({
+      'GET /runs/compare': (
+        200,
+        {
+          'items': [run],
+          'skipped': [
+            {'id': '7', 'reason': 'pas de résultats chiffrés (partial)'},
+          ],
+          'differences': <Object?>[],
+          'families': <Object?>[],
+        },
+      ),
+    });
+    final comparison = await api.compareRuns(['129', '7']);
+    expect(comparison.runs.single.summary.id, '129');
+    expect(comparison.skipped.single, (id: '7', reason: 'pas de résultats chiffrés (partial)'));
   });
 
   test('an unreachable backend gives a readable message', () async {

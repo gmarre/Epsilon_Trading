@@ -146,7 +146,7 @@ class _StatusTiles extends StatelessWidget {
           KpiTile(
             label: 'Intégrité',
             value: i.ok ? 'OK' : '${i.problems.length} problème${i.problems.length > 1 ? 's' : ''}',
-            sub: 'contrôle du ${Fr.date(i.checkedAt)}',
+            sub: i.checkedAt == null ? 'jamais contrôlé' : 'contrôle du ${Fr.date(i.checkedAt!)}',
             color: i.ok ? c.accent : c.loss,
           ),
         ],
@@ -229,14 +229,27 @@ class _ExplorerState extends ConsumerState<_Explorer> {
     final cov = _coverage(d)!;
     final from = _from;
     if (from != null && !from.isBefore(cov.from) && !from.isAfter(cov.to)) return from;
-    // Daily: the last six months; intraday: the first session held.
-    return _tf == Timeframe.d1 ? cov.to.subtract(const Duration(days: 182)) : cov.from;
+    // Daily: the last six months; intraday: the last sessions held (5 min: about a week).
+    final back = switch (_tf) {
+      Timeframe.d1 => const Duration(days: 182),
+      Timeframe.m5 => const Duration(days: 6),
+      Timeframe.m1 => Duration.zero,
+    };
+    final start = cov.to.subtract(back);
+    return start.isBefore(cov.from) ? cov.from : start;
   }
 
+  /// The bars to load: the daily history, or the intraday window from the chosen date
+  /// (the backend serves a few sessions at a time).
+  ScaledBarsQuery _query(InstrumentDetail d, PriceScale prices) => (
+    instrumentId: d.ref.id,
+    tf: _tf,
+    prices: prices,
+    from: _tf == Timeframe.d1 ? null : _start(d),
+  );
+
   Future<void> _export(InstrumentDetail d) async {
-    final series = await ref.read(
-      scaledBarsProvider((instrumentId: d.ref.id, tf: _tf, prices: _prices)).future,
-    );
+    final series = await ref.read(scaledBarsProvider(_query(d, _prices)).future);
     final bars = _window(series.bars, _start(d)).bars;
     final csv = StringBuffer('time,open,high,low,close,volume\n');
     for (final b in bars) {
@@ -348,9 +361,7 @@ class _ExplorerState extends ConsumerState<_Explorer> {
         ],
       );
     }
-    final series = ref.watch(
-      scaledBarsProvider((instrumentId: d.ref.id, tf: _tf, prices: _prices)),
-    );
+    final series = ref.watch(scaledBarsProvider(_query(d, _prices)));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
@@ -359,9 +370,7 @@ class _ExplorerState extends ConsumerState<_Explorer> {
         toggles,
         AsyncView(
           value: series,
-          onRetry: () => ref.invalidate(
-            scaledBarsProvider((instrumentId: d.ref.id, tf: _tf, prices: _prices)),
-          ),
+          onRetry: () => ref.invalidate(scaledBarsProvider(_query(d, _prices))),
           data: (s) => _chart(context, d, s.bars, adjusted: _adjustedCloses(d)),
         ),
       ],
@@ -372,10 +381,7 @@ class _ExplorerState extends ConsumerState<_Explorer> {
   /// they load.
   List<Bar>? _adjustedCloses(InstrumentDetail d) {
     if (_tf != Timeframe.d1 || !_averages) return null;
-    return ref
-        .watch(scaledBarsProvider((instrumentId: d.ref.id, tf: _tf, prices: PriceScale.adjusted)))
-        .value
-        ?.bars;
+    return ref.watch(scaledBarsProvider(_query(d, PriceScale.adjusted))).value?.bars;
   }
 
   Widget _chart(

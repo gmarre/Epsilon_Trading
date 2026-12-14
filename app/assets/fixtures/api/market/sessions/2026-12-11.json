@@ -513,7 +513,7 @@
       ],
       "ext50": 1.4,
       "adr20": 7.2,
-      "rs25": 0.112,
+      "rs25": 11.2,
       "pivot": 106.69,
       "base_sessions": 9,
       "base_depth_adr": 1.9,
@@ -543,8 +543,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.112,
-          "unit": "ratio",
+          "value": 11.2,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -591,7 +591,7 @@
       ],
       "ext50": 4.7,
       "adr20": 7.5,
-      "rs25": 0.218,
+      "rs25": 21.8,
       "pivot": 530.56,
       "base_sessions": 8,
       "base_depth_adr": 2.2,
@@ -621,8 +621,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.218,
-          "unit": "ratio",
+          "value": 21.8,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -669,7 +669,7 @@
       ],
       "ext50": 2.3,
       "adr20": 4.5,
-      "rs25": 0.147,
+      "rs25": 14.7,
       "pivot": 477.67,
       "base_sessions": 15,
       "base_depth_adr": 2.2,
@@ -699,8 +699,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.147,
-          "unit": "ratio",
+          "value": 14.7,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -747,7 +747,7 @@
       ],
       "ext50": 1.7,
       "adr20": 7.7,
-      "rs25": 0.066,
+      "rs25": 6.6,
       "pivot": 271.5,
       "base_sessions": 16,
       "base_depth_adr": 3.2,
@@ -777,8 +777,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.066,
-          "unit": "ratio",
+          "value": 6.6,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -824,7 +824,7 @@
       ],
       "ext50": 2.1,
       "adr20": 7.9,
-      "rs25": 0.088,
+      "rs25": 8.8,
       "pivot": 434.19,
       "base_sessions": 14,
       "base_depth_adr": 3.5,
@@ -854,8 +854,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.088,
-          "unit": "ratio",
+          "value": 8.8,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -902,7 +902,7 @@
       ],
       "ext50": 3.6,
       "adr20": 7.0,
-      "rs25": 0.122,
+      "rs25": 12.2,
       "pivot": 266.17,
       "base_sessions": 15,
       "base_depth_adr": 3.4,
@@ -929,8 +929,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.122,
-          "unit": "ratio",
+          "value": 12.2,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -977,7 +977,7 @@
       ],
       "ext50": 3.0,
       "adr20": 5.7,
-      "rs25": 0.162,
+      "rs25": 16.2,
       "pivot": 48.16,
       "base_sessions": 18,
       "base_depth_adr": 2.2,
@@ -1007,8 +1007,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.162,
-          "unit": "ratio",
+          "value": 16.2,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -1055,7 +1055,7 @@
       ],
       "ext50": 4.2,
       "adr20": 5.7,
-      "rs25": 0.192,
+      "rs25": 19.2,
       "pivot": 613.32,
       "base_sessions": 18,
       "base_depth_adr": 1.7,
@@ -1085,8 +1085,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.192,
-          "unit": "ratio",
+          "value": 19.2,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -1132,7 +1132,7 @@
       ],
       "ext50": 3.1,
       "adr20": 5.6,
-      "rs25": 0.05,
+      "rs25": 5.0,
       "pivot": 397.98,
       "base_sessions": 9,
       "base_depth_adr": 2.8,
@@ -1162,8 +1162,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.05,
-          "unit": "ratio",
+          "value": 5.0,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {
@@ -1209,7 +1209,7 @@
       ],
       "ext50": 3.6,
       "adr20": 8.1,
-      "rs25": 0.203,
+      "rs25": 20.3,
       "pivot": 276.67,
       "base_sessions": 15,
       "base_depth_adr": 2.0,
@@ -1236,8 +1236,8 @@
         {
           "id": "MOM-001",
           "label": "RS25 > 0",
-          "value": 0.203,
-          "unit": "ratio",
+          "value": 20.3,
+          "unit": "%",
           "verdict": "TRUE"
         },
         {

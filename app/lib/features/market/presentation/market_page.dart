@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/widgets/notice_banner.dart';
 import '../../../core/api/api_providers.dart';
 import '../../../core/api/models.dart';
 import '../../../core/format/fr_format.dart';
@@ -122,6 +123,15 @@ class _MarketViewState extends ConsumerState<_MarketView> {
             ),
           ],
         ),
+        if (!widget.sessions.strategyCurrent)
+          const NoticeBanner(
+            info: true,
+            child: Text(
+              'Entonnoir calculé avec une autre version de la stratégie : relancez un run '
+              '(passe A au moins) pour voir celui de la version actuelle. Les valeurs des '
+              'critères sont celles de la version actuelle.',
+            ),
+          ),
         AsyncView(
           value: session,
           onRetry: () => ref.invalidate(marketSessionProvider(widget.date)),
@@ -174,8 +184,10 @@ class _RegimeTiles extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.noam;
     final r = regime;
-    final vixBad = r.vix == null || r.vix! > r.vixMax;
-    final extBad = r.extensionAtr == null || r.extensionAtr! >= r.extensionMax;
+    final vixMax = r.vixMax, extMax = r.extensionMax, bad = r.unfavorable, above = r.indicesAbove;
+    final vixBad = r.vix == null || (vixMax != null && r.vix! > vixMax);
+    final extBad = r.extensionAtr == null || (extMax != null && r.extensionAtr! >= extMax);
+    final multiplier = r.sizeMultiplier;
     final macro = r.nextMacro;
     return Semantics(
       label: 'Santé du marché',
@@ -185,11 +197,14 @@ class _RegimeTiles extends StatelessWidget {
         children: [
           KpiTile(
             label: 'Multiplicateur SA',
-            value: '×${Fr.nbsp}${Fr.compact(r.sizeMultiplier)}',
-            sub:
-                '${r.unfavorable} condition${r.unfavorable > 1 ? 's' : ''} défavorable'
-                '${r.unfavorable > 1 ? 's' : ''} sur ${r.conditions}',
-            color: r.unfavorable > 0 ? c.loss : null,
+            // pass A reads the daily part of the SA (D-1); the multiplier itself is set
+            // minute by minute in passes B and C
+            value: multiplier == null ? 'en séance' : '×${Fr.nbsp}${Fr.compact(multiplier)}',
+            sub: bad == null
+                ? (r.blocked ? 'Inconnu : entrées bloquées' : 'Conditions inconnues')
+                : '$bad condition${bad > 1 ? 's' : ''} défavorable'
+                      '${bad > 1 ? 's' : ''} sur ${r.conditions}',
+            color: bad == null || bad > 0 ? c.loss : null,
           ),
           KpiTile(
             label: 'VIX',
@@ -197,15 +212,15 @@ class _RegimeTiles extends StatelessWidget {
             sub: vixBad
                 ? (r.vix == null
                       ? 'Inconnu : entrées bloquées'
-                      : '! Défavorable (> ${Fr.compact(r.vixMax)})')
-                : 'Seuil défavorable > ${Fr.compact(r.vixMax)}',
+                      : '! Défavorable (> ${_limit(vixMax)})')
+                : 'Seuil défavorable > ${_limit(vixMax)}',
             color: vixBad ? c.loss : null,
           ),
           KpiTile(
             label: 'Indices > MM20',
-            value: '${r.indicesAbove} / ${r.indices.length}',
+            value: above == null ? 'inconnu' : '$above / ${r.indices.length}',
             sub: r.indices.join(' · '),
-            color: r.indicesAbove < 2 ? c.loss : null,
+            color: above == null || above < 2 ? c.loss : null,
           ),
           KpiTile(
             label: 'Extension SPY',
@@ -213,8 +228,8 @@ class _RegimeTiles extends StatelessWidget {
                 ? 'inconnue'
                 : '${Fr.number(r.extensionAtr!, decimals: 1)}${Fr.nbsp}ATR',
             sub: extBad
-                ? '! Défavorable (≥ ${Fr.compact(r.extensionMax)})'
-                : 'Défavorable à partir de ${Fr.compact(r.extensionMax)}',
+                ? '! Défavorable (≥ ${_limit(extMax)})'
+                : 'Défavorable à partir de ${_limit(extMax)}',
             color: extBad ? c.loss : null,
           ),
           KpiTile(
@@ -500,16 +515,14 @@ class _ActionablePanel extends StatelessWidget {
                       Text('${s.rank}'),
                       Text(s.symbol, style: const TextStyle(fontWeight: FontWeight.w600)),
                       Text(s.scans.join(', ')),
-                      Text(Fr.number(s.ext50, decimals: 1)),
-                      Text(Fr.percent(s.adr20 / 100)),
+                      Text(_or(s.ext50, (v) => Fr.number(v, decimals: 1))),
+                      Text(_or(s.adr20, (v) => Fr.percent(v / 100))),
                       Text(
-                        Fr.percent(s.rs25, decimals: 0, signed: true),
-                        style: TextStyle(color: c.signed(s.rs25)),
+                        _or(s.rs25, (v) => Fr.percent(v / 100, decimals: 0, signed: true)),
+                        style: TextStyle(color: c.signed(s.rs25 ?? 0)),
                       ),
-                      Text(Fr.price(s.pivot)),
-                      Text(
-                        '${s.baseSessions}${Fr.nbsp}s. · ${Fr.number(s.baseDepthAdr, decimals: 1)}${Fr.nbsp}ADR',
-                      ),
+                      Text(_or(s.pivot, Fr.price)),
+                      Text(_base(s)),
                       Text(
                         s.earningsDate == null
                             ? 'Inconnue'
@@ -567,4 +580,16 @@ class _WhyPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+String _limit(double? v) => v == null ? '?' : Fr.compact(v);
+
+String _or(double? v, String Function(double) show) => v == null ? '—' : show(v);
+
+String _base(ActionableStock s) {
+  final n = s.baseSessions, depth = s.baseDepthAdr;
+  if (n == null) return '—';
+  return depth == null
+      ? '$n${Fr.nbsp}s.'
+      : '$n${Fr.nbsp}s. · ${Fr.number(depth, decimals: 1)}${Fr.nbsp}ADR';
 }

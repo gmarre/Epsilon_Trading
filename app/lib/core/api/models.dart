@@ -303,6 +303,22 @@ class RegimeStats {
 }
 
 /// A run with its full results (`metrics` and breakdowns only once it succeeded).
+/// `GET /runs/compare`: runs with figures, and the ids left out with the reason.
+class RunComparison {
+  const RunComparison({required this.runs, required this.skipped});
+
+  factory RunComparison.fromJson(Json j) => RunComparison(
+    runs: [for (final r in j['items'] as List<Object?>) RunDetail.fromJson(r as Json)],
+    skipped: [
+      for (final s in j['skipped'] as List<Object?>)
+        (id: (s as Json)['id'] as String, reason: s['reason'] as String),
+    ],
+  );
+
+  final List<RunDetail> runs;
+  final List<({String id, String reason})> skipped;
+}
+
 class RunDetail {
   const RunDetail({
     required this.summary,
@@ -449,6 +465,7 @@ class Bar {
     required this.low,
     required this.close,
     required this.volume,
+    this.corrected = false,
   });
 
   factory Bar.fromJson(Json j) {
@@ -460,6 +477,7 @@ class Bar {
       low: _double(j['low']),
       close: _double(j['close']),
       volume: j['volume'] as int,
+      corrected: j['corrected'] as bool? ?? false,
     );
   }
 
@@ -470,6 +488,9 @@ class Bar {
   final double low;
   final double close;
   final int volume;
+
+  /// Touched by a correction of the data (D63): a minute bar, or a session that holds one.
+  final bool corrected;
 }
 
 class BarSeries {
@@ -830,15 +851,19 @@ class RuleCheck {
 
 /// Sessions with a funnel to show (`GET /market/sessions`).
 class MarketSessions {
-  const MarketSessions({required this.strategy, required this.dates});
+  const MarketSessions({required this.strategy, required this.dates, this.strategyCurrent = true});
 
   factory MarketSessions.fromJson(Json j) => MarketSessions(
     strategy: StrategyRef.partial(j['strategy'] as Json),
     dates: [for (final d in j['items'] as List<Object?>) _date(d)],
+    strategyCurrent: j['strategy_current'] as bool? ?? true,
   );
 
   final StrategyRef strategy;
   final List<DateTime> dates;
+
+  /// False when the pass A output comes from another version of the strategy.
+  final bool strategyCurrent;
 }
 
 class RegimeSnapshot {
@@ -853,34 +878,41 @@ class RegimeSnapshot {
     required this.extensionAtr,
     required this.extensionMax,
     this.nextMacro,
+    this.blocked = false,
   });
 
   factory RegimeSnapshot.fromJson(Json j) => RegimeSnapshot(
-    sizeMultiplier: _double(j['size_multiplier']),
-    unfavorable: j['unfavorable'] as int,
+    sizeMultiplier: _doubleOrNull(j['size_multiplier']),
+    unfavorable: j['unfavorable'] as int?,
     conditions: j['conditions'] as int,
     vix: _doubleOrNull(j['vix']),
-    vixMax: _double(j['vix_max']),
-    indicesAbove: j['indices_above'] as int,
+    vixMax: _doubleOrNull(j['vix_max']),
+    indicesAbove: j['indices_above'] as int?,
     indices: [for (final i in j['indices'] as List<Object?>) i as String],
     extensionAtr: _doubleOrNull(j['extension_atr']),
-    extensionMax: _double(j['extension_max']),
+    extensionMax: _doubleOrNull(j['extension_max']),
+    blocked: j['blocked'] as bool? ?? false,
     nextMacro: j['next_macro'] == null ? null : MacroEvent.fromJson(j['next_macro'] as Json),
   );
 
-  /// SA multiplier of the session's sizes.
-  final double sizeMultiplier;
-  final int unfavorable;
+  /// SA multiplier of the session's sizes; null in pass A (set minute by minute later).
+  final double? sizeMultiplier;
+
+  /// Unfavourable conditions read on D-1; null when one is unknown.
+  final int? unfavorable;
   final int conditions;
 
   /// Null when unknown (blocks entries, D-1 regime).
   final double? vix;
-  final double vixMax;
-  final int indicesAbove;
+  final double? vixMax;
+  final int? indicesAbove;
   final List<String> indices;
   final double? extensionAtr;
-  final double extensionMax;
+  final double? extensionMax;
   final MacroEvent? nextMacro;
+
+  /// Unknown regime that blocks the entries of the session.
+  final bool blocked;
 }
 
 class MacroEvent {
@@ -965,12 +997,12 @@ class ActionableStock {
       symbol: j['symbol'] as String,
       instrumentId: j['instrument_id'] as String,
       scans: [for (final s in j['scans'] as List<Object?>) s as String],
-      ext50: _double(j['ext50']),
-      adr20: _double(j['adr20']),
-      rs25: _double(j['rs25']),
-      pivot: _double(j['pivot']),
-      baseSessions: j['base_sessions'] as int,
-      baseDepthAdr: _double(j['base_depth_adr']),
+      ext50: _doubleOrNull(j['ext50']),
+      adr20: _doubleOrNull(j['adr20']),
+      rs25: _doubleOrNull(j['rs25']),
+      pivot: _doubleOrNull(j['pivot']),
+      baseSessions: j['base_sessions'] as int?,
+      baseDepthAdr: _doubleOrNull(j['base_depth_adr']),
       earningsDate: earnings == null ? null : _date(earnings['date']),
       earningsForm: earnings?['form'] as String?,
       checks: [for (final c in j['checks'] as List<Object?>) RuleCheck.fromJson(c as Json)],
@@ -982,19 +1014,19 @@ class ActionableStock {
   final String instrumentId;
   final List<String> scans;
 
-  /// Extension above the SMA50, in ATR.
-  final double ext50;
+  /// Extension above the SMA50, in ATR (null when the values are not available).
+  final double? ext50;
 
   /// Average daily range over 20 sessions, in percent.
-  final double adr20;
+  final double? adr20;
 
-  /// Relative strength over 25 sessions, as a ratio.
-  final double rs25;
-  final double pivot;
-  final int baseSessions;
+  /// Relative strength over 25 sessions, in points of percent (`RS25` of the language).
+  final double? rs25;
+  final double? pivot;
+  final int? baseSessions;
 
   /// Depth of the base in ADR20.
-  final double baseDepthAdr;
+  final double? baseDepthAdr;
   final DateTime? earningsDate;
 
   /// EDGAR form of the earnings date (8-K, 6-K).
@@ -1013,9 +1045,11 @@ class MarketSession {
     required this.stages,
     required this.scanContributions,
     required this.actionable,
+    this.strategyCurrent = true,
   });
 
   factory MarketSession.fromJson(Json j) => MarketSession(
+    strategyCurrent: j['strategy_current'] as bool? ?? true,
     date: _date(j['date']),
     strategy: StrategyRef.partial(j['strategy'] as Json),
     regime: RegimeSnapshot.fromJson(j['regime'] as Json),
@@ -1035,6 +1069,9 @@ class MarketSession {
   final List<FunnelStage> stages;
   final List<(String, int)> scanContributions;
   final List<ActionableStock> actionable;
+
+  /// False when the pass A output comes from another version of the strategy.
+  final bool strategyCurrent;
 }
 
 /// How strict each criterion is over a period, in counts only
@@ -1304,12 +1341,14 @@ class IntegrityReport {
 
   factory IntegrityReport.fromJson(Json j) => IntegrityReport(
     ok: j['ok'] as bool,
-    checkedAt: DateTime.parse(j['checked_at'] as String),
+    checkedAt: _instantOrNull(j['checked_at']),
     problems: [for (final p in j['problems'] as List<Object?>) p as String],
   );
 
   final bool ok;
-  final DateTime checkedAt;
+
+  /// Null when DATA_ROOT was never checked.
+  final DateTime? checkedAt;
   final List<String> problems;
 }
 

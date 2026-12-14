@@ -8,6 +8,9 @@ import 'package:http/http.dart' as http;
 
 /// Values of the enums of the schema (`<Schema>.<property>`).
 abstract final class ApiEnums {
+  static const barSeriesPrices = <String>['session', 'adjusted', 'raw'];
+  static const barSeriesTf = <String>['1d', '5m', '1m'];
+  static const funnelPresenceLevel = <String>['universe', 'watchlist', 'actionable'];
   static const issueOutLevel = <String>['error', 'warning'];
   static const jobProgressStatus = <String>[
     'queued',
@@ -18,6 +21,8 @@ abstract final class ApiEnums {
     'cancelled',
   ];
   static const phaseProgressState = <String>['waiting', 'running', 'done'];
+  static const pieceCheckVerdict = <String>['TRUE', 'FALSE', 'UNKNOWN', 'NOT_APPLICABLE'];
+  static const ruleCheckVerdict = <String>['TRUE', 'FALSE', 'UNKNOWN', 'NOT_APPLICABLE'];
   static const runCreateEngine = <String>['fast', 'reference'];
   static const runCreateTouched = <String>['train', 'test', 'validation'];
   static const runDetailEngine = <String>['fast', 'reference'];
@@ -73,6 +78,10 @@ class NoamApiClient {
   /// `POST /runs`: Create Run.
   Future<Object?> createRun({required Object body}) =>
       _send('POST', '/runs', body: body, json: true);
+
+  /// `GET /runs/compare`: Compare Runs.
+  Future<Object?> compareRuns({required String ids}) =>
+      _send('GET', '/runs/compare', query: {'ids': ids}, json: true);
 
   /// `GET /runs/{run_id}`: Get Run.
   Future<Object?> getRun({required String runId}) =>
@@ -134,6 +143,57 @@ class NoamApiClient {
     body: body,
     json: true,
   );
+
+  /// `GET /strategies/{strategy_id}/sensitivity`: Get Strategy Sensitivity.
+  Future<Object?> getStrategySensitivity({required String strategyId}) => _send(
+    'GET',
+    '/strategies/${Uri.encodeComponent(strategyId.toString())}/sensitivity',
+    json: true,
+  );
+
+  /// `GET /market/sessions`: List Market Sessions.
+  Future<Object?> listMarketSessions({String? strategyId}) =>
+      _send('GET', '/market/sessions', query: {'strategy_id': strategyId}, json: true);
+
+  /// `GET /market/sessions/{day}`: Get Market Session.
+  Future<Object?> getMarketSession({required String day, String? strategyId}) => _send(
+    'GET',
+    '/market/sessions/${Uri.encodeComponent(day.toString())}',
+    query: {'strategy_id': strategyId},
+    json: true,
+  );
+
+  /// `GET /instruments`: Search Instruments.
+  Future<Object?> searchInstruments({String? q, int? limit}) =>
+      _send('GET', '/instruments', query: {'q': q, 'limit': limit}, json: true);
+
+  /// `GET /instruments/{instrument_id}`: Get Instrument.
+  Future<Object?> getInstrument({required String instrumentId, String? strategyId}) => _send(
+    'GET',
+    '/instruments/${Uri.encodeComponent(instrumentId.toString())}',
+    query: {'strategy_id': strategyId},
+    json: true,
+  );
+
+  /// `GET /instruments/{instrument_id}/bars`: Get Bars.
+  Future<Object?> getBars({
+    required String instrumentId,
+    String? tf,
+    String? prices,
+    String? from,
+    int? sessions,
+  }) => _send(
+    'GET',
+    '/instruments/${Uri.encodeComponent(instrumentId.toString())}/bars',
+    query: {'tf': tf, 'prices': prices, 'from': from, 'sessions': sessions},
+    json: true,
+  );
+
+  /// `GET /data/status`: Get Data Status.
+  Future<Object?> getDataStatus() => _send('GET', '/data/status', json: true);
+
+  /// `POST /data/verify`: Verify Data.
+  Future<Object?> verifyData() => _send('POST', '/data/verify', json: true);
 
   Future<Object?> _send(
     String method,

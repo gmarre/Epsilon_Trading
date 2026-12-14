@@ -945,7 +945,7 @@ Map<String, Object?> _session(DateTime day, Map<String, Object?> strategy, Rando
     final s = symbol();
     final ext = _round(1.2 + rnd.nextDouble() * 3.6, 1);
     final adr = _round(4.1 + rnd.nextDouble() * 4, 1);
-    final rs = _round(0.02 + rnd.nextDouble() * 0.2, 3);
+    final rs = _round(2 + rnd.nextDouble() * 20, 1); // RS25 of the language: in points of %
     final rsi = _round(52 + rnd.nextDouble() * 20, 1);
     final rating = 86 + rnd.nextInt(13);
     final baseSessions = 5 + rnd.nextInt(14);
@@ -970,7 +970,7 @@ Map<String, Object?> _session(DateTime day, Map<String, Object?> strategy, Rando
         {'id': 'TEC-002', 'label': 'Prix > MM20, MM50, MM200', 'value': 'vrai', 'verdict': 'TRUE'},
         {'id': 'TEC-004', 'label': 'RSI14 ≥ 50', 'value': rsi, 'verdict': 'TRUE'},
         {'id': 'MOM-002', 'label': 'Rating de momentum > 85', 'value': rating, 'verdict': 'TRUE'},
-        {'id': 'MOM-001', 'label': 'RS25 > 0', 'value': rs, 'unit': 'ratio', 'verdict': 'TRUE'},
+        {'id': 'MOM-001', 'label': 'RS25 > 0', 'value': rs, 'unit': '%', 'verdict': 'TRUE'},
         {'id': 'MOM-003', 'label': 'ADR20 > 4 %', 'value': adr, 'unit': '%', 'verdict': 'TRUE'},
         {'id': 'MOM-004', 'label': 'EXT50 < 5', 'value': ext, 'verdict': 'TRUE'},
         {
