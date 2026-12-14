@@ -158,7 +158,9 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
 
 ## 8. Application Flutter
 
-- Web en P1 (usage bureau), mobile en P3. Architecture par fonctionnalité : `lib/features/<feature>/{data,domain,presentation}`.
+- Web en P1 (usage bureau), mobile en P3. Architecture par fonctionnalité : `lib/features/<feature>/{data,domain,presentation}` ; socle commun dans `lib/core/` (API, thème, routage, mise en page, graphiques).
+- Les écrans ne connaissent que l'interface `NoamApi` (`lib/core/api/`). En P1-15 elle est servie par `FixtureNoamApi` (JSON de `app/assets/fixtures/`, contrat provisoire décrit dans leur README) ; P1-14 la fera servir par le client généré depuis `app/openapi.json`.
+- Graphiques : Syncfusion, derrière des widgets maison (`EquityChart`, `TradeChart`) ; choix et limites dans l'ADR 0018.
 - Écrans P1 : **Marché** (VIX, SPY/QQQ/IWM et leurs MM, SA historique) · **Univers du jour** (tickers listés à une date, filtres, données daily) · **Stratégies** (liste, fiche, éditeur YAML avec validation, formulaire des paramètres) · **Backtest** (lancement, progression) · **Résultats** (métriques, courbe d'equity, drawdown, tableau des trades, graphique d'un trade avec entrée, stops et sorties, statistiques de l'entonnoir) · **Comparaison** de runs.
 - P2 : **Fondamentaux** (tableau comparatif). P3 : **Live** (positions, P&L, alertes, kill switch, promotion d'une stratégie validée vers paper puis réel).
 

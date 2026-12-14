@@ -196,6 +196,14 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - Guide d'installation Windows (`docs/SETUP_FLUTTER.md` : SDK, Chrome, `flutter doctor`), projet `app/`, Riverpod, go_router, thème, mise en page responsive, client généré depuis l'OpenAPI.
 - Choix des composants graphiques : prototype Syncfusion (licence Community) contre TradingView Lightweight Charts intégré ; décision consignée en ADR.
 - **Acceptation** : `flutter run -d chrome` affiche la liste des runs depuis l'API locale.
+- **Fait (2026-12-14)**, branche `p1-15-flutter` :
+  - Flutter **3.50.3** figé (`environment.flutter` de `app/pubspec.yaml`, lu aussi par le job « Flutter » de la CI : format, analyze, test) ; installation décrite dans `docs/SETUP_FLUTTER.md`.
+  - `app/` : Material via `material_ui` (sorti du framework depuis Flutter 3.47), Riverpod 3, go_router ; thèmes sombre et clair tirés des maquettes (`NoamColors`, `ThemeExtension`), Inter et JetBrains Mono embarquées (OFL) ; menu latéral complet ≥ 1 100 px, réduit aux icônes ≥ 720 px, tiroir en dessous.
+  - API : interface `NoamApi` et implémentation factice `FixtureNoamApi` sur des JSON générés (`tool/generate_fixtures.dart`, données d'illustration) ; contrat provisoire dans `app/assets/fixtures/README.md`.
+  - Écrans : liste des runs, résultats d'un run (indicateurs, equity et drawdown, entonnoir, par année, par régime, trades filtrables) ; écrans de P1-16 annoncés.
+  - Graphiques : prototype Syncfusion contre Lightweight Charts (`#/labo/graphiques`), décision dans l'ADR 0018 (Syncfusion).
+  - 28 tests (unitaires et de widgets), `flutter analyze` propre ; `flutter run -d chrome` vérifié.
+- Reste : l'acceptation « depuis l'API locale » attend P1-14 (client généré depuis `app/openapi.json` à brancher derrière `NoamApi`) ; `dio` et la génération de code arriveront avec ce client.
 
 ### P1-16 Écrans P1 🟢
 - Marché, Univers du jour, Stratégies (liste, fiche, éditeur YAML + validation), Backtest (lancement, périodes modifiables, progression), Résultats (métriques, equity, drawdown, trades, graphique d'un trade, entonnoir), Comparaison.

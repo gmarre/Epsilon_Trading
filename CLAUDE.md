@@ -43,7 +43,7 @@ En cas de conflit : **décisions > SPEC v1.1 > autres docs**. Si une règle de t
 
 - **Backend** : Python 3.12, `uv` (workspace), Polars (calcul), DuckDB (requêtes sur Parquet), PyArrow, Pydantic v2 (modèles et schéma des stratégies), FastAPI + Uvicorn (API), SQLAlchemy 2 + Alembic sur SQLite (métadonnées, runs, jobs), Typer (CLI `noam`), `exchange_calendars` (calendrier NYSE), pytest + hypothesis, ruff, pyright.
 - **Pas de pandas** dans le cœur (interop seulement). Pas de Redis ni de Celery en P1.
-- **App** : Flutter 3 (web d'abord), Riverpod, go_router, dio, freezed/json_serializable, client API généré depuis l'OpenAPI du backend, Syncfusion (graphiques financiers et grilles, licence Community) — à confirmer en tâche P1-15.
+- **App** : Flutter **3.50.3** figé (`docs/SETUP_FLUTTER.md`), Material via le paquet `material_ui` (jamais `package:flutter/material.dart`), Riverpod 3, go_router, thèmes sombre et clair (`ThemeExtension` `NoamColors`), polices Inter et JetBrains Mono embarquées, graphiques Syncfusion (licence Community, ADR 0018). Écrans branchés sur l'interface `NoamApi` : implémentation factice sur fixtures JSON jusqu'à P1-14, puis client généré depuis l'OpenAPI du backend.
 - **Live (P3)** : `ib_async`, IB Gateway + IBC sur un VPS Linux.
 
 ## Arborescence
@@ -89,8 +89,8 @@ uv run noam serve                     # API sur http://127.0.0.1:8000 (+ worker 
 
 # App (depuis app/)
 flutter pub get
-dart run build_runner build -d
-flutter run -d chrome
+flutter run -d chrome                 # API factice tant que P1-14 n'est pas fait
+flutter test ; flutter analyze ; dart format lib test tool
 ```
 
 ## Conventions de code
