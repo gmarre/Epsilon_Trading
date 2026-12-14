@@ -99,7 +99,8 @@ Passe B  Chemins de trades (intraday, parallélisable par séance)
          pour chaque candidat de D+1 : barres 1 min → déclencheurs d'entrée → pour chaque signal,
          chemin complet jusqu'à la sortie selon les règles de gestion (stops, BE, partiels, J4,
          extensions, sortie de tendance, earnings), en unités de prix et de R_prix
-         sortie : trade_paths (signal, événements horodatés, prix, motifs) — sans quantités
+         sortie : trade_paths (signal, événements horodatés, prix, motifs) — sans quantités,
+         et paths (un chemin par signal exécuté et par montage : trois stops, stop unique ; ADR 0021)
 
 Passe C  Portefeuille (séquentielle, rapide, sur la liste d'événements triés)
          régime intraday (SA) → hard rules → sizing (risque % × SA × palier DD, plafonds)
@@ -119,8 +120,8 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
 
 ### 4.2 Résolution des chemins
 
-- Par défaut, barres 1 min pour le jour d'entrée et tant que la gestion est intraday (J1 à J4).
-- Option `path_resolution: daily_with_minute_fallback` : pour les jours suivants, barres daily, avec repli sur la minute uniquement quand une même journée touche plusieurs niveaux (ambiguïté).
+- Barres 1 min sur toute la détention (P1-10, ADR 0021) : une seule boucle de séances lit les candidats et les titres détenus ; dans une séance, un chemin saute à la prochaine barre où un stop, un niveau ou une revue peut agir.
+- Option `path_resolution: daily_with_minute_fallback` (reportée) : pour les jours suivants, barres daily, avec repli sur la minute uniquement quand une même journée touche plusieurs niveaux (ambiguïté). Elle n'économise rien tant que la partition minute de chaque séance est lue pour les candidats.
 - Un **mode de référence** événementiel (boucle minute par minute, identique au runtime live) sert à valider la passe B + C sur un échantillon : un test d'équivalence compare les deux.
 
 ### 4.3 Modèle d'exécution simulé

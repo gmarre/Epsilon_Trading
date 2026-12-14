@@ -166,6 +166,16 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - Qualité des données (D63) : lire le minute nettoyé (`read_clean_minute`, table de corrections) ; marquer chaque trade dont l'entrée, un stop ou un objectif dépend d'une barre corrigée ou d'une barre de 09:30 exemptée (un faux High peut créer une fausse entrée ou un faux objectif atteint).
 - Pour chaque trade (réel ou fantôme) : **MAE et MFE en R** (pire et meilleur écart au prix d'entrée pendant la détention, rapportés à R_prix) et **type de sortie** (stop initial, BE, partiel, objectif, sortie sous MM, trailing, temporelle, earnings HR-05, fin de données).
 - **Acceptation** : cas V03, V06, V09, V15 ; parallélisation par séance ; cache des chemins.
+- **Fait (2026-12-14, ADR 0021)** :
+  - automate par trade (`engine/paths.py`) sur la section `management` et HR-05 ;
+  - deux chemins par signal exécuté (trois stops et stop unique) ;
+  - événements en % du restant dans `trade_paths.parquet`, une ligne par chemin dans `paths.parquet` (type de sortie, MAE/MFE en R, passage à libre, `late_1r` / `late_2r`, revues HR-05, marque D63) ;
+  - golden V03, V06, V09, V15 (avec TG-001 et TG-005), causalité et rejeu.
+- **Reporté** :
+  - option `path_resolution: daily_with_minute_fallback`, sans gain ici : la partition minute de chaque séance est lue de toute façon pour les candidats ;
+  - parallélisation par blocs de séances ;
+  - cache des chemins (avec le dossier de run, P1-13) ;
+  - participation de 1 % du volume (passe C).
 
 ### P1-11 Portefeuille (passe C) 🟡
 - Régime intraday (SA, terme Holdings), hard rules HR-01 à HR-05, sizing (taux × SA × palier, plafonds), tranches entières (MM-006), coûts (D21), cash et exposition, R_monétaire et r (MM-008), paliers DD (MM-004), MM-009 (désactivée par défaut), splits sur positions.

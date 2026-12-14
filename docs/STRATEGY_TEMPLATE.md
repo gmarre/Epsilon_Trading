@@ -200,19 +200,35 @@ risk:
 
 ### 6. `management`
 
-Liste ordonnée de règles ; l'ordre de priorité des événements simultanés suit EXE-005 (protections, earnings, tendance, J4, 3R, extensions).
+Liste ordonnée de règles, exécutée par la passe B (ADR 0021). L'ordre de priorité des événements simultanés suit EXE-005 :
+
+1. protections ;
+2. earnings (HR-05) ;
+3. sortie de tendance ;
+4. réexamen ;
+5. objectif en R ;
+6. paliers d'extension croissants.
+
+Conventions :
+
+- **J1** est la séance du fill. `from_day` et `to_day` (J inclus) bornent les jours où une règle s'applique.
+- **Niveaux** : E est le prix d'entrée avec le slippage ×1, R_prix = E − stop initial et BE = E.
+- **Stops** : un stop n'est jamais abaissé. Un déplacement de stop compte à partir de la barre suivante. Un stop relevé au-dessus du prix courant vend à ce prix (EXE-001).
+- **Ordres limites** de vente (`partial_at_R`, `partial_at_extension`) : posés à l'avance. Ils s'exécutent au niveau si le High le dépasse de `through_ticks` tick(s), ou à l'Open si la minute ouvre au-delà. Jamais dans une barre qui a touché un stop (cas défavorable).
 
 Règles disponibles :
 
 | Règle | Paramètres principaux |
 |---|---|
-| `move_stops_to_be` | `at_R` (seuil en R_prix) ou `after` (après une autre règle), `tranches` (lesquelles) |
-| `partial_at_R` | `at_R`, `pct_of_remaining`, `once` |
-| `review_on_day` | `day` (ex. 4 pour J4), `at` (fin de la première bougie 5 min), actions conditionnelles (TG-004) |
-| `partial_at_extension` | `levels` (ex. [8, 9, 10, 11]), `pct_of_remaining`, `from_day` |
-| `exit_on_close_condition` | `expression` daily évaluée à la clôture, `execute: next_open` |
-| `trailing_atr` | `atr`, `multiple`, `reference` (plus haut ou plus bas depuis l'entrée) |
-| `time_exit` | `sessions`, `execute` |
+| `move_stops_to_be` | `at_R` (seuil touché par le High, en R_prix) ou `after` (type d'une règle placée avant : dès sa première exécution) ; `tranches` (numéros, 1 = stop le plus proche ; tous si absent) ; `select` : `by_design` (les tranches nommées encore actives, D73) ou `nearest_active` (les n stops actifs les plus hauts) ; `layouts` : `tranches` et/ou `single` ; `from_day`, `to_day` |
+| `partial_at_R` | `at_R`, `pct_of_remaining`, `once` (sinon reposé après une clôture sous le niveau), `through_ticks` (1), `from_day`, `to_day` |
+| `review_on_day` | `day` (4 pour J4), `at_minute` (5 : décision sur la clôture de 09:34, actions à l'Open de 09:35), `actions` : liste ordonnée `{ when, partial_pct, stops_to_be, exit }`, la première dont `when` est vrai s'applique ; une action sans effet garde le trade. `when` est une condition sur `GAIN_R` (gain du dernier prix en R_prix), `GAIN_PCT`, `STOPPED` (un stop du trade a été exécuté) et `DAY` |
+| `partial_at_extension` | `levels` (croissants, ex. [8, 9, 10, 11]), `pct_of_remaining`, `average` (AVGC50) et `atr` (ATR14) lus à D−1, `through_ticks`, `from_day`. EXT = (P − A) × P / (A × ATR) (DEC 01) ; long seulement |
+| `exit_on_close_condition` | `expression` daily évaluée à la clôture, `execute: next_open` (Open officiel suivant) ou `close`, `from_day` |
+| `trailing_atr` | `atr` (de D−1), `multiple`, `reference` (plus haut ou plus bas depuis l'entrée), recalculé à chaque minute |
+| `time_exit` | `sessions` (J1 compté), `execute` |
+
+Les tranches viennent de `risk.tranches` : un stop à E − f × D par fraction f de `stops` (la dernière vaut 1, le stop final), quantités floor(Q / n) et le reste sur le stop final. Sous `min_qty_for_tranches` actions, un stop final unique. La passe B calcule les deux montages (`tranches` et `single`) ; la passe C choisit selon la quantité.
 
 Pour un short, les seuils en R se lisent à la baisse et les stops ne peuvent que descendre.
 
