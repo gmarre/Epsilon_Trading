@@ -290,7 +290,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - `noam features explain --strategy <id>` : valeurs et seuils des critères d'une stratégie YAML quelconque (le journal de P1-08 ne garde que les identifiants des critères ratés).
 - Toute proposition devient une variante jouée sur le test et comptée comme un essai (P1-13).
 - **Acceptation** : sur un run de fixture, chaque section du rapport est remplie ; une condition qui ne respecte pas un garde-fou n'est pas proposée et le motif est affiché.
-- **Fait (2026-12-14, branche `app`)** : écran Diagnostic sur fixtures (run 125), contrat d'API proposé (ADR 0023, `app/assets/fixtures/README.md`). L'acceptation de l'écran est vérifiée par les tests de l'app.
+- **Fait (2026-12-14, branche `app`)** : écran Diagnostic sur fixtures (run 125), contrat d'API accepté (ADR 0023, D74, `app/assets/fixtures/README.md`). L'acceptation de l'écran est vérifiée par les tests de l'app.
 - Reste : les calculs du backend et `noam features explain --strategy`, après P1-17.
 
 ## Hors P1 (rappel)
