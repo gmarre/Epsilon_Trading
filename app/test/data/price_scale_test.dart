@@ -33,9 +33,9 @@ void main() {
       SplitEvent(date: DateTime.utc(2021, 7, 20), ratio: '4:1'),
       SplitEvent(date: DateTime.utc(2024, 6, 10), ratio: '10:1'),
     ];
-    expect(FixtureNoamApi.splitDivisor(DateTime.utc(2020), splits), 40);
-    expect(FixtureNoamApi.splitDivisor(DateTime.utc(2023), splits), 10);
-    expect(FixtureNoamApi.splitDivisor(DateTime.utc(2024, 6, 10), splits), 1);
+    expect(splitDivisor(DateTime.utc(2020), splits), 40);
+    expect(splitDivisor(DateTime.utc(2023), splits), 10);
+    expect(splitDivisor(DateTime.utc(2024, 6, 10), splits), 1);
   });
 
   test('moving average is undefined before n bars', () {

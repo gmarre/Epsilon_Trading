@@ -1214,7 +1214,15 @@ class InstrumentDetail {
   /// Sessions with bars, by timeframe.
   final Map<Timeframe, ({DateTime from, DateTime to})> coverage;
   final List<FunnelPresence> funnel;
+
+  /// Divisor from the scale of [time] to today's: product of the later splits.
+  double divisorAt(DateTime time) => splitDivisor(time, splits);
 }
+
+/// Product of the factors of the splits after [time]: a price before a 10:1 split is
+/// divided by 10 to read at today's scale (ADR 0009).
+double splitDivisor(DateTime time, List<SplitEvent> splits) =>
+    splits.where((s) => s.date.isAfter(time)).fold<double>(1, (f, s) => f * s.factor);
 
 class IntegrityReport {
   const IntegrityReport({required this.ok, required this.checkedAt, required this.problems});

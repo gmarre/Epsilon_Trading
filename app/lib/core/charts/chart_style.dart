@@ -25,12 +25,14 @@ abstract final class ChartStyle {
     bool visible = true,
     double? minimum,
     double? maximum,
+    double? interval,
   }) {
     return NumericAxis(
       isVisible: visible,
       opposedPosition: true,
       minimum: minimum,
       maximum: maximum,
+      interval: interval,
       axisLine: const AxisLine(width: 0),
       majorTickLines: const MajorTickLines(size: 0),
       majorGridLines: grid(c),

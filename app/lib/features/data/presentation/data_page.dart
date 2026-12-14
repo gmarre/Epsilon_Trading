@@ -124,8 +124,8 @@ class _StatusTiles extends StatelessWidget {
         children: [
           KpiTile(
             label: 'Couverture',
-            value: '${Fr.number(s.sessions)}${Fr.nbsp}séances',
-            sub: '${Fr.date(s.from)} → ${Fr.date(s.to)}',
+            value: Fr.number(s.sessions),
+            sub: 'séances · ${Fr.date(s.from)} → ${Fr.date(s.to)}',
           ),
           KpiTile(
             label: 'Minute de séance',
@@ -362,13 +362,28 @@ class _ExplorerState extends ConsumerState<_Explorer> {
           onRetry: () => ref.invalidate(
             scaledBarsProvider((instrumentId: d.ref.id, tf: _tf, prices: _prices)),
           ),
-          data: (s) => _chart(context, d, s.bars),
+          data: (s) => _chart(context, d, s.bars, adjusted: _adjustedCloses(d)),
         ),
       ],
     );
   }
 
-  Widget _chart(BuildContext context, InstrumentDetail d, List<Bar> all) {
+  /// Daily bars adjusted to today, the base of the indicators (ADR 0009); null while
+  /// they load.
+  List<Bar>? _adjustedCloses(InstrumentDetail d) {
+    if (_tf != Timeframe.d1 || !_averages) return null;
+    return ref
+        .watch(scaledBarsProvider((instrumentId: d.ref.id, tf: _tf, prices: PriceScale.adjusted)))
+        .value
+        ?.bars;
+  }
+
+  Widget _chart(
+    BuildContext context,
+    InstrumentDetail d,
+    List<Bar> all, {
+    required List<Bar>? adjusted,
+  }) {
     final c = context.noam;
     final w = _window(all, _start(d));
     final bars = w.bars;
@@ -379,27 +394,34 @@ class _ExplorerState extends ConsumerState<_Explorer> {
     final first = bars.first.time, last = bars.last.time;
     bool inside(DateTime day) =>
         !day.isBefore(DateTime.utc(first.year, first.month, first.day)) && !day.isAfter(last);
-    // Averages over the whole series, so that the first bars shown have their MM200.
-    final overlays = daily && _averages
+    // Averages on adjusted closes over the whole series (the first bars shown have their
+    // MM200), then put back at the scale of each bar: MM(t) × divisor(t), the value the
+    // engine reads at t (ADR 0009). No jump at a split.
+    final base = adjusted != null && adjusted.length == all.length ? adjusted : null;
+    double scale(int i) => _prices == PriceScale.adjusted ? 1 : d.divisorAt(all[i].time);
+    List<double?> average(int n) {
+      final values = sma(base!, n);
+      return [
+        for (var i = w.offset; i < w.offset + bars.length; i++)
+          values[i] == null ? null : values[i]! * scale(i),
+      ];
+    }
+
+    final overlays = daily && _averages && base != null
         ? [
             for (final (n, color, dashed) in [
               (20, c.text, false),
               (50, c.accent, false),
               (200, c.muted, true),
             ])
-              PriceOverlay(
-                'MM$n',
-                sma(all, n).sublist(w.offset, w.offset + bars.length),
-                color,
-                dashed: dashed,
-              ),
+              PriceOverlay('MM$n', average(n), color, dashed: dashed),
           ]
         : const <PriceOverlay>[];
     final corrections = [
       for (final k in d.corrections)
         if (inside(k.date)) k,
     ];
-    final events = daily
+    final marks = daily
         ? [
             if (_events)
               for (final s in d.splits)
@@ -411,6 +433,19 @@ class _ExplorerState extends ConsumerState<_Explorer> {
               for (final k in corrections) PriceEvent(k.date, '${k.fieldLabel} corrigé', c.loss),
           ]
         : const <PriceEvent>[];
+    // One mark per session: labels of the same day joined, a correction wins the colour.
+    final byDay = <DateTime, PriceEvent>{};
+    for (final e in marks) {
+      final prev = byDay[e.date];
+      byDay[e.date] = prev == null
+          ? e
+          : PriceEvent(
+              e.date,
+              '${prev.label} · ${e.label}',
+              e.color == c.loss ? e.color : prev.color,
+            );
+    }
+    final events = byDay.values.toList();
     final notes = [
       if (_corrections)
         for (final k in corrections)
@@ -577,7 +612,13 @@ class _PresenceBand extends StatelessWidget {
               height: 12,
               child: Row(
                 children: [
-                  for (final b in bars) Expanded(child: ColoredBox(color: color(_level(b.time)))),
+                  for (final b in bars)
+                    Expanded(
+                      child: ColoredBox(
+                        color: color(_level(b.time)),
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
                 ],
               ),
             ),

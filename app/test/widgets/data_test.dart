@@ -61,7 +61,7 @@ void main() {
       find.text('Disque N: · dernière mise à jour le 12/12/2026 · données d\'illustration'),
       findsOneWidget,
     );
-    expect(find.text('2${Fr.thinNbsp}500${Fr.nbsp}séances'), findsOneWidget);
+    expect(find.text('2${Fr.thinNbsp}500'), findsOneWidget);
     expect(find.text('3,53${Fr.nbsp}Md barres'), findsOneWidget);
     expect(find.text('radiés inclus'), findsOneWidget);
     expect(find.text('OK'), findsOneWidget);
@@ -74,7 +74,11 @@ void main() {
     expect(chart.overlays.map((o) => o.label), ['MM20', 'MM50', 'MM200']);
     // MM200 defined from the first bar shown: the averages use the bars before.
     expect(chart.overlays.last.values.first, isNotNull);
-    expect(chart.events.map((e) => e.label), containsAll(['Split 10:1 · 10/06', 'High corrigé']));
+    expect(chart.events.map((e) => e.label), contains('Split 10:1 · 10/06 · High corrigé'));
+    // Averages read at each session's scale: no jump at the split.
+    final mm20 = chart.overlays.first.values;
+    final split = chart.bars.indexWhere((b) => b.time == DateTime.utc(2024, 6, 10));
+    expect(mm20[split]! / mm20[split - 1]!, closeTo(0.1, 0.02));
     expect(find.textContaining('High corrigé le 10/06/2024 : 195,95 → 21,01'), findsOneWidget);
   });
 

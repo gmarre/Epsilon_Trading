@@ -105,11 +105,6 @@ class FixtureNoamApi implements NoamApi {
     return b;
   }
 
-  /// Product of the factors of the splits after [time]: prices before a 10:1 split
-  /// are divided by 10 to read at today's scale.
-  static double splitDivisor(DateTime time, List<SplitEvent> splits) =>
-      splits.where((s) => s.date.isAfter(time)).fold<double>(1, (f, s) => f * s.factor);
-
   static Bar rescale(Bar b, double divisor) => divisor == 1
       ? b
       : Bar(

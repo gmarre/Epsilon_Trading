@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
@@ -75,6 +77,12 @@ class _PriceChartState extends State<PriceChart> {
       if (b.high > high) high = b.high;
     }
     final pad = bars.isEmpty ? 0.0 : (high - low) * 0.05;
+    // Round bounds on a 1-2-5 step, never below zero; room under the lows for volume.
+    final step = bars.isEmpty ? 1.0 : niceStep((high - low) * 1.3 / 5);
+    final double? minimum = bars.isEmpty
+        ? null
+        : max(0, ((low - pad - (high - low) * 0.25) / step).floor() * step);
+    final double? maximum = bars.isEmpty ? null : ((high + pad) / step).ceil() * step;
     final maxVolume = bars.fold(0, (m, b) => b.volume > m ? b.volume : m);
     final indexed = [for (var i = 0; i < bars.length; i++) i];
     return SizedBox(
@@ -110,9 +118,9 @@ class _PriceChartState extends State<PriceChart> {
           ),
           primaryYAxis: ChartStyle.valueAxis(
             c,
-            // Room under the lows for the volume.
-            minimum: bars.isEmpty ? null : low - pad - (high - low) * 0.25,
-            maximum: bars.isEmpty ? null : high + pad,
+            minimum: minimum,
+            maximum: maximum,
+            interval: bars.isEmpty ? null : step,
             format: (v) => Fr.price(v),
           ),
           axes: [
@@ -178,4 +186,20 @@ List<double?> sma(List<Bar> bars, int n) {
     if (i >= n - 1) out[i] = sum / n;
   }
   return out;
+}
+
+/// A step of 1, 2 or 5 times a power of ten, at least [raw].
+double niceStep(double raw) {
+  if (raw <= 0) return 1;
+  var p = 1.0;
+  while (p * 10 <= raw) {
+    p *= 10;
+  }
+  while (p > raw) {
+    p /= 10;
+  }
+  for (final m in [1, 2, 5]) {
+    if (p * m >= raw) return p * m;
+  }
+  return p * 10;
 }
