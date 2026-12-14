@@ -1,4 +1,4 @@
-Version 1.1 révision 6 | 13 décembre 2026 | SPEC MOM US 001 | Référence fonctionnelle pour développement et backtest
+Version 1.1 révision 7 | 14 décembre 2026 | SPEC MOM US 001 | Référence fonctionnelle pour développement et backtest
 
 # Objet du document
 
@@ -1085,7 +1085,7 @@ En V1, les fondamentaux ne sont pas chargés : Quality et Growth valent INCONNU 
 
 **Source et statut** S2 p 1 ; v1.1 : D28. | V
 
-**Vérification** AVGC50 = 100 et ATR14 = 2 : EXT50(P) = (P − 100) × P / 200 ; le palier 8 est franchi à P ≥ 114,03 ; 100 actions restantes deviennent 70.
+**Vérification** AVGC50 = 100 et ATR14 = 2 : EXT50(P) = (P − 100) × P / 200 ; le palier 8 est atteint pour P ≥ 114,0313, soit un niveau de 114,04 au cent supérieur (à 114,03, EXT50 = 7,999) ; 100 actions restantes deviennent 70.
 
 ## TG-006 Sortie de tendance du reliquat
 
@@ -1350,5 +1350,6 @@ Aucun. Tous les points ouverts de la v1.1 sont fermés :
 | r4 | Source du daily (D44) ; volume consolidé pour les scans et volume de séance pour le RVOL (D45). |
 | r5 | Earnings inconnus non bloquants (D52) ; annonces pendant la séance traitées comme avant l'ouverture (D53). |
 | r6 | Trois périodes : entraînement, test (runs comptés comme essais), validation verrouillée (D62, remplace D23). |
+| r7 | Exemple de TG-005 corrigé : niveau du palier 8 = 114,04 au cent supérieur (calcul exact 114,0313). |
 
 Toute nouvelle question de règle passe par le journal des décisions, puis par une nouvelle révision de ce document.
