@@ -114,6 +114,15 @@ abstract interface class NoamApi {
 
   /// `GET /strategies/{id}/sensitivity`: how strict each criterion is (counts only).
   Future<FunnelSensitivity> getFunnelSensitivity(String strategyId);
+
+  /// `GET /runs/{id}/diagnostic`: losses, conditions, phantom trades and neighbourhood
+  /// of the run, on the training period only (P1-18, D65).
+  Future<RunDiagnostic> getRunDiagnostic(String runId);
+
+  /// `POST /runs/{id}/diagnostic/variants`: each proposal becomes a strategy of the same
+  /// family (one change, no combination) and a run on the test, counted as a trial.
+  /// Refused (409) beyond the family's `max_trials`.
+  Future<LaunchedVariants> launchDiagnosticVariants(String runId, List<String> proposalIds);
 }
 
 class NoamApiException implements Exception {

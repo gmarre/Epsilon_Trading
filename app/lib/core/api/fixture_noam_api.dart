@@ -291,6 +291,69 @@ class FixtureNoamApi implements NoamApi {
   Future<FunnelSensitivity> getFunnelSensitivity(String strategyId) async =>
       FunnelSensitivity.fromJson(await _get('strategies/${_id(strategyId)}.sensitivity.json'));
 
+  @override
+  Future<RunDiagnostic> getRunDiagnostic(String runId) async {
+    final path = 'runs/${_id(runId)}.diagnostic.json';
+    try {
+      return RunDiagnostic.fromJson(await _get(path));
+    } on NotFoundException {
+      throw NotFoundException(
+        'Pas de diagnostic pour le run #$runId (données d\'illustration : run #125 seulement).',
+      );
+    }
+  }
+
+  /// Trials of the family taken by the variants launched here (the fixtures do not change).
+  int _variantTrials = 0;
+
+  @override
+  Future<LaunchedVariants> launchDiagnosticVariants(String runId, List<String> proposalIds) async {
+    final d = await getRunDiagnostic(runId);
+    final ids = proposalIds.toSet();
+    for (final id in ids) {
+      if (d.proposal(id) == null) throw NotFoundException('proposition inconnue : $id');
+    }
+    final used = d.trials.used + _variantTrials;
+    if (ids.isEmpty || used + ids.length > d.trials.max) {
+      throw RefusedException(
+        'Budget d\'essais de la famille ${d.trials.family} : $used / ${d.trials.max} utilisés, '
+        '${ids.length} demandés.',
+        statusCode: 409,
+      );
+    }
+    final variants = <LaunchedVariant>[];
+    for (final (i, id) in ids.indexed) {
+      final launched = await createRun(
+        RunRequest(
+          strategyId: '${d.strategy.id}_d${d.runId}_${i + 1}',
+          strategyVersion: '1.0.0',
+          capital: 10000,
+          costMultiplier: 1,
+          engine: EngineMode.fast,
+          warmupSessions: 252,
+          train: DateRange(DateTime.utc(2018), DateTime.utc(2022, 12, 31)),
+          test: DateRange(DateTime.utc(2023), DateTime.utc(2024, 12, 31)),
+          validation: DateRange(DateTime.utc(2025), DateTime.utc(2026, 12, 31)),
+          includeTest: true,
+          unlockValidation: false,
+        ),
+      );
+      variants.add(
+        LaunchedVariant(
+          proposalId: id,
+          strategyId: '${d.strategy.id}_d${d.runId}_${i + 1}',
+          runId: launched.runId,
+          jobId: launched.jobId,
+        ),
+      );
+    }
+    _variantTrials += ids.length;
+    return LaunchedVariants(
+      variants: variants,
+      trials: FamilyTrials(family: d.trials.family, used: used + ids.length, max: d.trials.max),
+    );
+  }
+
   /// Ids become file names: refuse anything but a plain identifier, map `:` to `_`.
   String _id(String id) {
     if (!_validId.hasMatch(id)) throw NotFoundException('identifiant invalide : $id');

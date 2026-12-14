@@ -241,6 +241,18 @@ class HttpNoamApi implements NoamApi {
       await _client.getStrategySensitivity(strategyId: strategyId) as Json,
     ),
   );
+
+  // The diagnostic is computed after P1-17: the contract is in assets/fixtures/README.md.
+  @override
+  Future<RunDiagnostic> getRunDiagnostic(String runId) async => throw const NotServedException(
+    'Diagnostic : pas encore servi par l\'API locale (P1-18, après le premier verdict P1-17).',
+  );
+
+  @override
+  Future<LaunchedVariants> launchDiagnosticVariants(String runId, List<String> proposalIds) async =>
+      throw const NotServedException(
+        'Variantes du diagnostic : pas encore servies par l\'API locale (P1-18).',
+      );
 }
 
 String _isoDay(DateTime d) => d.toIso8601String().substring(0, 10);

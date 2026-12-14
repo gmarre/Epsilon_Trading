@@ -45,7 +45,7 @@ void main() {
     await tester.tap(find.text('Diagnostic'));
     await tester.pumpAndSettle();
     expect(find.byType(Drawer), findsNothing);
-    expect(find.text('Écran prévu en P1-18.'), findsOneWidget);
+    expect(find.text('Diagnostic du run #125'), findsOneWidget);
   });
 
   testWidgets('screens of a later phase are listed but disabled', (tester) async {

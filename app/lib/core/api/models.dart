@@ -1448,3 +1448,442 @@ class DataStatus {
   final IntegrityReport integrity;
   final List<YearQuality> quality;
 }
+
+// --- Diagnostic (`/runs/{id}/diagnostic`, P1-18, D65) ----------------------------------
+
+/// Why a condition or a set-aside rule is not proposed as a variant (D65 guards).
+enum Refusal {
+  minTrades('min_trades'),
+  sameSignYears('same_sign_years'),
+  explanation('explanation'),
+
+  /// A hard rule is measured, never relaxed from the diagnostic.
+  hardRule('hard_rule');
+
+  const Refusal(this.wire);
+  final String wire;
+
+  static Refusal fromWire(String w) => values.firstWhere((r) => r.wire == w);
+}
+
+/// Losses of one way out (`losses.kinds[]`).
+class LossKind {
+  const LossKind({
+    required this.key,
+    required this.label,
+    required this.trades,
+    required this.share,
+    required this.avgR,
+  });
+
+  factory LossKind.fromJson(Json j) => LossKind(
+    key: j['key'] as String,
+    label: j['label'] as String,
+    trades: j['trades'] as int,
+    share: _double(j['share']),
+    avgR: _double(j['avg_r']),
+  );
+
+  final String key;
+  final String label;
+  final int trades;
+
+  /// Share of the losing trades.
+  final double share;
+  final double avgR;
+}
+
+/// Worst (MAE) and best (MFE) point of a trade, in R.
+class Excursion {
+  const Excursion({
+    required this.tradeId,
+    required this.maeR,
+    required this.mfeR,
+    required this.resultR,
+  });
+
+  factory Excursion.fromJson(Json j) => Excursion(
+    tradeId: j['trade_id'] as String,
+    maeR: _double(j['mae_r']),
+    mfeR: _double(j['mfe_r']),
+    resultR: _double(j['result_r']),
+  );
+
+  final String tradeId;
+  final double maeR;
+  final double mfeR;
+  final double resultR;
+
+  bool get isLoss => resultR <= 0;
+}
+
+/// A simple condition at the entry, tested on the losses (`conditions.items[]`).
+class LossCondition {
+  const LossCondition({
+    required this.id,
+    required this.label,
+    required this.explanation,
+    required this.trades,
+    required this.expectancyWithR,
+    required this.expectancyWithoutR,
+    required this.yearsSameSign,
+    required this.years,
+    required this.pValue,
+    required this.refused,
+    required this.proposalId,
+  });
+
+  factory LossCondition.fromJson(Json j) => LossCondition(
+    id: j['id'] as String,
+    label: j['label'] as String,
+    explanation: j['explanation'] as String?,
+    trades: j['trades'] as int,
+    expectancyWithR: _double(j['expectancy_with_r']),
+    expectancyWithoutR: _double(j['expectancy_without_r']),
+    yearsSameSign: j['years_same_sign'] as int,
+    years: j['years'] as int,
+    pValue: _double(j['p_value']),
+    refused: [for (final r in j['refused'] as List<Object?>) Refusal.fromWire(r as String)],
+    proposalId: j['proposal_id'] as String?,
+  );
+
+  final String id;
+  final String label;
+
+  /// The trading explanation written for the condition; null when none is.
+  final String? explanation;
+
+  /// Trades that meet the condition.
+  final int trades;
+  final double expectancyWithR;
+  final double expectancyWithoutR;
+
+  /// Years of the training where the condition's effect has the sign of the whole.
+  final int yearsSameSign;
+  final int years;
+
+  /// Permutation test.
+  final double pValue;
+  final List<Refusal> refused;
+  final String? proposalId;
+}
+
+/// Conditions tested and how many would look significant by chance alone.
+class LossConditions {
+  const LossConditions({
+    required this.tested,
+    required this.permutations,
+    required this.alpha,
+    required this.expectedByChance,
+    required this.items,
+  });
+
+  factory LossConditions.fromJson(Json j) => LossConditions(
+    tested: j['tested'] as int,
+    permutations: j['permutations'] as int,
+    alpha: _double(j['alpha']),
+    expectedByChance: _double(j['expected_by_chance']),
+    items: [for (final i in j['items'] as List<Object?>) LossCondition.fromJson(i as Json)],
+  );
+
+  final int tested;
+  final int permutations;
+  final double alpha;
+  final double expectedByChance;
+  final List<LossCondition> items;
+}
+
+enum PhantomKind { criterion, hardRule }
+
+/// What the phantom trades say of the rule that set them aside.
+enum PhantomReading {
+  tooStrict('too_strict'),
+  useful('useful'),
+  unclear('unclear'),
+  hardRuleCost('hard_rule_cost'),
+  hardRuleProtects('hard_rule_protects');
+
+  const PhantomReading(this.wire);
+  final String wire;
+
+  static PhantomReading fromWire(String w) => values.firstWhere((r) => r.wire == w);
+}
+
+/// Signals set aside by a single criterion or a hard rule, played anyway (`phantoms.items[]`).
+class PhantomGroup {
+  const PhantomGroup({
+    required this.id,
+    required this.label,
+    required this.kind,
+    required this.phantoms,
+    required this.expectancyR,
+    required this.deltaR,
+    required this.yearsSameSign,
+    required this.years,
+    required this.reading,
+    required this.refused,
+    required this.proposalId,
+  });
+
+  factory PhantomGroup.fromJson(Json j) => PhantomGroup(
+    id: j['id'] as String,
+    label: j['label'] as String,
+    kind: j['kind'] == 'hard_rule' ? PhantomKind.hardRule : PhantomKind.criterion,
+    phantoms: j['phantoms'] as int,
+    expectancyR: _double(j['expectancy_r']),
+    deltaR: _double(j['delta_r']),
+    yearsSameSign: j['years_same_sign'] as int,
+    years: j['years'] as int,
+    reading: PhantomReading.fromWire(j['reading'] as String),
+    refused: [for (final r in j['refused'] as List<Object?>) Refusal.fromWire(r as String)],
+    proposalId: j['proposal_id'] as String?,
+  );
+
+  final String id;
+  final String label;
+  final PhantomKind kind;
+  final int phantoms;
+  final double expectancyR;
+
+  /// Expectancy of the phantoms minus that of the kept trades.
+  final double deltaR;
+  final int yearsSameSign;
+  final int years;
+  final PhantomReading reading;
+  final List<Refusal> refused;
+  final String? proposalId;
+}
+
+/// A tunable parameter (`research.tunable`) and the values tried around the current one.
+class TunableAxis {
+  const TunableAxis({
+    required this.path,
+    required this.label,
+    required this.values,
+    required this.current,
+  });
+
+  factory TunableAxis.fromJson(Json j) => TunableAxis(
+    path: j['path'] as String,
+    label: j['label'] as String,
+    values: [for (final v in j['values'] as List<Object?>) v as String],
+    current: j['current'] as int,
+  );
+
+  final String path;
+  final String label;
+  final List<String> values;
+
+  /// Index of the current setting in [values].
+  final int current;
+}
+
+class NeighbourCell {
+  const NeighbourCell({
+    required this.index,
+    required this.expectancyR,
+    required this.trades,
+    required this.proposalId,
+  });
+
+  factory NeighbourCell.fromJson(Json j) => NeighbourCell(
+    index: [for (final i in j['index'] as List<Object?>) i as int],
+    expectancyR: _double(j['expectancy_r']),
+    trades: j['trades'] as int,
+    proposalId: j['proposal_id'] as String?,
+  );
+
+  /// One index per axis.
+  final List<int> index;
+  final double expectancyR;
+  final int trades;
+  final String? proposalId;
+}
+
+/// One or two tunable parameters crossed around the current setting.
+class NeighbourGrid {
+  const NeighbourGrid({required this.axes, required this.cells});
+
+  factory NeighbourGrid.fromJson(Json j) => NeighbourGrid(
+    axes: [for (final a in j['axes'] as List<Object?>) TunableAxis.fromJson(a as Json)],
+    cells: [for (final c in j['cells'] as List<Object?>) NeighbourCell.fromJson(c as Json)],
+  );
+
+  final List<TunableAxis> axes;
+  final List<NeighbourCell> cells;
+
+  List<int> get current => [for (final a in axes) a.current];
+
+  NeighbourCell? cell(List<int> index) =>
+      cells.where((c) => sameCellIndex(c.index, index)).firstOrNull;
+}
+
+/// Same position in a [NeighbourGrid].
+bool sameCellIndex(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var k = 0; k < a.length; k++) {
+    if (a[k] != b[k]) return false;
+  }
+  return true;
+}
+
+/// One change of the strategy file: [from] null adds [to] at [path], [to] null removes.
+class StrategyChange {
+  const StrategyChange({required this.path, required this.from, required this.to});
+
+  factory StrategyChange.fromJson(Json j) =>
+      StrategyChange(path: j['path'] as String, from: j['from'] as String?, to: j['to'] as String?);
+
+  final String path;
+  final String? from;
+  final String? to;
+}
+
+/// A proposal: a single change (D65, no combination), played on the test as a variant.
+class DiagnosticProposal {
+  const DiagnosticProposal({
+    required this.id,
+    required this.label,
+    required this.sources,
+    required this.change,
+  });
+
+  factory DiagnosticProposal.fromJson(Json j) => DiagnosticProposal(
+    id: j['id'] as String,
+    label: j['label'] as String,
+    sources: [for (final s in j['sources'] as List<Object?>) s as String],
+    change: StrategyChange.fromJson(j['change'] as Json),
+  );
+
+  final String id;
+  final String label;
+
+  /// Sections that support it: `conditions`, `phantoms`, `neighbourhood`.
+  final List<String> sources;
+  final StrategyChange change;
+}
+
+class FamilyTrials {
+  const FamilyTrials({required this.family, required this.used, required this.max});
+
+  factory FamilyTrials.fromJson(Json j) =>
+      FamilyTrials(family: j['family'] as String, used: j['used'] as int, max: j['max'] as int);
+
+  final String family;
+  final int used;
+  final int max;
+}
+
+/// Diagnostic of a run on the training period only (`GET /runs/{id}/diagnostic`).
+class RunDiagnostic {
+  const RunDiagnostic({
+    required this.runId,
+    required this.strategy,
+    required this.period,
+    required this.trades,
+    required this.expectancyR,
+    required this.losingTrades,
+    required this.lossKinds,
+    required this.excursionThresholdR,
+    required this.excursions,
+    required this.conditions,
+    required this.keptTrades,
+    required this.keptExpectancyR,
+    required this.phantoms,
+    required this.neighbourhood,
+    required this.proposals,
+    required this.trials,
+  });
+
+  factory RunDiagnostic.fromJson(Json j) {
+    final losses = j['losses'] as Json;
+    final excursions = j['excursions'] as Json;
+    final phantoms = j['phantoms'] as Json;
+    final kept = phantoms['kept'] as Json;
+    final period = j['period'] as Json;
+    return RunDiagnostic(
+      runId: j['run_id'] as String,
+      strategy: StrategyRef.fromJson(j['strategy'] as Json),
+      period: DateRange(_date(period['from']), _date(period['to'])),
+      trades: j['trades'] as int,
+      expectancyR: _double(j['expectancy_r']),
+      losingTrades: losses['trades'] as int,
+      lossKinds: [for (final k in losses['kinds'] as List<Object?>) LossKind.fromJson(k as Json)],
+      excursionThresholdR: _double(excursions['threshold_r']),
+      excursions: [
+        for (final p in excursions['points'] as List<Object?>) Excursion.fromJson(p as Json),
+      ],
+      conditions: LossConditions.fromJson(j['conditions'] as Json),
+      keptTrades: kept['trades'] as int,
+      keptExpectancyR: _double(kept['expectancy_r']),
+      phantoms: [
+        for (final p in phantoms['items'] as List<Object?>) PhantomGroup.fromJson(p as Json),
+      ],
+      neighbourhood: [
+        for (final g in j['neighbourhood'] as List<Object?>) NeighbourGrid.fromJson(g as Json),
+      ],
+      proposals: [
+        for (final p in j['proposals'] as List<Object?>) DiagnosticProposal.fromJson(p as Json),
+      ],
+      trials: FamilyTrials.fromJson(j['trials'] as Json),
+    );
+  }
+
+  final String runId;
+  final StrategyRef strategy;
+
+  /// The training part of the run: the only one read (D65).
+  final DateRange period;
+  final int trades;
+  final double expectancyR;
+  final int losingTrades;
+  final List<LossKind> lossKinds;
+  final double excursionThresholdR;
+  final List<Excursion> excursions;
+  final LossConditions conditions;
+  final int keptTrades;
+  final double keptExpectancyR;
+  final List<PhantomGroup> phantoms;
+  final List<NeighbourGrid> neighbourhood;
+  final List<DiagnosticProposal> proposals;
+  final FamilyTrials trials;
+
+  DiagnosticProposal? proposal(String? id) => proposals.where((p) => p.id == id).firstOrNull;
+}
+
+/// A proposal turned into a strategy of the same family and launched on the test.
+class LaunchedVariant {
+  const LaunchedVariant({
+    required this.proposalId,
+    required this.strategyId,
+    required this.runId,
+    required this.jobId,
+  });
+
+  factory LaunchedVariant.fromJson(Json j) => LaunchedVariant(
+    proposalId: j['proposal_id'] as String,
+    strategyId: j['strategy_id'] as String,
+    runId: j['run_id'] as String,
+    jobId: j['job_id'] as String,
+  );
+
+  final String proposalId;
+  final String strategyId;
+  final String runId;
+  final String jobId;
+}
+
+/// Answer of `POST /runs/{id}/diagnostic/variants`.
+class LaunchedVariants {
+  const LaunchedVariants({required this.variants, required this.trials});
+
+  factory LaunchedVariants.fromJson(Json j) => LaunchedVariants(
+    variants: [for (final v in j['variants'] as List<Object?>) LaunchedVariant.fromJson(v as Json)],
+    trials: FamilyTrials.fromJson(j['trials'] as Json),
+  );
+
+  final List<LaunchedVariant> variants;
+
+  /// The family's trials after the launch.
+  final FamilyTrials trials;
+}

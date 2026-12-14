@@ -234,6 +234,17 @@ void main() {
       );
     });
 
+    test('the diagnostic is not served before P1-18: nothing is sent', () async {
+      final seen = <http.Request>[];
+      final api = _api(const {}, seen: seen);
+      await expectLater(api.getRunDiagnostic('125'), throwsA(isA<NotServedException>()));
+      await expectLater(
+        api.launchDiagnosticVariants('125', ['late_entry']),
+        throwsA(isA<NotServedException>()),
+      );
+      expect(seen, isEmpty);
+    });
+
     test('the enums of the app are those of the API', () {
       expect(RunStatus.values.map((s) => s.name), ApiEnums.runSummaryStatus);
       expect(ResearchPeriod.values.map((p) => p.name), ApiEnums.runPeriodTouched);

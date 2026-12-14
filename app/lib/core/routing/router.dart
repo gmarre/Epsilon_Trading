@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../features/compare/presentation/compare_page.dart';
 import '../../features/data/presentation/data_page.dart';
+import '../../features/diagnostic/presentation/diagnostic_page.dart';
 import '../../features/lab/presentation/charts_lab_page.dart';
 import '../../features/market/presentation/market_page.dart';
 import '../../features/runs/presentation/launch_page.dart';
@@ -24,12 +25,6 @@ final routerProvider = Provider<GoRouter>((ref) {
 GoRouter buildRouter({String initialLocation = '/runs'}) {
   Page<void> page(GoRouterState state, Widget child) =>
       NoTransitionPage<void>(key: state.pageKey, child: child);
-
-  GoRoute soon(String path, String title, String task, String description) => GoRoute(
-    path: path,
-    pageBuilder: (context, state) =>
-        page(state, ComingSoonPage(title: title, task: task, description: description)),
-  );
 
   return GoRouter(
     initialLocation: initialLocation,
@@ -76,14 +71,21 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
                 path: ':runId',
                 pageBuilder: (context, state) =>
                     page(state, RunDetailPage(runId: state.pathParameters['runId']!)),
+                routes: [
+                  // Screen map of the design system; the menu entry is `/diagnostic`.
+                  GoRoute(
+                    path: 'diagnostic',
+                    redirect: (context, state) =>
+                        '/diagnostic?run=${state.pathParameters['runId']}',
+                  ),
+                ],
               ),
             ],
           ),
-          soon(
-            '/diagnostic',
-            'Diagnostic',
-            'P1-18',
-            'Comment on perd, conditions récurrentes des pertes, trades manqués, voisinage des réglages.',
+          GoRoute(
+            path: '/diagnostic',
+            pageBuilder: (context, state) =>
+                page(state, DiagnosticPage(runId: state.uri.queryParameters['run'])),
           ),
           GoRoute(
             path: '/compare',

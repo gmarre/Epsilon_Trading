@@ -126,6 +126,11 @@ class _RunDetailView extends StatelessWidget {
               onPressed: () => context.go('/compare?ids=${s.id}'),
               child: const Text('Comparer'),
             ),
+            if (s.status == RunStatus.succeeded)
+              OutlinedButton(
+                onPressed: () => context.go('/diagnostic?run=${s.id}'),
+                child: const Text('Diagnostic'),
+              ),
             OutlinedButton(
               onPressed: () => context.go('/runs/new?strategy=${s.strategy.id}&costs=2'),
               child: const Text('Relancer avec coûts ×2'),

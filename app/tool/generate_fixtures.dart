@@ -162,6 +162,8 @@ void main() {
       _write('runs/${spec.id}.trades.json', {'items': sim.tradesJson()});
       _write('runs/${spec.id}.equity.json', {'points': sim.equityJson()});
       _write('runs/${spec.id}.funnel.json', sim.funnelJson());
+      // P1-18: the diagnostic reads the training only; one run of it in the fixtures.
+      if (spec.id == '125') _write('runs/${spec.id}.diagnostic.json', _diagnostic(spec, sim));
       if (!barsWritten) {
         final best = sim.trades.reduce((a, b) => a.r >= b.r ? a : b);
         final bars = _barsForTrade(best, sim.sessions, Random(spec.seed + 7));
@@ -1073,4 +1075,329 @@ void _write(String relative, Object json) {
   } else {
     file.writeAsStringSync('${const JsonEncoder.withIndent('  ').convert(json)}\n');
   }
+}
+
+// --- Diagnostic of a run (P1-18, D65) --------------------------------------------------
+
+/// Diagnostic of a training run, ILLUSTRATIVE. The losses and the excursions come from
+/// the run's own trades; the conditions, the phantom trades and the neighbourhood are
+/// invented figures kept consistent with the run's trade count and expectancy.
+Map<String, Object?> _diagnostic(_RunSpec spec, _Simulation sim) {
+  final rnd = Random(spec.seed + 65);
+  final trades = sim.trades;
+  final n = trades.length;
+  final expectancy = _mean(trades.map((t) => t.r));
+  String tradeId(int i) => '${spec.id}-${(i + 1).toString().padLeft(4, '0')}';
+
+  // 1. Losses by way out, from the trades.
+  const kinds = [
+    ('failed_breakout', 'Cassure ratée, stop initial touché'),
+    ('partial_stops', 'Stops 1 à 3 touchés après un départ'),
+    ('slow_bleed', 'Érosion lente, stop touché après J3'),
+    ('gap_below_stop', 'Ouverture sous le stop (gap)'),
+  ];
+  String kindOf(_Trade t) {
+    if (t.r < -1.03) return 'gap_below_stop';
+    if (t.exitReason == 'Stops 1 à 3') return 'partial_stops';
+    if (t.exitIndex - t.entryIndex >= 3) return 'slow_bleed';
+    return 'failed_breakout';
+  }
+
+  final losers = trades.where((t) => t.r <= 0).toList();
+  final byKind = [
+    for (final (key, label) in kinds)
+      if (losers.where((t) => kindOf(t) == key).toList() case final group when group.isNotEmpty)
+        {
+          'key': key,
+          'label': label,
+          'trades': group.length,
+          'share': _round(group.length / losers.length, 4),
+          'avg_r': _round(_mean(group.map((t) => t.r)), 4),
+        },
+  ]..sort((a, b) => (b['trades']! as int).compareTo(a['trades']! as int));
+
+  // MAE (worst point) and MFE (best point) of every trade, in R.
+  final points = [
+    for (final (i, t) in trades.indexed)
+      () {
+        final u = rnd.nextDouble(), v = rnd.nextDouble(), w = rnd.nextDouble();
+        final win = t.r > 0;
+        final mae = win ? -0.9 * u : t.r - 0.08 * u;
+        final mfe = win ? t.r * (1 + 0.4 * v) : (w < 0.8 ? 0.9 * v : 1 + 1.4 * v);
+        return {
+          'trade_id': tradeId(i),
+          'mae_r': _round(mae, 2),
+          'mfe_r': _round(mfe, 2),
+          'result_r': t.r,
+        };
+      }(),
+  ];
+
+  // 2. Simple conditions at the entry (D65 guards: 30 trades, 4 years of 5, explanation).
+  Map<String, Object?> condition({
+    required String id,
+    required String label,
+    required String? explanation,
+    required int count,
+    required double withR,
+    required int sameSign,
+    required int years,
+    required double p,
+    String? proposal,
+  }) {
+    final refused = [
+      if (count < 30) 'min_trades',
+      if (sameSign < 4) 'same_sign_years',
+      if (explanation == null) 'explanation',
+    ];
+    return {
+      'id': id,
+      'label': label,
+      'explanation': explanation,
+      'trades': count,
+      'expectancy_with_r': withR,
+      'expectancy_without_r': _round((n * expectancy - count * withR) / (n - count), 2),
+      'years_same_sign': sameSign,
+      'years': years,
+      'p_value': p,
+      'refused': refused,
+      'proposal_id': refused.isEmpty ? proposal : null,
+    };
+  }
+
+  // 3. Phantom trades: same entry and management on the signals set aside by one rule.
+  final kept = _round(expectancy, 2);
+  Map<String, Object?> phantom({
+    required String id,
+    required String label,
+    required String kind,
+    required int count,
+    required double r,
+    required int sameSign,
+    required String reading,
+    String? proposal,
+  }) {
+    final refused = [
+      if (kind == 'hard_rule') 'hard_rule',
+      if (count < 30) 'min_trades',
+      if (sameSign < 4) 'same_sign_years',
+    ];
+    return {
+      'id': id,
+      'label': label,
+      'kind': kind,
+      'phantoms': count,
+      'expectancy_r': r,
+      'delta_r': _round(r - kept, 2),
+      'years_same_sign': sameSign,
+      'years': 5,
+      'reading': reading,
+      'refused': refused,
+      'proposal_id': refused.isEmpty ? proposal : null,
+    };
+  }
+
+  // 4. Neighbourhood of the declared tunable parameters, around the current setting.
+  const grid = [
+    [(0.02, 0.80), (0.0, 1.0), (-0.09, 1.17)],
+    [(0.01, 1.10), (-0.01, 1.39), (-0.10, 1.61)],
+    [(-0.01, 1.41), (-0.02, 1.76), (-0.13, 2.01)],
+  ];
+
+  return {
+    'run_id': spec.id,
+    'strategy': _strategy,
+    'period': {'from': _date(spec.start), 'to': _date(spec.end)},
+    'trades': n,
+    'expectancy_r': _round(expectancy, 4),
+    'losses': {
+      'trades': losers.length,
+      'expectancy_r': _round(_mean(losers.map((t) => t.r)), 4),
+      'kinds': byKind,
+    },
+    'excursions': {'threshold_r': 1.0, 'points': points},
+    'conditions': {
+      'tested': 24,
+      'permutations': 1000,
+      'alpha': 0.05,
+      'expected_by_chance': 1.2,
+      'items': [
+        condition(
+          id: 'entry_after_11h',
+          label: 'Entrée après 11 h 00 NY',
+          explanation:
+              'Une cassure tardive se fait sur un volume plus faible : moins d\'acheteurs pour '
+              'la porter.',
+          count: 64,
+          withR: -0.08,
+          sameSign: 5,
+          years: 5,
+          p: 0.004,
+          proposal: 'late_entry',
+        ),
+        condition(
+          id: 'stop_distance_045',
+          label: 'Distance au stop > 0,45 ATR',
+          explanation: 'Un stop lointain signale une entrée déjà étirée au-dessus du pivot.',
+          count: 52,
+          withR: 0.05,
+          sameSign: 4,
+          years: 5,
+          p: 0.02,
+          proposal: 'stop_distance',
+        ),
+        condition(
+          id: 'rvol_below_60',
+          label: 'RVOL < 60 % à l\'entrée',
+          explanation: 'Une cassure sans volume relatif attire peu de suiveurs.',
+          count: 41,
+          withR: 0.12,
+          sameSign: 3,
+          years: 5,
+          p: 0.08,
+        ),
+        condition(
+          id: 'sa_025',
+          label: 'SA = 0,25 (taille réduite)',
+          explanation: null,
+          count: 33,
+          withR: -0.15,
+          sameSign: 4,
+          years: 5,
+          p: 0.03,
+        ),
+        condition(
+          id: 'sector_biotech',
+          label: 'Secteur biotech',
+          explanation: 'Des titres soumis aux annonces cliniques, qui cassent les supports.',
+          count: 9,
+          withR: -0.52,
+          sameSign: 2,
+          years: 3,
+          p: 0.11,
+        ),
+      ],
+    },
+    'phantoms': {
+      'kept': {'trades': n, 'expectancy_r': kept},
+      'items': [
+        phantom(
+          id: 'CON-001',
+          label: 'Base CON-001 (≤ 15 %, 5 à 20 séances)',
+          kind: 'criterion',
+          count: 138,
+          r: _round(kept - 0.04, 2),
+          sameSign: 4,
+          reading: 'too_strict',
+          proposal: 'base_4adr',
+        ),
+        phantom(
+          id: 'ENT-002',
+          label: 'RVOL ENT-002',
+          kind: 'criterion',
+          count: 46,
+          r: _round(kept - 0.09, 2),
+          sameSign: 3,
+          reading: 'unclear',
+        ),
+        phantom(
+          id: 'MOM-004',
+          label: 'Extension EXT50 < 5',
+          kind: 'criterion',
+          count: 57,
+          r: -0.12,
+          sameSign: 5,
+          reading: 'useful',
+        ),
+        phantom(
+          id: 'ENT-004',
+          label: 'Cours > VWAP ENT-004',
+          kind: 'criterion',
+          count: 31,
+          r: 0.05,
+          sameSign: 4,
+          reading: 'useful',
+        ),
+        phantom(
+          id: 'HR-01',
+          label: 'HR-01 : pas de slot risqué libre',
+          kind: 'hard_rule',
+          count: 23,
+          r: kept,
+          sameSign: 3,
+          reading: 'hard_rule_cost',
+        ),
+        phantom(
+          id: 'HR-04',
+          label: 'HR-04 : earnings dans les 3 jours',
+          kind: 'hard_rule',
+          count: 19,
+          r: -0.33,
+          sameSign: 4,
+          reading: 'hard_rule_protects',
+        ),
+      ],
+    },
+    'neighbourhood': [
+      {
+        'axes': [
+          {
+            'path': 'funnel.stages[3].all[0].when',
+            'label': 'Amplitude de base',
+            'values': ['15 % fixes', '3 × ADR20', '4 × ADR20'],
+            'current': 0,
+          },
+          {
+            'path': 'funnel.stages[2].all[3].when',
+            'label': 'EXT50',
+            'values': ['< 4', '< 5', '< 6'],
+            'current': 1,
+          },
+        ],
+        'cells': [
+          for (var i = 0; i < 3; i++)
+            for (var j = 0; j < 3; j++)
+              {
+                'index': [i, j],
+                'expectancy_r': _round(kept + grid[i][j].$1, 2),
+                'trades': (n * grid[i][j].$2).round(),
+                'proposal_id': i == 2 && j == 1 ? 'base_4adr' : null,
+              },
+        ],
+      },
+    ],
+    'proposals': [
+      {
+        'id': 'base_4adr',
+        'label': 'Base jusqu\'à 4 × ADR20',
+        'sources': ['phantoms', 'neighbourhood'],
+        'change': {
+          'path': 'funnel.stages[3].all[0].when',
+          'from': 'base_len(5, 20, 15, 20, 15) >= 5',
+          'to': 'base_len(5, 20, 4 * ADR20, 20, 15) >= 5',
+        },
+      },
+      {
+        'id': 'late_entry',
+        'label': 'Aucune entrée après 11 h 00 NY',
+        'sources': ['conditions'],
+        'change': {
+          'path': 'entry.filters',
+          'from': null,
+          'to': '{ id: DIAG-01, when: "MINUTES_SINCE_OPEN <= 90" }',
+        },
+      },
+      {
+        'id': 'stop_distance',
+        'label': 'Distance au stop ≤ 0,45 ATR',
+        'sources': ['conditions'],
+        'change': {
+          'path': 'entry.filters[2].when',
+          'from': 'PRICE - STOP > 0 AND (PRICE - STOP) / ATR_D1 <= 0.60',
+          'to': 'PRICE - STOP > 0 AND (PRICE - STOP) / ATR_D1 <= 0.45',
+        },
+      },
+    ],
+    'trials': {'family': _strategy['family'], 'used': _runs.first.familyTrialCount, 'max': 20},
+  };
 }
