@@ -4,8 +4,8 @@
 # NOAM — breakout momentum long (SPEC v1.1, correspondance dans docs/NOAM_RULES.md).
 # Sections universe, regime et funnel : complètes (P1-08), reprises du catalogue P1-06
 # (backend/src/noam/features/scans.py ; un test vérifie qu'elles restent identiques).
-# Sections entry à research : PROVISOIRES, reprises du modèle ; complétées en P1-09 à P1-11
-# et P1-17. Elles ne sont pas lues par la passe A.
+# Sections entry à execution : complètes (P1-09 à P1-11). Section research : périodes D62, critères
+# du verdict en P1-17. Seules universe, regime et funnel sont lues par la passe A.
 # Variantes de base V0 à V3 (D66) : réglages de ce fichier ; V0 = règles actuelles (ci-dessous).
 
 meta:
@@ -13,7 +13,7 @@ meta:
   id: noam_breakout_long_v3
   family: noam_breakout_long         # D72 : V0 à V3 dans la même famille, un seul compteur d'essais
   name: "NOAM — Breakout momentum long, variante V3"
-  version: 0.3.0
+  version: 0.4.0
   status: draft
   direction: long
   scope: multi
@@ -138,12 +138,22 @@ entry:                               # ENT-001 à ENT-008, MAR-003 ; déclencheu
   window: { first_minute: 5, last_minute_before_close: 30 }   # V01 ; MAR-003 : 15:30 (12:30)
   initial_stop: { type: lod, buffer_ticks: 1 }                 # ENT-008 : LOD − 1 tick
 
-risk:                                # PROVISOIRE (P1-11)
+risk:                                # MM-001 à MM-009, EXP-006 ; passe C (P1-11, ADR 0024)
+  # budget = equity × min(taux du palier × SA, 2,5 %) (MM-005)
   sizing: { type: risk_pct_equity, base_pct: 1.0, apply_regime_multiplier: true, cap_pct: 2.5 }
-  drawdown_ladder: { enabled: false }
-  exceptional_permission: { enabled: false }
+  drawdown_ladder:                   # MM-004 (D12) : paliers défensifs actifs
+    enabled: true
+    rates_pct: { START: 1, DD1: 0.5, DD2: 0.25, DD3: 0.125, DD4: 0.0625 }
+    down_after_consecutive_losses: 2
+    down_after_loss_debt_R: 4
+    up_after_recovery_R: 6
+    up_min_wins: 3
+  exceptional_permission: { enabled: false }   # MM-009 : codée, désactivée (D12)
   tranches: { stops: [0.3333, 0.6667, 1.0], min_qty_for_tranches: 3 }   # MM-006 : E − D/3, E − 2D/3, E − D ; stop unique sous 3 actions
-  portfolio_caps: { gross_exposure_pct: 100, symbol_exposure_pct: 20, aggregate_stop_risk_pct: 3 }
+  portfolio_caps: { gross_exposure_pct: 100, symbol_exposure_pct: 20, aggregate_stop_risk_pct: 3 }   # EXP-006 ; risque agrégé depuis E (D75)
+  # EXE-005 : signaux d'un même pas classés par Quality Growth (inconnu en V1 : égal pour tous),
+  # rating de momentum, puis instrument_id
+  priority: ["-QG_SCORE", "-MOM_RATING", "instrument_id"]
 
 management:                          # P1-10 : TG-002 à TG-006 (D71, D73)
   rules:
@@ -170,12 +180,13 @@ management:                          # P1-10 : TG-002 à TG-006 (D71, D73)
 account_rules:
   enabled: false
 
-execution:                           # PROVISOIRE (P1-11)
+execution:                           # EXE-003, EXE-004 (D21, D24, D75)
   entry_order: { type: limit_after_trigger, band: "min(0.001 * trigger, 0.10 * D)", timeout_s: 5 }
   slippage: { model: liquidity_tiers, tiers_bps: [[100000000, 5], [20000000, 10], [0, 20]], min_usd: 0.01 }
   commission: { model: per_order, usd: 1.5 }
   borrow_fee_annual_pct: 0
-  max_cost_to_risk: 0.20
+  max_cost_to_risk: 0.20             # commissions prévues / risque planifié (D75)
+  participation_max_pct: 1           # Q ≤ 1 % du volume de la barre du fill ; sorties non plafonnées
 
 research:                            # périodes D62
   benchmark: SPY
