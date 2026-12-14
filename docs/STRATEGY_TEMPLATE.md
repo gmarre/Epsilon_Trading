@@ -199,7 +199,17 @@ risk:
   exceptional_permission: { enabled: false }     # MM-009
   tranches: { stops: [0.3333, 0.6667, 1.0], min_qty_for_tranches: 3 }
   portfolio_caps: { gross_exposure_pct: 100, symbol_exposure_pct: 20, aggregate_stop_risk_pct: 3 }
+  priority: ["-QG_SCORE", "-MOM_RATING", "instrument_id"]   # EXE-005
 ```
+
+Lecture par la passe C (P1-11, ADR 0024) :
+
+- **Budget de risque** (MM-005) : equity × min(taux × SA, `cap_pct`) %. Le taux est celui du palier défensif courant si `drawdown_ladder.enabled`, sinon `base_pct`. Le budget couvre le risque et les coûts estimés (commissions et slippage).
+- **Paliers** (MM-004, MM-008) : dette de pertes L = max(0, L − r) après chaque trade clos. On descend d'un palier dès que L ≥ `down_after_loss_debt_R` ou après `down_after_consecutive_losses` pertes de suite. On remonte d'un palier après `up_after_recovery_R` R de gains et au moins `up_min_wins` gains à ce palier. Les compteurs repartent de zéro à chaque changement de palier.
+- **MM-009** (`exceptional_permission`) : codée, ses paramètres par défaut sont ceux de la SPEC, désactivée chez Noam (D12).
+- **Tranches** (MM-006) : trois stops si Q ≥ `min_qty_for_tranches`, sinon un stop unique. Si le contrôle des coûts (`execution.max_cost_to_risk`) refuse le montage à trois stops, la passe C essaie 2 puis 1 action sur un stop unique.
+- **Plafonds** (EXP-006) : contrôlés avant chaque nouvel ordre seulement. Le risque agrégé se mesure depuis le prix d'entrée : Σ q × max(0, E − stop). Un trade libre compte 0 (D75).
+- **`priority`** (EXE-005) : ordre des signaux d'un même instant. Liste de noms daily (lus à D−1) avec un `-` pour un ordre décroissant ; une valeur inconnue passe en dernier. `instrument_id` départage toujours en dernier. Ce n'est pas le rang `BONUS` de la passe A.
 
 ### 6. `management`
 
@@ -248,7 +258,11 @@ execution:
   commission: { model: per_order, usd: 1.5 }
   borrow_fee_annual_pct: 0          # short uniquement
   max_cost_to_risk: 0.20
+  participation_max_pct: 1          # facultatif : Q ≤ 1 % du volume de la barre du fill
 ```
+
+- `max_cost_to_risk` (EXE-004, D75) : les commissions prévues (entrée et un ordre par stop) divisées par Σ q × (limite − stop) ne dépassent pas ce ratio. Le slippage estimé n'entre pas dans ce ratio, mais il compte dans le budget et dans R_monétaire.
+- `participation_max_pct` (D75) : à l'entrée, Q est plafonnée à ce pourcentage du volume de la minute du fill, et le reste est annulé. Les tranches et le contrôle des coûts sont recalculés sur la Q plafonnée. Sous une action, l'entrée est refusée. Les sorties ne sont pas plafonnées, mais les dépassements sont comptés.
 
 `band` est une formule en `trigger` (le seuil T) et `D` (la distance entre T et le stop initial). Elle peut utiliser des nombres, `+ - * /`, et `min` / `max` de deux valeurs ou plus. Le validateur refuse tout autre nom. La limite de l'ordre est T + bande pour un long : `min(0.001 * trigger, 0.10 * D)` donne la limite de EXE-003. Par exemple, T = 100 et D = 3 donnent 100,10 (V19).
 

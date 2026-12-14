@@ -100,12 +100,15 @@ Passe B  Chemins de trades (intraday, parallélisable par séance)
          chemin complet jusqu'à la sortie selon les règles de gestion (stops, BE, partiels, J4,
          extensions, sortie de tendance, earnings), en unités de prix et de R_prix
          sortie : trade_paths (signal, événements horodatés, prix, motifs) — sans quantités,
-         et paths (un chemin par signal exécuté et par montage : trois stops, stop unique ; ADR 0021)
+         et paths (un chemin par signal exécuté et par montage : trois stops, stop unique ; ADR 0021),
+         session_note (entrées de la note de séance de la SA à chaque minute de décision)
+         et marks (prix des chemins ouverts aux minutes de décision et à la clôture ; ADR 0024)
 
 Passe C  Portefeuille (séquentielle, rapide, sur la liste d'événements triés)
          régime intraday (SA) → hard rules → sizing (risque % × SA × palier DD, plafonds)
          → quantités entières et tranches → coûts → PnL, R_monétaire, r, paliers DD, equity
-         sortie : trades, fills, equity quotidienne, journal des décisions
+         sortie : trades, fills, equity quotidienne, journal des décisions, paliers DD,
+         stats.md (comptes seulement) ; runs/portfolio/<id>/<période>_<hash>_<capital>usd (ADR 0024)
 ```
 
 Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on peut rejouer la passe C seule pour comparer des règles de risque, des hard rules ou des coûts sans resimuler l'intraday ; le Monte Carlo (P2) ne coûte presque rien.
@@ -114,9 +117,10 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
 
 - **Ventes partielles et arrondis** : la passe B émet des événements en pourcentage du restant ; la passe C les convertit en quantités entières (règle du plus grand reste, MM-006, TG-003).
 - **Slot risky** : un trade libère son slot quand tous ses stops sont ≥ entrée et confirmés. La passe B horodate cet événement ; la passe C l'utilise pour les hard rules.
-- **SA intraday** : les termes watchlist et Top10 sont calculés en passe B (indépendants du portefeuille). Le terme *Holdings* dépend des positions détenues et se calcule en passe C, via un service de prix « dernier cours connu à t ».
+- **SA intraday** : les termes gap, watchlist et Top10 sont calculés en passe B (indépendants du portefeuille, `session_note`). Le terme *Holdings* dépend des positions détenues et se calcule en passe C sur les `marks` de la passe B (dernier cours connu à t, ADR 0024).
 - **Plusieurs signaux pour un même titre** : la passe B émet tous les signaux valides de la séance ; la passe C prend le premier autorisé (un seul trade par symbole à la fois).
-- **Classement des signaux simultanés** : rang calculé en passe A ou B (Quality Growth, rating, `instrument_id`, EXE-005), appliqué en passe C.
+- **Classement des signaux simultanés** : clés `risk.priority` lues à D−1 et portées par les signaux de la passe B (Quality Growth, rating, `instrument_id`, EXE-005), appliquées en passe C.
+- **Equity** : espèces + positions au dernier cours connu, lu dans les `marks` de la passe B (clôture de D−1 tant que le titre n'a pas traité). Les quantités sont en actions à l'échelle de J1 ; un split les multiplie par le `scale` du chemin.
 
 ### 4.2 Résolution des chemins
 

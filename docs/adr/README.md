@@ -31,6 +31,7 @@ Numérotation (D74) : la session moteur tient la suite principale ; les ADR de l
 | [0021](0021-passe-b-chemins-des-trades.md) | Passe B, partie 2 : les chemins des trades | Acceptée |
 | [0022](0022-deux-echelles-de-prix-d-un-titre.md) | Deux échelles de prix pour les barres d'un titre | Acceptée |
 | [0023](0023-contrat-du-diagnostic-d-un-run.md) | Contrat de l'API du diagnostic d'un run | Acceptée |
+| [0024](0024-passe-c-portefeuille.md) | Passe C : le portefeuille | Acceptée |
 
 ## Modèle
 

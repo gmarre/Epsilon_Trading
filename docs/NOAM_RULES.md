@@ -33,3 +33,25 @@ La section 20 de la SPEC liste les rares points appliqués par défaut en attent
 | TG-005 | `partial_at_extension` [8, 9, 10, 11], 30 %, `from_day: 4` | EXT50 (DEC 01) sur AVGC50 et ATR14 de D−1, même exécution que 3R ; paliers consommés une fois |
 | TG-006 | `exit_on_close_condition: C < AVGC20`, `next_open`, `from_day: 4` | à partir de J4, clôture sous la SMA20 : tout le détenu à l'Open suivant, stops conservés jusque-là (D71) |
 | EXP-005 (HR-05) | `config/hard_rules.yaml` | revue à 15:45 (12:45) sur la clôture de 15:44 contre 3 × ADR20 de D−1, sortie au marché à l'Open de 15:45 ; dates approchées : annonce 7 jours avant le dépôt ; 6-K avancées d'une séance (D71) |
+
+## Portefeuille (P1-11, D75)
+
+Passe C, ADR 0024.
+
+| SPEC | YAML `noam_breakout_long` | Lecture retenue |
+|---|---|---|
+| MM-001 | `risk.sizing.base_pct: 1` | sizing au prix limite ; R_monétaire = Σ q × (E − stop) au fill + coûts estimés du plan, figé au fill |
+| Section 14, MM-002, MM-003 | `regime` (partie daily en passe A, note de séance en passe B, Holdings en passe C) | VIX = clôture de D−1 (écart avec le live : ADR 0024) ; un membre de la watchlist sans trade depuis l'ouverture compte « pas en hausse » ; note inconnue (entrées bloquées) si la watchlist est vide ou sans aucun prix (D75) |
+| MM-004 | `risk.drawdown_ladder` activé | taux 1 / 0,5 / 0,25 / 0,125 / 0,0625 % ; descente après 2 pertes de suite ou une dette ≥ 4 R ; remontée après 6 R et 3 gains au palier |
+| MM-005 | `risk.sizing.cap_pct: 2.5`, `apply_regime_multiplier: true` | budget = equity × min(taux × SA, 2,5 %) ; risque + coûts estimés (commissions et slippage) ≤ budget |
+| MM-006 | `risk.tranches` | trois stops si Q ≥ 3, sinon stop unique ; si le contrôle des coûts refuse trois stops : 2 puis 1 action sur stop unique |
+| MM-007, EXE-004 | `execution.commission`, `execution.max_cost_to_risk: 0.20` | commissions prévues (entrée + un ordre par stop) ≤ 20 % de Σ q × (limite − stop) ; le slippage n'entre pas dans ce ratio (D75) |
+| MM-008 | (moteur) | r = PnL net / R_monétaire, compté à la clôture complète du trade |
+| MM-009 | `risk.exceptional_permission.enabled: false` | codée avec les paramètres de la SPEC, désactivée (D12) |
+| EXP-006 | `risk.portfolio_caps` | contrôlés avant chaque nouvel ordre ; risque agrégé depuis E : Σ q × max(0, E − stop), un trade libre compte 0 (D75) |
+| EXE-004 (volume) | `execution.participation_max_pct: 1` | Q plafonnée à 1 % du volume de la minute du fill, reste annulé, tranches et coûts recalculés ; < 1 action : refus ; sorties non plafonnées, dépassements comptés (D75) |
+| EXE-005 | `risk.priority: ["-QG_SCORE", "-MOM_RATING", "instrument_id"]` | ordre littéral ; ce n'est pas le rang `BONUS` de la passe A |
+| HR-01, HR-02 | `config/hard_rules.yaml` | 2 trades risqués ouverts au plus, 3 nouvelles positions par séance ; un trade libre (tous les stops ≥ E) libère sa place |
+| HR-03 | `config/hard_rules.yaml` | `events/macro_calendar.csv`, veille de l'événement (`eve_session`) ; calendrier absent : entrées bloquées |
+| HR-04 | `config/hard_rules.yaml` | intervalle de 72 h depuis l'horodatage d'acceptation EDGAR ; une annonce déjà passée le matin ne bloque pas ; titre sans date connue marqué `earnings_unknown` (D52) |
+| — | (moteur) | un seul trade par titre à la fois |
