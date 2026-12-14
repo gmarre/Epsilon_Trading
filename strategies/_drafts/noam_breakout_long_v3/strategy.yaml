@@ -1,0 +1,168 @@
+# Variante V3 de noam_breakout_long (D66), générée depuis la V0 :
+# V3 : V2 + DVOL20 ≥ 10 M$ (au lieu de 20 M$).
+# Toute autre section est identique à strategies/noam_breakout_long/strategy.yaml.
+# NOAM — breakout momentum long (SPEC v1.1, correspondance dans docs/NOAM_RULES.md).
+# Sections universe, regime et funnel : complètes (P1-08), reprises du catalogue P1-06
+# (backend/src/noam/features/scans.py ; un test vérifie qu'elles restent identiques).
+# Sections entry à research : PROVISOIRES, reprises du modèle ; complétées en P1-09 à P1-11
+# et P1-17. Elles ne sont pas lues par la passe A.
+# Variantes de base V0 à V3 (D66) : réglages de ce fichier ; V0 = règles actuelles (ci-dessous).
+
+meta:
+  schema_version: 1
+  id: noam_breakout_long_v3
+  name: "NOAM — Breakout momentum long, variante V3"
+  version: 0.1.0
+  status: draft
+  direction: long
+  scope: multi
+  timeframes: { selection: 1d, entry: 5m, decision_step: 1m }
+  hypothesis: >
+    Les actions américaines en forte tendance haussière et en tête du momentum, qui forment
+    une base étroite après une impulsion, prolongent leur hausse quand elles cassent le haut
+    de la base en séance avec du volume ; un stop serré sous le plus bas du jour borne la perte.
+  sources: ["docs/NOAM_RULES.md", "docs/reference/Specification_Trading_Automatise_v1_1.md"]
+
+universe:                            # MAR-001 (univers de référence) et MAR-002 (achat)
+  type: us_equities
+  exchanges: [NYSE, NASDAQ]
+  security_types: [common, adr]
+  exclude: [etf, warrant, spac, otc, preferred]
+  price_min: 5                       # MAR-002 : C >= 5 à D−1
+  dollar_volume_min: 10000000        # V3 : DVOL20 >= 10 M$ à D−1 (MAR-002 : 20 M$)
+  liquidity_window: 20
+
+regime:                              # SPEC section 14 ; partie daily à D−1 en passe A
+  enabled: true
+  type: noam_situational_awareness
+  params:
+    vix_max: 20                      # VIX > 20 : défavorable
+    participation_min: 2             # moins de 2 proxys SPY, QQQ, IWM au-dessus de leur SMA20
+    extension_max: 5                 # (SPY.C − SMA50) / ATR14 >= 5 : défavorable (D42)
+  block_entries_if_unknown: true     # VIX absent ou périmé : bloquant
+
+funnel:
+  stages:
+    - id: scans                      # SCN-002 à SCN-004, registre SCN-006
+      kind: union
+      cadence: weekly                # scans Weekly : après la dernière séance de la semaine
+      branches:
+        - id: sc_w01                   # SC-W01 1M top 10 %, ET le socle SCN-001
+          when: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND rank_pct(PERF21) >= 90 AND rank_pct(MOM) >= 90"
+          valid_sessions: 5
+        - id: sc_w02                   # SC-W02 3M top 10 %, ET le socle SCN-001
+          when: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND rank_pct(PERF63) >= 90 AND rank_pct(MOM) >= 90"
+          valid_sessions: 5
+        - id: sc_w03                   # SC-W03 6M top 10 %, ET le socle SCN-001
+          when: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND rank_pct(PERF126) >= 90 AND rank_pct(MOM) >= 90"
+          valid_sessions: 5
+        - id: sc_w04                   # SC-W04 MOM 1-3-6 top 10 %, ET le socle SCN-001
+          when: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND rank_pct(MOM) >= 90"
+          valid_sessions: 5
+        - id: sc_w05                   # SC-W05 RS New High, ET le socle SCN-001
+          when: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND rank_pct(MOM) >= 90 AND RSL >= max(RSL, 21)"
+          valid_sessions: 5
+        - id: sc_w06                   # SC-W06 New 52 week high, ET le socle SCN-001
+          when: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND H >= MAXH252"
+          valid_sessions: 5
+        - id: power                    # SCN-004 Power Consolidation, après chaque clôture
+          cadence: daily
+          when: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND rank_pct(MOM) >= 90 AND V > 90000 AND NR7"
+          valid_sessions: 5
+        - id: gap                      # SCN-003 Gap Up, à 09:30 : candidat de la séance seulement (D43)
+          cadence: daily
+          at: open
+          when: "C > 1 AND ADR20 > 2.5 AND C > AVGC50 > AVGC200 AND AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND gap_pct >= 2"
+          valid_sessions: 1
+      retention:                       # SCN-006, profil de référence (hystérésis)
+        mode: hysteresis
+        applies_to: [weekly]
+        keep_while: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND rank_pct(MOM) >= 80"
+        check: weekly
+        max_sessions_without_detection: 20
+    - id: tendance
+      kind: filter
+      all:
+        - { id: TEC-002, label: "Prix > MM", when: "C > AVGC20 AND C > AVGC50 AND C > AVGC200" }
+        - { id: TEC-003, label: "Alignement", when: "AVGC20 > AVGC50 AND AVGC50 > AVGC200" }
+    - id: momentum
+      kind: filter
+      all:
+        - { id: MOM-001, label: "Force relative", when: "RS25 > 0" }
+        - { id: MOM-002, label: "Rating de momentum", when: "MOM_RATING > 85" }
+        - { id: MOM-003, label: "ADR", when: "ADR20 > 4" }
+        - { id: MOM-004, label: "Extension", when: "EXT50 < 5" }
+        - { id: TEC-004, label: "RSI", when: "RSI14 >= 50" }
+        - { id: TEC-005, label: "Pas de divergence", when: "NOT bear_div(2, 2, 3, 10)" }
+    - id: base
+      kind: filter
+      all:
+        - { id: CON-001, label: "Base", when: "base_len(5, 25, least(4 * ADR20, 35), 20, 15) >= 5" }
+      bonus:                         # V2 : TEC-007 en bonus de classement
+        - { when: "base_updown(5, 25, least(4 * ADR20, 35), 20, 15) >= 1.2" }
+    - id: classement                 # FON-009, D12 : QG_SCORE inconnu (= 50 pour tous en V1), donc omis
+      kind: rank
+      by: ["-BONUS", "-MOM_RATING", "instrument_id"]
+      max_size: 300
+  levels:
+    pivot: "base_high(5, 25, least(4 * ADR20, 35), 20, 15)"   # CON-001 : haut figé de la base
+
+entry:                               # ENT-001 à ENT-008, MAR-003 ; déclencheur D68
+  triggers:
+    # T = max(High 09:30–09:35, pivot) + 1 tick, actif dès 09:35 (ENT-005 à ENT-007) ;
+    # ouverture strictement sous la clôture de la veille : cassure du pivot seule
+    - type: opening_range_breakout
+      or_minutes: 5
+      above_level: pivot
+      buffer_ticks: 1
+      against_gap: level_only
+  filters:
+    - id: ENT-004                    # cours au-dessus du VWAP (strict)
+      when: "PRICE > VWAP"
+    - id: ENT-002                    # RVOL selon l'heure, si capitalisation < 10 Md$ (D69)
+      # MKT_CAP : actions du dernier dépôt EDGAR connu à D−1 × clôture de D−1 ; inconnue :
+      # filtre appliqué, RVOL sous le seuil = FAUX (motif cap_unknown), jamais INCONNU
+      when: >-
+        (known(MKT_CAP) AND MKT_CAP >= 10000000000)
+        OR (MINUTES_SINCE_OPEN < 10 AND RVOL_DAY > 20)
+        OR (MINUTES_SINCE_OPEN >= 10 AND MINUTES_SINCE_OPEN < 30 AND RVOL_DAY > 40)
+        OR (MINUTES_SINCE_OPEN >= 30 AND RVOL_DAY > 60)
+      notes:
+        - { id: cap_unknown, when: "NOT known(MKT_CAP)", label: "capitalisation inconnue" }
+    - id: ENT-003                    # distance entrée–stop ≤ 0,60 ATR14 de D−1, et positive
+      when: "PRICE - STOP > 0 AND (PRICE - STOP) / ATR_D1 <= 0.60"
+  window: { first_minute: 5, last_minute_before_close: 30 }   # V01 ; MAR-003 : 15:30 (12:30)
+  initial_stop: { type: lod, buffer_ticks: 1 }                 # ENT-008 : LOD − 1 tick
+
+risk:                                # PROVISOIRE (P1-11)
+  sizing: { type: risk_pct_equity, base_pct: 1.0, apply_regime_multiplier: true, cap_pct: 2.5 }
+  drawdown_ladder: { enabled: false }
+  exceptional_permission: { enabled: false }
+  tranches: { stops: [1.0], min_qty_for_tranches: 1 }
+  portfolio_caps: { gross_exposure_pct: 100, symbol_exposure_pct: 20, aggregate_stop_risk_pct: 3 }
+
+management:                          # PROVISOIRE (P1-10)
+  rules:
+    - { type: move_stops_to_be, at_R: 2 }
+    - { type: exit_on_close_condition, expression: "C < AVGC20", execute: next_open }
+
+account_rules:
+  enabled: false
+
+execution:                           # PROVISOIRE (P1-11)
+  entry_order: { type: limit_after_trigger, band: "min(0.001 * trigger, 0.10 * D)", timeout_s: 5 }
+  slippage: { model: liquidity_tiers, tiers_bps: [[100000000, 5], [20000000, 10], [0, 20]], min_usd: 0.01 }
+  commission: { model: per_order, usd: 1.5 }
+  borrow_fee_annual_pct: 0
+  max_cost_to_risk: 0.20
+
+research:                            # périodes D62
+  benchmark: SPY
+  initial_capital_usd: 10000
+  periods:
+    warmup_sessions: 252
+    train:      { from: 2018-01-01, to: 2022-12-31 }
+    test:       { from: 2023-01-01, to: 2024-12-31 }
+    validation: { from: 2025-01-01, to: 2026-12-31 }
+  tunable: []
+  max_trials: 20
