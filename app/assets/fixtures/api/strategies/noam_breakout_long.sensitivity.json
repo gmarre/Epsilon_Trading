@@ -1,0 +1,48 @@
+{
+  "strategy_id": "noam_breakout_long",
+  "from": "2018-01-01",
+  "to": "2024-12-31",
+  "actionable_median": 5,
+  "items": [
+    {
+      "id": "CON-001",
+      "label": "Base",
+      "threshold": "≤ 15 %, 5 à 20 séances",
+      "sole_failure": 0.31,
+      "actionable_median_relaxed": 20,
+      "note": null
+    },
+    {
+      "id": "TEC-007",
+      "label": "Participation",
+      "threshold": "≥ 1,2",
+      "sole_failure": 0.18,
+      "actionable_median_relaxed": 9,
+      "note": null
+    },
+    {
+      "id": "MOM-004",
+      "label": "Extension EXT50",
+      "threshold": "< 5",
+      "sole_failure": 0.22,
+      "actionable_median_relaxed": 11,
+      "note": "Règle de Noam : conservée"
+    },
+    {
+      "id": "TEC-005",
+      "label": "Divergence RSI",
+      "threshold": "3 pts, 10 séances",
+      "sole_failure": 0.07,
+      "actionable_median_relaxed": 6,
+      "note": "Effet faible"
+    },
+    {
+      "id": "MAR-002",
+      "label": "Liquidité",
+      "threshold": "≥ 20 M$",
+      "sole_failure": 0.12,
+      "actionable_median_relaxed": 8,
+      "note": "Protège du slippage : conservée"
+    }
+  ]
+}

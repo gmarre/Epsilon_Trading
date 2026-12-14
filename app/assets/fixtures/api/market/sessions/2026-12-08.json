@@ -1,0 +1,1438 @@
+{
+  "date": "2026-12-08",
+  "strategy": {
+    "id": "noam_breakout_long",
+    "name": "NOAM breakout long",
+    "version": "1.0.0"
+  },
+  "regime": {
+    "size_multiplier": 0.5,
+    "unfavorable": 1,
+    "conditions": 3,
+    "vix": 20.3,
+    "vix_max": 20,
+    "indices_above": 2,
+    "indices": [
+      "SPY",
+      "QQQ",
+      "IWM"
+    ],
+    "extension_atr": 1.7,
+    "extension_max": 5,
+    "next_macro": {
+      "event": "CPI",
+      "date": "2026-12-16",
+      "blocked_session": "2026-12-15",
+      "rule": "HR-03"
+    }
+  },
+  "steps": [
+    {
+      "key": "universe",
+      "label": "Univers",
+      "count": 5089,
+      "note": "NYSE et Nasdaq, actions et ADR",
+      "eliminated": []
+    },
+    {
+      "key": "scans",
+      "label": "Au moins un scan",
+      "count": 233,
+      "note": "dont 25 maintenus par hystérésis",
+      "eliminated": []
+    },
+    {
+      "key": "tendance",
+      "label": "Tendance",
+      "count": 184,
+      "note": "élimine surtout : TEC-002",
+      "eliminated": [
+        {
+          "symbol": "NET",
+          "failed": [
+            {
+              "id": "TEC-003",
+              "label": "Alignement",
+              "when": "AVGC20 > AVGC50 AND AVGC50 > AVGC200",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "MRNA",
+          "failed": [
+            {
+              "id": "TEC-003",
+              "label": "Alignement",
+              "when": "AVGC20 > AVGC50 AND AVGC50 > AVGC200",
+              "verdict": "UNKNOWN"
+            }
+          ]
+        },
+        {
+          "symbol": "FTNT",
+          "failed": [
+            {
+              "id": "TEC-002",
+              "label": "Prix > MM",
+              "when": "C > AVGC20 AND C > AVGC50 AND C > AVGC200",
+              "verdict": "UNKNOWN"
+            }
+          ]
+        },
+        {
+          "symbol": "SHOP",
+          "failed": [
+            {
+              "id": "TEC-002",
+              "label": "Prix > MM",
+              "when": "C > AVGC20 AND C > AVGC50 AND C > AVGC200",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "PANW",
+          "failed": [
+            {
+              "id": "TEC-003",
+              "label": "Alignement",
+              "when": "AVGC20 > AVGC50 AND AVGC50 > AVGC200",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "AFRM",
+          "failed": [
+            {
+              "id": "TEC-003",
+              "label": "Alignement",
+              "when": "AVGC20 > AVGC50 AND AVGC50 > AVGC200",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "AAPL",
+          "failed": [
+            {
+              "id": "TEC-002",
+              "label": "Prix > MM",
+              "when": "C > AVGC20 AND C > AVGC50 AND C > AVGC200",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "NFLX",
+          "failed": [
+            {
+              "id": "TEC-003",
+              "label": "Alignement",
+              "when": "AVGC20 > AVGC50 AND AVGC50 > AVGC200",
+              "verdict": "UNKNOWN"
+            }
+          ]
+        },
+        {
+          "symbol": "AMD",
+          "failed": [
+            {
+              "id": "TEC-003",
+              "label": "Alignement",
+              "when": "AVGC20 > AVGC50 AND AVGC50 > AVGC200",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "RBLX",
+          "failed": [
+            {
+              "id": "TEC-002",
+              "label": "Prix > MM",
+              "when": "C > AVGC20 AND C > AVGC50 AND C > AVGC200",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "DKNG",
+          "failed": [
+            {
+              "id": "TEC-003",
+              "label": "Alignement",
+              "when": "AVGC20 > AVGC50 AND AVGC50 > AVGC200",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "LULU",
+          "failed": [
+            {
+              "id": "TEC-003",
+              "label": "Alignement",
+              "when": "AVGC20 > AVGC50 AND AVGC50 > AVGC200",
+              "verdict": "FALSE"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "momentum",
+      "label": "Momentum",
+      "count": 91,
+      "note": "élimine surtout : MOM-004",
+      "eliminated": [
+        {
+          "symbol": "ENTG",
+          "failed": [
+            {
+              "id": "MOM-004",
+              "label": "Extension",
+              "when": "EXT50 < 5",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "META",
+          "failed": [
+            {
+              "id": "TEC-004",
+              "label": "RSI",
+              "when": "RSI14 >= 50",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "DXCM",
+          "failed": [
+            {
+              "id": "MOM-003",
+              "label": "ADR",
+              "when": "ADR20 > 4",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "MSFT",
+          "failed": [
+            {
+              "id": "MOM-004",
+              "label": "Extension",
+              "when": "EXT50 < 5",
+              "verdict": "UNKNOWN"
+            }
+          ]
+        },
+        {
+          "symbol": "ZS",
+          "failed": [
+            {
+              "id": "MOM-003",
+              "label": "ADR",
+              "when": "ADR20 > 4",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "AMZN",
+          "failed": [
+            {
+              "id": "MOM-002",
+              "label": "Rating de momentum",
+              "when": "MOM_RATING > 85",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "UBER",
+          "failed": [
+            {
+              "id": "MOM-004",
+              "label": "Extension",
+              "when": "EXT50 < 5",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "PINS",
+          "failed": [
+            {
+              "id": "TEC-004",
+              "label": "RSI",
+              "when": "RSI14 >= 50",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "MDB",
+          "failed": [
+            {
+              "id": "MOM-004",
+              "label": "Extension",
+              "when": "EXT50 < 5",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "WING",
+          "failed": [
+            {
+              "id": "TEC-004",
+              "label": "RSI",
+              "when": "RSI14 >= 50",
+              "verdict": "UNKNOWN"
+            }
+          ]
+        },
+        {
+          "symbol": "U",
+          "failed": [
+            {
+              "id": "TEC-004",
+              "label": "RSI",
+              "when": "RSI14 >= 50",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "ABNB",
+          "failed": [
+            {
+              "id": "MOM-002",
+              "label": "Rating de momentum",
+              "when": "MOM_RATING > 85",
+              "verdict": "FALSE"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "base",
+      "label": "Base",
+      "count": 13,
+      "note": "élimine surtout : CON-001",
+      "eliminated": [
+        {
+          "symbol": "MPWR",
+          "failed": [
+            {
+              "id": "CON-001",
+              "label": "Base",
+              "when": "base_len(5, 20, 15, 20, 15) >= 5",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "SNOW",
+          "failed": [
+            {
+              "id": "TEC-007",
+              "label": "Participation",
+              "when": "base_updown(5, 20, 15, 20, 15) >= 1.2",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "CMG",
+          "failed": [
+            {
+              "id": "CON-001",
+              "label": "Base",
+              "when": "base_len(5, 20, 15, 20, 15) >= 5",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "SOFI",
+          "failed": [
+            {
+              "id": "CON-001",
+              "label": "Base",
+              "when": "base_len(5, 20, 15, 20, 15) >= 5",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "ROKU",
+          "failed": [
+            {
+              "id": "CON-001",
+              "label": "Base",
+              "when": "base_len(5, 20, 15, 20, 15) >= 5",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "TTD",
+          "failed": [
+            {
+              "id": "CON-001",
+              "label": "Base",
+              "when": "base_len(5, 20, 15, 20, 15) >= 5",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "DDOG",
+          "failed": [
+            {
+              "id": "CON-001",
+              "label": "Base",
+              "when": "base_len(5, 20, 15, 20, 15) >= 5",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "CRM",
+          "failed": [
+            {
+              "id": "CON-001",
+              "label": "Base",
+              "when": "base_len(5, 20, 15, 20, 15) >= 5",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "ETSY",
+          "failed": [
+            {
+              "id": "TEC-007",
+              "label": "Participation",
+              "when": "base_updown(5, 20, 15, 20, 15) >= 1.2",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "COIN",
+          "failed": [
+            {
+              "id": "CON-001",
+              "label": "Base",
+              "when": "base_len(5, 20, 15, 20, 15) >= 5",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "ADBE",
+          "failed": [
+            {
+              "id": "TEC-007",
+              "label": "Participation",
+              "when": "base_updown(5, 20, 15, 20, 15) >= 1.2",
+              "verdict": "FALSE"
+            }
+          ]
+        },
+        {
+          "symbol": "GOOGL",
+          "failed": [
+            {
+              "id": "TEC-007",
+              "label": "Participation",
+              "when": "base_updown(5, 20, 15, 20, 15) >= 1.2",
+              "verdict": "FALSE"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "actionable",
+      "label": "ACTIONNABLE",
+      "count": 12,
+      "note": "classés par MOM_RATING, 300 au plus",
+      "eliminated": []
+    }
+  ],
+  "scan_contributions": [
+    {
+      "label": "MOM 1-3-6",
+      "count": 101
+    },
+    {
+      "label": "1M",
+      "count": 79
+    },
+    {
+      "label": "3M",
+      "count": 88
+    },
+    {
+      "label": "6M",
+      "count": 117
+    },
+    {
+      "label": "RS New High",
+      "count": 97
+    },
+    {
+      "label": "52W High",
+      "count": 96
+    },
+    {
+      "label": "Power",
+      "count": 97
+    },
+    {
+      "label": "Gap",
+      "count": 18
+    }
+  ],
+  "actionable": [
+    {
+      "rank": 1,
+      "symbol": "MELI",
+      "instrument_id": "tkr:MELI:2018-01-31",
+      "scans": [
+        "RS New High",
+        "6M",
+        "52W High"
+      ],
+      "ext50": 4.0,
+      "adr20": 7.0,
+      "rs25": 0.105,
+      "pivot": 596.59,
+      "base_sessions": 18,
+      "base_depth_adr": 2.8,
+      "earnings": {
+        "date": "2027-02-04",
+        "form": "8-K"
+      },
+      "checks": [
+        {
+          "id": "TEC-002",
+          "label": "Prix > MM20, MM50, MM200",
+          "value": "vrai",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-004",
+          "label": "RSI14 ≥ 50",
+          "value": 62.0,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-002",
+          "label": "Rating de momentum > 85",
+          "value": 86,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-001",
+          "label": "RS25 > 0",
+          "value": 0.105,
+          "unit": "ratio",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-003",
+          "label": "ADR20 > 4 %",
+          "value": 7.0,
+          "unit": "%",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-004",
+          "label": "EXT50 < 5",
+          "value": 4.0,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "CON-001",
+          "label": "Base de 5 séances au moins",
+          "value": 18,
+          "unit": "séances",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-005",
+          "label": "Pas de divergence RSI",
+          "value": "aucune",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "HR-05",
+          "label": "Pas de résultats dans 3 séances",
+          "value": "non",
+          "verdict": "TRUE"
+        }
+      ]
+    },
+    {
+      "rank": 2,
+      "symbol": "SMCI",
+      "instrument_id": "tkr:SMCI:2018-01-31",
+      "scans": [
+        "52W High",
+        "6M"
+      ],
+      "ext50": 3.9,
+      "adr20": 6.3,
+      "rs25": 0.203,
+      "pivot": 539.4,
+      "base_sessions": 17,
+      "base_depth_adr": 2.7,
+      "earnings": {
+        "date": "2027-01-30",
+        "form": "8-K"
+      },
+      "checks": [
+        {
+          "id": "TEC-002",
+          "label": "Prix > MM20, MM50, MM200",
+          "value": "vrai",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-004",
+          "label": "RSI14 ≥ 50",
+          "value": 66.2,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-002",
+          "label": "Rating de momentum > 85",
+          "value": 87,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-001",
+          "label": "RS25 > 0",
+          "value": 0.203,
+          "unit": "ratio",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-003",
+          "label": "ADR20 > 4 %",
+          "value": 6.3,
+          "unit": "%",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-004",
+          "label": "EXT50 < 5",
+          "value": 3.9,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "CON-001",
+          "label": "Base de 5 séances au moins",
+          "value": 17,
+          "unit": "séances",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-005",
+          "label": "Pas de divergence RSI",
+          "value": "aucune",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "HR-05",
+          "label": "Pas de résultats dans 3 séances",
+          "value": "non",
+          "verdict": "TRUE"
+        }
+      ]
+    },
+    {
+      "rank": 3,
+      "symbol": "ANF",
+      "instrument_id": "tkr:ANF:2018-01-31",
+      "scans": [
+        "52W High"
+      ],
+      "ext50": 3.8,
+      "adr20": 7.5,
+      "rs25": 0.084,
+      "pivot": 42.42,
+      "base_sessions": 8,
+      "base_depth_adr": 2.7,
+      "earnings": {
+        "date": "2027-01-01",
+        "form": "8-K"
+      },
+      "checks": [
+        {
+          "id": "TEC-002",
+          "label": "Prix > MM20, MM50, MM200",
+          "value": "vrai",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-004",
+          "label": "RSI14 ≥ 50",
+          "value": 59.9,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-002",
+          "label": "Rating de momentum > 85",
+          "value": 93,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-001",
+          "label": "RS25 > 0",
+          "value": 0.084,
+          "unit": "ratio",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-003",
+          "label": "ADR20 > 4 %",
+          "value": 7.5,
+          "unit": "%",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-004",
+          "label": "EXT50 < 5",
+          "value": 3.8,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "CON-001",
+          "label": "Base de 5 séances au moins",
+          "value": 8,
+          "unit": "séances",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-005",
+          "label": "Pas de divergence RSI",
+          "value": "aucune",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "HR-05",
+          "label": "Pas de résultats dans 3 séances",
+          "value": "non",
+          "verdict": "TRUE"
+        }
+      ]
+    },
+    {
+      "rank": 4,
+      "symbol": "AXON",
+      "instrument_id": "tkr:AXON:2018-01-31",
+      "scans": [
+        "Gap"
+      ],
+      "ext50": 1.6,
+      "adr20": 4.1,
+      "rs25": 0.117,
+      "pivot": 123.65,
+      "base_sessions": 7,
+      "base_depth_adr": 2.0,
+      "earnings": {
+        "date": "2027-01-09",
+        "form": "8-K"
+      },
+      "checks": [
+        {
+          "id": "TEC-002",
+          "label": "Prix > MM20, MM50, MM200",
+          "value": "vrai",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-004",
+          "label": "RSI14 ≥ 50",
+          "value": 65.7,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-002",
+          "label": "Rating de momentum > 85",
+          "value": 90,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-001",
+          "label": "RS25 > 0",
+          "value": 0.117,
+          "unit": "ratio",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-003",
+          "label": "ADR20 > 4 %",
+          "value": 4.1,
+          "unit": "%",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-004",
+          "label": "EXT50 < 5",
+          "value": 1.6,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "CON-001",
+          "label": "Base de 5 séances au moins",
+          "value": 7,
+          "unit": "séances",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-005",
+          "label": "Pas de divergence RSI",
+          "value": "aucune",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "HR-05",
+          "label": "Pas de résultats dans 3 séances",
+          "value": "non",
+          "verdict": "TRUE"
+        }
+      ]
+    },
+    {
+      "rank": 5,
+      "symbol": "CELH",
+      "instrument_id": "tkr:CELH:2018-01-31",
+      "scans": [
+        "Power"
+      ],
+      "ext50": 1.8,
+      "adr20": 5.5,
+      "rs25": 0.203,
+      "pivot": 191.93,
+      "base_sessions": 6,
+      "base_depth_adr": 2.1,
+      "earnings": {
+        "date": "2027-01-24",
+        "form": "6-K"
+      },
+      "checks": [
+        {
+          "id": "TEC-002",
+          "label": "Prix > MM20, MM50, MM200",
+          "value": "vrai",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-004",
+          "label": "RSI14 ≥ 50",
+          "value": 58.1,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-002",
+          "label": "Rating de momentum > 85",
+          "value": 98,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-001",
+          "label": "RS25 > 0",
+          "value": 0.203,
+          "unit": "ratio",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-003",
+          "label": "ADR20 > 4 %",
+          "value": 5.5,
+          "unit": "%",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-004",
+          "label": "EXT50 < 5",
+          "value": 1.8,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "CON-001",
+          "label": "Base de 5 séances au moins",
+          "value": 6,
+          "unit": "séances",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-005",
+          "label": "Pas de divergence RSI",
+          "value": "aucune",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "HR-05",
+          "label": "Pas de résultats dans 3 séances",
+          "value": "non",
+          "verdict": "TRUE"
+        }
+      ]
+    },
+    {
+      "rank": 6,
+      "symbol": "VRT",
+      "instrument_id": "tkr:VRT:2018-01-31",
+      "scans": [
+        "3M"
+      ],
+      "ext50": 1.9,
+      "adr20": 5.9,
+      "rs25": 0.087,
+      "pivot": 312.49,
+      "base_sessions": 9,
+      "base_depth_adr": 3.4,
+      "earnings": {
+        "date": "2027-02-04",
+        "form": "8-K"
+      },
+      "checks": [
+        {
+          "id": "TEC-002",
+          "label": "Prix > MM20, MM50, MM200",
+          "value": "vrai",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-004",
+          "label": "RSI14 ≥ 50",
+          "value": 55.9,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-002",
+          "label": "Rating de momentum > 85",
+          "value": 89,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-001",
+          "label": "RS25 > 0",
+          "value": 0.087,
+          "unit": "ratio",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-003",
+          "label": "ADR20 > 4 %",
+          "value": 5.9,
+          "unit": "%",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-004",
+          "label": "EXT50 < 5",
+          "value": 1.9,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "CON-001",
+          "label": "Base de 5 séances au moins",
+          "value": 9,
+          "unit": "séances",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-005",
+          "label": "Pas de divergence RSI",
+          "value": "aucune",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "HR-05",
+          "label": "Pas de résultats dans 3 séances",
+          "value": "non",
+          "verdict": "TRUE"
+        }
+      ]
+    },
+    {
+      "rank": 7,
+      "symbol": "FIX",
+      "instrument_id": "tkr:FIX:2018-01-31",
+      "scans": [
+        "Power",
+        "1M"
+      ],
+      "ext50": 4.4,
+      "adr20": 5.2,
+      "rs25": 0.082,
+      "pivot": 533.29,
+      "base_sessions": 12,
+      "base_depth_adr": 3.1,
+      "earnings": {
+        "date": "2027-01-24",
+        "form": "8-K"
+      },
+      "checks": [
+        {
+          "id": "TEC-002",
+          "label": "Prix > MM20, MM50, MM200",
+          "value": "vrai",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-004",
+          "label": "RSI14 ≥ 50",
+          "value": 58.0,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-002",
+          "label": "Rating de momentum > 85",
+          "value": 95,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-001",
+          "label": "RS25 > 0",
+          "value": 0.082,
+          "unit": "ratio",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-003",
+          "label": "ADR20 > 4 %",
+          "value": 5.2,
+          "unit": "%",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-004",
+          "label": "EXT50 < 5",
+          "value": 4.4,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "CON-001",
+          "label": "Base de 5 séances au moins",
+          "value": 12,
+          "unit": "séances",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-005",
+          "label": "Pas de divergence RSI",
+          "value": "aucune",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "HR-05",
+          "label": "Pas de résultats dans 3 séances",
+          "value": "non",
+          "verdict": "TRUE"
+        }
+      ]
+    },
+    {
+      "rank": 8,
+      "symbol": "NVDA",
+      "instrument_id": "tkr:NVDA:2018-01-31",
+      "scans": [
+        "MOM 1-3-6",
+        "52W High"
+      ],
+      "ext50": 3.7,
+      "adr20": 5.1,
+      "rs25": 0.179,
+      "pivot": 77.38,
+      "base_sessions": 12,
+      "base_depth_adr": 2.3,
+      "earnings": {
+        "date": "2027-01-01",
+        "form": "8-K"
+      },
+      "checks": [
+        {
+          "id": "TEC-002",
+          "label": "Prix > MM20, MM50, MM200",
+          "value": "vrai",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-004",
+          "label": "RSI14 ≥ 50",
+          "value": 52.6,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-002",
+          "label": "Rating de momentum > 85",
+          "value": 94,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-001",
+          "label": "RS25 > 0",
+          "value": 0.179,
+          "unit": "ratio",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-003",
+          "label": "ADR20 > 4 %",
+          "value": 5.1,
+          "unit": "%",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-004",
+          "label": "EXT50 < 5",
+          "value": 3.7,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "CON-001",
+          "label": "Base de 5 séances au moins",
+          "value": 12,
+          "unit": "séances",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-005",
+          "label": "Pas de divergence RSI",
+          "value": "aucune",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "HR-05",
+          "label": "Pas de résultats dans 3 séances",
+          "value": "non",
+          "verdict": "TRUE"
+        }
+      ]
+    },
+    {
+      "rank": 9,
+      "symbol": "ELF",
+      "instrument_id": "tkr:ELF:2018-01-31",
+      "scans": [
+        "6M"
+      ],
+      "ext50": 3.5,
+      "adr20": 7.2,
+      "rs25": 0.123,
+      "pivot": 56.6,
+      "base_sessions": 12,
+      "base_depth_adr": 3.2,
+      "earnings": {
+        "date": "2027-01-06",
+        "form": "8-K"
+      },
+      "checks": [
+        {
+          "id": "TEC-002",
+          "label": "Prix > MM20, MM50, MM200",
+          "value": "vrai",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-004",
+          "label": "RSI14 ≥ 50",
+          "value": 58.2,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-002",
+          "label": "Rating de momentum > 85",
+          "value": 90,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-001",
+          "label": "RS25 > 0",
+          "value": 0.123,
+          "unit": "ratio",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-003",
+          "label": "ADR20 > 4 %",
+          "value": 7.2,
+          "unit": "%",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-004",
+          "label": "EXT50 < 5",
+          "value": 3.5,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "CON-001",
+          "label": "Base de 5 séances au moins",
+          "value": 12,
+          "unit": "séances",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-005",
+          "label": "Pas de divergence RSI",
+          "value": "aucune",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "HR-05",
+          "label": "Pas de résultats dans 3 séances",
+          "value": "non",
+          "verdict": "TRUE"
+        }
+      ]
+    },
+    {
+      "rank": 10,
+      "symbol": "CRWD",
+      "instrument_id": "tkr:CRWD:2018-01-31",
+      "scans": [
+        "Power"
+      ],
+      "ext50": 1.4,
+      "adr20": 4.3,
+      "rs25": 0.217,
+      "pivot": 385.48,
+      "base_sessions": 6,
+      "base_depth_adr": 1.6,
+      "earnings": {
+        "date": "2027-02-06",
+        "form": "8-K"
+      },
+      "checks": [
+        {
+          "id": "TEC-002",
+          "label": "Prix > MM20, MM50, MM200",
+          "value": "vrai",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-004",
+          "label": "RSI14 ≥ 50",
+          "value": 54.0,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-002",
+          "label": "Rating de momentum > 85",
+          "value": 92,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-001",
+          "label": "RS25 > 0",
+          "value": 0.217,
+          "unit": "ratio",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-003",
+          "label": "ADR20 > 4 %",
+          "value": 4.3,
+          "unit": "%",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-004",
+          "label": "EXT50 < 5",
+          "value": 1.4,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "CON-001",
+          "label": "Base de 5 séances au moins",
+          "value": 6,
+          "unit": "séances",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-005",
+          "label": "Pas de divergence RSI",
+          "value": "aucune",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "HR-05",
+          "label": "Pas de résultats dans 3 séances",
+          "value": "non",
+          "verdict": "TRUE"
+        }
+      ]
+    },
+    {
+      "rank": 11,
+      "symbol": "PLTR",
+      "instrument_id": "tkr:PLTR:2018-01-31",
+      "scans": [
+        "52W High"
+      ],
+      "ext50": 3.5,
+      "adr20": 6.7,
+      "rs25": 0.173,
+      "pivot": 114.67,
+      "base_sessions": 9,
+      "base_depth_adr": 1.5,
+      "earnings": {
+        "date": "2027-02-02",
+        "form": "8-K"
+      },
+      "checks": [
+        {
+          "id": "TEC-002",
+          "label": "Prix > MM20, MM50, MM200",
+          "value": "vrai",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-004",
+          "label": "RSI14 ≥ 50",
+          "value": 60.1,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-002",
+          "label": "Rating de momentum > 85",
+          "value": 90,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-001",
+          "label": "RS25 > 0",
+          "value": 0.173,
+          "unit": "ratio",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-003",
+          "label": "ADR20 > 4 %",
+          "value": 6.7,
+          "unit": "%",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-004",
+          "label": "EXT50 < 5",
+          "value": 3.5,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "CON-001",
+          "label": "Base de 5 séances au moins",
+          "value": 9,
+          "unit": "séances",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-005",
+          "label": "Pas de divergence RSI",
+          "value": "aucune",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "HR-05",
+          "label": "Pas de résultats dans 3 séances",
+          "value": "non",
+          "verdict": "TRUE"
+        }
+      ]
+    },
+    {
+      "rank": 12,
+      "symbol": "DECK",
+      "instrument_id": "tkr:DECK:2018-01-31",
+      "scans": [
+        "Power",
+        "6M"
+      ],
+      "ext50": 2.7,
+      "adr20": 4.7,
+      "rs25": 0.184,
+      "pivot": 234.81,
+      "base_sessions": 5,
+      "base_depth_adr": 1.9,
+      "earnings": {
+        "date": "2027-02-14",
+        "form": "8-K"
+      },
+      "checks": [
+        {
+          "id": "TEC-002",
+          "label": "Prix > MM20, MM50, MM200",
+          "value": "vrai",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-004",
+          "label": "RSI14 ≥ 50",
+          "value": 55.1,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-002",
+          "label": "Rating de momentum > 85",
+          "value": 98,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-001",
+          "label": "RS25 > 0",
+          "value": 0.184,
+          "unit": "ratio",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-003",
+          "label": "ADR20 > 4 %",
+          "value": 4.7,
+          "unit": "%",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "MOM-004",
+          "label": "EXT50 < 5",
+          "value": 2.7,
+          "verdict": "TRUE"
+        },
+        {
+          "id": "CON-001",
+          "label": "Base de 5 séances au moins",
+          "value": 5,
+          "unit": "séances",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "TEC-005",
+          "label": "Pas de divergence RSI",
+          "value": "aucune",
+          "verdict": "TRUE"
+        },
+        {
+          "id": "HR-05",
+          "label": "Pas de résultats dans 3 séances",
+          "value": "non",
+          "verdict": "TRUE"
+        }
+      ]
+    }
+  ]
+}

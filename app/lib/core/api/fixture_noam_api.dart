@@ -116,6 +116,19 @@ class FixtureNoamApi implements NoamApi {
   @override
   Future<void> cancelJob(String jobId) async => _jobs[jobId]?.cancel();
 
+  @override
+  Future<MarketSessions> listMarketSessions() async =>
+      MarketSessions.fromJson(await _get('market/sessions.json'));
+
+  @override
+  Future<MarketSession> getMarketSession(DateTime date) async => MarketSession.fromJson(
+    await _get('market/sessions/${date.toIso8601String().substring(0, 10)}.json'),
+  );
+
+  @override
+  Future<FunnelSensitivity> getFunnelSensitivity(String strategyId) async =>
+      FunnelSensitivity.fromJson(await _get('strategies/${_id(strategyId)}.sensitivity.json'));
+
   /// Ids become file names: refuse anything but a plain identifier, map `:` to `_`.
   String _id(String id) {
     if (!_validId.hasMatch(id)) throw NotFoundException('identifiant invalide : $id');

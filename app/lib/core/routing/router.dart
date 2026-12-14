@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/lab/presentation/charts_lab_page.dart';
+import '../../features/market/presentation/market_page.dart';
 import '../../features/runs/presentation/launch_page.dart';
 import '../../features/runs/presentation/run_detail_page.dart';
 import '../../features/runs/presentation/runs_page.dart';
@@ -36,12 +37,12 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
       ShellRoute(
         builder: (context, state, child) => AppShell(location: state.uri.path, child: child),
         routes: [
-          soon(
-            '/market',
-            'Marché et entonnoir',
-            'P1-16',
-            'Régime de marché (VIX, SPY, QQQ, IWM et leurs moyennes mobiles, multiplicateur SA) '
-                'et entonnoir d\'une séance : titres retenus à chaque étape, motifs d\'élimination.',
+          GoRoute(
+            path: '/market',
+            pageBuilder: (context, state) => page(
+              state,
+              MarketPage(date: DateTime.tryParse('${state.uri.queryParameters['date']}T00:00:00Z')),
+            ),
           ),
           GoRoute(
             path: '/strategies',

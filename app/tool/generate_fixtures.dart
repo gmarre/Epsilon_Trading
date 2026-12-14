@@ -167,6 +167,7 @@ void main() {
   }
   _write('runs.json', {'items': items});
   _writeStrategies();
+  _writeMarket();
   stdout.writeln('Fixtures written to $_root/');
 }
 
@@ -605,6 +606,260 @@ Map<String, Object?> _normalizeStrategy(Map<String, Object?> doc) {
   final entry = doc['entry'] as Map<String, Object?>?;
   if (entry != null && entry.containsKey('filters')) entry['filters'] = objects(entry['filters']);
   return doc;
+}
+
+// --- market and funnel of a session -----------------------------------------------------
+
+/// `GET /market/sessions` and `GET /market/sessions/{date}`: regime, funnel cascade
+/// and ACTIONNABLE list of five sessions; `GET /strategies/{id}/sensitivity`. All
+/// illustrative: counts and values drawn from seeded random numbers.
+void _writeMarket() {
+  final strategy = {
+    'id': _strategy['id'],
+    'name': _strategy['name'],
+    'version': _strategy['version'],
+  };
+  final dates = [for (var d = 7; d <= 11; d++) DateTime.utc(2026, 12, d)];
+  _write('market/sessions.json', {
+    'strategy': strategy,
+    'items': [for (final d in dates) _date(d)],
+  });
+  for (var i = 0; i < dates.length; i++) {
+    _write(
+      'market/sessions/${_date(dates[i])}.json',
+      _session(dates[i], strategy, Random(9000 + i)),
+    );
+  }
+  _write('strategies/${_strategy['id']}.sensitivity.json', {
+    'strategy_id': _strategy['id'],
+    'from': '2018-01-01',
+    'to': '2024-12-31',
+    'actionable_median': 5,
+    'items': [
+      {
+        'id': 'CON-001',
+        'label': 'Base',
+        'threshold': '≤ 15 %, 5 à 20 séances',
+        'sole_failure': 0.31,
+        'actionable_median_relaxed': 20,
+        'note': null,
+      },
+      {
+        'id': 'TEC-007',
+        'label': 'Participation',
+        'threshold': '≥ 1,2',
+        'sole_failure': 0.18,
+        'actionable_median_relaxed': 9,
+        'note': null,
+      },
+      {
+        'id': 'MOM-004',
+        'label': 'Extension EXT50',
+        'threshold': '< 5',
+        'sole_failure': 0.22,
+        'actionable_median_relaxed': 11,
+        'note': 'Règle de Noam : conservée',
+      },
+      {
+        'id': 'TEC-005',
+        'label': 'Divergence RSI',
+        'threshold': '3 pts, 10 séances',
+        'sole_failure': 0.07,
+        'actionable_median_relaxed': 6,
+        'note': 'Effet faible',
+      },
+      {
+        'id': 'MAR-002',
+        'label': 'Liquidité',
+        'threshold': '≥ 20 M\$',
+        'sole_failure': 0.12,
+        'actionable_median_relaxed': 8,
+        'note': 'Protège du slippage : conservée',
+      },
+    ],
+  });
+}
+
+// Illustrative tickers for the eliminated samples, none in [_symbols].
+const _eliminatedSymbols = [
+  'AAPL', 'MSFT', 'AMZN', 'META', 'GOOGL', 'NFLX', 'AMD', 'AVGO', 'ADBE', 'CRM', //
+  'SHOP', 'SNOW', 'NET', 'DDOG', 'ZS', 'MDB', 'TTD', 'UBER', 'ABNB', 'COIN',
+  'RBLX', 'SOFI', 'AFRM', 'U', 'PINS', 'ROKU', 'ETSY', 'LULU', 'CMG', 'DKNG',
+  'MRNA', 'ISRG', 'DXCM', 'PANW', 'FTNT', 'ANET', 'MPWR', 'ENTG', 'ON', 'WING',
+];
+
+const _scanLabels = ['MOM 1-3-6', '1M', '3M', '6M', 'RS New High', '52W High', 'Power', 'Gap'];
+const _criteria = [
+  ('tendance', 'TEC-002', 'Prix > MM', 'C > AVGC20 AND C > AVGC50 AND C > AVGC200'),
+  ('tendance', 'TEC-003', 'Alignement', 'AVGC20 > AVGC50 AND AVGC50 > AVGC200'),
+  ('momentum', 'MOM-002', 'Rating de momentum', 'MOM_RATING > 85'),
+  ('momentum', 'MOM-003', 'ADR', 'ADR20 > 4'),
+  ('momentum', 'MOM-004', 'Extension', 'EXT50 < 5'),
+  ('momentum', 'TEC-004', 'RSI', 'RSI14 >= 50'),
+  ('base', 'CON-001', 'Base', 'base_len(5, 20, 15, 20, 15) >= 5'),
+  ('base', 'TEC-007', 'Participation', 'base_updown(5, 20, 15, 20, 15) >= 1.2'),
+];
+
+Map<String, Object?> _session(DateTime day, Map<String, Object?> strategy, Random rnd) {
+  final vix = _round(13 + rnd.nextDouble() * 10, 1);
+  final above = 1 + rnd.nextInt(3);
+  final extension = _round(1.5 + rnd.nextDouble() * 4, 1);
+  final unfavorable = (vix > 20 ? 1 : 0) + (above < 2 ? 1 : 0) + (extension >= 5 ? 1 : 0);
+  final universe = 5080 + rnd.nextInt(60);
+  final scans = 180 + rnd.nextInt(60);
+  final trend = (scans * (0.78 + rnd.nextDouble() * 0.1)).round();
+  final momentum = (trend * (0.48 + rnd.nextDouble() * 0.1)).round();
+  final base = 9 + rnd.nextInt(8);
+  final actionable = 4 + rnd.nextInt(base - 4);
+  // Retained stocks come from [_symbols]; eliminated ones from a disjoint pool, so a
+  // stock never shows both as eliminated and as ACTIONNABLE at the same session.
+  final symbols = [..._symbols]..shuffle(rnd);
+  var next = 0;
+  String symbol() => symbols[next++];
+  final others = [..._eliminatedSymbols]..shuffle(rnd);
+  var nextOther = 0;
+  String other() => others[nextOther++];
+
+  List<Map<String, Object?>> eliminated(String stage, int n) => [
+    for (var k = 0; k < n; k++)
+      () {
+        final options = _criteria.where((c) => c.$1 == stage).toList();
+        final failed = options[rnd.nextInt(options.length)];
+        return {
+          'symbol': other(),
+          'failed': [
+            {
+              'id': failed.$2,
+              'label': failed.$3,
+              'when': failed.$4,
+              'verdict': rnd.nextInt(9) == 0 ? 'UNKNOWN' : 'FALSE',
+            },
+          ],
+        };
+      }(),
+  ];
+
+  final rows = <Map<String, Object?>>[];
+  for (var r = 0; r < actionable; r++) {
+    final s = symbol();
+    final ext = _round(1.2 + rnd.nextDouble() * 3.6, 1);
+    final adr = _round(4.1 + rnd.nextDouble() * 4, 1);
+    final rs = _round(0.02 + rnd.nextDouble() * 0.2, 3);
+    final rsi = _round(52 + rnd.nextDouble() * 20, 1);
+    final rating = 86 + rnd.nextInt(13);
+    final baseSessions = 5 + rnd.nextInt(14);
+    final earnings = rnd.nextInt(5) == 0 ? null : day.add(Duration(days: 20 + rnd.nextInt(60)));
+    rows.add({
+      'rank': r + 1,
+      'symbol': s,
+      'instrument_id': 'tkr:$s:2018-01-31',
+      'scans': <String>{
+        for (var k = 0; k < 1 + rnd.nextInt(3); k++) _scanLabels[rnd.nextInt(_scanLabels.length)],
+      }.toList(),
+      'ext50': ext,
+      'adr20': adr,
+      'rs25': rs,
+      'pivot': _round2(20 + rnd.nextDouble() * 600),
+      'base_sessions': baseSessions,
+      'base_depth_adr': _round(1.5 + rnd.nextDouble() * 2, 1),
+      'earnings': earnings == null
+          ? null
+          : {'date': _date(earnings), 'form': rnd.nextInt(6) == 0 ? '6-K' : '8-K'},
+      'checks': [
+        {'id': 'TEC-002', 'label': 'Prix > MM20, MM50, MM200', 'value': 'vrai', 'verdict': 'TRUE'},
+        {'id': 'TEC-004', 'label': 'RSI14 ≥ 50', 'value': rsi, 'verdict': 'TRUE'},
+        {'id': 'MOM-002', 'label': 'Rating de momentum > 85', 'value': rating, 'verdict': 'TRUE'},
+        {'id': 'MOM-001', 'label': 'RS25 > 0', 'value': rs, 'unit': 'ratio', 'verdict': 'TRUE'},
+        {'id': 'MOM-003', 'label': 'ADR20 > 4 %', 'value': adr, 'unit': '%', 'verdict': 'TRUE'},
+        {'id': 'MOM-004', 'label': 'EXT50 < 5', 'value': ext, 'verdict': 'TRUE'},
+        {
+          'id': 'CON-001',
+          'label': 'Base de 5 séances au moins',
+          'value': baseSessions,
+          'unit': 'séances',
+          'verdict': 'TRUE',
+        },
+        {'id': 'TEC-005', 'label': 'Pas de divergence RSI', 'value': 'aucune', 'verdict': 'TRUE'},
+        {
+          'id': 'HR-05',
+          'label': 'Pas de résultats dans 3 séances',
+          'value': earnings == null ? 'date inconnue' : 'non',
+          'verdict': earnings == null ? 'UNKNOWN' : 'TRUE',
+        },
+      ],
+    });
+  }
+  // The macro event of the next week (illustrative date).
+  final cpi = DateTime.utc(2026, 12, 16);
+  return {
+    'date': _date(day),
+    'strategy': strategy,
+    'regime': {
+      'size_multiplier': const [1.0, 0.5, 0.25, 0.0][unfavorable],
+      'unfavorable': unfavorable,
+      'conditions': 3,
+      'vix': vix,
+      'vix_max': 20,
+      'indices_above': above,
+      'indices': ['SPY', 'QQQ', 'IWM'],
+      'extension_atr': extension,
+      'extension_max': 5,
+      'next_macro': {
+        'event': 'CPI',
+        'date': _date(cpi),
+        'blocked_session': _date(cpi.subtract(const Duration(days: 1))),
+        'rule': 'HR-03',
+      },
+    },
+    'steps': [
+      {
+        'key': 'universe',
+        'label': 'Univers',
+        'count': universe,
+        'note': 'NYSE et Nasdaq, actions et ADR',
+        'eliminated': <Object?>[],
+      },
+      {
+        'key': 'scans',
+        'label': 'Au moins un scan',
+        'count': scans,
+        'note': 'dont ${20 + rnd.nextInt(25)} maintenus par hystérésis',
+        'eliminated': <Object?>[],
+      },
+      {
+        'key': 'tendance',
+        'label': 'Tendance',
+        'count': trend,
+        'note': 'élimine surtout : TEC-002',
+        'eliminated': eliminated('tendance', min(12, scans - trend)),
+      },
+      {
+        'key': 'momentum',
+        'label': 'Momentum',
+        'count': momentum,
+        'note': 'élimine surtout : MOM-004',
+        'eliminated': eliminated('momentum', min(12, trend - momentum)),
+      },
+      {
+        'key': 'base',
+        'label': 'Base',
+        'count': base,
+        'note': 'élimine surtout : CON-001',
+        'eliminated': eliminated('base', min(12, momentum - base)),
+      },
+      {
+        'key': 'actionable',
+        'label': 'ACTIONNABLE',
+        'count': actionable,
+        'note': 'classés par MOM_RATING, 300 au plus',
+        'eliminated': <Object?>[],
+      },
+    ],
+    'scan_contributions': [
+      for (final label in _scanLabels) {'label': label, 'count': 15 + rnd.nextInt(110)},
+    ],
+    'actionable': rows,
+  };
 }
 
 /// Indented JSON, except long lists of objects: one compact object per line.

@@ -10,6 +10,8 @@ import '../../../core/charts/equity_chart.dart';
 import '../../../core/format/fr_format.dart';
 import '../../../core/theme/noam_colors.dart';
 import '../../../core/widgets/data_grid.dart';
+import '../../../core/widgets/kpi.dart';
+import '../../../core/widgets/meter_bar.dart';
 import '../../../core/widgets/noam_chip.dart';
 import '../../../core/widgets/page_frame.dart';
 import '../../../core/widgets/panel.dart';
@@ -229,65 +231,12 @@ class KpiGrid extends StatelessWidget {
       ),
       ('Exposition', Fr.percent(m.exposure, decimals: 0), 'du capital, en moyenne', null),
     ];
-    return Semantics(
-      container: true,
+    return KpiWrap(
       label: 'Indicateurs clés',
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          const gap = 12.0;
-          final cols = math.max(1, ((constraints.maxWidth + gap) / (200 + gap)).floor());
-          final width = (constraints.maxWidth - gap * (cols - 1)) / cols;
-          return Wrap(
-            spacing: gap,
-            runSpacing: gap,
-            children: [
-              for (final (label, value, sub, color) in kpis)
-                SizedBox(
-                  width: width,
-                  child: _KpiTile(label: label, value: value, sub: sub, color: color),
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _KpiTile extends StatelessWidget {
-  const _KpiTile({required this.label, required this.value, required this.sub, this.color});
-
-  final String label;
-  final String value;
-  final String sub;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.noam;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: c.panel,
-        border: Border.all(color: c.line),
-        borderRadius: NoamTokens.borderRadius,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 6,
-        children: [
-          Text(label, style: TextStyle(fontSize: 12, color: c.muted)),
-          Text(
-            value,
-            style: context.mono.copyWith(
-              fontSize: 20,
-              fontWeight: FontWeight.w600,
-              color: color ?? c.text,
-            ),
-          ),
-          Text(sub, style: TextStyle(fontSize: 12, color: c.muted)),
-        ],
-      ),
+      children: [
+        for (final (label, value, sub, color) in kpis)
+          KpiTile(label: label, value: value, sub: sub, color: color),
+      ],
     );
   }
 }
@@ -354,7 +303,7 @@ class _FunnelPanel extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    _Bar(fraction: math.log(step.avgPerSession + 1) / top, color: c.accent),
+                    MeterBar(fraction: math.log(step.avgPerSession + 1) / top, color: c.accent),
                   ],
                 ),
               if (f.mostEliminating.isNotEmpty)
@@ -365,30 +314,6 @@ class _FunnelPanel extends ConsumerWidget {
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-class _Bar extends StatelessWidget {
-  const _Bar({required this.fraction, required this.color, this.height = 8});
-
-  final double fraction;
-  final Color color;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(4);
-    return Container(
-      height: height,
-      decoration: BoxDecoration(color: context.noam.chip, borderRadius: radius),
-      alignment: Alignment.centerLeft,
-      child: FractionallySizedBox(
-        widthFactor: fraction.clamp(0.0, 1.0),
-        child: Container(
-          decoration: BoxDecoration(color: color, borderRadius: radius),
-        ),
       ),
     );
   }
@@ -467,7 +392,7 @@ class _RegimePanel extends StatelessWidget {
                   ),
                 ),
                 Expanded(
-                  child: _Bar(
+                  child: MeterBar(
                     fraction: maxAbs == 0 ? 0 : (r.expectancyR ?? 0).abs() / maxAbs,
                     color: c.signed(r.expectancyR),
                     height: 14,

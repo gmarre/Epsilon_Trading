@@ -49,6 +49,16 @@ abstract interface class NoamApi {
 
   /// `DELETE /jobs/{id}` (cancel; endpoint to add in P1-14).
   Future<void> cancelJob(String jobId);
+
+  /// `GET /market/sessions`: sessions whose funnel can be shown (endpoint proposed
+  /// for P1-14, built on `GET /market/regime` and `GET /universe/{date}`).
+  Future<MarketSessions> listMarketSessions();
+
+  /// `GET /market/sessions/{date}`: regime, funnel cascade and ACTIONNABLE list.
+  Future<MarketSession> getMarketSession(DateTime date);
+
+  /// `GET /strategies/{id}/sensitivity`: how strict each criterion is (counts only).
+  Future<FunnelSensitivity> getFunnelSensitivity(String strategyId);
 }
 
 class NoamApiException implements Exception {

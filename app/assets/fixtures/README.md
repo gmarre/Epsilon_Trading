@@ -40,6 +40,9 @@ uv run noam strategy schema -o ../app/assets/fixtures/api/strategy_schema.json
 | `GET /strategies` | `api/strategies.json` |
 | `GET /strategies/{id}` | `api/strategies/{id}.json` |
 | `GET /strategies/schema` (à ajouter en P1-14) | `api/strategy_schema.json` |
+| `GET /market/sessions` (proposé pour P1-14) | `api/market/sessions.json` |
+| `GET /market/sessions/{date}` (proposé) | `api/market/sessions/{date}.json` |
+| `GET /strategies/{id}/sensitivity` (proposé) | `api/strategies/{id}.sensitivity.json` |
 
 ## Contrat provisoire
 
@@ -82,3 +85,26 @@ en USD (`float`) ; listes enveloppées (`{"items": [...]}`, `{"points": [...]}`)
 `GET /strategies/{id}` ajoute `yaml` (le fichier tel qu'écrit, commentaires compris) et
 `document` (le même en JSON, formes abrégées développées : un critère, un filtre ou un bonus
 écrit comme une simple chaîne devient `{"when": "..."}`, comme le fait le chargeur).
+
+**Séances de marché** (`GET /market/sessions`) : `strategy` (`id`, `name`, `version`) et
+`items[]`, les dates de séance calculées (passe A). `GET /market/sessions/{date}` donne :
+
+- `regime` : le bloc SA de D−1 (`size_multiplier`, `unfavorable` sur `conditions`, `vix` et
+  `vix_max`, `indices_above` sur `indices`, `extension_atr` et `extension_max`) et
+  `next_macro` (`event`, `date`, `blocked_session`, `rule`), chaque valeur pouvant être `null`
+  si inconnue ;
+- `steps[]` : `key`, `label`, `count`, `note`, et `eliminated[]`, un échantillon de titres
+  éliminés à cette étape avec leurs critères en échec (`id`, `label`, `when`, `verdict` EXE-007) ;
+- `scan_contributions[]` : `label`, `count` ;
+- `actionable[]` : `rank`, `symbol`, `instrument_id`, `scans`, `ext50` (ATR), `adr20` (%),
+  `rs25` (ratio), `pivot`, `base_sessions`, `base_depth_adr`, `earnings` (`date`, `form`, ou
+  `null` si inconnue) et `checks[]` (`id`, `label`, `value`, `unit` facultatif : `ratio`, `%`,
+  `séances`, et `verdict`).
+
+Un titre n'apparaît jamais à la fois parmi les éliminés et dans `actionable` d'une même séance.
+Les valeurs (multiplicateur SA, comptes, titres) sont d'illustration.
+
+**Sensibilité** (`GET /strategies/{id}/sensitivity`) : `from`, `to`, `actionable_median`, et
+`items[]` (`id`, `label`, `threshold`, `sole_failure` : part des titres arrêtés par ce seul
+critère, `actionable_median_relaxed`, `note` ou `null`). Des comptes de titres uniquement,
+aucune performance.

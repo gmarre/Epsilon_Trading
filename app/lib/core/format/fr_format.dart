@@ -59,6 +59,38 @@ abstract final class Fr {
   static String date(DateTime d) =>
       '${_two(d.day)}/${_two(d.month)}/${d.year.toString().padLeft(4, '0')}';
 
+  static const _weekdays = [
+    'lundi',
+    'mardi',
+    'mercredi',
+    'jeudi',
+    'vendredi',
+    'samedi',
+    'dimanche',
+  ];
+  static const _months = [
+    'janvier',
+    'février',
+    'mars',
+    'avril',
+    'mai',
+    'juin',
+    'juillet',
+    'août',
+    'septembre',
+    'octobre',
+    'novembre',
+    'décembre',
+  ];
+
+  /// A session in words: `vendredi 11 décembre 2026`.
+  static String longDate(DateTime d) =>
+      '${_weekdays[d.weekday - 1]} ${d.day} ${_months[d.month - 1]} ${d.year}';
+
+  /// A near date with its weekday: `mer. 16/12`.
+  static String shortDay(DateTime d) =>
+      '${_weekdays[d.weekday - 1].substring(0, 3)}. ${_two(d.day)}/${_two(d.month)}';
+
   /// A month: `05/2024`.
   static String month(DateTime d) => '${_two(d.month)}/${d.year}';
 

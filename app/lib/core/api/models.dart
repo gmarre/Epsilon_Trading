@@ -44,6 +44,15 @@ class StrategyRef {
     required this.familyHash,
   });
 
+  /// Id, name and version only (screens that do not need the hashes).
+  factory StrategyRef.partial(Json j) => StrategyRef(
+    id: j['id'] as String,
+    name: j['name'] as String,
+    version: j['version'] as String,
+    hash: '',
+    familyHash: '',
+  );
+
   factory StrategyRef.fromJson(Json j) => StrategyRef(
     id: j['id'] as String,
     name: j['name'] as String,
@@ -696,6 +705,315 @@ class JobProgress {
 
   bool get finished =>
       status == RunStatus.succeeded || status == RunStatus.failed || status == RunStatus.cancelled;
+}
+
+/// Result of a rule (EXE-007): UNKNOWN on a mandatory filter blocks.
+enum Verdict {
+  isTrue('TRUE', 'VRAI'),
+  isFalse('FALSE', 'FAUX'),
+  unknown('UNKNOWN', 'INCONNU'),
+  notApplicable('NOT_APPLICABLE', 'NON APPLICABLE');
+
+  const Verdict(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static Verdict parse(Object? v) => values.firstWhere((x) => x.wire == v);
+}
+
+/// A rule evaluated for a stock at a session, with its value.
+class RuleCheck {
+  const RuleCheck({
+    required this.id,
+    required this.label,
+    required this.verdict,
+    this.value,
+    this.unit,
+    this.when,
+  });
+
+  factory RuleCheck.fromJson(Json j) => RuleCheck(
+    id: j['id'] as String,
+    label: j['label'] as String,
+    verdict: Verdict.parse(j['verdict']),
+    value: j['value'],
+    unit: j['unit'] as String?,
+    when: j['when'] as String?,
+  );
+
+  final String id;
+  final String label;
+  final Verdict verdict;
+
+  /// Number or text; [unit] says how to read a number (`%`, `ratio`, `séances`).
+  final Object? value;
+  final String? unit;
+
+  /// The expression of the strategy, when given.
+  final String? when;
+}
+
+/// Sessions with a funnel to show (`GET /market/sessions`).
+class MarketSessions {
+  const MarketSessions({required this.strategy, required this.dates});
+
+  factory MarketSessions.fromJson(Json j) => MarketSessions(
+    strategy: StrategyRef.partial(j['strategy'] as Json),
+    dates: [for (final d in j['items'] as List<Object?>) _date(d)],
+  );
+
+  final StrategyRef strategy;
+  final List<DateTime> dates;
+}
+
+class RegimeSnapshot {
+  const RegimeSnapshot({
+    required this.sizeMultiplier,
+    required this.unfavorable,
+    required this.conditions,
+    required this.vix,
+    required this.vixMax,
+    required this.indicesAbove,
+    required this.indices,
+    required this.extensionAtr,
+    required this.extensionMax,
+    this.nextMacro,
+  });
+
+  factory RegimeSnapshot.fromJson(Json j) => RegimeSnapshot(
+    sizeMultiplier: _double(j['size_multiplier']),
+    unfavorable: j['unfavorable'] as int,
+    conditions: j['conditions'] as int,
+    vix: _doubleOrNull(j['vix']),
+    vixMax: _double(j['vix_max']),
+    indicesAbove: j['indices_above'] as int,
+    indices: [for (final i in j['indices'] as List<Object?>) i as String],
+    extensionAtr: _doubleOrNull(j['extension_atr']),
+    extensionMax: _double(j['extension_max']),
+    nextMacro: j['next_macro'] == null ? null : MacroEvent.fromJson(j['next_macro'] as Json),
+  );
+
+  /// SA multiplier of the session's sizes.
+  final double sizeMultiplier;
+  final int unfavorable;
+  final int conditions;
+
+  /// Null when unknown (blocks entries, D-1 regime).
+  final double? vix;
+  final double vixMax;
+  final int indicesAbove;
+  final List<String> indices;
+  final double? extensionAtr;
+  final double extensionMax;
+  final MacroEvent? nextMacro;
+}
+
+class MacroEvent {
+  const MacroEvent({required this.event, required this.date, this.blockedSession, this.rule});
+
+  factory MacroEvent.fromJson(Json j) => MacroEvent(
+    event: j['event'] as String,
+    date: _date(j['date']),
+    blockedSession: j['blocked_session'] == null ? null : _date(j['blocked_session']),
+    rule: j['rule'] as String?,
+  );
+
+  final String event;
+  final DateTime date;
+  final DateTime? blockedSession;
+  final String? rule;
+}
+
+/// A stock removed by a step of the funnel, with the criteria it failed.
+class Elimination {
+  const Elimination({required this.symbol, required this.failed});
+
+  factory Elimination.fromJson(Json j) => Elimination(
+    symbol: j['symbol'] as String,
+    failed: [for (final f in j['failed'] as List<Object?>) RuleCheck.fromJson(f as Json)],
+  );
+
+  final String symbol;
+  final List<RuleCheck> failed;
+}
+
+class FunnelStage {
+  const FunnelStage({
+    required this.key,
+    required this.label,
+    required this.count,
+    required this.note,
+    required this.eliminated,
+  });
+
+  factory FunnelStage.fromJson(Json j) => FunnelStage(
+    key: j['key'] as String,
+    label: j['label'] as String,
+    count: j['count'] as int,
+    note: j['note'] as String,
+    eliminated: [
+      for (final e in (j['eliminated'] as List<Object?>?) ?? const [])
+        Elimination.fromJson(e as Json),
+    ],
+  );
+
+  final String key;
+  final String label;
+  final int count;
+  final String note;
+
+  /// A sample of the stocks this step removed (not all of them).
+  final List<Elimination> eliminated;
+}
+
+class ActionableStock {
+  const ActionableStock({
+    required this.rank,
+    required this.symbol,
+    required this.instrumentId,
+    required this.scans,
+    required this.ext50,
+    required this.adr20,
+    required this.rs25,
+    required this.pivot,
+    required this.baseSessions,
+    required this.baseDepthAdr,
+    required this.checks,
+    this.earningsDate,
+    this.earningsForm,
+  });
+
+  factory ActionableStock.fromJson(Json j) {
+    final earnings = j['earnings'] as Json?;
+    return ActionableStock(
+      rank: j['rank'] as int,
+      symbol: j['symbol'] as String,
+      instrumentId: j['instrument_id'] as String,
+      scans: [for (final s in j['scans'] as List<Object?>) s as String],
+      ext50: _double(j['ext50']),
+      adr20: _double(j['adr20']),
+      rs25: _double(j['rs25']),
+      pivot: _double(j['pivot']),
+      baseSessions: j['base_sessions'] as int,
+      baseDepthAdr: _double(j['base_depth_adr']),
+      earningsDate: earnings == null ? null : _date(earnings['date']),
+      earningsForm: earnings?['form'] as String?,
+      checks: [for (final c in j['checks'] as List<Object?>) RuleCheck.fromJson(c as Json)],
+    );
+  }
+
+  final int rank;
+  final String symbol;
+  final String instrumentId;
+  final List<String> scans;
+
+  /// Extension above the SMA50, in ATR.
+  final double ext50;
+
+  /// Average daily range over 20 sessions, in percent.
+  final double adr20;
+
+  /// Relative strength over 25 sessions, as a ratio.
+  final double rs25;
+  final double pivot;
+  final int baseSessions;
+
+  /// Depth of the base in ADR20.
+  final double baseDepthAdr;
+  final DateTime? earningsDate;
+
+  /// EDGAR form of the earnings date (8-K, 6-K).
+  final String? earningsForm;
+
+  /// Why it is retained (EXE-007).
+  final List<RuleCheck> checks;
+}
+
+/// The funnel of a strategy at a session (`GET /market/sessions/{date}`).
+class MarketSession {
+  const MarketSession({
+    required this.date,
+    required this.strategy,
+    required this.regime,
+    required this.stages,
+    required this.scanContributions,
+    required this.actionable,
+  });
+
+  factory MarketSession.fromJson(Json j) => MarketSession(
+    date: _date(j['date']),
+    strategy: StrategyRef.partial(j['strategy'] as Json),
+    regime: RegimeSnapshot.fromJson(j['regime'] as Json),
+    stages: [for (final s in j['steps'] as List<Object?>) FunnelStage.fromJson(s as Json)],
+    scanContributions: [
+      for (final s in j['scan_contributions'] as List<Object?>)
+        ((s as Json)['label'] as String, s['count'] as int),
+    ],
+    actionable: [
+      for (final a in j['actionable'] as List<Object?>) ActionableStock.fromJson(a as Json),
+    ],
+  );
+
+  final DateTime date;
+  final StrategyRef strategy;
+  final RegimeSnapshot regime;
+  final List<FunnelStage> stages;
+  final List<(String, int)> scanContributions;
+  final List<ActionableStock> actionable;
+}
+
+/// How strict each criterion is over a period, in counts only
+/// (`GET /strategies/{id}/sensitivity`).
+class CriterionSensitivity {
+  const CriterionSensitivity({
+    required this.id,
+    required this.label,
+    required this.threshold,
+    required this.soleFailure,
+    required this.actionableMedianRelaxed,
+    this.note,
+  });
+
+  factory CriterionSensitivity.fromJson(Json j) => CriterionSensitivity(
+    id: j['id'] as String,
+    label: j['label'] as String,
+    threshold: j['threshold'] as String,
+    soleFailure: _double(j['sole_failure']),
+    actionableMedianRelaxed: j['actionable_median_relaxed'] as int,
+    note: j['note'] as String?,
+  );
+
+  final String id;
+  final String label;
+  final String threshold;
+
+  /// Share of near misses where this criterion is the only one failed.
+  final double soleFailure;
+
+  /// Median ACTIONNABLE count per session if this criterion were dropped.
+  final int actionableMedianRelaxed;
+  final String? note;
+}
+
+class FunnelSensitivity {
+  const FunnelSensitivity({
+    required this.from,
+    required this.to,
+    required this.actionableMedian,
+    required this.items,
+  });
+
+  factory FunnelSensitivity.fromJson(Json j) => FunnelSensitivity(
+    from: _date(j['from']),
+    to: _date(j['to']),
+    actionableMedian: j['actionable_median'] as int,
+    items: [for (final i in j['items'] as List<Object?>) CriterionSensitivity.fromJson(i as Json)],
+  );
+
+  final DateTime from;
+  final DateTime to;
+  final int actionableMedian;
+  final List<CriterionSensitivity> items;
 }
 
 double _double(Object? v) => (v as num).toDouble();
