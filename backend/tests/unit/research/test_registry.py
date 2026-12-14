@@ -52,7 +52,10 @@ def test_a_run_gets_a_folder_with_its_manifest_and_strategy(
     manifest = json.loads((run.folder / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["strategy"]["content_hash"] == p.loaded.content_hash
     assert manifest["parameters"]["capital"] == 10_000.0
-    assert (run.folder / "strategy.yaml").read_bytes() == (folder / "strategy.yaml").read_bytes()
+    copy = run.folder / "_strategy" / "strategy.yaml"
+    assert copy.read_bytes() == (folder / "strategy.yaml").read_bytes()
+    again = registry.reload(run)  # the worker reloads the copy
+    assert again.loaded.content_hash == run.content_hash and again.use.touched == ("train",)
 
 
 def test_validation_is_refused_without_the_flag_and_journaled_with_it(

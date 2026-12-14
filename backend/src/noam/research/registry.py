@@ -45,7 +45,8 @@ EngineMode = Literal["fast", "reference"]
 FINISHED: frozenset[str] = frozenset({"succeeded", "partial", "failed", "cancelled"})
 
 MANIFEST = "manifest.json"
-STRATEGY_COPY = "strategy.yaml"
+# the strategy as run; a folder starting with `_` is exempt from the "meta.id = folder" check
+STRATEGY_COPY = Path("_strategy") / "strategy.yaml"
 
 metadata = sa.MetaData()
 
@@ -82,8 +83,15 @@ runs_table = sa.Table(
 )
 
 
+RefusalKind = Literal["invalid", "locked", "trials", "changed"]
+
+
 class RunRefused(ValueError):
     """The run cannot be created: invalid strategy, locked period, trial budget spent."""
+
+    def __init__(self, message: str, kind: RefusalKind = "invalid") -> None:
+        super().__init__(message)
+        self.kind: RefusalKind = kind
 
 
 # --- family (D62) -----------------------------------------------------------------------
@@ -306,7 +314,9 @@ class Registry:
                 request.end,
                 unlock_validation=request.unlock_validation,
             )
-        except (LockedPeriodError, ValueError) as exc:
+        except LockedPeriodError as exc:
+            raise RunRefused(str(exc), "locked") from exc
+        except ValueError as exc:
             raise RunRefused(str(exc)) from exc
         try:
             plan = compile_plan(strategy)
@@ -320,7 +330,8 @@ class Registry:
         if would_count and used >= strategy.research.max_trials:
             raise RunRefused(
                 f"plafond d'essais atteint pour cette famille : {used} sur "
-                f"{strategy.research.max_trials} (D62)"
+                f"{strategy.research.max_trials} (D62)",
+                "trials",
             )
         if use.counts_as_trial and not produces_results:
             warnings.append(
@@ -369,7 +380,7 @@ class Registry:
             conn.execute(
                 runs_table.update().where(runs_table.c.id == run_id).values(folder=str(folder))
             )
-        folder.mkdir(parents=True, exist_ok=True)
+        (folder / STRATEGY_COPY).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(p.loaded.path, folder / STRATEGY_COPY)
         manifest = {
             "id": run_id,
@@ -379,6 +390,7 @@ class Registry:
                 "content_hash": p.loaded.content_hash,
                 "family_hash": p.family,
                 "path": str(p.loaded.path),
+                "copy": STRATEGY_COPY.as_posix(),
             },
             "period": {"from": p.request.start.isoformat(), "to": p.request.end.isoformat()},
             "periods_touched": list(p.use.touched),
@@ -406,6 +418,43 @@ class Registry:
         record = self.get(run_id)
         assert record is not None
         return record
+
+    def reload(self, record: RunRecord) -> PreparedRun:
+        """The run as registered, for the worker: the strategy copy of the run folder,
+        checked again (hard rules of today, same content, same D62 periods). The unlock
+        was journaled when the run was created and is not journaled again."""
+        loaded = load_strategy((record.folder / STRATEGY_COPY).parent)
+        if not loaded.ok or loaded.strategy is None:
+            errors = "; ".join(str(i) for i in loaded.issues if i.level == "error")
+            raise RunRefused(f"stratégie invalide : {errors or 'illisible'}")
+        if loaded.content_hash != record.content_hash:
+            raise RunRefused("la copie de la stratégie du run a changé", "changed")
+        strategy = loaded.strategy
+        try:
+            use = check_run_period(
+                strategy.research.periods,
+                record.start,
+                record.end,
+                unlock_validation=record.validation_unlocked,
+            )
+        except LockedPeriodError as exc:
+            raise RunRefused(str(exc), "locked") from exc
+        try:
+            plan = compile_plan(strategy)
+        except FunnelError as exc:
+            raise RunRefused(str(exc)) from exc
+        request = RunRequest(
+            strategy_folder=loaded.path.parent,
+            start=record.start,
+            end=record.end,
+            capital=record.capital,
+            cost_multiplier=record.cost_multiplier,
+            engine_mode=record.engine_mode,
+            unlock_validation=record.validation_unlocked,
+            seed=record.seed,
+        )
+        trials = self.trials_used(record.family_hash)
+        return PreparedRun(request, loaded, strategy, plan, use, record.family_hash, False, trials)
 
     def update(self, run_id: int, **values: Any) -> None:
         """Status, progress or error of a run (used by the worker)."""
