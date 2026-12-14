@@ -3,6 +3,7 @@
 meta:
   schema_version: 1
   id: qqq_bear_short
+  family: qqq_bear_short                  # D72
   name: "QQQ — short en régime baissier"
   version: 0.1.0
   status: draft

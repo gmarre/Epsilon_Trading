@@ -37,6 +37,7 @@ Les valeurs des exemples ci-dessous sont illustratives. Celles de la stratégie 
 meta:
   schema_version: 1
   id: noam_breakout_long          # = nom du dossier, snake_case, stable
+  family: noam_breakout_long      # famille du compteur d'essais (D72), obligatoire : voir ci-dessous
   name: "NOAM — Breakout momentum long"
   version: 1.0.0                  # semver ; toute modif de règle ou de seuil change la version
   status: draft                   # draft | backtested | validated | paper | live | archived
@@ -48,6 +49,8 @@ meta:
   sources: [ "docs/NOAM_RULES.md" ]
   notes: ""                       # facultatif : remarques libres (instrument réel, limites connues…)
 ```
+
+**Famille (D72).** `meta.family` est déclarée, jamais déduite d'un diff. Toutes les variantes d'une même hypothèse la partagent (les variantes V0 à V3 ont `family: noam_breakout_long`) et toute modification à l'intérieur d'une famille compte comme un essai : nombre, booléen, date, chaîne, liste de scans, type de déclencheur, structure. Changer de famille exige un nouvel identifiant et un README avec l'hypothèse : l'API refuse de changer `meta.family` ou `meta.id` sur place (`PUT /strategies/{id}`) et passe par `POST /strategies`, que l'écran Stratégie propose après un avertissement.
 
 ### 1. `universe`
 
@@ -246,7 +249,7 @@ research:
   initial_capital_usd: 10000
 ```
 
-Périodes (D62, remplace D23) : les trois périodes ne se chevauchent pas. On explore sur l'**entraînement** ; un run qui touche le **test** compte comme un essai de la famille (plafond `max_trials`) ; un run qui touche la **validation** est refusé sans `--unlock-validation`, et chaque déverrouillage est journalisé. Premier verdict d'une stratégie : entraînement, puis test.
+Périodes (D62, remplace D23) : les trois périodes ne se chevauchent pas. On explore sur l'**entraînement** ; un run qui touche le **test** et produit des résultats chiffrés compte comme un essai de la famille `meta.family` (plafond `max_trials`) ; un run qui touche la **validation** est refusé sans `--unlock-validation`, et chaque déverrouillage est journalisé. Premier verdict d'une stratégie : entraînement, puis test.
 
 ## 3. Mono-ticker, multi-ticker, long et short
 

@@ -56,6 +56,9 @@ class Timeframes(Model):
 class Meta(Model):
     schema_version: Literal[1]
     id: Identifier
+    # D72: declared family of the trial counter (D62); every run of a variant of the family
+    # on the test period counts, whatever changed. A new family needs a new id and a README.
+    family: Identifier
     name: str = Field(min_length=1)
     version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
     status: Literal["draft", "backtested", "validated", "paper", "live", "archived"]

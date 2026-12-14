@@ -5,6 +5,7 @@
 meta:
   schema_version: 1
   id: my_strategy                    # = nom du dossier
+  family: my_strategy                # famille du compteur d'essais (D72) : variantes comprises
   name: "Nom lisible"
   version: 0.1.0
   status: draft                      # draft | backtested | validated | paper | live | archived
