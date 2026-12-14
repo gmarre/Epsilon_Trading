@@ -96,6 +96,30 @@ def signals(
 
 
 @app.command(cls=FrenchCommand)
+def portfolio(
+    strategy: str = typer.Option(
+        ..., "--strategy", help="Identifiant (strategies/<id>) ou dossier de la stratégie."
+    ),
+    start: str = typer.Option(..., "--from", help="Première séance (AAAA-MM-JJ)."),
+    end: str = typer.Option(..., "--to", help="Dernière séance (AAAA-MM-JJ)."),
+    capital: list[float] = typer.Option(
+        [],
+        "--capital",
+        help="Capital initial en USD (répétable) ; défaut : research.initial_capital_usd.",
+    ),
+    unlock_validation: bool = typer.Option(
+        False,
+        "--unlock-validation",
+        help="Autorise un run qui touche la période de validation (déverrouillage journalisé).",
+    ),
+) -> None:
+    """Passe C : portefeuille sur les chemins de la passe B (P1-11)."""
+    from noam.engine.cli import run_portfolio_command
+
+    run_portfolio_command(strategy, start, end, capital, unlock_validation=unlock_validation)
+
+
+@app.command(cls=FrenchCommand)
 def backtest() -> None:
     """Lance un backtest complet et enregistre le run (P1-13)."""
     _not_implemented("P1-13")

@@ -1,0 +1,686 @@
+"""Pass C: the portfolio, sequential over the sorted events (P1-11, ADR 0024).
+
+Inputs are those of pass B (paths without quantities, SA inputs, marks) and pass A (daily
+part of the regime). Nothing here reads the disk: `engine.pass_c` builds the inputs.
+
+Order of a step (EXE-005): at one instant, the events of the trades held (protections,
+HR-05, trend exit, review, 3R, extensions: already ordered by pass B) come before the new
+entries, ranked by `risk.priority` (Quality Growth, momentum rating, instrument_id). The
+close of a session comes last (daily equity).
+
+A new entry, at the instant of its fill (the decision of the signal bar), is checked in this
+order; the first failure is its motive, every failure is logged:
+
+1. one trade per symbol at a time (`already_held`);
+2. HR-03 (`HR-03`; no macro calendar: `HR-03_calendar`) and HR-04 (`HR-04`; a symbol
+   without any known announcement is flagged `earnings_unknown`, D52);
+3. regime: a missing daily input (`regime_blocked`) or an unknown session note
+   (`sa_unknown`, D75);
+4. HR-01 (`HR-01`: risky trades, the new one would exceed) and HR-02 (`HR-02`);
+5. sizing (`noam.strategy.blocks.sizing`): budget = equity x min(rate x SA, cap), rate of
+   the defensive level (MM-004) or of MM-009, then the largest admissible quantity
+   (`budget`, `cost_gate`, `cash`, `symbol_cap`, `gross_cap`, `aggregate_risk`,
+   `participation`).
+
+Equity = cash + positions at the last price known at the decision (marks of pass B; the
+close of D-1, then the last price seen, when a symbol has not traded yet). Quantities are in
+shares at the scale of J1 (a split multiplies the shares by the path's `scale`). Exits pay
+the slippage of the entry's tier (ADR 0021) and a commission per executed order (EXE-004).
+
+r = net PnL / R_monétaire, R_monétaire = sum q x (E - stop) at the fill + the estimated
+costs of the plan, frozen (MM-001, MM-008, D75). The defensive levels and MM-009 count each
+trade at its full close (MM-004, MM-008).
+
+Long only in P1: a short strategy is refused by `engine.pass_c`.
+"""
+
+from __future__ import annotations
+
+import heapq
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from typing import Any
+
+from noam.core.calendar import TradingCalendar
+from noam.engine.paths import (
+    DATA_END,
+    ENTRY,
+    PERIOD_END,
+    SELL_KINDS,
+    STOP_MOVE,
+)
+from noam.guards.entry import EarningsIndex, EntryRules
+from noam.strategy import schema as s
+from noam.strategy.blocks import regime as rb
+from noam.strategy.blocks import sizing as sz
+from noam.strategy.blocks.management import floor_tick
+from noam.strategy.blocks.progressive import Exceptional, ExceptionalRule, Ladder
+
+TRADE_EVENT, ENTRY_DECISION, SESSION_CLOSE = 0, 1, 2
+EPS = 1e-9
+
+# refusal motives, in the order they are checked
+ALREADY_HELD = "already_held"
+HR03 = "HR-03"
+HR03_CALENDAR = "HR-03_calendar"
+HR04 = "HR-04"
+REGIME_BLOCKED = "regime_blocked"
+SA_UNKNOWN = "sa_unknown"
+HR01 = "HR-01"
+HR02 = "HR-02"
+EQUITY = "equity"
+
+
+@dataclass(frozen=True)
+class PathInfo:
+    path_id: str
+    layout: str
+    entry_price: float  # E, slippage x 1 included (scale of J1)
+    tranche_stops: tuple[float, ...]
+    j1_factor: float
+    slippage_bps: float
+
+
+@dataclass(frozen=True)
+class PathEvent:
+    ts: datetime
+    session: date
+    seq: int
+    kind: str
+    tranche: int
+    pct: float | None
+    price: float | None
+    scale: float
+    stop: float | None
+    volume: float | None
+
+
+@dataclass(frozen=True)
+class Candidate:
+    signal_id: str
+    session: date
+    instrument_id: str
+    ticker: str
+    minute: int
+    ts: datetime  # the fill instant (entry decision)
+    limit: float  # maximal price of the entry order (MM-006)
+    stop: float  # initial stop
+    next_volume: float | None  # shares of the fill bar (EXE-004 participation)
+    flagged: bool  # D63
+    order: int  # rank among the candidates (EXE-005)
+    paths: Mapping[str, PathInfo]
+
+
+@dataclass(frozen=True)
+class RegimeDay:
+    unfavourable: int | None  # daily conditions of the SA (VIX, participation, extension)
+    proxies_up: int | None
+    blocked: bool  # a daily input is missing and the regime blocks
+    multiplier: float | None  # rules regimes: size multiplier of pass A
+
+
+@dataclass(frozen=True)
+class NoteRow:
+    spy_gap_pct: float | None
+    wl_size: int
+    wl_priced: int  # members with a price (D75: the others count as not up)
+    wl_up: float | None
+    top_up: float | None
+
+
+Mark = tuple[float | None, float | None]  # (price, close of D-1), adjusted
+
+
+@dataclass(frozen=True)
+class Config:
+    capital: float
+    sizing: s.Sizing
+    risk: s.Risk
+    fractions: tuple[float, ...]
+    min_qty: int
+    caps: s.PortfolioCaps
+    commission_usd: float
+    min_usd: float
+    max_cost_to_risk: float
+    participation_pct: float | None
+    sa: Mapping[str, float] | None  # SA parameters, None when the regime is not the SA
+    rules: EntryRules
+
+
+@dataclass(frozen=True)
+class Inputs:
+    candidates: Sequence[Candidate]
+    events: Mapping[str, Sequence[PathEvent]]  # path_id -> events in order
+    regime: Mapping[date, RegimeDay]
+    note: Mapping[tuple[date, int], NoteRow]
+    marks: Mapping[tuple[date, int | None], Mapping[str, Mark]]
+    macro: Mapping[date, str] | None  # HR-03 blocked sessions; None: calendar missing
+    earnings: EarningsIndex | None
+    sessions: Sequence[date]
+
+
+@dataclass
+class Trade:
+    trade_id: int
+    candidate: Candidate
+    path: PathInfo
+    entry: float
+    quantities: list[int]
+    stops: list[float]
+    qty0: int
+    r_money: float
+    est_costs: float
+    planned_risk: float
+    level: str
+    rate_pct: float
+    sa: float | None
+    risk_pct: float
+    budget: float
+    equity: float
+    binding: str | None
+    exceptional: bool
+    earnings_unknown: bool
+    commissions: float = 0.0
+    proceeds: float = 0.0
+    slippage: float = 0.0
+    last_price: float | None = None
+    orders: int = 0
+    over_participation: int = 0
+    exit_ts: datetime | None = None
+    exit_session: date | None = None
+    exit_type: str | None = None
+    net: float | None = None
+    r: float | None = None
+    level_after: str | None = None
+
+    @property
+    def qty(self) -> int:
+        return sum(self.quantities)
+
+    @property
+    def risky(self) -> bool:
+        return any(
+            q > 0 and st < self.entry - EPS
+            for q, st in zip(self.quantities, self.stops, strict=True)
+        )
+
+    @property
+    def open_risk(self) -> float:
+        return sum(
+            q * max(0.0, self.entry - st) for q, st in zip(self.quantities, self.stops, strict=True)
+        )
+
+
+@dataclass
+class Result:
+    trades: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    fills: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    decisions: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    equity: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    ladder_changes: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+
+
+class Portfolio:
+    def __init__(self, inputs: Inputs, config: Config, calendar: TradingCalendar) -> None:
+        self.inputs = inputs
+        self.cfg = config
+        self.calendar = calendar
+        self.cash = config.capital
+        self.peak = config.capital
+        self.open: dict[str, Trade] = {}  # instrument_id -> trade
+        self.trades: list[Trade] = []
+        self.ladder = Ladder.from_strategy(config.risk)
+        self.exceptional = Exceptional(ExceptionalRule.from_strategy(config.risk))
+        self.session: date | None = None
+        self.new_today = 0
+        self.result = Result()
+        self.queue: list[tuple[Any, ...]] = []
+        self.counter = 0
+
+    # --- loop ------------------------------------------------------------------------------
+
+    def run(self) -> Result:
+        for c in self.inputs.candidates:
+            self._push(c.ts, ENTRY_DECISION, c.order, c)
+        for day in self.inputs.sessions:
+            self._push(self.calendar.session_close(day), SESSION_CLOSE, 0, day)
+        while self.queue:
+            _, cls, _, _, item = heapq.heappop(self.queue)
+            if cls == TRADE_EVENT:
+                trade, event = item
+                self._event(trade, event)
+            elif cls == ENTRY_DECISION:
+                self._decide(item)
+            else:
+                self._close_session(item)
+        assert not self.open, "trades still open after the last session"
+        self.result.trades = [_trade_row(t) for t in self.trades]
+        return self.result
+
+    def _push(self, ts: datetime, cls: int, key: int, item: Any) -> None:
+        self.counter += 1
+        heapq.heappush(self.queue, (ts, cls, key, self.counter, item))
+
+    # --- valuation -------------------------------------------------------------------------
+
+    def _price(self, trade: Trade, marks: Mapping[str, Mark]) -> float:
+        """Last known price of a trade at the scale of J1."""
+        mark = marks.get(trade.candidate.instrument_id)
+        if mark is not None:
+            price, prev = mark
+            value = price if price is not None else prev
+            if value is not None:
+                trade.last_price = value / trade.path.j1_factor
+        return trade.last_price if trade.last_price is not None else trade.entry
+
+    def _valuation(self, marks: Mapping[str, Mark]) -> tuple[float, float, int, int]:
+        """(equity, gross exposure, lines up on the session, lines held)."""
+        gross = 0.0
+        up = 0
+        for trade in self.open.values():
+            gross += trade.qty * self._price(trade, marks)
+            mark = marks.get(trade.candidate.instrument_id)
+            if (
+                mark is not None
+                and mark[0] is not None
+                and mark[1] is not None
+                and mark[0] > mark[1]
+            ):
+                up += 1
+        return self.cash + gross, gross, up, len(self.open)
+
+    # --- entries ---------------------------------------------------------------------------
+
+    def _roll(self, day: date) -> None:
+        if self.session != day:
+            self.session = day
+            self.new_today = 0
+
+    def _sa(
+        self, c: Candidate, up: int, held: int
+    ) -> tuple[float | None, str | None, dict[str, Any]]:
+        """(multiplier, motive when unknown, details) at the decision."""
+        regime = self.inputs.regime.get(c.session)
+        info: dict[str, Any] = {}
+        if regime is None or regime.blocked:
+            return None, REGIME_BLOCKED, info
+        params = self.cfg.sa
+        if params is None:
+            return (regime.multiplier if regime.multiplier is not None else 1.0), None, info
+        note_row = self.inputs.note.get((c.session, c.minute))
+        holdings = rb.holdings_state(up, held)
+        gap = rb.gap_component(
+            None if note_row is None else note_row.spy_gap_pct, params["gap_pct"]
+        )
+        note = rb.session_note(
+            gap,
+            None if note_row is None else note_row.wl_up,
+            None if note_row is None else note_row.top_up,
+            holdings,
+        )
+        info = {
+            "wl_size": None if note_row is None else note_row.wl_size,
+            "wl_priced": None if note_row is None else note_row.wl_priced,
+            "spy_gap_pct": None if note_row is None else note_row.spy_gap_pct,
+            "wl_up": None if note_row is None else note_row.wl_up,
+            "top_up": None if note_row is None else note_row.top_up,
+            "holdings": holdings,
+            "note": note,
+        }
+        value = rb.sa_value(regime.unfavourable, regime.proxies_up, note, params)
+        if value is None:
+            return None, SA_UNKNOWN, info
+        info["sa_unfavourable"] = value[1]
+        return value[0], None, info
+
+    def _decide(self, c: Candidate) -> None:
+        cfg = self.cfg
+        rules = cfg.rules
+        self._roll(c.session)
+        failed: list[str] = []
+        record: dict[str, Any] = {
+            "signal_id": c.signal_id,
+            "session": c.session,
+            "ts": c.ts,
+            "instrument_id": c.instrument_id,
+            "ticker": c.ticker,
+            "minute": c.minute,
+            "order": c.order,
+            "flagged": c.flagged,
+        }
+        if c.instrument_id in self.open:
+            failed.append(ALREADY_HELD)
+        if rules.macro_events is not None:
+            if self.inputs.macro is None:
+                failed.append(HR03_CALENDAR)
+            elif c.session in self.inputs.macro:
+                failed.append(HR03)
+                record["macro"] = self.inputs.macro[c.session]
+        unknown = False
+        if rules.earnings is not None and self.inputs.earnings is not None:
+            check = self.inputs.earnings.check(c.instrument_id, c.ts, c.session)
+            unknown = check.unknown
+            if check.blocked:
+                failed.append(HR04)
+                record["earnings"] = check.detail
+        record["earnings_unknown"] = unknown
+        marks = self.inputs.marks.get((c.session, c.minute), {})
+        equity, gross, up, held = self._valuation(marks)
+        self.peak = max(self.peak, equity)
+        sa, sa_motive, sa_info = self._sa(c, up, held)
+        record.update(sa_info)
+        record["sa"] = sa
+        if sa_motive is not None:
+            failed.append(sa_motive)
+        risky = sum(1 for t in self.open.values() if t.risky)
+        record["risky_open"] = risky
+        record["new_today"] = self.new_today
+        if rules.max_risky is not None and risky >= rules.max_risky:
+            failed.append(HR01)
+        if rules.max_new is not None and self.new_today >= rules.max_new:
+            failed.append(HR02)
+        level = self.ladder.name if self.ladder is not None else "START"
+        rate = self.ladder.rate_pct() if self.ladder is not None else cfg.sizing.base_pct
+        record.update({"equity": equity, "cash": self.cash, "level": level})
+        record["failed"] = list(failed)
+        if failed:
+            self._refuse(record, failed[0])
+            return
+        if equity <= 0:
+            self._refuse(record, EQUITY)
+            return
+        assert sa is not None
+        multiplier = sa if cfg.sizing.apply_regime_multiplier else 1.0
+        drawdown = 100.0 * (1.0 - equity / self.peak) if self.peak > 0 else 0.0
+        exceptional = self.exceptional.usable(c.session, sa, drawdown, risky, 0)
+        if exceptional:
+            rate, cap = self.exceptional.rule.rate_pct, self.exceptional.rule.cap_pct
+        else:
+            cap = cfg.sizing.cap_pct
+        risk_pct = min(rate * multiplier, cap)
+        budget = equity * risk_pct / 100.0
+        open_risk = sum(t.open_risk for t in self.open.values())
+        path = next(iter(c.paths.values()))
+        max_shares = (
+            math.floor(c.next_volume * cfg.participation_pct / 100.0 + EPS)
+            if cfg.participation_pct is not None and c.next_volume is not None
+            else None
+        )
+        costs = sz.Costs(cfg.commission_usd, path.slippage_bps, cfg.min_usd, cfg.max_cost_to_risk)
+        limits = sz.Limits(
+            budget=budget,
+            cash=self.cash,
+            symbol_value=equity * cfg.caps.symbol_exposure_pct / 100.0,
+            gross_room=equity * cfg.caps.gross_exposure_pct / 100.0 - gross,
+            risk_room=equity * cfg.caps.aggregate_stop_risk_pct / 100.0 - open_risk,
+            max_shares=max_shares,
+        )
+        plan = sz.size(c.limit, c.stop, cfg.fractions, cfg.min_qty, costs, limits)
+        record.update(
+            {
+                "rate_pct": rate,
+                "risk_pct": risk_pct,
+                "budget": budget,
+                "exceptional": exceptional,
+                "max_shares": max_shares,
+                "qty": plan.qty,
+                "layout": plan.layout if plan.qty else None,
+                "binding": plan.binding,
+                "planned_risk": plan.risk,
+                "est_costs": plan.costs,
+            }
+        )
+        if plan.qty == 0:
+            self._refuse(record, plan.binding or sz.BUDGET)
+            return
+        if plan.layout not in c.paths:
+            raise ValueError(f"{c.signal_id} : chemin {plan.layout} absent de la passe B")
+        record["motive"] = None
+        self.result.decisions.append(record)
+        self._open(c, c.paths[plan.layout], plan, record, exceptional, unknown)
+
+    def _refuse(self, record: dict[str, Any], motive: str) -> None:
+        record["motive"] = motive
+        self.result.decisions.append(record)
+
+    def _open(
+        self,
+        c: Candidate,
+        path: PathInfo,
+        plan: sz.Plan,
+        record: Mapping[str, Any],
+        exceptional: bool,
+        unknown: bool,
+    ) -> None:
+        entry = path.entry_price
+        stops = list(path.tranche_stops)
+        quantities = list(plan.quantities)
+        if len(stops) != len(quantities):
+            raise ValueError(f"{path.path_id} : {len(stops)} stops pour {len(quantities)} tranches")
+        risk = sum(q * max(0.0, entry - st) for q, st in zip(quantities, stops, strict=True))
+        trade = Trade(
+            trade_id=len(self.trades) + 1,
+            candidate=c,
+            path=path,
+            entry=entry,
+            quantities=quantities,
+            stops=stops,
+            qty0=plan.qty,
+            r_money=risk + plan.costs,
+            est_costs=plan.costs,
+            planned_risk=plan.risk,
+            level=str(record["level"]),
+            rate_pct=float(record["rate_pct"]),
+            sa=record.get("sa"),
+            risk_pct=float(record["risk_pct"]),
+            budget=float(record["budget"]),
+            equity=float(record["equity"]),
+            binding=plan.binding,
+            exceptional=exceptional,
+            earnings_unknown=unknown,
+            last_price=entry,
+        )
+        self.trades.append(trade)
+        self.open[c.instrument_id] = trade
+        self.new_today += 1
+        if exceptional:
+            self.exceptional.consume()
+        self.cash -= plan.qty * entry + self.cfg.commission_usd
+        trade.commissions += self.cfg.commission_usd
+        trade.orders += 1
+        self._fill(trade, c.ts, c.session, ENTRY, plan.qty, 1.0, entry, entry, c.next_volume)
+        for event in self.inputs.events.get(path.path_id, ()):
+            if event.kind == ENTRY:
+                continue
+            self._push(event.ts, TRADE_EVENT, trade.trade_id, (trade, event))
+
+    # --- trade events ----------------------------------------------------------------------
+
+    def _event(self, trade: Trade, e: PathEvent) -> None:
+        if trade.exit_type is not None:
+            return
+        if e.kind == STOP_MOVE:
+            if e.stop is not None and 1 <= e.tranche <= len(trade.stops):
+                trade.stops[e.tranche - 1] = max(trade.stops[e.tranche - 1], e.stop)
+            return
+        if e.kind not in SELL_KINDS or e.price is None:
+            return
+        held = trade.quantities
+        if e.tranche > 0:
+            k = e.tranche - 1
+            sold = [0] * len(held)
+            if k < len(held):
+                sold[k] = held[k]
+        elif e.pct is None or e.pct >= 100.0 - EPS:
+            sold = list(held)
+        else:
+            n = sz.sale_quantity(e.pct, trade.qty)
+            sold = list(sz.distribute(n, held))
+        qty = sum(sold)
+        trade.last_price = e.price
+        if qty == 0:
+            return
+        exec_price = _sell_price(e.price, e.scale, trade.path.slippage_bps, self.cfg.min_usd)
+        trade.quantities = [h - x for h, x in zip(held, sold, strict=True)]
+        trade.proceeds += qty * exec_price
+        trade.slippage += qty * (e.price - exec_price)
+        trade.commissions += self.cfg.commission_usd
+        trade.orders += 1
+        self.cash += qty * exec_price - self.cfg.commission_usd
+        over = (
+            self.cfg.participation_pct is not None
+            and e.volume is not None
+            and qty * e.scale > e.volume * self.cfg.participation_pct / 100.0 + EPS
+        )
+        if over:
+            trade.over_participation += 1
+        self._fill(
+            trade, e.ts, e.session, e.kind, qty, e.scale, e.price, exec_price, e.volume, over
+        )
+        if trade.qty == 0:
+            self._close_trade(trade, e)
+
+    def _fill(
+        self,
+        trade: Trade,
+        ts: datetime,
+        session: date,
+        kind: str,
+        qty: int,
+        scale: float,
+        price: float,
+        exec_price: float,
+        volume: float | None,
+        over: bool = False,
+    ) -> None:
+        self.result.fills.append(
+            {
+                "trade_id": trade.trade_id,
+                "ts": ts,
+                "session": session,
+                "kind": kind,
+                "qty": qty,
+                "shares": qty * scale,
+                "price": price,
+                "exec_price": exec_price,
+                "commission": self.cfg.commission_usd,
+                "bar_volume": volume,
+                "over_participation": over,
+            }
+        )
+
+    def _close_trade(self, trade: Trade, e: PathEvent) -> None:
+        trade.exit_ts = e.ts
+        trade.exit_session = e.session
+        trade.exit_type = e.kind
+        trade.net = trade.proceeds - trade.qty0 * trade.entry - trade.commissions
+        trade.r = trade.net / trade.r_money if trade.r_money > 0 else None
+        del self.open[trade.candidate.instrument_id]
+        r = trade.r if trade.r is not None else 0.0
+        before = self.ladder.level if self.ladder is not None else 0
+        change = self.ladder.close_trade(r) if self.ladder is not None else None
+        if trade.exceptional and r < 0 and self.ladder is not None:
+            change = self.ladder.at_least(1) or change
+        rule = self.exceptional.rule
+        expiry = self.calendar.session_offset(
+            e.session
+            if self.calendar.is_session(e.session)
+            else self.calendar.previous_session(e.session),
+            rule.expiry_sessions,
+        )
+        created = self.exceptional.close_trade(r, trade.candidate.session, before, expiry)
+        trade.level_after = self.ladder.name if self.ladder is not None else "START"
+        if change is not None or created:
+            self.result.ladder_changes.append(
+                {
+                    "ts": e.ts,
+                    "trade_id": trade.trade_id,
+                    "change": change,
+                    "permission": created,
+                }
+            )
+
+    # --- session close ---------------------------------------------------------------------
+
+    def _close_session(self, day: date) -> None:
+        marks = self.inputs.marks.get((day, None), {})
+        equity, gross, _, _ = self._valuation(marks)
+        self.peak = max(self.peak, equity)
+        if self.exceptional.expires is not None and day >= self.exceptional.expires:
+            self.exceptional.expires = None
+        self.result.equity.append(
+            {
+                "session": day,
+                "equity": equity,
+                "cash": self.cash,
+                "gross": gross,
+                "open_trades": len(self.open),
+                "risky_trades": sum(1 for t in self.open.values() if t.risky),
+                "open_risk": sum(t.open_risk for t in self.open.values()),
+                "level": self.ladder.name if self.ladder is not None else "START",
+                "drawdown_pct": 100.0 * (1.0 - equity / self.peak) if self.peak > 0 else 0.0,
+            }
+        )
+
+
+def _sell_price(price: float, scale: float, bps: float, min_usd: float) -> float:
+    """Sell price after slippage, rounded down to the cent at the scale of the session."""
+    real = price / scale
+    slipped = floor_tick(real - sz.slip_per_share(real, bps, min_usd))
+    return slipped * scale
+
+
+def _trade_row(t: Trade) -> dict[str, Any]:
+    c = t.candidate
+    return {
+        "trade_id": t.trade_id,
+        "signal_id": c.signal_id,
+        "path_id": t.path.path_id,
+        "session": c.session,
+        "instrument_id": c.instrument_id,
+        "ticker": c.ticker,
+        "minute": c.minute,
+        "entry_ts": c.ts,
+        "layout": t.path.layout,
+        "qty": t.qty0,
+        "tranche_qty": [int(x) for x in _initial_quantities(t)],
+        "tranche_stops": list(t.path.tranche_stops),
+        "limit": c.limit,
+        "entry_price": t.entry,
+        "initial_stop": c.stop,
+        "planned_risk": t.planned_risk,
+        "est_costs": t.est_costs,
+        "r_money": t.r_money,
+        "level": t.level,
+        "rate_pct": t.rate_pct,
+        "sa": t.sa,
+        "risk_pct": t.risk_pct,
+        "budget": t.budget,
+        "equity_at_entry": t.equity,
+        "binding": t.binding,
+        "exceptional": t.exceptional,
+        "earnings_unknown": t.earnings_unknown,
+        "flagged": c.flagged,
+        "exit_ts": t.exit_ts,
+        "exit_session": t.exit_session,
+        "exit_type": t.exit_type,
+        "orders": t.orders,
+        "commissions": t.commissions,
+        "slippage": t.slippage,
+        "proceeds": t.proceeds,
+        "net": t.net,
+        "r": t.r,
+        "level_after": t.level_after,
+        "over_participation": t.over_participation,
+        "period_end": t.exit_type in (PERIOD_END, DATA_END),
+    }
+
+
+def _initial_quantities(t: Trade) -> tuple[int, ...]:
+    return sz.allocate(t.qty0, len(t.path.tranche_stops))
+
+
+def simulate(inputs: Inputs, config: Config, calendar: TradingCalendar) -> Result:
+    return Portfolio(inputs, config, calendar).run()

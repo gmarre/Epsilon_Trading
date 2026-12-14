@@ -1,5 +1,5 @@
-"""`noam funnel` (P1-08, pass A) and `noam signals` (P1-09, pass B part 1) over a period,
-with the D62 period lock."""
+"""`noam funnel` (P1-08, pass A), `noam signals` (P1-09, P1-10, pass B) and `noam portfolio`
+(P1-11, pass C) over a period, with the D62 period lock."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from noam.data.ingest.runlog import human_duration, run_logger
 from noam.engine.funnel import FunnelError, FunnelPlan, compile_plan
 from noam.engine.pass_a import run_pass_a, stage_columns, strategy_folder, strategy_store
 from noam.engine.pass_b import ACTIONABLE, GHOST, run_pass_b
+from noam.engine.pass_c import PassBMissing, PortfolioError, run_pass_c
 from noam.engine.path_book import EarningsMissing
 from noam.engine.signals import FILLED, EntryError, compile_entry
 from noam.research.periods import LockedPeriodError, PeriodUse, check_run_period
@@ -194,3 +195,46 @@ def run_signals_command(
             per = done.paths.group_by("layout").agg(pl.len()).sort("layout").iter_rows()
             log.info("  chemins : " + ", ".join(f"{n} ({layout})" for layout, n in per))
         log.info("Détail par année, par filtre et par type de sortie : stats.md")
+
+
+def run_portfolio_command(
+    reference: str,
+    start_text: str,
+    end_text: str,
+    capitals: list[float],
+    *,
+    unlock_validation: bool,
+) -> None:
+    p = _prepare(reference, start_text, end_text, unlock_validation)
+    amounts = capitals or [float(p.strategy.research.initial_capital_usd)]
+    if any(c <= 0 for c in amounts):
+        fail("--capital : montant strictement positif attendu")
+    clock = SystemClock()
+    with run_logger("portfolio", p.data_root / "logs", clock) as log:
+        log.info(
+            f"Passe C (portefeuille) : {p.strategy.meta.id} v{p.strategy.meta.version} "
+            f"(hash {p.loaded.content_hash[:12]}), {p.start} → {p.end}, capital : "
+            + ", ".join(f"{c:g} USD" for c in amounts)
+            + f", périodes touchées : {', '.join(p.use.touched) or 'aucune'}"
+        )
+        _record_unlock(p, "portfolio", clock, log.warning)
+        if p.use.counts_as_trial:
+            log.info(
+                "La période de test est touchée : le compteur d'essais est tenu par les "
+                "backtests enregistrés (P1-13)."
+            )
+        for capital in amounts:
+            try:
+                done = run_pass_c(
+                    p.data_root, p.loaded, xnys(), p.start, p.end, p.use, capital, log=log.info
+                )
+            except (PassBMissing, EarningsMissing, PortfolioError) as exc:
+                fail(str(exc))
+            decisions = done.decisions
+            refused = (
+                decisions.filter(pl.col("motive").is_not_null()).height if decisions.height else 0
+            )
+            log.info(
+                f"  {capital:g} USD : {decisions.height} signaux exécutés en passe B, "
+                f"{done.trades.height} trades, {refused} refus (détail : stats.md)"
+            )

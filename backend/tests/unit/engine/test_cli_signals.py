@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -18,6 +19,7 @@ from noam.core.calendar import xnys
 from noam.data.base.minute import minute_partition
 from noam.data.base.schemas import EARNINGS_SCHEMA
 from noam.data.events.earnings import earnings_path
+from noam.data.events.macro import macro_calendar_path, repo_macro_calendar
 from noam.engine.paths import SELL_KINDS
 from noam.settings import REPO_ROOT, Settings, get_settings
 
@@ -103,6 +105,7 @@ def data_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ).write_parquet(market / "vix.parquet")
     _write_minutes(root, rows.with_columns(pl.col("instrument_id").alias("ticker")))
     _write_earnings(root, rows.get_column("instrument_id").unique().sort().to_list())
+    shutil.copyfile(repo_macro_calendar(), macro_calendar_path(root))  # HR-03 (pass C)
     return root
 
 
@@ -211,7 +214,69 @@ def test_pass_b_end_to_end_on_minute_bars(cli: Cli, settings: Path, loose: Path)
     assert (held.get_column("earnings_reviews") >= 1).all()
     text = (out / "stats.md").read_text(encoding="utf-8")
     assert "# Passe B (2) : chemins des trades" in text
+    # P1-11: SA inputs at each decision minute, marks of the instruments held
+    note = pl.read_parquet(out / "session_note.parquet")
+    marks = pl.read_parquet(out / "marks.parquet")
+    decisions = filled.select("session", "minute").unique()
+    assert (
+        note.select("session", "minute")
+        .sort("session", "minute")
+        .equals(decisions.sort("session", "minute").cast({"minute": pl.Int32}))
+    )
+    assert (note.get_column("wl_size") >= note.get_column("wl_priced")).all()
+    assert marks.filter(pl.col("minute").is_null()).height > 0  # closes (daily equity)
+    assert manifest["rows"]["marks"] == marks.height
     # replay: the same run gives the same signals
     again = cli(args)
     assert again.exit_code == 0, again.output
     assert pl.read_parquet(out / "signals.parquet").equals(signals)
+
+
+def test_pass_c_on_the_paths_of_pass_b(cli: Cli, settings: Path, loose: Path) -> None:
+    signals = cli(["signals", "--strategy", str(loose), "--from", START, "--to", END])
+    assert signals.exit_code == 0, signals.output
+    args = ["portfolio", "--strategy", str(loose), "--from", START, "--to", END]
+    result = cli([*args, "--capital", "10000", "--capital", "50000"])
+    assert result.exit_code == 0, result.output
+    root = settings / "runs" / "portfolio" / "noam_breakout_long"
+    outs = {
+        float(
+            json.loads((r / "manifest.json").read_text(encoding="utf-8"))["initial_capital_usd"]
+        ): r
+        for r in root.glob(f"{START}_*")
+    }
+    assert set(outs) == {10_000.0, 50_000.0}
+    out = outs[10_000.0]
+    trades = pl.read_parquet(out / "trades.parquet")
+    decisions = pl.read_parquet(out / "decisions.parquet")
+    equity = pl.read_parquet(out / "equity.parquet")
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["kind"] == "portfolio" and manifest["macro_calendar"] is True
+    assert decisions.height == manifest["rows"]["candidates"] > 0
+    assert trades.height == decisions.filter(pl.col("motive").is_null()).height > 0
+    sessions = xnys().sessions_in_range(date.fromisoformat(START), date.fromisoformat(END))
+    assert equity.get_column("session").to_list() == sessions
+    assert equity.get_column("open_trades").to_list()[-1] == 0
+    # every trade sold what it bought, in whole shares, within the hard rules
+    fills = pl.read_parquet(out / "fills.parquet")
+    per = fills.filter(pl.col("kind") != "entry").group_by("trade_id").agg(pl.col("qty").sum())
+    bought = trades.select("trade_id", "qty").join(per, on="trade_id", suffix="_sold")
+    assert (bought.get_column("qty") == bought.get_column("qty_sold")).all()
+    assert (equity.get_column("risky_trades") <= 2).all()
+    per_day = trades.group_by("session").agg(pl.len())
+    assert (per_day.get_column("len") <= 3).all()
+    text = (out / "stats.md").read_text(encoding="utf-8")
+    assert "## Trades par mois" in text and "## Refus par motif" in text
+    assert "net" not in text and "R_mon" not in text
+    # replay: the same pass C gives the same files
+    again = cli([*args, "--capital", "10000"])
+    assert again.exit_code == 0, again.output
+    assert pl.read_parquet(out / "trades.parquet").equals(trades)
+    assert pl.read_parquet(out / "decisions.parquet").equals(decisions)
+
+
+def test_pass_c_needs_the_run_of_pass_b(cli: Cli, settings: Path) -> None:
+    args = ["portfolio", "--strategy", "noam_breakout_long", "--from", "2024-11-04"]
+    result = cli([*args, "--to", "2024-11-08"])
+    assert result.exit_code == 1
+    assert "noam signals" in result.output
