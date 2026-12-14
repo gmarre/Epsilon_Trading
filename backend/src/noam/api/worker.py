@@ -128,6 +128,27 @@ class Runner(Protocol):
 
 
 _SESSIONS = re.compile(r"séances : (\d+) / (\d+)")
+# steps of the feature store build (features/store.py) and their share of pass A
+_STORE_STEPS = (
+    (re.compile(r"répartition (\d{4})"), 0.0, 0.35, "répartition"),
+    (re.compile(r"percentiles (\d{4})"), 0.35, 0.25, "percentiles"),
+)
+_RULES = re.compile(r"règles : (\d+) / (\d+) paquets")
+
+
+def store_progress(text: str, years: list[int]) -> tuple[float, str] | None:
+    """Share of pass A done by a line of the feature store build, with its label."""
+    for pattern, start, weight, label in _STORE_STEPS:
+        m = pattern.search(text)
+        if m and years:
+            year = int(m.group(1))
+            i = years.index(year) + 1 if year in years else len(years)
+            return start + weight * i / len(years), f"magasin de features : {label} {year}"
+    m = _RULES.search(text)
+    if m:
+        i, n = int(m.group(1)), int(m.group(2))
+        return 0.6 + 0.35 * i / max(n, 1), f"magasin de features : règles {i} / {n}"
+    return None
 
 
 def passes_ab_runner(data_root: Path) -> Runner:
@@ -140,9 +161,14 @@ def passes_ab_runner(data_root: Path) -> Runner:
             raise RunRefused(str(exc)) from exc
         calendar = xnys()
         progress.phase("a", "running", progress=0.0, detail="magasin de features")
+        store = strategy_store(data_root, prepared.plan)
+        years = sorted(store.inputs.daily)
 
         def log(line: str) -> None:
             text = line.strip()
+            step = store_progress(text, years)
+            if step is not None:
+                progress.phase("a", "running", progress=step[0], detail=step[1])
             if text.startswith("Passe A :"):
                 progress.phase("a", "done", detail="entonnoir calculé")
                 progress.phase("b", "running", progress=0.0, detail="barres minute des candidats")
@@ -152,7 +178,7 @@ def passes_ab_runner(data_root: Path) -> Runner:
                 progress.phase("b", "running", progress=i / max(n, 1), detail=f"séance {i} / {n}")
             progress.log(text)
 
-        strategy_store(data_root, prepared.plan).build(calendar, log=log)
+        store.build(calendar, log=log)
         done = run_pass_b(
             data_root,
             prepared.loaded,

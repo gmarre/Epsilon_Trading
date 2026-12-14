@@ -449,3 +449,22 @@ def test_compare_names_the_settings_that_differ(tmp_path: Path) -> None:
         "meta.version": ["0.1.0", "0.1.1"],
         "risk.sizing.base_pct": [1.0, 0.5],
     }
+
+
+def test_the_feature_store_build_moves_the_progress_of_pass_a() -> None:
+    from noam.api.worker import store_progress
+
+    years = [2017, 2018, 2019, 2020]
+    assert store_progress("  répartition 2018 : 1 162 286 lignes", years) == (
+        pytest.approx(0.175),
+        "magasin de features : répartition 2018",
+    )
+    assert store_progress("  percentiles 2020", years) == (
+        pytest.approx(0.6),
+        "magasin de features : percentiles 2020",
+    )
+    assert store_progress("  règles : 16 / 32 paquets", years) == (
+        pytest.approx(0.775),
+        "magasin de features : règles 16 / 32",
+    )
+    assert store_progress("Features calculées.", years) is None
