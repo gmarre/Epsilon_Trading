@@ -1973,6 +1973,7 @@
     ]
   },
   "conditions": {
+    "catalog_version": 1,
     "tested": 24,
     "permutations": 1000,
     "alpha": 0.05,

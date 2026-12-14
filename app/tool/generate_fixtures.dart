@@ -1217,6 +1217,7 @@ Map<String, Object?> _diagnostic(_RunSpec spec, _Simulation sim) {
     },
     'excursions': {'threshold_r': 1.0, 'points': points},
     'conditions': {
+      'catalog_version': 1,
       'tested': 24,
       'permutations': 1000,
       'alpha': 0.05,

@@ -543,7 +543,8 @@ class _ConditionsPanel extends StatelessWidget {
         spacing: 10,
         children: [
           Text(
-            '${Fr.number(k.tested)} conditions simples testées · par pur hasard, environ '
+            'Catalogue des conditions v${k.catalogVersion} : ${Fr.number(k.tested)} conditions '
+            'simples testées · par pur hasard, environ '
             '${Fr.compact(k.expectedByChance, maxDecimals: 1)} sembleraient significatives '
             '(test par permutation, ${Fr.number(k.permutations)} tirages, seuil '
             '${Fr.compact(k.alpha)})',

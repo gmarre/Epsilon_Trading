@@ -35,7 +35,10 @@ void main() {
     expect(find.text('Ouverture sous le stop (gap)'), findsOneWidget);
     expect(find.byType(SfCartesianChart), findsOneWidget);
     // garde-fous visibles : conditions testées et attendu par hasard
-    expect(find.textContaining('24 conditions simples testées'), findsOneWidget);
+    expect(
+      find.textContaining('Catalogue des conditions v1 : 24 conditions simples testées'),
+      findsOneWidget,
+    );
     expect(find.textContaining('environ 1,2 sembleraient significatives'), findsOneWidget);
   });
 

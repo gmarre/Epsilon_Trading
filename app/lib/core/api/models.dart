@@ -1571,6 +1571,7 @@ class LossCondition {
 /// Conditions tested and how many would look significant by chance alone.
 class LossConditions {
   const LossConditions({
+    required this.catalogVersion,
     required this.tested,
     required this.permutations,
     required this.alpha,
@@ -1579,6 +1580,7 @@ class LossConditions {
   });
 
   factory LossConditions.fromJson(Json j) => LossConditions(
+    catalogVersion: j['catalog_version'] as int,
     tested: j['tested'] as int,
     permutations: j['permutations'] as int,
     alpha: _double(j['alpha']),
@@ -1586,6 +1588,11 @@ class LossConditions {
     items: [for (final i in j['items'] as List<Object?>) LossCondition.fromJson(i as Json)],
   );
 
+  /// Version of the condition catalogue written beforehand (D74): adding a
+  /// condition makes a new version, with a larger [tested].
+  final int catalogVersion;
+
+  /// Conditions of that catalogue version, all of them tested.
   final int tested;
   final int permutations;
   final double alpha;
