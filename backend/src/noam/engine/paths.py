@@ -141,6 +141,7 @@ class Bars:
     low: FloatArray
     close: FloatArray
     flagged: BoolArray  # corrected by the bad-tick filter or exempt from it (D63)
+    volume: FloatArray  # shares traded in the bar (raw), NaN when unknown
 
     def __len__(self) -> int:
         return len(self.minute)
@@ -190,6 +191,7 @@ class Event:
     stop: float | None = None  # stop_move: the new stop
     flagged: bool = False
     detail: str = ""
+    volume: float | None = None  # shares of the bar of a stop, limit or market order (raw)
 
 
 class Path:
@@ -246,6 +248,7 @@ class Path:
         self.review_minute: int | None = None
         self.ext_prices: dict[tuple[int, float], float | None] = {}
         self.trail_atr: dict[int, float | None] = {}
+        self.bar_volume: float | None = None  # volume of the bar being run (events)
 
     # --- helpers --------------------------------------------------------------------------
 
@@ -282,6 +285,7 @@ class Path:
                 stop=self._out(stop),
                 flagged=flagged,
                 detail=detail,
+                volume=self.bar_volume if kind in SELL_KINDS else None,
             )
         )
         if flagged:
@@ -543,6 +547,16 @@ class Path:
         return fills
 
     def _bar(self, day: Day, bars: Bars, k: int, o: float, h: float, lo: float, c: float) -> None:
+        volume = float(bars.volume[k])
+        self.bar_volume = None if np.isnan(volume) else volume
+        try:
+            self._run_bar(day, bars, k, o, h, lo, c)
+        finally:
+            self.bar_volume = None
+
+    def _run_bar(
+        self, day: Day, bars: Bars, k: int, o: float, h: float, lo: float, c: float
+    ) -> None:
         ts = bars.ts[k]
         minute = int(bars.minute[k])
         flag = bool(bars.flagged[k])
@@ -761,6 +775,7 @@ class Path:
             "entry_ts": self.events[0].ts,
             "fill_price": self.signal.fill,
             "slippage_bps": self.bps,
+            "j1_factor": self.signal.factor,
             "entry_price": self._out(self.entry),
             "initial_stop": self._out(self.initial_stop),
             "r_price": r,
@@ -809,6 +824,7 @@ def bars_from_arrays(
     low: Sequence[float],
     close: Sequence[float],
     flagged: Sequence[bool] | None = None,
+    volume: Sequence[float | None] | None = None,
 ) -> Bars:
     return Bars(
         minute=np.asarray(minute, dtype=np.int64),
@@ -819,6 +835,12 @@ def bars_from_arrays(
         close=np.asarray(close, dtype=np.float64),
         flagged=np.asarray(
             flagged if flagged is not None else [False] * len(minute), dtype=np.bool_
+        ),
+        volume=np.asarray(
+            [np.nan if v is None else v for v in volume]
+            if volume is not None
+            else [np.nan] * len(minute),
+            dtype=np.float64,
         ),
     )
 

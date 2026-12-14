@@ -16,7 +16,9 @@ candidates of the session and of the instruments held by an open path.
 
 Outputs (`DATA_ROOT/runs/signals/<strategy id>/<from>_<to>_<hash12>/`, regenerable):
 `signals.parquet` (one row per signal), `paths.parquet` (one row per path),
-`trade_paths.parquet` (events of the paths), `stats.md`, `manifest.json`.
+`trade_paths.parquet` (events of the paths), `session_note.parquet` and `marks.parquet`
+(inputs of the SA and of the marks of pass C, `engine.session_note`), `stats.md`,
+`manifest.json`.
 """
 
 from __future__ import annotations
@@ -36,15 +38,26 @@ from noam.data.base.minute import minute_partition
 from noam.data.base.quality import data_quality_version, load_quality, read_clean_minute
 from noam.data.base.quality import read_corrections as read_year_corrections
 from noam.data.ingest.runlog import human_duration
-from noam.engine.funnel import FunnelPlan
+from noam.engine.funnel import RVOL_BASE, FunnelPlan
 from noam.engine.pass_a import git_commit, run_pass_a
 from noam.engine.path_book import PathBook, earnings_reviews, path_context
 from noam.engine.paths import ManagementPlan, compile_management
+from noam.engine.session_note import (
+    MARK_SCHEMA,
+    NOTE_SCHEMA,
+    mark_rows,
+    note_rows,
+    open_scan_ids,
+    spy_gaps,
+    watchlist_expr,
+)
 from noam.engine.signals import FILLED, NOT_FILLED, REFUSED, EntryPlan, session_signals
 from noam.features.intraday import session_state
 from noam.features.report import inputs
 from noam.guards.earnings import hold_rule
 from noam.research.periods import PeriodUse
+from noam.strategy import schema as s
+from noam.strategy.blocks.regime import sa_params
 from noam.strategy.hard_rules import load_hard_rules
 from noam.strategy.validate import Loaded
 
@@ -75,7 +88,8 @@ def select_candidates(log: pl.DataFrame, ghosts: bool) -> pl.DataFrame:
 
 
 def daily_context(data_root: Path, calendar: TradingCalendar, keys: pl.DataFrame) -> pl.DataFrame:
-    """session, instrument_id, official_open (raw at D), gap_pct and f_ratio = F(D)/F(D-1)."""
+    """session, instrument_id, official_open (raw at D), gap_pct, f_ratio = F(D)/F(D-1) and
+    d1_close (close of D-1, raw at the scale of D)."""
     sessions = sorted(keys.get_column("session").unique().to_list())
     if not sessions:
         return pl.DataFrame(
@@ -85,6 +99,7 @@ def daily_context(data_root: Path, calendar: TradingCalendar, keys: pl.DataFrame
                 "official_open": pl.Float64,
                 "gap_pct": pl.Float64,
                 "f_ratio": pl.Float64,
+                "d1_close": pl.Float64,
             }
         )
     prev = pl.DataFrame(
@@ -119,6 +134,7 @@ def daily_context(data_root: Path, calendar: TradingCalendar, keys: pl.DataFrame
             (pl.col("open") / pl.col(FACTOR)).alias("official_open"),
             (100.0 * pl.when(ratio.abs() <= 1e-9).then(0.0).otherwise(ratio)).alias("gap_pct"),
             (pl.col(FACTOR) / pl.col("prev_factor")).alias("f_ratio"),
+            (pl.col("prev_close") / pl.col(FACTOR)).alias("d1_close"),
         )
     )
 
@@ -147,6 +163,8 @@ class PassB:
     candidates: pl.DataFrame
     paths: pl.DataFrame
     events: pl.DataFrame
+    note: pl.DataFrame
+    marks: pl.DataFrame
     out: Path
     timing: dict[str, float]
 
@@ -241,6 +259,17 @@ def run_pass_b(
     }
     cand_ids = {d: by_day[(d,)].get_column("instrument_id").unique().to_list() for d in cand_days}
     previous = {d: calendar.previous_session(d) for d in sessions}
+    regime = loaded.strategy.regime
+    top_n = (
+        int(sa_params(regime.params)["top_n"])
+        if isinstance(regime, s.RegimeSituationalAwareness) and regime.enabled
+        else None
+    )
+    gaps = spy_gaps(data_root, sessions) if top_n is not None else {}
+    in_watchlist = watchlist_expr(open_scan_ids(loaded.strategy))
+    rvol_base = f"D1.{RVOL_BASE}"
+    notes: list[dict[str, object]] = []
+    marks: list[dict[str, object]] = []
 
     def tickers(day: date) -> list[str]:
         # candidates of the day, open paths, and the candidates of the session before (their
@@ -268,6 +297,7 @@ def run_pass_b(
         now = time.perf_counter()
         read_s += now - mark
         state = None
+        minutes: list[int] = []
         if minute is not None:
             day_cands = by_day.get((day,))
             opens = (
@@ -295,6 +325,22 @@ def run_pass_b(
                 if sig.height:
                     parts.append(sig)
                     book.open_paths(day, sig)
+                    minutes = _decision_minutes(sig)
+                    if minutes and top_n is not None:
+                        members = day_cands.filter(
+                            (pl.col("kind") == ACTIONABLE) & in_watchlist
+                        ).select(
+                            "ticker",
+                            "instrument_id",
+                            pl.col("d1_close").alias("prev_close"),
+                            pl.col(rvol_base).alias("rvol_base")
+                            if rvol_base in day_cands.columns
+                            else pl.lit(None, pl.Float64).alias("rvol_base"),
+                        )
+                        notes += note_rows(day, state, members, minutes, top_n, gaps.get(day))
+        held = book.holdings(day, ACTIONABLE)
+        if held.height:
+            marks += mark_rows(day, state, held, minutes)
         book.advance(day, state)
         mark = time.perf_counter()
         paths_s += mark - now
@@ -304,6 +350,8 @@ def run_pass_b(
     timing["signals"] = compute_s
     timing["paths"] = paths_s
     paths, events = book.results()
+    note = pl.DataFrame(notes, schema=NOTE_SCHEMA) if notes else pl.DataFrame(schema=NOTE_SCHEMA)
+    mark = pl.DataFrame(marks, schema=MARK_SCHEMA) if marks else pl.DataFrame(schema=MARK_SCHEMA)
     signals = (
         pl.concat(parts, how="diagonal_relaxed")
         if parts
@@ -314,6 +362,8 @@ def run_pass_b(
     signals.write_parquet(out / "signals.parquet")
     paths.write_parquet(out / "paths.parquet")
     events.write_parquet(out / "trade_paths.parquet")
+    note.write_parquet(out / "session_note.parquet")
+    mark.write_parquet(out / "marks.parquet")
     text = stats_report(signals, cands, entry, ghosts, timing, paths)
     (out / "stats.md").write_text(text + "\n", encoding="utf-8", newline="\n")
     manifest = {
@@ -339,6 +389,8 @@ def run_pass_b(
             "signals": signals.height,
             "paths": paths.height,
             "path_events": events.height,
+            "session_note": note.height,
+            "marks": mark.height,
         },
         "layouts": list(management.layouts),
         "timing_s": {k: round(v, 1) for k, v in timing.items()},
@@ -346,7 +398,15 @@ def run_pass_b(
     (out / "manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
     )
-    return PassB(signals, cands, paths, events, out, timing)
+    return PassB(signals, cands, paths, events, note, mark, out, timing)
+
+
+def _decision_minutes(signals: pl.DataFrame) -> list[int]:
+    """Minutes of the filled ACTIONNABLE signals (entry decisions of pass C)."""
+    if signals.height == 0 or "outcome" not in signals.columns:
+        return []
+    rows = signals.filter((pl.col("kind") == ACTIONABLE) & (pl.col("outcome") == FILLED))
+    return sorted({int(m) for m in rows.get_column("minute").to_list()})
 
 
 def _table(df: pl.DataFrame) -> str:

@@ -70,6 +70,7 @@ EVENT_SCHEMA: dict[str, Any] = {
     "stop": pl.Float64,
     "flagged": pl.Boolean,
     "detail": pl.String,
+    "volume": pl.Float64,
 }
 
 
@@ -168,6 +169,33 @@ class PathBook:
             return set()
         rows = frame.filter(pl.col("instrument_id").is_in(sorted(ids)))
         return set(rows.get_column("ticker").drop_nulls().to_list())
+
+    def holdings(self, day: date, kind: str) -> pl.DataFrame:
+        """instrument_id, ticker, factor, close and prev_close (adjusted) at `day` of the
+        instruments of the open paths of `kind` (marks of pass C)."""
+        schema: dict[str, Any] = {
+            "instrument_id": pl.String,
+            "ticker": pl.String,
+            "factor": pl.Float64,
+            "close": pl.Float64,
+            "prev_close": pl.Float64,
+        }
+        ids = sorted({iid for path, iid in self.open if self.meta[id(path)].get("kind") == kind})
+        frame = self.by_day.get(day)
+        if not ids or frame is None:
+            return pl.DataFrame(schema=schema)
+        rows = frame.filter(pl.col("instrument_id").is_in(ids)).select(
+            "instrument_id", "ticker", pl.col(FACTOR).alias("factor"), "close"
+        )
+        prev = self.by_day.get(self.calendar.previous_session(day))
+        before = (
+            prev.filter(pl.col("instrument_id").is_in(ids)).select(
+                "instrument_id", pl.col("close").alias("prev_close")
+            )
+            if prev is not None
+            else pl.DataFrame(schema={"instrument_id": pl.String, "prev_close": pl.Float64})
+        )
+        return rows.join(before, on="instrument_id", how="left").select(list(schema))
 
     # --- one session ----------------------------------------------------------------------
 
@@ -346,5 +374,6 @@ def _bars_by_ticker(state: pl.DataFrame | None, tickers: set[str]) -> dict[str, 
             g.get_column("low").to_list(),
             g.get_column("close").to_list(),
             g.get_column("flagged").to_list(),
+            g.get_column("volume").to_list() if "volume" in g.columns else None,
         )
     return out
