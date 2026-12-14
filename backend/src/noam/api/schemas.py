@@ -235,6 +235,31 @@ class JobProgress(Model):
     error: str | None = None
 
 
+class RunDifference(Model):
+    key: str = Field(description="Réglage ou chemin du YAML (`risk.sizing.base_pct`).")
+    values: list[Any] = Field(description="Une valeur par run, dans l'ordre de `items`.")
+
+
+class SkippedRun(Model):
+    id: str
+    reason: str
+
+
+class FamilyTrials(Model):
+    family: str
+    trials_used: int
+
+
+class RunComparison(Model):
+    """`GET /runs/compare?ids=`: the runs with figures, in the order asked for. The
+    comparison itself (equity, common trades) is drawn by the application."""
+
+    items: list[RunDetail]
+    skipped: list[SkippedRun]
+    differences: list[RunDifference]
+    families: list[FamilyTrials]
+
+
 # --- strategies ----------------------------------------------------------------------------
 
 
@@ -309,3 +334,308 @@ class Health(Model):
     data_root: str
     data_root_present: bool
     worker_jobs_running: int
+
+
+# --- market (pass A outputs, ADR 0020) ------------------------------------------------------
+
+Verdict = Literal["TRUE", "FALSE", "UNKNOWN", "NOT_APPLICABLE"]
+
+
+class StrategyName(Model):
+    id: str
+    name: str
+    version: str
+
+
+class MarketSessions(Model):
+    strategy: StrategyName
+    strategy_current: bool = Field(
+        default=True,
+        description="Faux si la sortie de la passe A vient d'une autre version de la stratégie.",
+    )
+    from_: date | None = Field(default=None, alias="from")
+    to: date | None = None
+    items: list[date]
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, serialize_by_alias=True)
+
+
+class PieceCheck(Model):
+    text: str
+    verdict: Verdict
+    values: dict[str, float | None]
+
+
+class RuleCheck(Model):
+    """A rule evaluated for a stock at a session, with its operands (EXE-007)."""
+
+    id: str
+    label: str
+    verdict: Verdict
+    value: float | str | None = None
+    unit: str | None = None
+    when: str | None = None
+    pieces: list[PieceCheck] | None = None
+
+
+class MacroEvent(Model):
+    event: str
+    date: date
+    blocked_session: date | None = None
+    rule: str | None = None
+
+
+class RegimeSnapshot(Model):
+    """Regime of the session, read on the row of D-1. The SA multiplier is set minute by
+    minute in passes B and C: null in pass A."""
+
+    kind: str | None = None
+    outcome: str | None = None
+    size_multiplier: float | None
+    unfavorable: int | None
+    conditions: int
+    unknown: bool = False
+    blocked: bool = False
+    vix: float | None
+    vix_max: float | None
+    indices_above: int | None
+    indices: list[str]
+    extension_atr: float | None
+    extension_max: float | None
+    next_macro: MacroEvent | None = None
+
+
+class Elimination(Model):
+    symbol: str
+    failed: list[RuleCheck]
+
+
+class FunnelStage(Model):
+    key: str
+    label: str
+    count: int
+    note: str
+    eliminated: list[Elimination] = Field(
+        default_factory=lambda: list[Elimination](),
+        description="Un échantillon des titres éliminés à cet étage, pas tous.",
+    )
+
+
+class ScanContribution(Model):
+    label: str
+    count: int
+
+
+class EarningsRef(Model):
+    date: date
+    form: str
+
+
+class ActionableStock(Model):
+    rank: int
+    symbol: str
+    instrument_id: str
+    scans: list[str]
+    ext50: float | None
+    adr20: float | None
+    rs25: float | None
+    pivot: float | None
+    base_sessions: int | None
+    base_depth_adr: float | None
+    bonus: float | None = None
+    earnings: EarningsRef | None = None
+    checks: list[RuleCheck]
+
+
+class OutputPeriod(Model):
+    from_: date = Field(alias="from")
+    to: date
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, serialize_by_alias=True)
+
+
+class MarketSession(Model):
+    date: date
+    strategy: StrategyName
+    strategy_current: bool = True
+    period: OutputPeriod | None = None
+    regime: RegimeSnapshot
+    steps: list[FunnelStage]
+    scan_contributions: list[ScanContribution]
+    actionable: list[ActionableStock]
+
+
+class CriterionSensitivity(Model):
+    id: str
+    label: str
+    threshold: str
+    stage: str | None = None
+    sole_failure: float = Field(
+        description="Part des quasi-retenus (un seul critère en échec) dont c'est le critère."
+    )
+    near_misses: int | None = None
+    actionable_median_relaxed: int = Field(
+        description="Médiane d'ACTIONNABLE par séance sans ce critère (bornée par le classement)."
+    )
+    note: str | None = None
+
+
+class FunnelSensitivity(Model):
+    strategy_id: str
+    strategy_current: bool = True
+    from_: date = Field(alias="from")
+    to: date
+    sessions: int | None = None
+    near_misses: int | None = None
+    actionable_median: int
+    items: list[CriterionSensitivity]
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, serialize_by_alias=True)
+
+
+# --- instruments and data (ADR 0020) --------------------------------------------------------
+
+
+class InstrumentRef(Model):
+    id: str
+    symbol: str
+    name: str
+    exchange: str
+    type: str | None = None
+    delisted_at: date | None = None
+
+
+class InstrumentList(Model):
+    items: list[InstrumentRef]
+
+
+class TickerSpan(Model):
+    symbol: str
+    from_: date = Field(alias="from")
+    to: date
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, serialize_by_alias=True)
+
+
+class SplitEvent(Model):
+    date: date
+    ratio: str = Field(description="Nouvelles actions : anciennes (`10:1`).")
+    factor: float | None = None
+
+
+class EarningsEvent(Model):
+    date: date
+    form: str
+    timing: str | None = None
+
+
+class DataCorrection(Model):
+    date: date
+    time: datetime | None = Field(default=None, description="Barre minute corrigée (UTC).")
+    field: str
+    raw: float
+    corrected: float
+    reason: str
+
+
+class FunnelPresence(Model):
+    from_: date = Field(alias="from")
+    to: date
+    level: Literal["universe", "watchlist", "actionable"]
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, serialize_by_alias=True)
+
+
+class InstrumentDetail(Model):
+    id: str
+    symbol: str
+    name: str
+    exchange: str
+    type: str
+    cik: str | None = None
+    tickers: list[TickerSpan] | None = None
+    listed_since: date
+    listed_before_data: bool
+    delisted_at: date | None
+    sic: str | None
+    dvol20: float | None
+    splits: list[SplitEvent]
+    earnings: list[EarningsEvent]
+    corrections: list[DataCorrection]
+    coverage: dict[Literal["1d", "5m", "1m"], DateRange]
+    funnel: list[FunnelPresence]
+
+
+class Bar(Model):
+    time: str = Field(description="Séance `YYYY-MM-DD` (1d) ou ouverture de la barre en UTC.")
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: int
+    corrected: bool = Field(default=False, description="Barre touchée par une correction D63.")
+
+
+class BarSeries(Model):
+    instrument_id: str
+    symbol: str
+    tf: Literal["1d", "5m", "1m"]
+    prices: Literal["session", "adjusted", "raw"] = "session"
+    bars: list[Bar]
+
+
+class IntegrityReport(Model):
+    ok: bool
+    checked_at: datetime | None
+    problems: list[str]
+    report: str | None = Field(default=None, description="Fichier du rapport dans logs/.")
+
+
+class DataCoverage(Model):
+    sessions: int
+    from_: date = Field(alias="from")
+    to: date
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, serialize_by_alias=True)
+
+
+class MinuteBase(Model):
+    size_gb: float
+    bars: int
+
+
+class InstrumentCount(Model):
+    count: int
+    delisted_included: bool
+
+
+class EarningsCount(Model):
+    count: int
+    forms: list[str]
+
+
+class MacroCount(Model):
+    count: int
+    types: list[str]
+
+
+class YearQuality(Model):
+    year: int
+    sessions: int
+    universe_per_session: int
+    minute_bars: int
+    bad_ticks_fixed: int
+    earnings_known: float
+    jumps_excluded: int
+
+
+class DataStatus(Model):
+    data_root: str
+    updated_at: datetime
+    coverage: DataCoverage
+    minute: MinuteBase
+    instruments: InstrumentCount
+    earnings: EarningsCount
+    macro: MacroCount
+    integrity: IntegrityReport
+    quality: list[YearQuality]

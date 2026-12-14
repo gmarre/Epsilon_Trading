@@ -118,6 +118,51 @@
         }
       }
     },
+    "/runs/compare": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Compare Runs",
+        "description": "The runs with figures among `ids`, in order, and the settings that differ. A run\nwithout pass C (`partial`) or unknown is listed in `skipped`.",
+        "operationId": "compare_runs",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Identifiants des runs, séparés par des virgules.",
+              "title": "Ids"
+            },
+            "description": "Identifiants des runs, séparés par des virgules."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunComparison"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/runs/{run_id}": {
       "get": {
         "tags": [
@@ -784,10 +829,646 @@
           }
         }
       }
+    },
+    "/strategies/{strategy_id}/sensitivity": {
+      "get": {
+        "tags": [
+          "strategies"
+        ],
+        "summary": "Get Strategy Sensitivity",
+        "description": "How strict each criterion is, in counts of stocks, over the last pass A output of the\nstrategy (near misses of the funnel log; no gain figure).",
+        "operationId": "get_strategy_sensitivity",
+        "parameters": [
+          {
+            "name": "strategy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Strategy Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunnelSensitivity"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/market/sessions": {
+      "get": {
+        "tags": [
+          "market"
+        ],
+        "summary": "List Market Sessions",
+        "description": "Sessions of the last pass A output of the strategy (the first of `strategies/` with\none by default).",
+        "operationId": "list_market_sessions",
+        "parameters": [
+          {
+            "name": "strategy_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Strategy Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketSessions"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/market/sessions/{day}": {
+      "get": {
+        "tags": [
+          "market"
+        ],
+        "summary": "Get Market Session",
+        "description": "Funnel of a session: regime (row of D-1), stages with a sample of the stocks each one\nremoved and why, scans, ACTIONNABLE list with the values of its criteria (EXE-007).",
+        "operationId": "get_market_session",
+        "parameters": [
+          {
+            "name": "day",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
+            }
+          },
+          {
+            "name": "strategy_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Strategy Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketSession"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instruments": {
+      "get": {
+        "tags": [
+          "instruments"
+        ],
+        "summary": "Search Instruments",
+        "description": "Instruments whose symbol (any of their history) starts with `q`, or whose name holds\nit; delisted ones included (point-in-time universe).",
+        "operationId": "search_instruments",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstrumentList"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instruments/{instrument_id}": {
+      "get": {
+        "tags": [
+          "instruments"
+        ],
+        "summary": "Get Instrument",
+        "operationId": "get_instrument",
+        "parameters": [
+          {
+            "name": "instrument_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Instrument Id"
+            }
+          },
+          {
+            "name": "strategy_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Strategy Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstrumentDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/instruments/{instrument_id}/bars": {
+      "get": {
+        "tags": [
+          "instruments"
+        ],
+        "summary": "Get Bars",
+        "description": "Bars at the scale of their session by default (as traded, D63 corrections applied\nand marked), split-adjusted to today (`adjusted`, ADR 0009) or as received (`raw`).",
+        "operationId": "get_bars",
+        "parameters": [
+          {
+            "name": "instrument_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Instrument Id"
+            }
+          },
+          {
+            "name": "tf",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "1d",
+                "5m",
+                "1m"
+              ],
+              "type": "string",
+              "default": "1d",
+              "title": "Tf"
+            }
+          },
+          {
+            "name": "prices",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "session",
+                "adjusted",
+                "raw"
+              ],
+              "type": "string",
+              "default": "session",
+              "title": "Prices"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Intraday : première séance de la fenêtre (les dernières par défaut).",
+              "title": "From"
+            },
+            "description": "Intraday : première séance de la fenêtre (les dernières par défaut)."
+          },
+          {
+            "name": "sessions",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 20,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Intraday : séances de la fenêtre (5 m : 5, 1 m : 1).",
+              "title": "Sessions"
+            },
+            "description": "Intraday : séances de la fenêtre (5 m : 5, 1 m : 1)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BarSeries"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/data/status": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Get Data Status",
+        "description": "State of DATA_ROOT and quality by year (footers and listings, cached).",
+        "operationId": "get_data_status",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/data/verify": {
+      "post": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Verify Data",
+        "description": "`noam data verify` (without --full): the raw archive against its listing, read-only;\nthe report goes to DATA_ROOT/logs.",
+        "operationId": "verify_data",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrityReport"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Une vérification est en cours.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "ActionableStock": {
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "instrument_id": {
+            "type": "string",
+            "title": "Instrument Id"
+          },
+          "scans": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scans"
+          },
+          "ext50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ext50"
+          },
+          "adr20": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adr20"
+          },
+          "rs25": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rs25"
+          },
+          "pivot": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pivot"
+          },
+          "base_sessions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Sessions"
+          },
+          "base_depth_adr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Depth Adr"
+          },
+          "bonus": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bonus"
+          },
+          "earnings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EarningsRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/RuleCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rank",
+          "symbol",
+          "instrument_id",
+          "scans",
+          "ext50",
+          "adr20",
+          "rs25",
+          "pivot",
+          "base_sessions",
+          "base_depth_adr",
+          "checks"
+        ],
+        "title": "ActionableStock"
+      },
       "ApiError": {
         "properties": {
           "detail": {
@@ -801,6 +1482,99 @@
           "detail"
         ],
         "title": "ApiError"
+      },
+      "Bar": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "title": "Time",
+            "description": "Séance `YYYY-MM-DD` (1d) ou ouverture de la barre en UTC."
+          },
+          "open": {
+            "type": "number",
+            "title": "Open"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "volume": {
+            "type": "integer",
+            "title": "Volume"
+          },
+          "corrected": {
+            "type": "boolean",
+            "title": "Corrected",
+            "description": "Barre touchée par une correction D63.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "time",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume"
+        ],
+        "title": "Bar"
+      },
+      "BarSeries": {
+        "properties": {
+          "instrument_id": {
+            "type": "string",
+            "title": "Instrument Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "tf": {
+            "type": "string",
+            "enum": [
+              "1d",
+              "5m",
+              "1m"
+            ],
+            "title": "Tf"
+          },
+          "prices": {
+            "type": "string",
+            "enum": [
+              "session",
+              "adjusted",
+              "raw"
+            ],
+            "title": "Prices",
+            "default": "session"
+          },
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/Bar"
+            },
+            "type": "array",
+            "title": "Bars"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "instrument_id",
+          "symbol",
+          "tf",
+          "bars"
+        ],
+        "title": "BarSeries"
       },
       "Benchmark": {
         "properties": {
@@ -820,6 +1594,201 @@
           "cagr"
         ],
         "title": "Benchmark"
+      },
+      "CriterionSensitivity": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "threshold": {
+            "type": "string",
+            "title": "Threshold"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "sole_failure": {
+            "type": "number",
+            "title": "Sole Failure",
+            "description": "Part des quasi-retenus (un seul critère en échec) dont c'est le critère."
+          },
+          "near_misses": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Near Misses"
+          },
+          "actionable_median_relaxed": {
+            "type": "integer",
+            "title": "Actionable Median Relaxed",
+            "description": "Médiane d'ACTIONNABLE par séance sans ce critère (bornée par le classement)."
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "threshold",
+          "sole_failure",
+          "actionable_median_relaxed"
+        ],
+        "title": "CriterionSensitivity"
+      },
+      "DataCorrection": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time",
+            "description": "Barre minute corrigée (UTC)."
+          },
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "raw": {
+            "type": "number",
+            "title": "Raw"
+          },
+          "corrected": {
+            "type": "number",
+            "title": "Corrected"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "field",
+          "raw",
+          "corrected",
+          "reason"
+        ],
+        "title": "DataCorrection"
+      },
+      "DataCoverage": {
+        "properties": {
+          "sessions": {
+            "type": "integer",
+            "title": "Sessions"
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "title": "To"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sessions",
+          "from",
+          "to"
+        ],
+        "title": "DataCoverage"
+      },
+      "DataStatus": {
+        "properties": {
+          "data_root": {
+            "type": "string",
+            "title": "Data Root"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/DataCoverage"
+          },
+          "minute": {
+            "$ref": "#/components/schemas/MinuteBase"
+          },
+          "instruments": {
+            "$ref": "#/components/schemas/InstrumentCount"
+          },
+          "earnings": {
+            "$ref": "#/components/schemas/EarningsCount"
+          },
+          "macro": {
+            "$ref": "#/components/schemas/MacroCount"
+          },
+          "integrity": {
+            "$ref": "#/components/schemas/IntegrityReport"
+          },
+          "quality": {
+            "items": {
+              "$ref": "#/components/schemas/YearQuality"
+            },
+            "type": "array",
+            "title": "Quality"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data_root",
+          "updated_at",
+          "coverage",
+          "minute",
+          "instruments",
+          "earnings",
+          "macro",
+          "integrity",
+          "quality"
+        ],
+        "title": "DataStatus"
       },
       "DateRange": {
         "properties": {
@@ -841,6 +1810,101 @@
           "to"
         ],
         "title": "DateRange"
+      },
+      "EarningsCount": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "forms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Forms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "count",
+          "forms"
+        ],
+        "title": "EarningsCount"
+      },
+      "EarningsEvent": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "form": {
+            "type": "string",
+            "title": "Form"
+          },
+          "timing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timing"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "form"
+        ],
+        "title": "EarningsEvent"
+      },
+      "EarningsRef": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "form": {
+            "type": "string",
+            "title": "Form"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "form"
+        ],
+        "title": "EarningsRef"
+      },
+      "Elimination": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "failed": {
+            "items": {
+              "$ref": "#/components/schemas/RuleCheck"
+            },
+            "type": "array",
+            "title": "Failed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "failed"
+        ],
+        "title": "Elimination"
       },
       "EquityCurve": {
         "properties": {
@@ -888,6 +1952,159 @@
           "benchmark"
         ],
         "title": "EquityPoint"
+      },
+      "FamilyTrials": {
+        "properties": {
+          "family": {
+            "type": "string",
+            "title": "Family"
+          },
+          "trials_used": {
+            "type": "integer",
+            "title": "Trials Used"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "family",
+          "trials_used"
+        ],
+        "title": "FamilyTrials"
+      },
+      "FunnelPresence": {
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "title": "To"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "universe",
+              "watchlist",
+              "actionable"
+            ],
+            "title": "Level"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "level"
+        ],
+        "title": "FunnelPresence"
+      },
+      "FunnelSensitivity": {
+        "properties": {
+          "strategy_id": {
+            "type": "string",
+            "title": "Strategy Id"
+          },
+          "strategy_current": {
+            "type": "boolean",
+            "title": "Strategy Current",
+            "default": true
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "title": "To"
+          },
+          "sessions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sessions"
+          },
+          "near_misses": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Near Misses"
+          },
+          "actionable_median": {
+            "type": "integer",
+            "title": "Actionable Median"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CriterionSensitivity"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "strategy_id",
+          "from",
+          "to",
+          "actionable_median",
+          "items"
+        ],
+        "title": "FunnelSensitivity"
+      },
+      "FunnelStage": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "eliminated": {
+            "items": {
+              "$ref": "#/components/schemas/Elimination"
+            },
+            "type": "array",
+            "title": "Eliminated",
+            "description": "Un échantillon des titres éliminés à cet étage, pas tous."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "count",
+          "note"
+        ],
+        "title": "FunnelStage"
       },
       "FunnelStats": {
         "properties": {
@@ -990,6 +2207,295 @@
           "worker_jobs_running"
         ],
         "title": "Health"
+      },
+      "InstrumentCount": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "delisted_included": {
+            "type": "boolean",
+            "title": "Delisted Included"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "count",
+          "delisted_included"
+        ],
+        "title": "InstrumentCount"
+      },
+      "InstrumentDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "exchange": {
+            "type": "string",
+            "title": "Exchange"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "cik": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cik"
+          },
+          "tickers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TickerSpan"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tickers"
+          },
+          "listed_since": {
+            "type": "string",
+            "format": "date",
+            "title": "Listed Since"
+          },
+          "listed_before_data": {
+            "type": "boolean",
+            "title": "Listed Before Data"
+          },
+          "delisted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delisted At"
+          },
+          "sic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sic"
+          },
+          "dvol20": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dvol20"
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/SplitEvent"
+            },
+            "type": "array",
+            "title": "Splits"
+          },
+          "earnings": {
+            "items": {
+              "$ref": "#/components/schemas/EarningsEvent"
+            },
+            "type": "array",
+            "title": "Earnings"
+          },
+          "corrections": {
+            "items": {
+              "$ref": "#/components/schemas/DataCorrection"
+            },
+            "type": "array",
+            "title": "Corrections"
+          },
+          "coverage": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DateRange"
+            },
+            "propertyNames": {
+              "enum": [
+                "1d",
+                "5m",
+                "1m"
+              ]
+            },
+            "type": "object",
+            "title": "Coverage"
+          },
+          "funnel": {
+            "items": {
+              "$ref": "#/components/schemas/FunnelPresence"
+            },
+            "type": "array",
+            "title": "Funnel"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "symbol",
+          "name",
+          "exchange",
+          "type",
+          "listed_since",
+          "listed_before_data",
+          "delisted_at",
+          "sic",
+          "dvol20",
+          "splits",
+          "earnings",
+          "corrections",
+          "coverage",
+          "funnel"
+        ],
+        "title": "InstrumentDetail"
+      },
+      "InstrumentList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InstrumentRef"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "InstrumentList"
+      },
+      "InstrumentRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "exchange": {
+            "type": "string",
+            "title": "Exchange"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          },
+          "delisted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delisted At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "symbol",
+          "name",
+          "exchange"
+        ],
+        "title": "InstrumentRef"
+      },
+      "IntegrityReport": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report",
+            "description": "Fichier du rapport dans logs/."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "checked_at",
+          "problems"
+        ],
+        "title": "IntegrityReport"
       },
       "IssueOut": {
         "properties": {
@@ -1145,6 +2651,225 @@
         ],
         "title": "LaunchedRun"
       },
+      "MacroCount": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          },
+          "types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Types"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "count",
+          "types"
+        ],
+        "title": "MacroCount"
+      },
+      "MacroEvent": {
+        "properties": {
+          "event": {
+            "type": "string",
+            "title": "Event"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "blocked_session": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Session"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event",
+          "date"
+        ],
+        "title": "MacroEvent"
+      },
+      "MarketSession": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyName"
+          },
+          "strategy_current": {
+            "type": "boolean",
+            "title": "Strategy Current",
+            "default": true
+          },
+          "period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OutputPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "regime": {
+            "$ref": "#/components/schemas/RegimeSnapshot"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/FunnelStage"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "scan_contributions": {
+            "items": {
+              "$ref": "#/components/schemas/ScanContribution"
+            },
+            "type": "array",
+            "title": "Scan Contributions"
+          },
+          "actionable": {
+            "items": {
+              "$ref": "#/components/schemas/ActionableStock"
+            },
+            "type": "array",
+            "title": "Actionable"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "strategy",
+          "regime",
+          "steps",
+          "scan_contributions",
+          "actionable"
+        ],
+        "title": "MarketSession"
+      },
+      "MarketSessions": {
+        "properties": {
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyName"
+          },
+          "strategy_current": {
+            "type": "boolean",
+            "title": "Strategy Current",
+            "description": "Faux si la sortie de la passe A vient d'une autre version de la stratégie.",
+            "default": true
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          },
+          "items": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "strategy",
+          "items"
+        ],
+        "title": "MarketSessions"
+      },
+      "MinuteBase": {
+        "properties": {
+          "size_gb": {
+            "type": "number",
+            "title": "Size Gb"
+          },
+          "bars": {
+            "type": "integer",
+            "title": "Bars"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "size_gb",
+          "bars"
+        ],
+        "title": "MinuteBase"
+      },
+      "OutputPeriod": {
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "title": "To"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "OutputPeriod"
+      },
       "PhaseProgress": {
         "properties": {
           "key": {
@@ -1183,6 +2908,195 @@
           "detail"
         ],
         "title": "PhaseProgress"
+      },
+      "PieceCheck": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "TRUE",
+              "FALSE",
+              "UNKNOWN",
+              "NOT_APPLICABLE"
+            ],
+            "title": "Verdict"
+          },
+          "values": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Values"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "verdict",
+          "values"
+        ],
+        "title": "PieceCheck"
+      },
+      "RegimeSnapshot": {
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "size_multiplier": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Multiplier"
+          },
+          "unfavorable": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unfavorable"
+          },
+          "conditions": {
+            "type": "integer",
+            "title": "Conditions"
+          },
+          "unknown": {
+            "type": "boolean",
+            "title": "Unknown",
+            "default": false
+          },
+          "blocked": {
+            "type": "boolean",
+            "title": "Blocked",
+            "default": false
+          },
+          "vix": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vix"
+          },
+          "vix_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vix Max"
+          },
+          "indices_above": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indices Above"
+          },
+          "indices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Indices"
+          },
+          "extension_atr": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extension Atr"
+          },
+          "extension_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extension Max"
+          },
+          "next_macro": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MacroEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "size_multiplier",
+          "unfavorable",
+          "conditions",
+          "vix",
+          "vix_max",
+          "indices_above",
+          "indices",
+          "extension_atr",
+          "extension_max"
+        ],
+        "title": "RegimeSnapshot",
+        "description": "Regime of the session, read on the row of D-1. The SA multiplier is set minute by\nminute in passes B and C: null in pass A."
       },
       "RegimeStats": {
         "properties": {
@@ -1226,6 +3140,129 @@
           "expectancy_r"
         ],
         "title": "RegimeStats"
+      },
+      "RuleCheck": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "TRUE",
+              "FALSE",
+              "UNKNOWN",
+              "NOT_APPLICABLE"
+            ],
+            "title": "Verdict"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "When"
+          },
+          "pieces": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PieceCheck"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "verdict"
+        ],
+        "title": "RuleCheck",
+        "description": "A rule evaluated for a stock at a session, with its operands (EXE-007)."
+      },
+      "RunComparison": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunDetail"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedRun"
+            },
+            "type": "array",
+            "title": "Skipped"
+          },
+          "differences": {
+            "items": {
+              "$ref": "#/components/schemas/RunDifference"
+            },
+            "type": "array",
+            "title": "Differences"
+          },
+          "families": {
+            "items": {
+              "$ref": "#/components/schemas/FamilyTrials"
+            },
+            "type": "array",
+            "title": "Families"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "skipped",
+          "differences",
+          "families"
+        ],
+        "title": "RunComparison",
+        "description": "`GET /runs/compare?ids=`: the runs with figures, in the order asked for. The\ncomparison itself (equity, common trades) is drawn by the application."
       },
       "RunCreate": {
         "properties": {
@@ -1498,6 +3535,28 @@
           "headline"
         ],
         "title": "RunDetail"
+      },
+      "RunDifference": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "Réglage ou chemin du YAML (`risk.sizing.base_pct`)."
+          },
+          "values": {
+            "items": {},
+            "type": "array",
+            "title": "Values",
+            "description": "Une valeur par run, dans l'ordre de `items`."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "values"
+        ],
+        "title": "RunDifference"
       },
       "RunHeadline": {
         "properties": {
@@ -1887,6 +3946,76 @@
         ],
         "title": "RunSummary"
       },
+      "ScanContribution": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "count"
+        ],
+        "title": "ScanContribution"
+      },
+      "SkippedRun": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "title": "SkippedRun"
+      },
+      "SplitEvent": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "ratio": {
+            "type": "string",
+            "title": "Ratio",
+            "description": "Nouvelles actions : anciennes (`10:1`)."
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "ratio"
+        ],
+        "title": "SplitEvent"
+      },
       "StrategyCheck": {
         "properties": {
           "ok": {
@@ -2079,6 +4208,30 @@
         ],
         "title": "StrategyList"
       },
+      "StrategyName": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version"
+        ],
+        "title": "StrategyName"
+      },
       "StrategyRef": {
         "properties": {
           "id": {
@@ -2204,6 +4357,32 @@
           "family"
         ],
         "title": "StrategySummary"
+      },
+      "TickerSpan": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "title": "To"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "from",
+          "to"
+        ],
+        "title": "TickerSpan"
       },
       "Trade": {
         "properties": {
@@ -2347,6 +4526,50 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "YearQuality": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "sessions": {
+            "type": "integer",
+            "title": "Sessions"
+          },
+          "universe_per_session": {
+            "type": "integer",
+            "title": "Universe Per Session"
+          },
+          "minute_bars": {
+            "type": "integer",
+            "title": "Minute Bars"
+          },
+          "bad_ticks_fixed": {
+            "type": "integer",
+            "title": "Bad Ticks Fixed"
+          },
+          "earnings_known": {
+            "type": "number",
+            "title": "Earnings Known"
+          },
+          "jumps_excluded": {
+            "type": "integer",
+            "title": "Jumps Excluded"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "sessions",
+          "universe_per_session",
+          "minute_bars",
+          "bad_ticks_fixed",
+          "earnings_known",
+          "jumps_excluded"
+        ],
+        "title": "YearQuality"
       },
       "YearStats": {
         "properties": {

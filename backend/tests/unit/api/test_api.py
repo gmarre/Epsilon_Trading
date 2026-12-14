@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import shutil
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -394,3 +394,58 @@ def test_a_new_family_is_a_new_strategy_with_its_readme(
 
     again = client.post("/strategies", json={**create, "readme": readme})
     assert again.status_code in (409, 422)  # the source changed nothing, but the id is taken
+
+
+def test_compare_lists_the_runs_without_figures_apart(client: TestClient) -> None:
+    first = client.post("/runs", json=_body()).json()["run_id"]
+    _worker(client, _partial).run_once()
+    second = client.post("/runs", json=_body(cost_multiplier=2.0)).json()["run_id"]
+    _worker(client, _partial).run_once()
+    body = client.get("/runs/compare", params={"ids": f"{first},{second},99,{first}"}).json()
+    assert body["items"] == []
+    assert body["skipped"] == [
+        {"id": first, "reason": "pas de résultats chiffrés (partial)"},
+        {"id": second, "reason": "pas de résultats chiffrés (partial)"},
+        {"id": "99", "reason": "run introuvable"},
+    ]
+    assert body["differences"] == []
+
+
+def test_compare_names_the_settings_that_differ(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from noam.api.app import _differences  # pyright: ignore[reportPrivateUsage]
+    from noam.research.registry import STRATEGY_COPY
+
+    records: list[Any] = []
+    for i, (cost, base) in enumerate(((1.0, 1.0), (2.0, 0.5))):
+        folder = tmp_path / str(i)
+        (folder / STRATEGY_COPY).parent.mkdir(parents=True)
+        (folder / STRATEGY_COPY).write_text(
+            f"meta: {{id: x, version: 0.1.{i}}}\n"
+            f"risk: {{sizing: {{base_pct: {base}}}}}\n"
+            "funnel: {stages: [{id: base, all: [{id: CON-001, when: 'C > 1'}]}]}\n",
+            encoding="utf-8",
+        )
+        records.append(
+            SimpleNamespace(
+                folder=folder,
+                strategy_version=f"0.1.{i}",
+                content_hash="h",
+                start=date(2018, 1, 1),
+                end=date(2022, 12, 31),
+                capital=10000.0,
+                cost_multiplier=cost,
+                seed=1,
+                engine_mode="fast",
+                git_commit="abc",
+                data_version="q1",
+            )
+        )
+    diff = {d["key"]: d["values"] for d in _differences(records)}
+    assert diff == {
+        "strategy_version": ["0.1.0", "0.1.1"],
+        "cost_multiplier": [1.0, 2.0],
+        "meta.version": ["0.1.0", "0.1.1"],
+        "risk.sizing.base_pct": [1.0, 0.5],
+    }

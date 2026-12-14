@@ -14,14 +14,26 @@ from pathlib import Path
 from typing import Any, cast
 
 import polars as pl
-from fastapi import APIRouter, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+import yaml
+from fastapi import (
+    APIRouter,
+    FastAPI,
+    HTTPException,
+    Query,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from noam import __version__
 from noam.api import schemas as s
+from noam.api.data_status import DataNotFound, DataViews
+from noam.api.instruments import InstrumentNotFound, InstrumentViews, Prices, Timeframe
 from noam.api.jobs import Job, JobStore, initial_state
+from noam.api.market import MarketNotFound, MarketViews
 from noam.api.strategy_files import (
     StrategyConflict,
     StrategyNotFound,
@@ -69,6 +81,9 @@ class Services:
     config: ApiConfig
     registry: Registry
     jobs: JobStore
+    market: MarketViews
+    instruments: InstrumentViews
+    data: DataViews
 
 
 def _services(request: Request) -> Services:
@@ -138,6 +153,98 @@ def _results_file(record: RunRecord, name: str) -> Path | None:
 def list_runs(request: Request) -> dict[str, Any]:
     services = _services(request)
     return {"items": [_summary(r, services.jobs.for_run(r.id)) for r in services.registry.list()]}
+
+
+@runs.get("/compare", response_model=s.RunComparison)
+def compare_runs(
+    request: Request,
+    ids: str = Query(description="Identifiants des runs, séparés par des virgules."),
+) -> dict[str, Any]:
+    """The runs with figures among `ids`, in order, and the settings that differ. A run
+    without pass C (`partial`) or unknown is listed in `skipped`."""
+    services = _services(request)
+    items: list[dict[str, Any]] = []
+    records: list[RunRecord] = []
+    skipped: list[dict[str, str]] = []
+    for run_id in dict.fromkeys(i.strip() for i in ids.split(",") if i.strip()):
+        record = services.registry.get(int(run_id)) if run_id.isdigit() else None
+        if record is None:
+            skipped.append({"id": run_id, "reason": "run introuvable"})
+        elif _results_file(record, "metrics.json") is None:
+            skipped.append({"id": run_id, "reason": f"pas de résultats chiffrés ({record.status})"})
+        else:
+            items.append(get_run(run_id, request))
+            records.append(record)
+    families = sorted({r.family for r in records})
+    return {
+        "items": items,
+        "skipped": skipped,
+        "differences": _differences(records),
+        "families": [
+            {"family": f, "trials_used": services.registry.trials_used(f)} for f in families
+        ],
+    }
+
+
+_COMPARED = (
+    "strategy_version",
+    "content_hash",
+    "start",
+    "end",
+    "capital",
+    "cost_multiplier",
+    "seed",
+    "engine_mode",
+    "git_commit",
+    "data_version",
+)
+MAX_DIFFERENCES = 100
+
+
+def _differences(records: list[RunRecord]) -> list[dict[str, Any]]:
+    """Settings of the runs, then paths of their strategy copies, whose values differ."""
+    if len(records) < 2:
+        return []
+    out: list[dict[str, Any]] = []
+    for key in _COMPARED:
+        values = [getattr(r, key) for r in records]
+        if len({json.dumps(v, default=str) for v in values}) > 1:
+            out.append({"key": key, "values": [_plain(v) for v in values]})
+    flat = [_flatten(_strategy_copy(r)) for r in records]
+    for path in sorted(set().union(*flat)):
+        values = [f.get(path) for f in flat]
+        if len({json.dumps(v, default=str) for v in values}) > 1:
+            out.append({"key": path, "values": values})
+            if len(out) >= MAX_DIFFERENCES:
+                break
+    return out
+
+
+def _plain(value: Any) -> Any:
+    return value.isoformat() if isinstance(value, date) else value
+
+
+def _strategy_copy(record: RunRecord) -> dict[str, Any]:
+    path = record.folder / STRATEGY_COPY
+    if not path.is_file():
+        return {}
+    data: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return cast(dict[str, Any], data) if isinstance(data, dict) else {}
+
+
+def _flatten(node: Any, prefix: str = "") -> dict[str, Any]:
+    if isinstance(node, dict):
+        out: dict[str, Any] = {}
+        for k, v in cast(dict[str, Any], node).items():
+            out.update(_flatten(v, f"{prefix}.{k}" if prefix else str(k)))
+        return out
+    if isinstance(node, list) and any(isinstance(v, dict) for v in cast(list[Any], node)):
+        out = {}
+        for i, v in enumerate(cast(list[Any], node)):
+            key = v.get("id") if isinstance(v, dict) else None
+            out.update(_flatten(v, f"{prefix}[{key if key is not None else i}]"))
+        return out
+    return {prefix: _plain(node)}
 
 
 @runs.get("/{run_id}", response_model=s.RunDetail, responses={404: {"model": s.ApiError}})
@@ -483,15 +590,145 @@ def create_new_strategy(body: s.StrategyCreate, request: Request) -> Any:
     return {"strategy": _strategy_detail(root, created.id), "issues": issues}
 
 
+@strategies.get(
+    "/{strategy_id}/sensitivity",
+    response_model=s.FunnelSensitivity,
+    responses={404: {"model": s.ApiError}},
+)
+def get_strategy_sensitivity(strategy_id: str, request: Request) -> dict[str, Any]:
+    """How strict each criterion is, in counts of stocks, over the last pass A output of the
+    strategy (near misses of the funnel log; no gain figure)."""
+    try:
+        return _services(request).market.sensitivity(strategy_id)
+    except MarketNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+# --- market --------------------------------------------------------------------------------
+
+market = APIRouter(prefix="/market", tags=["market"])
+
+
+@market.get("/sessions", response_model=s.MarketSessions, responses={404: {"model": s.ApiError}})
+def list_market_sessions(request: Request, strategy_id: str | None = None) -> dict[str, Any]:
+    """Sessions of the last pass A output of the strategy (the first of `strategies/` with
+    one by default)."""
+    try:
+        return _services(request).market.sessions(strategy_id)
+    except MarketNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@market.get(
+    "/sessions/{day}", response_model=s.MarketSession, responses={404: {"model": s.ApiError}}
+)
+def get_market_session(day: date, request: Request, strategy_id: str | None = None) -> Any:
+    """Funnel of a session: regime (row of D-1), stages with a sample of the stocks each one
+    removed and why, scans, ACTIONNABLE list with the values of its criteria (EXE-007)."""
+    try:
+        return _services(request).market.session(day, strategy_id)
+    except MarketNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+# --- instruments ---------------------------------------------------------------------------
+
+instruments = APIRouter(prefix="/instruments", tags=["instruments"])
+
+
+@instruments.get("", response_model=s.InstrumentList, responses={404: {"model": s.ApiError}})
+def search_instruments(
+    request: Request, q: str = "", limit: int = Query(default=30, ge=1, le=200)
+) -> dict[str, Any]:
+    """Instruments whose symbol (any of their history) starts with `q`, or whose name holds
+    it; delisted ones included (point-in-time universe)."""
+    try:
+        return {"items": _services(request).instruments.search(q, limit)}
+    except InstrumentNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@instruments.get(
+    "/{instrument_id}", response_model=s.InstrumentDetail, responses={404: {"model": s.ApiError}}
+)
+def get_instrument(
+    instrument_id: str, request: Request, strategy_id: str | None = None
+) -> dict[str, Any]:
+    try:
+        return _services(request).instruments.detail(instrument_id, strategy_id)
+    except InstrumentNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@instruments.get(
+    "/{instrument_id}/bars", response_model=s.BarSeries, responses={404: {"model": s.ApiError}}
+)
+def get_bars(
+    instrument_id: str,
+    request: Request,
+    tf: Timeframe = "1d",
+    prices: Prices = "session",
+    from_: date | None = Query(
+        default=None,
+        alias="from",
+        description="Intraday : première séance de la fenêtre (les dernières par défaut).",
+    ),
+    sessions: int | None = Query(
+        default=None,
+        ge=1,
+        le=20,
+        description="Intraday : séances de la fenêtre (5 m : 5, 1 m : 1).",
+    ),
+) -> dict[str, Any]:
+    """Bars at the scale of their session by default (as traded, D63 corrections applied
+    and marked), split-adjusted to today (`adjusted`, ADR 0009) or as received (`raw`)."""
+    try:
+        return _services(request).instruments.bars(instrument_id, tf, prices, from_, sessions)
+    except InstrumentNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+# --- data ----------------------------------------------------------------------------------
+
+data = APIRouter(prefix="/data", tags=["data"])
+
+
+@data.get("/status", response_model=s.DataStatus, responses={404: {"model": s.ApiError}})
+def get_data_status(request: Request) -> dict[str, Any]:
+    """State of DATA_ROOT and quality by year (footers and listings, cached)."""
+    try:
+        return _services(request).data.status()
+    except DataNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@data.post(
+    "/verify",
+    response_model=s.IntegrityReport,
+    responses={409: {"model": s.ApiError, "description": "Une vérification est en cours."}},
+)
+def verify_data(request: Request) -> dict[str, Any]:
+    """`noam data verify` (without --full): the raw archive against its listing, read-only;
+    the report goes to DATA_ROOT/logs."""
+    try:
+        return _services(request).data.verify()
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 # --- application ---------------------------------------------------------------------------
 
 
 def create_app(config: ApiConfig) -> FastAPI:
     engine = open_engine(config.db_url)
+    market_views = MarketViews(config.data_root, config.strategies_root)
     services = Services(
         config,
         Registry(engine, config.data_root, config.clock),
         JobStore(engine, config.clock),
+        market_views,
+        InstrumentViews(config.data_root, market_views),
+        DataViews(config.data_root, config.clock),
     )
     app = FastAPI(
         # operationId = name of the route function: names of the generated Dart client
@@ -526,6 +763,9 @@ def create_app(config: ApiConfig) -> FastAPI:
     app.include_router(runs)
     app.include_router(jobs)
     app.include_router(strategies)
+    app.include_router(market)
+    app.include_router(instruments)
+    app.include_router(data)
 
     @app.websocket("/ws/jobs/{job_id}")
     async def watch_job(websocket: WebSocket, job_id: str) -> None:
