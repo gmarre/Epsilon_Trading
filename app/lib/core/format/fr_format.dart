@@ -1,11 +1,17 @@
-/// French number formatting for the interface.
+import '../time/new_york.dart';
+
+/// French formatting for the interface (docs/design/DESIGN_SYSTEM.md §1).
 ///
-/// Decimal comma, narrow no-break space between thousands, true minus sign (U+2212)
-/// and a no-break space before units: `+0,31 R`, `−11,8 %`, `10 000 $`.
+/// Decimal comma, narrow no-break space between thousands, true minus sign (U+2212),
+/// a no-break space before units (`+0,31 R`, `−11,8 %`, `10 000 $`), dates DD/MM/YYYY
+/// and market times in New York time with the zone written out.
 abstract final class Fr {
   static const minus = '−';
-  static const nbsp = ' ';
-  static const thinNbsp = ' ';
+  static const nbsp = ' ';
+  static const thinNbsp = ' ';
+
+  /// Suffix of a market time: the zone is always written (design system §1).
+  static const nyZone = 'NY';
 
   /// [value] with [decimals] digits. [signed] adds `+` to positive values.
   /// A value that rounds to zero never gets a sign.
@@ -25,6 +31,16 @@ abstract final class Fr {
     return signed ? '+$body' : body;
   }
 
+  /// A number with as many decimals as it needs, up to [maxDecimals]: `2,5`, `20`.
+  static String compact(num value, {int maxDecimals = 4, bool signed = false}) {
+    var decimals = 0;
+    while (decimals < maxDecimals &&
+        (value * _pow10(decimals)).roundToDouble() != value * _pow10(decimals)) {
+      decimals++;
+    }
+    return number(value, decimals: decimals, signed: signed);
+  }
+
   /// Result in R, always signed: `+0,31 R`.
   static String r(num value, {int decimals = 2}) =>
       '${number(value, decimals: decimals, signed: true)}${nbsp}R';
@@ -39,12 +55,38 @@ abstract final class Fr {
   /// A price: `84,12`.
   static String price(num value) => number(value, decimals: 2);
 
-  /// A session date: `2024-05-14`.
+  /// A calendar date: `14/05/2024`.
   static String date(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-${_two(d.month)}-${_two(d.day)}';
+      '${_two(d.day)}/${_two(d.month)}/${d.year.toString().padLeft(4, '0')}';
 
-  /// Date and time to the minute: `2024-05-14 09:47`.
-  static String dateTime(DateTime d) => '${date(d)} ${_two(d.hour)}:${_two(d.minute)}';
+  /// A month: `05/2024`.
+  static String month(DateTime d) => '${_two(d.month)}/${d.year}';
+
+  /// Time to the minute: `09:47`.
+  static String time(DateTime d) => '${_two(d.hour)}:${_two(d.minute)}';
+
+  /// Date and time to the minute, as given: `14/05/2024 09:47`.
+  static String dateTime(DateTime d) => '${date(d)} ${time(d)}';
+
+  /// A UTC instant in New York market time, zone written: `14/05/2024 09:47 NY`.
+  static String marketDateTime(DateTime instant) =>
+      '${dateTime(newYorkWallClock(instant))}$nbsp$nyZone';
+
+  /// A duration for a progress line: `45 s`, `3 min 20 s`, `1 h 05 min`.
+  static String duration(Duration d) {
+    final s = d.inSeconds;
+    if (s < 60) return '$s${nbsp}s';
+    if (s < 3600) return '${s ~/ 60}${nbsp}min ${_two(s % 60)}${nbsp}s';
+    return '${s ~/ 3600}${nbsp}h ${_two((s % 3600) ~/ 60)}${nbsp}min';
+  }
 
   static String _two(int v) => v.toString().padLeft(2, '0');
+
+  static double _pow10(int n) {
+    var p = 1.0;
+    for (var i = 0; i < n; i++) {
+      p *= 10;
+    }
+    return p;
+  }
 }

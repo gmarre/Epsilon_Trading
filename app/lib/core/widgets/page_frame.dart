@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/noam_api.dart';
+import '../layout/breakpoints.dart';
 import '../theme/noam_colors.dart';
 
-/// Scrollable page body with the maquettes' padding (24 / 32 / 40) and spacing.
+/// Scrollable page body: margins of 32 px on a wide screen, 16 px below 900 px,
+/// 16 px between panels (design system §4).
 class PageFrame extends StatelessWidget {
   const PageFrame({super.key, required this.children});
 
@@ -12,13 +14,13 @@ class PageFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final narrow = MediaQuery.sizeOf(context).width < 720;
+    final narrow = MediaQuery.sizeOf(context).width < Breakpoints.wide;
     return Scrollbar(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(narrow ? 16 : 32, 24, narrow ? 16 : 32, 40),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 20,
+          spacing: 16,
           children: children,
         ),
       ),
@@ -78,7 +80,7 @@ class PageHeader extends StatelessWidget {
     final buttons = Wrap(spacing: 10, runSpacing: 10, children: actions);
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < 900) {
+        if (constraints.maxWidth < Breakpoints.wide) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 12,

@@ -9,7 +9,7 @@ class GridColumn {
   final String label;
   final int flex;
 
-  /// Right-aligned, tabular digits.
+  /// Right-aligned, in JetBrains Mono with tabular digits.
   final bool numeric;
 }
 
@@ -24,8 +24,10 @@ class GridRow {
   final String? semanticLabel;
 }
 
-/// A simple table in the maquettes' style: thin row separators, muted header,
-/// optional tappable rows, horizontal scroll below [minWidth].
+/// A table of the design system (§5): horizontal separators in `line` only, header 12
+/// `muted` weight 500, figures right-aligned in mono, no border under the last row,
+/// no alternating background. Tappable rows are at least 44 px high; the table
+/// scrolls horizontally inside its panel below [minWidth].
 class DataGrid extends StatelessWidget {
   const DataGrid({super.key, required this.columns, required this.rows, this.minWidth = 0});
 
@@ -71,7 +73,7 @@ class DataGrid extends StatelessWidget {
                 col,
                 Text(
                   col.label,
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.muted),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.muted),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -86,8 +88,9 @@ class DataGrid extends StatelessWidget {
     Widget content = Container(
       decoration: BoxDecoration(
         color: row.selected ? c.chip : null,
-        border: last ? null : Border(bottom: BorderSide(color: c.line.withValues(alpha: 0.6))),
+        border: last ? null : Border(bottom: BorderSide(color: c.line)),
       ),
+      constraints: BoxConstraints(minHeight: row.onTap == null ? 0 : NoamTokens.tapTarget),
       child: Row(
         children: [
           for (var i = 0; i < columns.length; i++)
@@ -96,10 +99,9 @@ class DataGrid extends StatelessWidget {
               child: _cell(
                 columns[i],
                 DefaultTextStyle.merge(
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontFeatures: columns[i].numeric ? const [FontFeature.tabularFigures()] : null,
-                  ),
+                  style: columns[i].numeric
+                      ? context.mono.copyWith(fontSize: 13)
+                      : const TextStyle(fontSize: 13),
                   overflow: TextOverflow.ellipsis,
                   child: row.cells[i],
                 ),

@@ -13,11 +13,14 @@ import '../../../core/widgets/data_grid.dart';
 import '../../../core/widgets/noam_chip.dart';
 import '../../../core/widgets/page_frame.dart';
 import '../../../core/widgets/panel.dart';
+import '../../../core/widgets/progress_line.dart';
 import '../data/runs_providers.dart';
 import 'widgets/run_status.dart';
 import 'widgets/trades_panel.dart';
 
-/// Results of a run (`GET /runs/{id}` and its sub-resources), simple version (P1-15).
+/// Results of a run (`GET /runs/{id}` and its sub-resources).
+///
+/// Mock-ups: `docs/design/Main.dc.html` (dark) and `Clair.dc.html` (light).
 class RunDetailPage extends ConsumerWidget {
   const RunDetailPage({super.key, required this.runId});
 
@@ -60,7 +63,7 @@ class _Breadcrumb extends ConsumerWidget {
         Semantics(
           link: true,
           child: InkWell(
-            onTap: () => context.go('/backtests'),
+            onTap: () => context.go('/runs'),
             child: Text('Backtests', style: muted.copyWith(decoration: TextDecoration.underline)),
           ),
         ),
@@ -169,12 +172,7 @@ class _NotFinished extends StatelessWidget {
         spacing: 12,
         children: [
           RunStatusBadge(run: run),
-          if (run.status == RunStatus.running)
-            LinearProgressIndicator(
-              value: run.progress,
-              minHeight: 6,
-              borderRadius: BorderRadius.circular(3),
-            ),
+          if (run.status == RunStatus.running) ProgressLine(value: run.progress ?? 0),
           if (run.error != null) SelectableText(run.error!, style: TextStyle(color: c.loss)),
           Text(
             'Les résultats s\'affichent quand le run est terminé.',
@@ -186,7 +184,7 @@ class _NotFinished extends StatelessWidget {
   }
 }
 
-/// The eight key indicators of a run (maquette Main.dc.html).
+/// The eight key indicators of a run (design system §5, KPI card).
 class KpiGrid extends StatelessWidget {
   const KpiGrid({super.key, required this.metrics});
 
@@ -237,7 +235,7 @@ class KpiGrid extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           const gap = 12.0;
-          final cols = math.max(1, ((constraints.maxWidth + gap) / (240 + gap)).floor());
+          final cols = math.max(1, ((constraints.maxWidth + gap) / (200 + gap)).floor());
           final width = (constraints.maxWidth - gap * (cols - 1)) / cols;
           return Wrap(
             spacing: gap,
@@ -282,7 +280,7 @@ class _KpiTile extends StatelessWidget {
           Text(
             value,
             style: context.mono.copyWith(
-              fontSize: 24,
+              fontSize: 20,
               fontWeight: FontWeight.w600,
               color: color ?? c.text,
             ),
@@ -309,7 +307,7 @@ class _EquityPanel extends ConsumerWidget {
         spacing: 16,
         children: [
           LegendDash(color: c.accent, label: 'Stratégie'),
-          LegendDash(color: c.muted, label: 'SPY'),
+          LegendDash(color: c.muted, label: 'SPY', dashed: true),
         ],
       ),
       child: AsyncView(

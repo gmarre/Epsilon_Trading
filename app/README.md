@@ -14,3 +14,24 @@ flutter test ; flutter analyze
 - `lib/features/<écran>/{data,presentation}` : un dossier par écran (`runs`, `lab`).
 - `assets/fixtures/` : JSON de l'API factice et leur contrat provisoire (README).
 - `tool/generate_fixtures.dart` : régénère ces fixtures (données d'illustration).
+
+## Design system et maquettes
+
+Référence : [`docs/design/DESIGN_SYSTEM.md`](../docs/design/DESIGN_SYSTEM.md). Les couleurs passent
+toutes par `NoamColors` (gain bleu, perte orange, toujours avec un signe), les nombres et dates
+par `Fr` (virgule décimale, `JJ/MM/AAAA`, heures de marché suivies de `NY`), les chiffres des
+tableaux et des KPI en JetBrains Mono à chasse fixe. Menu latéral de 210 px à partir de 900 px,
+tiroir en dessous ; cibles de 44 px pour les actions principales. Le thème choisi est mémorisé
+(`SettingsStore`, stockage local du navigateur).
+
+| Écran | Route | Maquette | État |
+|---|---|---|---|
+| Liste des runs | `/runs` | — (règles des tableaux) | P1-15 |
+| Résultats d'un backtest | `/runs/:id` | `Main.dc.html`, `Clair.dc.html` | P1-15, complété en P1-16 |
+| Marché et entonnoir | `/market` | `Entonnoir.dc.html` | P1-16 |
+| Stratégie, réglages sans YAML | `/strategies/:id` | `Strategie.dc.html` | P1-16 |
+| Lancer un backtest, progression | `/runs/new` | `Lancement.dc.html` | P1-16 |
+| Comparaison de runs | `/compare` | `Comparaison.dc.html` | P1-16 |
+| Données | `/data` | `Donnees.dc.html` | P1-16 |
+| Diagnostic | `/runs/:id/diagnostic` | `Diagnostic.dc.html` | P1-18 |
+| Mobile | — | `Mobile.dc.html` | P2+ |

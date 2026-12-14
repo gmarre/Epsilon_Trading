@@ -53,7 +53,7 @@ class NotFoundPage extends StatelessWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton(
-              onPressed: () => context.go('/backtests'),
+              onPressed: () => context.go('/runs'),
               child: const Text('Retour aux backtests'),
             ),
           ),

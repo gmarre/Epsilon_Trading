@@ -45,8 +45,8 @@ abstract final class ChartStyle {
     );
   }
 
-  /// Time axis of sessions: `2024` when the labels are years, `2024-05` for months,
-  /// the full date below that.
+  /// Time axis of sessions: `2024` when the labels are years, `05/2024` for months,
+  /// the full date (DD/MM/YYYY) below that.
   static DateTimeAxis dateAxis(NoamColors c, {bool visible = true}) => DateTimeAxis(
     isVisible: visible,
     axisLine: AxisLine(color: c.line),
@@ -65,16 +65,15 @@ abstract final class ChartStyle {
     majorGridLines: const MajorGridLines(width: 0),
     labelStyle: labels(c),
     labelIntersectAction: AxisLabelIntersectAction.hide,
-    dateFormat: DateFormat('yyyy-MM-dd'),
+    dateFormat: DateFormat('dd/MM/yyyy'),
   );
 
   static String _dateLabel(AxisLabelRenderDetails details) {
     final d = DateTime.fromMillisecondsSinceEpoch(details.value.toInt(), isUtc: true);
-    final day = Fr.date(d);
     return switch (details.currentDateTimeIntervalType) {
-      DateTimeIntervalType.years => day.substring(0, 4),
-      DateTimeIntervalType.months => day.substring(0, 7),
-      _ => day,
+      DateTimeIntervalType.years => '${d.year}',
+      DateTimeIntervalType.months => Fr.month(d),
+      _ => Fr.date(d),
     };
   }
 

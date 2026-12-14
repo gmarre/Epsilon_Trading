@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../layout/breakpoints.dart';
 import '../theme/noam_colors.dart';
 
 /// A bordered panel with an optional title row (the maquettes' cards).
@@ -50,7 +51,8 @@ class Panel extends StatelessWidget {
 }
 
 /// Places [children] side by side with the given flex factors when there is room
-/// for all their minimum widths, stacked otherwise (the maquettes' flex-wrap rows).
+/// for all their minimum widths, stacked otherwise; always stacked on a screen
+/// narrower than [Breakpoints.wide] (design system §4).
 class ResponsiveRow extends StatelessWidget {
   const ResponsiveRow({
     super.key,
@@ -70,7 +72,7 @@ class ResponsiveRow extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final needed = minWidths.fold(0.0, (a, b) => a + b) + gap * (children.length - 1);
-        if (constraints.maxWidth < needed) {
+        if (constraints.maxWidth < needed || MediaQuery.sizeOf(context).width < Breakpoints.wide) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: gap,

@@ -5,6 +5,7 @@ import 'package:noam_app/app.dart';
 import 'package:noam_app/core/api/api_providers.dart';
 import 'package:noam_app/core/api/fixture_noam_api.dart';
 import 'package:noam_app/core/routing/router.dart';
+import 'package:noam_app/core/settings/settings_store.dart';
 
 /// Desktop, tablet and phone widths of the responsive shell.
 const desktop = Size(1440, 1000);
@@ -15,7 +16,8 @@ const phone = Size(400, 860);
 Future<void> pumpApp(
   WidgetTester tester, {
   Size size = desktop,
-  String location = '/backtests',
+  String location = '/runs',
+  SettingsStore? settings,
 }) async {
   tester.view
     ..physicalSize = size
@@ -29,6 +31,7 @@ Future<void> pumpApp(
       overrides: [
         noamApiProvider.overrideWithValue(FixtureNoamApi()),
         routerProvider.overrideWithValue(router),
+        settingsStoreProvider.overrideWithValue(settings ?? MemorySettingsStore()),
       ],
       child: const NoamApp(),
     ),

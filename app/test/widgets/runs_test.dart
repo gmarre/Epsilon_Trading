@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:noam_app/core/charts/equity_chart.dart';
 import 'package:noam_app/core/format/fr_format.dart';
+import 'package:noam_app/core/widgets/progress_line.dart';
 
 import '../helpers/pump_app.dart';
 
@@ -16,7 +17,8 @@ void main() {
     for (final id in ['129', '128', '127', '126', '125', '124']) {
       expect(find.text('#$id'), findsOneWidget);
     }
-    expect(find.text('En cours ${Fr.percent(0.42, decimals: 0)}'), findsOneWidget);
+    expect(find.text('En cours'), findsOneWidget);
+    expect(find.text(Fr.percent(0.42, decimals: 0)), findsOneWidget);
     expect(find.text('Échec'), findsOneWidget);
     expect(find.text('Annulé'), findsOneWidget);
     expect(find.text('Terminé'), findsNWidgets(3));
@@ -40,7 +42,7 @@ void main() {
   });
 
   testWidgets('trades: first page, filter, show all', (tester) async {
-    await pumpApp(tester, location: '/backtests/128');
+    await pumpApp(tester, location: '/runs/128');
     await tester.scrollUntilVisible(find.text('Trades').last, 400, scrollable: _page.first);
     await tester.pumpAndSettle();
     expect(find.text('50 sur 461 trades'), findsOneWidget);
@@ -59,21 +61,21 @@ void main() {
   });
 
   testWidgets('a running run shows its progress, a failed one its error', (tester) async {
-    await pumpApp(tester, location: '/backtests/129');
+    await pumpApp(tester, location: '/runs/129');
     expect(find.text('Statut du run'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsWidgets);
+    expect(find.byType(ProgressLine), findsWidgets);
 
-    await pumpApp(tester, location: '/backtests/126');
+    await pumpApp(tester, location: '/runs/126');
     expect(find.textContaining('--unlock-validation'), findsOneWidget);
   });
 
   testWidgets('an unknown run says so', (tester) async {
-    await pumpApp(tester, location: '/backtests/999');
+    await pumpApp(tester, location: '/runs/999');
     expect(find.text('Introuvable.'), findsOneWidget);
   });
 
   testWidgets('results stay usable on a phone', (tester) async {
-    await pumpApp(tester, size: phone, location: '/backtests/128');
+    await pumpApp(tester, size: phone, location: '/runs/128');
     expect(tester.takeException(), isNull);
     expect(find.text('Espérance'), findsWidgets);
     expect(find.text('Par année'), findsOneWidget);

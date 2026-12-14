@@ -32,8 +32,27 @@ void main() {
     expect(Fr.price(84.1), '84,10');
   });
 
-  test('dates are ISO, times to the minute', () {
-    expect(Fr.date(DateTime.utc(2024, 5, 4)), '2024-05-04');
-    expect(Fr.dateTime(DateTime.utc(2024, 5, 14, 9, 7)), '2024-05-14 09:07');
+  test('dates are DD/MM/YYYY, times to the minute', () {
+    expect(Fr.date(DateTime.utc(2024, 5, 4)), '04/05/2024');
+    expect(Fr.month(DateTime.utc(2024, 5, 4)), '05/2024');
+    expect(Fr.dateTime(DateTime.utc(2024, 5, 14, 9, 7)), '14/05/2024 09:07');
+  });
+
+  test('market times are in New York time with the zone written', () {
+    // 13:47 UTC on 14 May 2024 is 09:47 in New York (daylight time).
+    expect(Fr.marketDateTime(DateTime.utc(2024, 5, 14, 13, 47)), '14/05/2024 09:47${nb}NY');
+  });
+
+  test('compact numbers keep only the decimals they need', () {
+    expect(Fr.compact(20), '20');
+    expect(Fr.compact(2.5), '2,5');
+    expect(Fr.compact(0.6), '0,6');
+    expect(Fr.compact(20000000), '20${thin}000${thin}000');
+  });
+
+  test('durations for a progress line', () {
+    expect(Fr.duration(const Duration(seconds: 45)), '45${nb}s');
+    expect(Fr.duration(const Duration(seconds: 200)), '3${nb}min 20${nb}s');
+    expect(Fr.duration(const Duration(minutes: 65)), '1${nb}h 05${nb}min');
   });
 }

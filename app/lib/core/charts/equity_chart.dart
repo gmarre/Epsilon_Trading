@@ -7,6 +7,9 @@ import '../theme/noam_colors.dart';
 import 'chart_style.dart';
 
 /// Equity of the strategy against the benchmark, with the drawdown below (Syncfusion).
+///
+/// Design system §6: strategy in `accent` 2 px, benchmark dashed in `muted`, drawdown
+/// as a low-opacity `loss` area. No animation (§1).
 class EquityChart extends StatefulWidget {
   const EquityChart({
     super.key,
@@ -14,7 +17,7 @@ class EquityChart extends StatefulWidget {
     this.benchmarkLabel = 'SPY',
     this.height = 220,
     this.drawdownHeight = 80,
-    this.animate = true,
+    this.animate = false,
   });
 
   final List<EquityPoint> points;
@@ -67,6 +70,7 @@ class _EquityChartState extends State<EquityChart> {
                   yValueMapper: (p, _) => p.benchmark,
                   color: c.muted,
                   width: 1.5,
+                  dashArray: const [5, 4],
                   animationDuration: duration,
                 ),
                 LineSeries<EquityPoint, DateTime>(
@@ -75,7 +79,7 @@ class _EquityChartState extends State<EquityChart> {
                   xValueMapper: (p, _) => p.date,
                   yValueMapper: (p, _) => p.equity,
                   color: c.accent,
-                  width: 2.5,
+                  width: 2,
                   animationDuration: duration,
                 ),
               ],
@@ -101,7 +105,7 @@ class _EquityChartState extends State<EquityChart> {
                   dataSource: widget.points,
                   xValueMapper: (p, _) => p.date,
                   yValueMapper: (p, _) => p.drawdown,
-                  color: c.loss.withValues(alpha: 0.35),
+                  color: c.loss.withValues(alpha: 0.2),
                   borderColor: c.loss,
                   borderWidth: 1,
                   animationDuration: duration,
@@ -115,19 +119,29 @@ class _EquityChartState extends State<EquityChart> {
   }
 }
 
-/// Legend line of a series: coloured dash and label.
+/// Legend line of a series: coloured stroke (plain or [dashed]) and label.
 class LegendDash extends StatelessWidget {
-  const LegendDash({super.key, required this.color, required this.label});
+  const LegendDash({super.key, required this.color, required this.label, this.dashed = false});
 
   final Color color;
   final String label;
+  final bool dashed;
 
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     spacing: 6,
     children: [
-      Container(width: 18, height: 3, color: color),
+      SizedBox(
+        width: 18,
+        height: 2,
+        child: dashed
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [for (var i = 0; i < 3; i++) Container(width: 4, color: color)],
+              )
+            : ColoredBox(color: color),
+      ),
       Text(label, style: TextStyle(fontSize: 12, color: context.noam.muted)),
     ],
   );

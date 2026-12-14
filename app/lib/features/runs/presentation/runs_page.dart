@@ -11,7 +11,8 @@ import '../../../core/widgets/panel.dart';
 import '../data/runs_providers.dart';
 import 'widgets/run_status.dart';
 
-/// List of the recorded runs (`GET /runs`).
+/// List of the recorded runs (`GET /runs`). No mock-up: the table follows the
+/// design system's table rules (§5).
 class RunsPage extends ConsumerWidget {
   const RunsPage({super.key});
 
@@ -79,7 +80,7 @@ class RunsTable extends StatelessWidget {
       rows: [
         for (final r in runs)
           GridRow(
-            onTap: () => context.go('/backtests/${r.id}'),
+            onTap: () => context.go('/runs/${r.id}'),
             semanticLabel: 'Ouvrir le run ${r.id}',
             cells: [
               Text('#${r.id}', style: mono),
@@ -110,7 +111,7 @@ class RunsTable extends StatelessWidget {
               ],
               _TwoLines(
                 Fr.date(r.createdAt.toLocal()),
-                Fr.dateTime(r.createdAt.toLocal()).substring(11),
+                Fr.time(r.createdAt.toLocal()),
                 style: mono,
               ),
             ],

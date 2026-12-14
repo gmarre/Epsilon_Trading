@@ -5,10 +5,19 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
 import 'core/api/api_providers.dart';
+import 'core/settings/settings_store.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(_fontLicenses);
-  runApp(const ProviderScope(retry: noamRetry, child: NoamApp()));
+  final settings = await PreferencesSettingsStore.open();
+  runApp(
+    ProviderScope(
+      retry: noamRetry,
+      overrides: [settingsStoreProvider.overrideWithValue(settings)],
+      child: const NoamApp(),
+    ),
+  );
 }
 
 /// The embedded fonts (SIL Open Font License) in the licence page.

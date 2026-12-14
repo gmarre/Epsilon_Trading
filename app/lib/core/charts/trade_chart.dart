@@ -7,13 +7,16 @@ import '../theme/noam_colors.dart';
 import 'chart_style.dart';
 
 /// Candlesticks of a trade with its entry, initial stop and exit (Syncfusion).
+///
+/// Design system §6: candles in `gain` / `loss`, volume as `line` bars under the
+/// price, entry and exit as `gain` / `loss` triangles. No animation (§1).
 class TradeChart extends StatefulWidget {
   const TradeChart({
     super.key,
     required this.bars,
     required this.trade,
     this.height = 300,
-    this.animate = true,
+    this.animate = false,
     this.onFirstFrame,
   });
 
@@ -77,6 +80,10 @@ class _TradeChartState extends State<TradeChart> {
     }
     if (t != null && t.initialStop < low) low = t.initialStop;
     final pad = (high - low) * 0.05;
+    // Volume on its own hidden axis, scaled to fill the bottom fifth of the chart.
+    final maxVolume = widget.bars.fold(0, (m, b) => b.volume > m ? b.volume : m);
+    // The price range grows by a quarter below the lows to leave room for the volume.
+    final priceMin = low - pad - (high - low) * 0.25;
     return SizedBox(
       height: widget.height,
       child: Semantics(
@@ -89,16 +96,35 @@ class _TradeChartState extends State<TradeChart> {
           primaryXAxis: ChartStyle.sessionAxis(c),
           primaryYAxis: ChartStyle.valueAxis(
             c,
-            minimum: widget.bars.isEmpty ? null : low - pad,
+            minimum: widget.bars.isEmpty ? null : priceMin,
             maximum: widget.bars.isEmpty ? null : high + pad,
             plotBands: [
               if (t != null) level(t.entryPrice, c.accent, 'Entrée'),
               if (t != null) level(t.initialStop, c.loss, 'Stop initial'),
             ],
           ),
+          axes: [
+            NumericAxis(
+              name: 'volume',
+              isVisible: false,
+              minimum: 0,
+              maximum: maxVolume == 0 ? 1 : maxVolume * 5.0,
+            ),
+          ],
           zoomPanBehavior: _zoom,
           trackballBehavior: _trackball,
           series: <CartesianSeries<Object, DateTime>>[
+            ColumnSeries<Bar, DateTime>(
+              name: 'Volume',
+              dataSource: widget.bars,
+              yAxisName: 'volume',
+              xValueMapper: (b, _) => b.time,
+              yValueMapper: (b, _) => b.volume,
+              color: c.line,
+              spacing: 0.2,
+              animationDuration: 0,
+              enableTooltip: false,
+            ),
             CandleSeries<Bar, DateTime>(
               name: t?.symbol ?? 'Cours',
               dataSource: widget.bars,
@@ -112,20 +138,27 @@ class _TradeChartState extends State<TradeChart> {
               enableSolidCandles: true,
               animationDuration: duration,
             ),
-            ScatterSeries<_Mark, DateTime>(
-              name: 'Entrée et sortie',
-              dataSource: marks,
-              xValueMapper: (m, _) => m.date,
-              yValueMapper: (m, _) => m.price,
-              pointColorMapper: (m, _) => m.entry ? c.accent : c.text,
-              markerSettings: const MarkerSettings(
-                isVisible: true,
-                shape: DataMarkerType.diamond,
-                width: 11,
-                height: 11,
+            for (final entry in [true, false])
+              ScatterSeries<_Mark, DateTime>(
+                name: entry ? 'Entrée' : 'Sortie',
+                dataSource: [
+                  for (final m in marks)
+                    if (m.entry == entry) m,
+                ],
+                xValueMapper: (m, _) => m.date,
+                yValueMapper: (m, _) => m.price,
+                color: entry ? c.gain : c.loss,
+                markerSettings: MarkerSettings(
+                  isVisible: true,
+                  shape: entry ? DataMarkerType.triangle : DataMarkerType.invertedTriangle,
+                  width: 12,
+                  height: 12,
+                  color: entry ? c.gain : c.loss,
+                  borderColor: c.panel,
+                  borderWidth: 1,
+                ),
+                animationDuration: 0,
               ),
-              animationDuration: 0,
-            ),
           ],
         ),
       ),

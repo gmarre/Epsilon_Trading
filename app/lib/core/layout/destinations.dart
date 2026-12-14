@@ -12,6 +12,10 @@ class NavDestination {
   final String? phase;
 
   bool get enabled => path != null;
+
+  /// The entry is the current one for [location] and its sub-pages.
+  bool matches(String location) =>
+      path != null && (location == path || location.startsWith('$path/'));
 }
 
 class NavSection {
@@ -22,15 +26,16 @@ class NavSection {
   final List<NavDestination> destinations;
 }
 
-/// Menu of the maquettes (docs/design/Main.dc.html), plus the prototypes of P1-15.
+/// Menu of the design system (§5) with the routes of its screen map (§7),
+/// plus the prototypes kept until the end of P1-16.
 const navSections = [
   NavSection(null, [
-    NavDestination('Marché et entonnoir', Icons.filter_alt_outlined, '/marche'),
+    NavDestination('Marché et entonnoir', Icons.filter_alt_outlined, '/market'),
     NavDestination('Stratégies', Icons.description_outlined, '/strategies'),
-    NavDestination('Backtests', Icons.show_chart, '/backtests'),
+    NavDestination('Backtests', Icons.show_chart, '/runs'),
     NavDestination('Diagnostic', Icons.troubleshoot, '/diagnostic'),
-    NavDestination('Comparaison de runs', Icons.compare_arrows, '/comparaison'),
-    NavDestination('Données', Icons.storage_outlined, '/donnees'),
+    NavDestination('Comparaison de runs', Icons.compare_arrows, '/compare'),
+    NavDestination('Données', Icons.storage_outlined, '/data'),
   ]),
   NavSection('Plus tard', [
     NavDestination('Fondamentaux', Icons.table_chart_outlined, null, phase: 'P2'),

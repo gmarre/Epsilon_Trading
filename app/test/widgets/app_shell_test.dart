@@ -1,29 +1,36 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:noam_app/core/layout/app_shell.dart';
+import 'package:noam_app/core/settings/settings_store.dart';
 import 'package:noam_app/core/theme/noam_colors.dart';
+import 'package:noam_app/core/theme/theme_mode.dart';
 
 import '../helpers/pump_app.dart';
 
 void main() {
-  testWidgets('desktop: full side menu with labels, no drawer', (tester) async {
+  testWidgets('desktop: side menu of 210 px with labels, no drawer', (tester) async {
     await pumpApp(tester);
     expect(find.text('Marché et entonnoir'), findsOneWidget);
     expect(find.text('Comparaison de runs'), findsOneWidget);
     expect(find.text('Live IBKR · P3'), findsOneWidget);
-    expect(find.byTooltip('Open navigation menu'), findsNothing);
+    expect(find.byType(DrawerButton), findsNothing);
     expect(find.byType(Drawer), findsNothing);
+    expect(tester.getSize(find.byType(SideNav)).width, Breakpoints.menuWidth);
   });
 
-  testWidgets('tablet: compact menu of icons with tooltips', (tester) async {
+  testWidgets('900 px is still wide: side menu; below, a drawer', (tester) async {
     await pumpApp(tester, size: tablet);
     expect(find.byType(SideNav), findsOneWidget);
-    expect(find.text('Stratégies'), findsNothing);
-    expect(find.byTooltip('Stratégies'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Stratégies'));
-    await tester.pumpAndSettle();
-    expect(find.text('Écran prévu en P1-16.'), findsOneWidget);
+    await pumpApp(tester, size: const Size(899, 1000));
+    expect(find.byType(SideNav), findsNothing);
+    expect(find.byType(DrawerButton), findsOneWidget);
+  });
+
+  testWidgets('menu entries are tap targets of 44 px at least', (tester) async {
+    await pumpApp(tester);
+    final entry = find.ancestor(of: find.text('Données'), matching: find.byType(InkWell));
+    expect(tester.getSize(entry.first).height, greaterThanOrEqualTo(NoamTokens.tapTarget));
   });
 
   testWidgets('phone: menu in a drawer, closed after navigating', (tester) async {
@@ -35,10 +42,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Données'), findsOneWidget);
 
-    await tester.tap(find.text('Données'));
+    await tester.tap(find.text('Diagnostic'));
     await tester.pumpAndSettle();
     expect(find.byType(Drawer), findsNothing);
-    expect(find.text('Écran prévu en P1-16.'), findsOneWidget);
+    expect(find.text('Écran prévu en P1-18.'), findsOneWidget);
   });
 
   testWidgets('screens of a later phase are listed but disabled', (tester) async {
@@ -46,7 +53,7 @@ void main() {
     await tester.tap(find.text('Fondamentaux · P2'));
     await tester.pumpAndSettle();
     expect(find.text('Backtests'), findsWidgets);
-    expect(find.text('Écran prévu en P1-16.'), findsNothing);
+    expect(find.textContaining('Écran prévu'), findsNothing);
   });
 
   testWidgets('theme switch: dark by default, light on demand', (tester) async {
@@ -59,6 +66,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(Theme.of(ctx()).brightness, Brightness.light);
     expect(ctx().noam.bg, NoamColors.light.bg);
+  });
+
+  testWidgets('the chosen theme is remembered', (tester) async {
+    final settings = MemorySettingsStore();
+    await pumpApp(tester, settings: settings);
+    await tester.tap(find.byTooltip('Thème clair'));
+    await tester.pumpAndSettle();
+    expect(settings.read(ThemeModeController.key), 'light');
+
+    await pumpApp(tester, settings: settings);
+    expect(Theme.of(tester.element(find.byType(SideNav))).brightness, Brightness.light);
   });
 
   testWidgets('unknown address: not-found page with a way back', (tester) async {

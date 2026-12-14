@@ -14,7 +14,8 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-GoRouter buildRouter({String initialLocation = '/backtests'}) {
+/// Routes of the design system's screen map (docs/design/DESIGN_SYSTEM.md §7).
+GoRouter buildRouter({String initialLocation = '/runs'}) {
   Page<void> page(GoRouterState state, Widget child) =>
       NoTransitionPage<void>(key: state.pageKey, child: child);
 
@@ -28,12 +29,25 @@ GoRouter buildRouter({String initialLocation = '/backtests'}) {
     initialLocation: initialLocation,
     errorBuilder: (context, state) => NotFoundPage(path: state.uri.path),
     routes: [
-      GoRoute(path: '/', redirect: (context, state) => '/backtests'),
+      GoRoute(path: '/', redirect: (context, state) => '/runs'),
       ShellRoute(
         builder: (context, state, child) => AppShell(location: state.uri.path, child: child),
         routes: [
+          soon(
+            '/market',
+            'Marché et entonnoir',
+            'P1-16',
+            'Régime de marché (VIX, SPY, QQQ, IWM et leurs moyennes mobiles, multiplicateur SA) '
+                'et entonnoir d\'une séance : titres retenus à chaque étape, motifs d\'élimination.',
+          ),
+          soon(
+            '/strategies',
+            'Stratégies',
+            'P1-16',
+            'Réglages d\'une stratégie sans éditer le YAML, aperçu du fichier et téléchargement.',
+          ),
           GoRoute(
-            path: '/backtests',
+            path: '/runs',
             pageBuilder: (context, state) => page(state, const RunsPage()),
             routes: [
               GoRoute(
@@ -44,32 +58,19 @@ GoRouter buildRouter({String initialLocation = '/backtests'}) {
             ],
           ),
           soon(
-            '/marche',
-            'Marché et entonnoir',
-            'P1-16',
-            'Régime de marché (VIX, SPY, QQQ, IWM et leurs moyennes mobiles, multiplicateur SA) '
-                'et univers du jour : titres listés à une date, filtres, données daily.',
-          ),
-          soon(
-            '/strategies',
-            'Stratégies',
-            'P1-16',
-            'Liste, fiche, éditeur YAML avec validation et formulaire des paramètres.',
-          ),
-          soon(
             '/diagnostic',
             'Diagnostic',
-            'P1-16',
+            'P1-18',
             'Comment on perd, conditions récurrentes des pertes, trades manqués, voisinage des réglages.',
           ),
           soon(
-            '/comparaison',
+            '/compare',
             'Comparaison de runs',
             'P1-16',
             'Courbes d\'equity superposées, différences de paramètres, indicateurs côte à côte.',
           ),
           soon(
-            '/donnees',
+            '/data',
             'Données',
             'P1-16',
             'État de DATA_ROOT : couverture, versions, incidents de qualité.',
