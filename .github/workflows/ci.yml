@@ -61,6 +61,32 @@ jobs:
       - name: CLI smoke test
         run: uv run noam --help
 
+  flutter:
+    name: Flutter (format, analyze, test)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      # Version read from app/pubspec.yaml (environment.flutter, pinned to 3.50.3):
+      # the same as on the development machine, see docs/SETUP_FLUTTER.md.
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: app/pubspec.yaml
+          cache: true
+      - name: Flutter version
+        run: flutter --version
+      - name: Install dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Format
+        run: dart format --output=none --set-exit-if-changed lib test tool
+      - name: Analyze
+        run: flutter analyze
+      - name: Test
+        run: flutter test
+
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
