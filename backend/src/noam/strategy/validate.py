@@ -252,6 +252,8 @@ def _expressions(s: Strategy, issues: list[Issue]) -> None:
                     _compile(issues, f"{base}.by[{j}]", key, "daily", "num")
     for name, text in s.funnel.levels.items():
         _compile(issues, f"funnel.levels.{name}", text, "daily", "num")
+    for j, key in enumerate(s.risk.priority_names()):
+        _compile(issues, f"risk.priority[{j}]", key, "daily", "num")
     for j, criterion in enumerate(s.entry.filters):
         where = f"entry.filters[{j}]" + (".when" if criterion.id else "")
         _compile(issues, where, criterion.when, "intraday", "bool")
@@ -511,6 +513,7 @@ def _all_daily_expressions(s: Strategy) -> list[str]:
                 if t.strip().removeprefix("-") not in (TIE_BREAKER, BONUS)
             ]
     out += list(s.funnel.levels.values()) + list(s.funnel.context.values())
+    out += s.risk.priority_names()
     for r in s.management.rules:
         if r.type == "exit_on_close_condition":
             out.append(r.expression)

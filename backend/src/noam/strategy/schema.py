@@ -550,12 +550,35 @@ class PortfolioCaps(Model):
     aggregate_stop_risk_pct: Pct
 
 
+PRIORITY_TIE_BREAKER = "instrument_id"
+
+
 class Risk(Model):
     sizing: Sizing
     drawdown_ladder: DrawdownLadder
     exceptional_permission: ExceptionalPermission
     tranches: Tranches
     portfolio_caps: PortfolioCaps
+    # EXE-005: order of the signals of one step in pass C, keys as in a rank stage: a daily
+    # name read at D-1 (`-` for descending), or `instrument_id` (always added last)
+    priority: list[Expression] = Field(default_factory=lambda: [PRIORITY_TIE_BREAKER])
+
+    @field_validator("priority")
+    @classmethod
+    def _priority_names(cls, values: list[str]) -> list[str]:
+        for raw in values:
+            key = raw.strip().removeprefix("-").strip()
+            if key != PRIORITY_TIE_BREAKER and not re.fullmatch(r"[A-Z][A-Z0-9_]*", key):
+                raise ValueError(
+                    f"risk.priority : « {raw} » n'est ni un nom daily (MOM_RATING) ni "
+                    f"{PRIORITY_TIE_BREAKER}"
+                )
+        return values
+
+    def priority_names(self) -> list[str]:
+        """Daily names of `priority`, without the direction and the tie breaker."""
+        keys = [k.strip().removeprefix("-").strip() for k in self.priority]
+        return [k for k in keys if k != PRIORITY_TIE_BREAKER]
 
 
 # --- 6. management ------------------------------------------------------------------------
@@ -763,6 +786,8 @@ class Execution(Model):
     commission: Commission
     borrow_fee_annual_pct: float = Field(default=0, ge=0)
     max_cost_to_risk: float = Field(gt=0, le=1)
+    # EXE-004: an entry fill takes at most this % of the volume of its bar (D75); None: no cap
+    participation_max_pct: float | None = Field(default=None, gt=0, le=100)
 
 
 # --- 9. research (D62) --------------------------------------------------------------------

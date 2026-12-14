@@ -276,6 +276,7 @@ def entry_daily_names(strategy: Strategy) -> list[str]:
         names.add(stop.atr.strip().upper())
     for text in texts:
         names |= _daily_names(parse(text))
+    names |= set(strategy.risk.priority_names())  # EXE-005 order of the signals (pass C)
     return sorted(names)
 
 
