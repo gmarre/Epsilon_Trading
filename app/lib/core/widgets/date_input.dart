@@ -84,12 +84,18 @@ class _DateInputState extends State<DateInput> {
         style: context.mono.copyWith(fontSize: 13),
         decoration: InputDecoration(
           hintText: 'JJ/MM/AAAA',
+          isDense: true,
+          contentPadding: const EdgeInsets.fromLTRB(10, 12, 0, 12),
+          // Secondary action: 36 px (design system §4).
+          suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
           errorText: _invalid ? 'date invalide' : null,
           enabledBorder: OutlineInputBorder(
             borderRadius: NoamTokens.borderRadius,
             borderSide: BorderSide(color: _invalid ? c.loss : c.line),
           ),
           suffixIcon: IconButton(
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            padding: EdgeInsets.zero,
             tooltip: 'Choisir une date : ${widget.semanticLabel}',
             icon: const Icon(Icons.calendar_today_outlined, size: 16),
             onPressed: widget.enabled ? _pick : null,

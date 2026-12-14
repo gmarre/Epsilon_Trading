@@ -188,26 +188,20 @@ class _CompareView extends ConsumerWidget {
                     style: TextStyle(color: c.muted),
                   ),
                 ResponsiveRow(
-                  flex: const [3, 2],
-                  minWidths: const [420, 320],
+                  flex: const [1, 1],
+                  minWidths: const [420, 360],
                   children: [
                     _EquityPanel(runs: runs, colors: colors),
                     _SettingsPanel(runs: runs),
                   ],
                 ),
+                _IndicatorsPanel(runs: runs),
                 ResponsiveRow(
-                  flex: const [3, 2],
-                  minWidths: const [420, 320],
+                  flex: const [1, 1],
+                  minWidths: const [360, 320],
                   children: [
-                    _IndicatorsPanel(runs: runs),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 16,
-                      children: [
-                        if (runs.length > 1) _OverlapPanel(runs: runs),
-                        _CautionPanel(runs: runs, all: all),
-                      ],
-                    ),
+                    if (runs.length > 1) _OverlapPanel(runs: runs) else const SizedBox.shrink(),
+                    _CautionPanel(runs: runs, all: all),
                   ],
                 ),
               ],
@@ -388,10 +382,10 @@ class _SettingsPanel extends StatelessWidget {
             )
           else
             DataGrid(
-              minWidth: 120.0 + 120 * runs.length,
+              minWidth: 130.0 + 200 * runs.length,
               columns: [
-                const GridColumn('Réglage', flex: 4),
-                for (final r in runs) GridColumn(r.label, flex: 5),
+                const GridColumn('Réglage', flex: 13),
+                for (final r in runs) GridColumn(r.label, flex: 20),
               ],
               rows: [
                 for (final s in split.differ)
@@ -446,11 +440,11 @@ class _IndicatorsPanel extends StatelessWidget {
               style: TextStyle(fontSize: 12, color: c.muted),
             ),
       child: DataGrid(
-        minWidth: 200.0 + 100 * runs.length + 110 * others.length,
+        minWidth: 250.0 + 120 * runs.length + 110 * others.length,
         columns: [
-          const GridColumn('Indicateur', flex: 9),
-          for (final r in runs) GridColumn(r.label, flex: 5, numeric: true),
-          for (final r in others) GridColumn('Écart ${r.label}', flex: 6, numeric: true),
+          const GridColumn('Indicateur', flex: 25),
+          for (final r in runs) GridColumn(r.label, flex: 12, numeric: true),
+          for (final r in others) GridColumn('Écart ${r.label}', flex: 11, numeric: true),
         ],
         rows: [
           for (final ind in indicators)

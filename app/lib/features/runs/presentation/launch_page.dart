@@ -501,7 +501,7 @@ class _Periods extends StatelessWidget {
                 ],
               );
               final note = Text(rows[i].$3, style: TextStyle(fontSize: 12, color: c.muted));
-              if (constraints.maxWidth < 560) {
+              if (constraints.maxWidth < 620) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 4,
@@ -520,9 +520,9 @@ class _Periods extends StatelessWidget {
               return Row(
                 spacing: 12,
                 children: [
-                  SizedBox(width: 130, child: name),
+                  SizedBox(width: 120, child: name),
                   Expanded(child: inputs),
-                  SizedBox(width: 150, child: note),
+                  SizedBox(width: 130, child: note),
                 ],
               );
             },
