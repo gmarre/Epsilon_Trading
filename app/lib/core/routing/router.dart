@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/lab/presentation/charts_lab_page.dart';
 import '../../features/runs/presentation/run_detail_page.dart';
 import '../../features/runs/presentation/runs_page.dart';
 import '../layout/app_shell.dart';
@@ -72,6 +73,13 @@ GoRouter buildRouter({String initialLocation = '/backtests'}) {
             'Données',
             'P1-16',
             'État de DATA_ROOT : couverture, versions, incidents de qualité.',
+          ),
+          GoRoute(
+            path: '/labo/graphiques',
+            pageBuilder: (context, state) => page(
+              state,
+              ChartsLabPage(autoStress: int.tryParse(state.uri.queryParameters['stress'] ?? '')),
+            ),
           ),
         ],
       ),
