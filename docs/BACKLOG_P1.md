@@ -198,7 +198,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - **Acceptation** : `flutter run -d chrome` affiche la liste des runs depuis l'API locale.
 - **Fait (2026-12-14)**, branche `p1-15-flutter` :
   - Flutter **3.50.3** figé (`environment.flutter` de `app/pubspec.yaml`, lu aussi par le job « Flutter » de la CI : format, analyze, test) ; installation décrite dans `docs/SETUP_FLUTTER.md`.
-  - `app/` : Material via `material_ui` (sorti du framework depuis Flutter 3.47), Riverpod 3, go_router ; thèmes sombre et clair tirés des maquettes (`NoamColors`, `ThemeExtension`), Inter et JetBrains Mono embarquées (OFL) ; menu latéral complet ≥ 1 100 px, réduit aux icônes ≥ 720 px, tiroir en dessous.
+  - `app/` : Material via `material_ui` (sorti du framework depuis Flutter 3.47), Riverpod 3, go_router ; thèmes sombre et clair tirés des maquettes (`NoamColors`, `ThemeExtension`), Inter et JetBrains Mono embarquées (OFL) ; menu latéral de 210 px à partir de 900 px, tiroir en dessous (aligné sur `docs/design/DESIGN_SYSTEM.md`).
   - API : interface `NoamApi` et implémentation factice `FixtureNoamApi` sur des JSON générés (`tool/generate_fixtures.dart`, données d'illustration) ; contrat provisoire dans `app/assets/fixtures/README.md`.
   - Écrans : liste des runs, résultats d'un run (indicateurs, equity et drawdown, entonnoir, par année, par régime, trades filtrables) ; écrans de P1-16 annoncés.
   - Graphiques : prototype Syncfusion contre Lightweight Charts (`#/labo/graphiques`), décision dans l'ADR 0018 (Syncfusion).
@@ -208,6 +208,13 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 ### P1-16 Écrans P1 🟢
 - Marché, Univers du jour, Stratégies (liste, fiche, éditeur YAML + validation), Backtest (lancement, périodes modifiables, progression), Résultats (métriques, equity, drawdown, trades, graphique d'un trade, entonnoir), Comparaison.
 - **Acceptation** : parcours complet sans ligne de commande : choisir une stratégie, ajuster une période, lancer, lire les résultats, comparer deux runs.
+- **Fait sur données d'illustration (2026-12-14)**, branche `p1-15-flutter`, écran par écran (maquettes de `docs/design/`) :
+  - Stratégie (`/strategies/:id`) : formulaire de réglages généré depuis le JSON Schema de `noam strategy schema`, différences avec le fichier, contrôles (ordre des périodes D62, essais restants), aperçu du YAML et téléchargement. Enregistrer attend l'API (P1-14).
+  - Lancement (`/runs/new`) : périodes D62 modifiables, validation verrouillée sauf déverrouillage explicite, compteur d'essais, progression simulée des passes A, B et C, annulation.
+  - Marché et entonnoir (`/market`) : régime de la séance, cascade avec les titres éliminés et leur critère en échec, sensibilité des critères en comptes de titres, liste ACTIONNABLE et vérifications EXE-007 de chaque titre.
+  - Comparaison (`/compare`) : equity superposées, réglages du run qui diffèrent, indicateurs et écarts, trades communs sur les séances partagées, rappel du compteur d'essais.
+  - Données (`/data`) : état de DATA_ROOT, intégrité, graphique d'un titre en 1 jour, 5 min et 1 min, prix à l'échelle du jour, ajustés ou bruts, splits, earnings et corrections, présence dans l'entonnoir, export CSV, qualité par année.
+- Reste : brancher l'API locale (P1-14) ; les endpoints proposés par l'app (`GET /strategies/schema`, `/market/sessions`, `/strategies/{id}/sensitivity`, `/data/status`, `POST /data/verify`, `prices=` des barres) sont décrits dans `app/assets/fixtures/README.md`. L'acceptation « parcours complet » se vérifiera sur l'API réelle.
 
 ## Première stratégie
 

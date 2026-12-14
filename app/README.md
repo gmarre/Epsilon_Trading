@@ -28,10 +28,10 @@ tiroir en dessous ; cibles de 44 px pour les actions principales. Le thème choi
 |---|---|---|---|
 | Liste des runs | `/runs` | — (règles des tableaux) | P1-15 |
 | Résultats d'un backtest | `/runs/:id` | `Main.dc.html`, `Clair.dc.html` | P1-15, complété en P1-16 |
-| Marché et entonnoir | `/market` | `Entonnoir.dc.html` | P1-16 |
-| Stratégie, réglages sans YAML | `/strategies/:id` | `Strategie.dc.html` | P1-16 |
-| Lancer un backtest, progression | `/runs/new` | `Lancement.dc.html` | P1-16 |
-| Comparaison de runs | `/compare` | `Comparaison.dc.html` | P1-16 |
-| Données | `/data` | `Donnees.dc.html` | P1-16 |
+| Marché et entonnoir | `/market` | `Entonnoir.dc.html` | P1-16, sur fixtures |
+| Stratégie, réglages sans YAML | `/strategies/:id` | `Strategie.dc.html` | P1-16, sur fixtures |
+| Lancer un backtest, progression | `/runs/new` | `Lancement.dc.html` | P1-16, sur fixtures |
+| Comparaison de runs | `/compare` | `Comparaison.dc.html` | P1-16, sur fixtures |
+| Données | `/data` | `Donnees.dc.html` | P1-16, sur fixtures |
 | Diagnostic | `/runs/:id/diagnostic` | `Diagnostic.dc.html` | P1-18 |
 | Mobile | — | `Mobile.dc.html` | P2+ |
