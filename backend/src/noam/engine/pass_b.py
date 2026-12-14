@@ -488,6 +488,7 @@ def path_lines(paths: pl.DataFrame) -> list[str]:
             .rename({"exit_type": "sortie"})
             .sort("sortie")
         )
+        by_exit = by_exit.select("sortie", *sorted(c for c in by_exit.columns if c != "sortie"))
         per = part.group_by("layout").agg(
             pl.len().alias("chemins"),
             pl.col("days").median().alias("séances (médiane)"),

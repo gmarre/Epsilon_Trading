@@ -334,3 +334,58 @@ def test_two_runs_give_the_same_events() -> None:
     a = run(noam_plan(), signal(), "tranches", _week(7))
     b = run(noam_plan(), signal(), "tranches", _week(7))
     assert a.events == b.events and a.summary() == b.summary()
+
+
+def test_the_book_closes_at_the_last_session_when_the_end_is_not_one() -> None:
+    import polars as pl
+
+    from noam.engine.path_book import PathBook
+
+    plan = noam_plan()
+    j1, last = session(1), session(5)  # 2024-03-08, a Friday; the run ends on the Sunday
+    rows = [
+        {
+            "session": session(n),
+            "instrument_id": "X",
+            "ticker": "X",
+            "open": 100.5,
+            "close": 100.5,
+            "adj_factor": 1.0,
+        }
+        for n in range(1, 6)
+    ]
+    context = pl.DataFrame(rows)
+    reviews = pl.DataFrame(schema={"instrument_id": pl.String, "review_session": pl.Date})
+    book = PathBook(plan, calendar(), context, reviews, last + timedelta(days=2))
+    sig = pl.DataFrame(
+        {
+            "instrument_id": ["X"],
+            "ticker": ["X"],
+            "minute": [4],
+            "outcome": ["filled"],
+            "fill_price": [100.0],
+            "stop": [97.0],
+            "session": [j1],
+        }
+    )
+    assert book.open_paths(j1, sig) == 2
+    for n in range(1, 6):
+        state = pl.DataFrame(
+            {
+                "ticker": ["X"] * 3,
+                "minute": [5, 6, 7],
+                "ts": [
+                    calendar().session_open(session(n)) + timedelta(minutes=m) for m in (5, 6, 7)
+                ],
+                "open": [100.5] * 3,
+                "high": [100.6] * 3,
+                "low": [100.4] * 3,
+                "close": [100.5] * 3,
+                "flagged": [False] * 3,
+            }
+        )
+        book.advance(session(n), state)
+    paths, events = book.results()
+    assert paths.get_column("exit_type").to_list() == [PERIOD_END, PERIOD_END]
+    assert paths.get_column("exit_session").to_list() == [last, last]
+    assert events.height > 0

@@ -139,7 +139,9 @@ class PathBook:
     ) -> None:
         self.plan = plan
         self.calendar = calendar
-        self.end = end
+        # the last session of the run: `end` itself, or the session before it (a weekend,
+        # a holiday): the remaining paths close there (`period_end`)
+        self.end = end if calendar.is_session(end) else calendar.previous_session(end)
         self.by_day = {
             k[0]: v
             for k, v in context.partition_by("session", as_dict=True).items()  # pyright: ignore[reportUnknownVariableType]
