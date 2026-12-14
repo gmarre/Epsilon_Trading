@@ -12,7 +12,7 @@
           "system"
         ],
         "summary": "Health",
-        "operationId": "health_health_get",
+        "operationId": "health",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -33,7 +33,7 @@
           "runs"
         ],
         "summary": "List Runs",
-        "operationId": "list_runs_runs_get",
+        "operationId": "list_runs",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -53,7 +53,7 @@
         ],
         "summary": "Create Run",
         "description": "Create a run and its job. The hard rules, the D62 lock and the trial budget are\nchecked here (registry), whatever the application showed.",
-        "operationId": "create_run_runs_post",
+        "operationId": "create_run",
         "requestBody": {
           "content": {
             "application/json": {
@@ -124,7 +124,7 @@
           "runs"
         ],
         "summary": "Get Run",
-        "operationId": "get_run_runs__run_id__get",
+        "operationId": "get_run",
         "parameters": [
           {
             "name": "run_id",
@@ -176,7 +176,7 @@
           "runs"
         ],
         "summary": "Get Run Trades",
-        "operationId": "get_run_trades_runs__run_id__trades_get",
+        "operationId": "get_run_trades",
         "parameters": [
           {
             "name": "run_id",
@@ -228,7 +228,7 @@
           "runs"
         ],
         "summary": "Get Run Equity",
-        "operationId": "get_run_equity_runs__run_id__equity_get",
+        "operationId": "get_run_equity",
         "parameters": [
           {
             "name": "run_id",
@@ -281,7 +281,7 @@
         ],
         "summary": "Get Run Funnel",
         "description": "Average count per session at each stage of pass A (once the run computed it).",
-        "operationId": "get_run_funnel_runs__run_id__funnel_get",
+        "operationId": "get_run_funnel",
         "parameters": [
           {
             "name": "run_id",
@@ -333,7 +333,7 @@
           "jobs"
         ],
         "summary": "Get Job",
-        "operationId": "get_job_jobs__job_id__get",
+        "operationId": "get_job",
         "parameters": [
           {
             "name": "job_id",
@@ -384,7 +384,7 @@
         ],
         "summary": "Cancel Job",
         "description": "Cancel a job: at once if queued, at the next step of the engine if running.",
-        "operationId": "cancel_job_jobs__job_id__delete",
+        "operationId": "cancel_job",
         "parameters": [
           {
             "name": "job_id",
@@ -436,7 +436,7 @@
           "strategies"
         ],
         "summary": "List Strategies",
-        "operationId": "list_strategies_strategies_get",
+        "operationId": "list_strategies",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -458,7 +458,7 @@
         ],
         "summary": "Get Strategy Schema",
         "description": "JSON Schema of the strategy format (`noam strategy schema`).",
-        "operationId": "get_strategy_schema_strategies_schema_get",
+        "operationId": "get_strategy_schema",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -467,7 +467,7 @@
                 "schema": {
                   "additionalProperties": true,
                   "type": "object",
-                  "title": "Response Get Strategy Schema Strategies Schema Get"
+                  "title": "Response Get Strategy Schema"
                 }
               }
             }
@@ -481,7 +481,7 @@
           "strategies"
         ],
         "summary": "Get Strategy",
-        "operationId": "get_strategy_strategies__strategy_id__get",
+        "operationId": "get_strategy",
         "parameters": [
           {
             "name": "strategy_id",
@@ -532,7 +532,7 @@
         ],
         "summary": "Save Strategy",
         "description": "Save an edited strategy as a new version of its file, comments kept. Refused if\nthe result breaks the schema or loosens a hard rule.",
-        "operationId": "save_strategy_strategies__strategy_id__put",
+        "operationId": "save_strategy",
         "parameters": [
           {
             "name": "strategy_id",
@@ -605,7 +605,7 @@
         ],
         "summary": "Download Strategy",
         "description": "The YAML file as saved, comments included.",
-        "operationId": "download_strategy_strategies__strategy_id__file_get",
+        "operationId": "download_strategy",
         "parameters": [
           {
             "name": "strategy_id",
@@ -659,7 +659,7 @@
         ],
         "summary": "Validate Strategy",
         "description": "The file that `PUT` would write (comments kept, version bumped) and its issues\n(schema and hard rules). Writes nothing.",
-        "operationId": "validate_strategy_strategies__strategy_id__validate_post",
+        "operationId": "validate_strategy",
         "parameters": [
           {
             "name": "strategy_id",

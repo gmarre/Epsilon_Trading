@@ -457,6 +457,8 @@ def create_app(config: ApiConfig) -> FastAPI:
         JobStore(engine, config.clock),
     )
     app = FastAPI(
+        # operationId = name of the route function: names of the generated Dart client
+        generate_unique_id_function=lambda route: route.name,
         title="NOAM",
         version=__version__,
         description=(
