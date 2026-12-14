@@ -1,27 +1,6 @@
-# Epsilon Trading — maquettes de l'application — entire project
+# Maquettes de l'application
 
-This project’s pages, files, and uploads as this browser tab had them at export.
-Anything left out is listed below.
+- `DESIGN_SYSTEM.md` : couleurs, typographie, composants, correspondance écrans → maquettes. C'est la référence.
+- `*.dc.html` : maquettes exportées de l'outil de maquette. Elles servent de **référence de mise en page** ; les chiffres sont fictifs et `{{...}}`, `<sc-for>` sont des gabarits de l'outil.
 
-## Contents
-
-- `Clair.dc.html`
-- `Comparaison.dc.html`
-- `Diagnostic.dc.html`
-- `Donnees.dc.html`
-- `Entonnoir.dc.html`
-- `Lancement.dc.html`
-- `Main.dc.html`
-- `Mobile.dc.html`
-- `Strategie.dc.html`
-- `canvas.json` — the canvas: its pages, where each artboard sits, its notes and shapes
-- `_runtime/` — what runs the pages in a browser; not part of the design
-
-## Viewing
-
-To view a page, start a local web server in this folder (for example `python3 -I -m http.server`), then open an artboard’s `.dc.html` file through it. Opening the file directly may not work, because some browsers block its scripts.
-
-## Left out of this export
-
-The export never includes hidden files (files whose names start with a dot) or
-files the editor keeps for its own use.
+Les fichiers d'exécution de l'outil (`_runtime/`, `support.js`, `canvas.json`) ne sont **pas** versionnés : les maquettes ne s'affichent donc pas telles quelles dans un navigateur. Lire leur HTML (structure, libellés, styles en ligne) ou les rouvrir dans l'outil de maquette.
