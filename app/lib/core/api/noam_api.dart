@@ -1,0 +1,46 @@
+import 'models.dart';
+
+/// Client of the NOAM backend (ARCHITECTURE §7).
+///
+/// Screens depend on this interface only. P1-15 ships [FixtureNoamApi]; the client
+/// generated from `app/openapi.json` (P1-14) will implement it against
+/// `http://127.0.0.1:8000`.
+abstract interface class NoamApi {
+  /// Short description of the data source, shown in the interface.
+  String get sourceLabel;
+
+  /// True when the data are illustrative (fixtures), not produced by the engine.
+  bool get isIllustrative;
+
+  /// `GET /runs`, most recent first.
+  Future<List<RunSummary>> listRuns();
+
+  /// `GET /runs/{id}`.
+  Future<RunDetail> getRun(String runId);
+
+  /// `GET /runs/{id}/trades`, in entry order.
+  Future<List<Trade>> getRunTrades(String runId);
+
+  /// `GET /runs/{id}/equity`, one point per session.
+  Future<List<EquityPoint>> getRunEquity(String runId);
+
+  /// `GET /runs/{id}/funnel`.
+  Future<FunnelStats> getRunFunnel(String runId);
+
+  /// `GET /instruments/{id}/bars?tf=`.
+  Future<BarSeries> getBars(String instrumentId, {required Timeframe tf});
+}
+
+class NoamApiException implements Exception {
+  const NoamApiException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'NoamApiException: $message';
+}
+
+/// The resource does not exist (HTTP 404).
+class NotFoundException extends NoamApiException {
+  const NotFoundException(super.message);
+}

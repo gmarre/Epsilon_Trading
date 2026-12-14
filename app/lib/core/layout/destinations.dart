@@ -1,0 +1,42 @@
+import 'package:material_ui/material_ui.dart';
+
+/// An entry of the side menu. [path] is null for screens of a later phase.
+class NavDestination {
+  const NavDestination(this.label, this.icon, this.path, {this.phase});
+
+  final String label;
+  final IconData icon;
+  final String? path;
+
+  /// Phase in which the screen arrives (`P2`, `P3`) when it is not available yet.
+  final String? phase;
+
+  bool get enabled => path != null;
+}
+
+class NavSection {
+  const NavSection(this.title, this.destinations);
+
+  /// Null for the main section (no heading).
+  final String? title;
+  final List<NavDestination> destinations;
+}
+
+/// Menu of the maquettes (docs/design/Main.dc.html), plus the prototypes of P1-15.
+const navSections = [
+  NavSection(null, [
+    NavDestination('Marché et entonnoir', Icons.filter_alt_outlined, '/marche'),
+    NavDestination('Stratégies', Icons.description_outlined, '/strategies'),
+    NavDestination('Backtests', Icons.show_chart, '/backtests'),
+    NavDestination('Diagnostic', Icons.troubleshoot, '/diagnostic'),
+    NavDestination('Comparaison de runs', Icons.compare_arrows, '/comparaison'),
+    NavDestination('Données', Icons.storage_outlined, '/donnees'),
+  ]),
+  NavSection('Plus tard', [
+    NavDestination('Fondamentaux', Icons.table_chart_outlined, null, phase: 'P2'),
+    NavDestination('Live IBKR', Icons.bolt_outlined, null, phase: 'P3'),
+  ]),
+  NavSection('Prototypes', [
+    NavDestination('Labo graphiques', Icons.candlestick_chart_outlined, '/labo/graphiques'),
+  ]),
+];

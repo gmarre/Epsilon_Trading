@@ -1,0 +1,49 @@
+{
+  "sessions": 1304,
+  "steps": [
+    {
+      "key": "universe",
+      "label": "Univers",
+      "avg_per_session": 5120.0
+    },
+    {
+      "key": "scan",
+      "label": "≥ 1 scan",
+      "avg_per_session": 138.24
+    },
+    {
+      "key": "trend",
+      "label": "Tendance",
+      "avg_per_session": 112.32
+    },
+    {
+      "key": "momentum",
+      "label": "Momentum",
+      "avg_per_session": 56.16
+    },
+    {
+      "key": "base",
+      "label": "Base",
+      "avg_per_session": 11.88
+    },
+    {
+      "key": "actionable",
+      "label": "ACTIONNABLE",
+      "avg_per_session": 5.4
+    },
+    {
+      "key": "signals",
+      "label": "Signaux en minute",
+      "avg_per_session": 0.97
+    },
+    {
+      "key": "trades",
+      "label": "Trades",
+      "avg_per_session": 0.25
+    }
+  ],
+  "most_eliminating": [
+    "CON-001",
+    "EXT50 < 5"
+  ]
+}

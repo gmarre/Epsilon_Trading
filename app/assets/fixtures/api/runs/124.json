@@ -1,0 +1,31 @@
+{
+  "id": "124",
+  "status": "cancelled",
+  "strategy": {
+    "id": "noam_breakout_long",
+    "name": "NOAM breakout long",
+    "version": "1.0.0",
+    "hash": "sha256:7c41d0a2e9b35f18",
+    "family_hash": "sha256:52be09f4c3a1d877"
+  },
+  "git_commit": "a3f9c1e",
+  "data_version": "2026-12-01",
+  "created_at": "2026-12-10T08:50:31Z",
+  "finished_at": "2026-12-10T08:51:12Z",
+  "period": {
+    "start": "2018-01-02",
+    "end": "2022-12-30",
+    "touched": [
+      "train"
+    ]
+  },
+  "counts_as_trial": false,
+  "validation_unlocked": false,
+  "family_trial_count": 1,
+  "capital": 10000.0,
+  "cost_multiplier": 1.0,
+  "seed": 20260124,
+  "progress": null,
+  "error": null,
+  "headline": null
+}

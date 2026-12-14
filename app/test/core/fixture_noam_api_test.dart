@@ -1,0 +1,76 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:noam_app/core/api/fixture_noam_api.dart';
+import 'package:noam_app/core/api/models.dart';
+import 'package:noam_app/core/api/noam_api.dart';
+
+/// Every fixture parses with the models of the provisional contract, and the
+/// fixtures agree with each other.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final api = FixtureNoamApi();
+
+  test('lists the runs, most recent first', () async {
+    final runs = await api.listRuns();
+    expect(runs.map((r) => r.id), ['129', '128', '127', '126', '125', '124']);
+    expect(runs.first.status, RunStatus.running);
+    expect(runs.first.headline, isNull);
+    expect(runs.first.progress, closeTo(0.42, 1e-9));
+    expect(runs.firstWhere((r) => r.id == '126').error, contains('verrouillée'));
+  });
+
+  test('every finished run has consistent details, trades, equity and funnel', () async {
+    final finished = (await api.listRuns()).where((r) => r.status == RunStatus.succeeded);
+    expect(finished, hasLength(3));
+    for (final run in finished) {
+      final detail = await api.getRun(run.id);
+      final m = detail.metrics!;
+      final trades = await api.getRunTrades(run.id);
+      final equity = await api.getRunEquity(run.id);
+      final funnel = await api.getRunFunnel(run.id);
+
+      expect(run.headline!.trades, m.trades);
+      expect(trades, hasLength(m.trades));
+      expect(detail.byYear.fold(0, (s, y) => s + y.trades), m.trades);
+      expect(detail.byRegime.fold(0, (s, r) => s + r.trades), m.trades);
+      expect(equity.first.date, detail.summary.period.start);
+      expect(
+        equity.map((p) => p.drawdown).reduce((a, b) => a < b ? a : b),
+        closeTo(m.maxDrawdown, 1e-4),
+      );
+      expect(equity.every((p) => p.drawdown <= 0), isTrue);
+      expect(funnel.steps.first.key, 'universe');
+      for (final t in trades) {
+        expect(t.entryTime.isUtc, isTrue);
+        expect(t.initialStop, lessThan(t.entryPrice));
+        expect(t.exitTime.isAfter(t.entryTime), isTrue);
+      }
+    }
+  });
+
+  test('a run that is not finished has no metrics', () async {
+    final detail = await api.getRun('129');
+    expect(detail.metrics, isNull);
+    expect(detail.byYear, isEmpty);
+  });
+
+  test('daily bars exist for the best trade of run 128', () async {
+    final trades = await api.getRunTrades('128');
+    final best = trades.reduce((a, b) => a.resultR >= b.resultR ? a : b);
+    final series = await api.getBars(best.instrumentId, tf: Timeframe.d1);
+    expect(series.symbol, best.symbol);
+    expect(series.bars, isNotEmpty);
+    for (final b in series.bars) {
+      expect(b.low, lessThanOrEqualTo(b.open < b.close ? b.open : b.close));
+      expect(b.high, greaterThanOrEqualTo(b.open > b.close ? b.open : b.close));
+    }
+  });
+
+  test('unknown or malformed ids are not found', () async {
+    await expectLater(api.getRun('999'), throwsA(isA<NotFoundException>()));
+    await expectLater(api.getRun('../runs'), throwsA(isA<NotFoundException>()));
+    await expectLater(
+      api.getBars('tkr:ZZZZ:2018-01-31', tf: Timeframe.m5),
+      throwsA(isA<NotFoundException>()),
+    );
+  });
+}

@@ -1,0 +1,552 @@
+// Generates the fixtures of the fake API (assets/fixtures/api/) from fixed seeds.
+//
+// Run from app/:  dart run tool/generate_fixtures.dart
+//
+// Everything here is ILLUSTRATIVE: synthetic trades, equity and bars, not market
+// data and not a backtest result. Metrics are computed from the generated trades
+// and equity so that every screen is internally consistent. The JSON shape follows
+// the provisional contract in assets/fixtures/README.md (ARCHITECTURE §6–7).
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+const _root = 'assets/fixtures/api';
+const _strategy = {
+  'id': 'noam_breakout_long',
+  'name': 'NOAM breakout long',
+  'version': '1.0.0',
+  'hash': 'sha256:7c41d0a2e9b35f18',
+  'family_hash': 'sha256:52be09f4c3a1d877',
+};
+
+// Default periods of the strategy (D62).
+final _periods = {
+  'train': (DateTime.utc(2018, 1, 1), DateTime.utc(2022, 12, 31)),
+  'test': (DateTime.utc(2023, 1, 1), DateTime.utc(2024, 12, 31)),
+  'validation': (DateTime.utc(2025, 1, 1), DateTime.utc(2026, 12, 31)),
+};
+
+const _symbols = [
+  'CELH', 'PLTR', 'VRT', 'ANF', 'APP', 'NVDA', 'SMCI', 'AXON', 'DUOL', 'ELF', //
+  'CRWD', 'ONON', 'TOST', 'HIMS', 'ENPH', 'TSLA', 'MELI', 'DECK', 'FIX', 'POWL',
+];
+const _exitReasons = [
+  ('Stop initial', false),
+  ('Stops 1 à 3', false),
+  ('Clôture < MM20', true),
+  ('Extension 8 puis 9', true),
+  ('Earnings (HR-05)', true),
+  ('Réexamen J4', true),
+];
+
+class _RunSpec {
+  const _RunSpec({
+    required this.id,
+    required this.status,
+    required this.start,
+    required this.end,
+    required this.seed,
+    required this.createdAt,
+    required this.familyTrialCount,
+    this.costMultiplier = 1.0,
+    this.durationMinutes = 0,
+    this.progress,
+    this.error,
+  });
+
+  final String id;
+  final String status;
+  final DateTime start;
+  final DateTime end;
+  final int seed;
+  final DateTime createdAt;
+  final int familyTrialCount;
+  final double costMultiplier;
+  final int durationMinutes;
+  final double? progress;
+  final String? error;
+}
+
+final _runs = [
+  _RunSpec(
+    id: '129',
+    status: 'running',
+    start: DateTime.utc(2018, 1, 2),
+    end: DateTime.utc(2024, 12, 31),
+    seed: 129,
+    createdAt: DateTime.utc(2026, 12, 13, 21, 2, 40),
+    familyTrialCount: 4,
+    progress: 0.42,
+  ),
+  _RunSpec(
+    id: '128',
+    status: 'succeeded',
+    start: DateTime.utc(2018, 1, 2),
+    end: DateTime.utc(2024, 12, 31),
+    seed: 128,
+    createdAt: DateTime.utc(2026, 12, 12, 17, 4, 11),
+    durationMinutes: 13,
+    familyTrialCount: 3,
+  ),
+  _RunSpec(
+    id: '127',
+    status: 'succeeded',
+    start: DateTime.utc(2018, 1, 2),
+    end: DateTime.utc(2024, 12, 31),
+    seed: 127,
+    createdAt: DateTime.utc(2026, 12, 11, 20, 41, 5),
+    durationMinutes: 4,
+    familyTrialCount: 2,
+    costMultiplier: 2.0,
+  ),
+  _RunSpec(
+    id: '126',
+    status: 'failed',
+    start: DateTime.utc(2018, 1, 2),
+    end: DateTime.utc(2025, 6, 30),
+    seed: 126,
+    createdAt: DateTime.utc(2026, 12, 11, 20, 30, 52),
+    familyTrialCount: 1,
+    error:
+        'la période de validation (2025-01-01 → 2026-12-31) est verrouillée : '
+        'relancer avec --unlock-validation (déverrouillage journalisé)',
+  ),
+  _RunSpec(
+    id: '125',
+    status: 'succeeded',
+    start: DateTime.utc(2018, 1, 2),
+    end: DateTime.utc(2022, 12, 30),
+    seed: 125,
+    createdAt: DateTime.utc(2026, 12, 10, 9, 15, 0),
+    durationMinutes: 11,
+    familyTrialCount: 1,
+  ),
+  _RunSpec(
+    id: '124',
+    status: 'cancelled',
+    start: DateTime.utc(2018, 1, 2),
+    end: DateTime.utc(2022, 12, 30),
+    seed: 124,
+    createdAt: DateTime.utc(2026, 12, 10, 8, 50, 31),
+    familyTrialCount: 1,
+  ),
+];
+
+void main() {
+  final dir = Directory(_root);
+  if (dir.existsSync()) dir.deleteSync(recursive: true);
+  final items = <Map<String, Object?>>[];
+  var barsWritten = false;
+  for (final spec in _runs) {
+    final summary = _summary(spec);
+    if (spec.status == 'succeeded') {
+      final sim = _Simulation(spec)..run();
+      summary['headline'] = sim.headline();
+      _write('runs/${spec.id}.json', {...summary, ...sim.detail()});
+      _write('runs/${spec.id}.trades.json', {'items': sim.tradesJson()});
+      _write('runs/${spec.id}.equity.json', {'points': sim.equityJson()});
+      _write('runs/${spec.id}.funnel.json', sim.funnelJson());
+      if (!barsWritten) {
+        final best = sim.trades.reduce((a, b) => a.r >= b.r ? a : b);
+        final bars = _barsForTrade(best, sim.sessions, Random(spec.seed + 7));
+        _write('instruments/${_safeId(best.instrumentId)}.bars_1d.json', bars);
+        barsWritten = true;
+      }
+    } else {
+      _write('runs/${spec.id}.json', summary);
+    }
+    items.add(summary);
+  }
+  _write('runs.json', {'items': items});
+  stdout.writeln('Fixtures written to $_root/');
+}
+
+Map<String, Object?> _summary(_RunSpec s) {
+  final touched = [
+    for (final e in _periods.entries)
+      if (!s.start.isAfter(e.value.$2) && !e.value.$1.isAfter(s.end)) e.key,
+  ];
+  return {
+    'id': s.id,
+    'status': s.status,
+    'strategy': _strategy,
+    'git_commit': 'a3f9c1e',
+    'data_version': '2026-12-01',
+    'created_at': _iso(s.createdAt),
+    'finished_at': s.status == 'running'
+        ? null
+        : _iso(s.createdAt.add(Duration(minutes: s.durationMinutes, seconds: 41))),
+    'period': {'start': _date(s.start), 'end': _date(s.end), 'touched': touched},
+    'counts_as_trial': touched.contains('test'),
+    'validation_unlocked': false,
+    'family_trial_count': s.familyTrialCount,
+    'capital': 10000.0,
+    'cost_multiplier': s.costMultiplier,
+    'seed': 20260000 + s.seed,
+    'progress': s.progress,
+    'error': s.error,
+    'headline': null,
+  };
+}
+
+class _Trade {
+  _Trade({
+    required this.symbol,
+    required this.setup,
+    required this.entryIndex,
+    required this.exitIndex,
+    required this.entryTime,
+    required this.exitTime,
+    required this.entry,
+    required this.stop,
+    required this.r,
+    required this.exitReason,
+    required this.regime,
+    required this.shares,
+    required this.pnl,
+  });
+
+  final String symbol;
+  final String setup;
+  final int entryIndex;
+  final int exitIndex;
+  final DateTime entryTime;
+  final DateTime exitTime;
+  final double entry;
+  final double stop;
+  final double r;
+  final String exitReason;
+  final double regime;
+  final int shares;
+  final double pnl;
+
+  String get instrumentId => 'tkr:$symbol:2018-01-31';
+  double get exitPrice => entry + r * (entry - stop);
+}
+
+class _Simulation {
+  _Simulation(this.spec) : rnd = Random(spec.seed);
+
+  final _RunSpec spec;
+  final Random rnd;
+  final sessions = <DateTime>[];
+  final trades = <_Trade>[];
+  final equity = <double>[];
+  final drawdown = <double>[];
+  final benchmark = <double>[];
+  final openCount = <int>[];
+
+  void run() {
+    for (var d = spec.start; !d.isAfter(spec.end); d = d.add(const Duration(days: 1))) {
+      if (d.weekday <= 5) sessions.add(d);
+    }
+    final n = sessions.length;
+    final realizedDelta = List<double>.filled(n, 0);
+    final open = List<int>.filled(n, 0);
+    var realized = 10000.0;
+    for (var i = 0; i < n - 1; i++) {
+      // Realized equity known at i (exits before i), used to size the new trade.
+      if (i > 0) realized += realizedDelta[i - 1];
+      if (rnd.nextDouble() > 0.24) continue;
+      final year = sessions[i].year;
+      final regime = _pick([1.5, 1.0, 1.0, 0.5, 0.25]);
+      var pWin = 0.41 + {1.5: 0.05, 1.0: 0.0, 0.5: -0.04, 0.25: -0.10}[regime]!;
+      if (year == 2022) pWin -= 0.11;
+      final win = rnd.nextDouble() < pWin;
+      final cost = 0.03 * spec.costMultiplier;
+      final double r;
+      final int hold;
+      final String reason;
+      if (win) {
+        r = min(0.3 + _expo(2.3), 12.0) - cost;
+        hold = 3 + _expo(9).round();
+        reason = _pick([
+          for (final e in _exitReasons)
+            if (e.$2) e.$1,
+        ]);
+      } else {
+        r = -(0.85 + rnd.nextDouble() * 0.2) - cost;
+        hold = 1 + rnd.nextInt(4);
+        reason = _pick([
+          for (final e in _exitReasons)
+            if (!e.$2) e.$1,
+        ]);
+      }
+      final exitIndex = min(i + hold, n - 1);
+      final entry = _round2(15 + rnd.nextDouble() * 285);
+      final stop = _round2(entry * (1 - (0.02 + rnd.nextDouble() * 0.03)));
+      final risk = realized * 0.01 * regime;
+      final shares = max(1, (risk / (entry - stop)).floor());
+      final pnl = _round2(shares * (entry - stop) * r);
+      final entryMinute = 5 + rnd.nextInt(115);
+      trades.add(
+        _Trade(
+          symbol: _pick(_symbols),
+          setup: rnd.nextDouble() < 0.7 ? 'OR 5 min' : 'Pivot base',
+          entryIndex: i,
+          exitIndex: exitIndex,
+          entryTime: _etToUtc(sessions[i], 9, 30 + entryMinute),
+          exitTime: _etToUtc(sessions[exitIndex], 9, 30),
+          entry: entry,
+          stop: stop,
+          r: _round2(r),
+          exitReason: reason,
+          regime: regime,
+          shares: shares,
+          pnl: pnl,
+        ),
+      );
+      realizedDelta[exitIndex] += pnl;
+      for (var k = i; k < exitIndex; k++) {
+        open[k]++;
+      }
+    }
+
+    // Displayed equity: realized P&L plus a small mean-reverting mark-to-market term.
+    var eq = 10000.0, noise = 0.0, peak = 10000.0, spy = 10000.0;
+    for (var i = 0; i < n; i++) {
+      if (i > 0) eq += realizedDelta[i - 1];
+      noise = 0.85 * noise + _gauss() * 0.0025 * min(open[i], 4);
+      final shown = eq * (1 + noise);
+      peak = max(peak, shown);
+      equity.add(_round2(shown));
+      drawdown.add(shown / peak - 1);
+      final d = sessions[i];
+      final crash = d.year == 2020 && d.month == 3 && d.day < 24;
+      final drift = crash
+          ? -0.012
+          : const {
+                  2018: 0.0000,
+                  2019: 0.0010,
+                  2020: 0.0009,
+                  2021: 0.0010,
+                  2022: -0.0008,
+                  2023: 0.0009,
+                  2024: 0.0009,
+                }[d.year] ??
+                0.0005;
+      if (i > 0) spy *= 1 + drift + _gauss() * (crash ? 0.035 : 0.010);
+      benchmark.add(_round2(spy));
+      openCount.add(open[i]);
+    }
+  }
+
+  Map<String, Object?> headline() {
+    final m = _metrics();
+    return {
+      'trades': m['trades'],
+      'expectancy_r': m['expectancy_r'],
+      'profit_factor': m['profit_factor'],
+      'cagr': m['cagr'],
+      'max_drawdown': m['max_drawdown'],
+    };
+  }
+
+  Map<String, Object?> detail() => {
+    'metrics': _metrics(),
+    'by_year': _byYear(),
+    'by_regime': [
+      for (final g in [1.5, 1.0, 0.5, 0.25])
+        _group(trades.where((t) => t.regime == g).toList(), {'size_multiplier': g}),
+    ],
+  };
+
+  Map<String, Object?> _metrics() {
+    final wins = trades.where((t) => t.r > 0).toList();
+    final losses = trades.where((t) => t.r <= 0).toList();
+    final grossWin = wins.fold(0.0, (s, t) => s + t.pnl);
+    final grossLoss = losses.fold(0.0, (s, t) => s - t.pnl);
+    final n = sessions.length;
+    final years = n / 252;
+    var mddIndex = 0;
+    for (var i = 0; i < n; i++) {
+      if (drawdown[i] < drawdown[mddIndex]) mddIndex = i;
+    }
+    var under = 0, maxUnder = 0;
+    for (var i = 0; i < n; i++) {
+      under = drawdown[i] < 0 ? under + 1 : 0;
+      maxUnder = max(maxUnder, under);
+    }
+    final rets = [for (var i = 1; i < n; i++) equity[i] / equity[i - 1] - 1];
+    final mean = rets.reduce((a, b) => a + b) / rets.length;
+    final sd = sqrt(rets.fold(0.0, (s, r) => s + (r - mean) * (r - mean)) / rets.length);
+    final downside = sqrt(rets.fold(0.0, (s, r) => s + (r < 0 ? r * r : 0)) / rets.length);
+    final avgShares = trades.fold(0, (s, t) => s + t.shares) / trades.length;
+    return {
+      'trades': trades.length,
+      'trades_per_month': _round(trades.length / (years * 12), 2),
+      'expectancy_r': _round(_mean(trades.map((t) => t.r)), 4),
+      'win_rate': _round(wins.length / trades.length, 4),
+      'avg_win_r': _round(_mean(wins.map((t) => t.r)), 4),
+      'avg_loss_r': _round(_mean(losses.map((t) => t.r)), 4),
+      'profit_factor': _round(grossWin / grossLoss, 4),
+      'cagr': _round(pow(equity.last / equity.first, 1 / years) - 1, 4),
+      'max_drawdown': _round(drawdown[mddIndex], 4),
+      'max_drawdown_date': _date(sessions[mddIndex]),
+      'max_underwater_sessions': maxUnder,
+      'sharpe': _round(mean / sd * sqrt(252), 4),
+      'sortino': _round(mean / downside * sqrt(252), 4),
+      'exposure': _round(_mean(openCount.map((c) => min(1.0, c * 0.16))), 4),
+      'avg_holding_sessions': _round(
+        _mean(trades.map((t) => (t.exitIndex - t.entryIndex).toDouble())),
+        2,
+      ),
+      'cost_per_trade': _round((1.0 + avgShares * 0.01) * spec.costMultiplier, 2),
+      'non_executions': 3 + Random(spec.seed).nextInt(9),
+      'benchmark': {
+        'symbol': 'SPY',
+        'cagr': _round(pow(benchmark.last / benchmark.first, 1 / years) - 1, 4),
+      },
+    };
+  }
+
+  List<Map<String, Object?>> _byYear() {
+    final out = <Map<String, Object?>>[];
+    for (final year in {for (final d in sessions) d.year}) {
+      final idx = [
+        for (var i = 0; i < sessions.length; i++)
+          if (sessions[i].year == year) i,
+      ];
+      final first = idx.first == 0 ? 10000.0 : equity[idx.first - 1];
+      var peak = first, mdd = 0.0;
+      for (final i in idx) {
+        peak = max(peak, equity[i]);
+        mdd = min(mdd, equity[i] / peak - 1);
+      }
+      final yearTrades = trades.where((t) => sessions[t.entryIndex].year == year).toList();
+      out.add(
+        _group(yearTrades, {'year': year})
+          ..['return'] = _round(equity[idx.last] / first - 1, 4)
+          ..['max_drawdown'] = _round(mdd, 4),
+      );
+    }
+    return out;
+  }
+
+  Map<String, Object?> _group(List<_Trade> ts, Map<String, Object?> key) => {
+    ...key,
+    'trades': ts.length,
+    'win_rate': ts.isEmpty ? null : _round(ts.where((t) => t.r > 0).length / ts.length, 4),
+    'expectancy_r': ts.isEmpty ? null : _round(_mean(ts.map((t) => t.r)), 4),
+  };
+
+  List<Map<String, Object?>> tradesJson() => [
+    for (final (i, t) in trades.indexed)
+      {
+        'trade_id': '${spec.id}-${(i + 1).toString().padLeft(4, '0')}',
+        'instrument_id': t.instrumentId,
+        'symbol': t.symbol,
+        'setup': t.setup,
+        'entry_time': _iso(t.entryTime),
+        'entry_price': t.entry,
+        'initial_stop': t.stop,
+        'exit_time': _iso(t.exitTime),
+        'exit_price': _round2(t.exitPrice),
+        'exit_reason': t.exitReason,
+        'holding_sessions': t.exitIndex - t.entryIndex,
+        'shares': t.shares,
+        'size_multiplier': t.regime,
+        'result_r': t.r,
+        'pnl': t.pnl,
+      },
+  ];
+
+  List<Map<String, Object?>> equityJson() => [
+    for (var i = 0; i < sessions.length; i++)
+      {
+        'date': _date(sessions[i]),
+        'equity': equity[i],
+        'drawdown': _round(drawdown[i], 5),
+        'benchmark': benchmark[i],
+      },
+  ];
+
+  Map<String, Object?> funnelJson() {
+    final k = 1 + (spec.seed % 3) * 0.04;
+    final steps = [
+      ('universe', 'Univers', 5120.0),
+      ('scan', '≥ 1 scan', 128.0 * k),
+      ('trend', 'Tendance', 104.0 * k),
+      ('momentum', 'Momentum', 52.0 * k),
+      ('base', 'Base', 11.0 * k),
+      ('actionable', 'ACTIONNABLE', 5.0 * k),
+      ('signals', 'Signaux en minute', 0.9 * k),
+      ('trades', 'Trades', trades.length / sessions.length),
+    ];
+    return {
+      'sessions': sessions.length,
+      'steps': [
+        for (final s in steps) {'key': s.$1, 'label': s.$2, 'avg_per_session': _round(s.$3, 2)},
+      ],
+      'most_eliminating': ['CON-001', 'EXT50 < 5'],
+    };
+  }
+
+  T _pick<T>(List<T> xs) => xs[rnd.nextInt(xs.length)];
+  double _expo(double mean) => -mean * log(1 - rnd.nextDouble());
+  double _gauss() => sqrt(-2 * log(1 - rnd.nextDouble())) * cos(2 * pi * rnd.nextDouble());
+}
+
+/// Daily bars around a trade: a base before the entry, the trade path, then a drift.
+Map<String, Object?> _barsForTrade(_Trade t, List<DateTime> sessions, Random rnd) {
+  final from = max(0, t.entryIndex - 60);
+  final to = min(sessions.length - 1, t.exitIndex + 15);
+  final bars = <Map<String, Object?>>[];
+  var close = t.entry * 0.86;
+  for (var i = from; i <= to; i++) {
+    final double target;
+    if (i < t.entryIndex) {
+      target = t.entry * (0.86 + 0.12 * (i - from) / max(1, t.entryIndex - from));
+    } else if (i <= t.exitIndex) {
+      final f = (i - t.entryIndex) / max(1, t.exitIndex - t.entryIndex);
+      target = t.entry + (t.exitPrice - t.entry) * f;
+    } else {
+      target = close * (1 + (rnd.nextDouble() - 0.5) * 0.02);
+    }
+    final open = close;
+    close = target * (1 + (rnd.nextDouble() - 0.5) * 0.012);
+    var high = max(open, close) * (1 + rnd.nextDouble() * 0.012);
+    var low = min(open, close) * (1 - rnd.nextDouble() * 0.012);
+    if (i == t.entryIndex) high = max(high, t.entry * 1.004);
+    if (i == t.entryIndex) low = max(min(low, t.entry * 0.995), t.stop * 1.002);
+    bars.add({
+      'time': _date(sessions[i]),
+      'open': _round2(open),
+      'high': _round2(high),
+      'low': _round2(low),
+      'close': _round2(close),
+      'volume': 800000 + rnd.nextInt(2400000),
+    });
+  }
+  return {'instrument_id': t.instrumentId, 'symbol': t.symbol, 'tf': '1d', 'bars': bars};
+}
+
+/// US Eastern time (rules in force since 2007) to UTC.
+DateTime _etToUtc(DateTime day, int hour, int minute) {
+  DateTime nthSunday(int month, int nth) {
+    final first = DateTime.utc(day.year, month, 1);
+    return first.add(Duration(days: (7 - first.weekday % 7) % 7 + 7 * (nth - 1)));
+  }
+
+  final dst = !day.isBefore(nthSunday(3, 2)) && day.isBefore(nthSunday(11, 1));
+  return DateTime.utc(day.year, day.month, day.day, hour + (dst ? 4 : 5), minute);
+}
+
+String _safeId(String id) => id.replaceAll(RegExp('[^A-Za-z0-9_.-]'), '_');
+String _date(DateTime d) => d.toIso8601String().substring(0, 10);
+String _iso(DateTime d) => '${d.toIso8601String().substring(0, 19)}Z';
+double _round(num v, int digits) => double.parse(v.toStringAsFixed(digits));
+double _round2(num v) => _round(v, 2);
+double _mean(Iterable<double> xs) => xs.isEmpty ? 0 : xs.reduce((a, b) => a + b) / xs.length;
+
+/// Indented JSON, except long lists of objects: one compact object per line.
+void _write(String relative, Object json) {
+  final file = File('$_root/$relative')..createSync(recursive: true);
+  if (json is Map<String, Object?> && json.length == 1 && json.values.single is List) {
+    final key = json.keys.single;
+    final lines = [for (final item in json.values.single as List) '    ${jsonEncode(item)}'];
+    file.writeAsStringSync('{\n  "$key": [\n${lines.join(',\n')}\n  ]\n}\n');
+  } else {
+    file.writeAsStringSync('${const JsonEncoder.withIndent('  ').convert(json)}\n');
+  }
+}
