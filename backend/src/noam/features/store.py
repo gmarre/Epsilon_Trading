@@ -28,7 +28,7 @@ from pathlib import Path
 import polars as pl
 
 from noam.core.calendar import TradingCalendar
-from noam.data.fundamentals.shares import attach_shares
+from noam.data.fundamentals.shares import TABLE_COLUMNS, attach_shares
 from noam.features import library as lib
 from noam.features.evaluate import evaluate, percentile, prepare
 from noam.features.expr.compiler import Program, RankStage
@@ -232,14 +232,7 @@ class FeatureStore:
         path = self.inputs.shares
         if path is None or not path.is_file():
             log("  nombre d'actions absent (noam data build-shares) : MKT_CAP inconnue")
-            return pl.DataFrame(
-                schema={
-                    lib.GROUP: pl.String,
-                    "end": pl.Date,
-                    "filed": pl.Date,
-                    "shares": pl.Float64,
-                }
-            )
+            return pl.DataFrame(schema=TABLE_COLUMNS)
         return pl.read_parquet(path)
 
     def _percentiles(self, stages: Sequence[RankStage], log: Log) -> None:

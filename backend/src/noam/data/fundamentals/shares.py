@@ -2,7 +2,8 @@
 
 Source: the last `*_companyfacts.zip` archive of `raw/sec/` (downloaded by `noam data
 download --source free`), fact `dei:EntityCommonStockSharesOutstanding` (cover page of the
-periodic reports). One row per filing of the forms of D69 (10-Q, 10-K, 20-F): the count of
+periodic reports). One row per filing of the forms of D69 and D70 (10-Q, 10-K, 20-F, 40-F;
+amendments ignored): the count of
 the latest date of the filing (`end`, the cover-page date; 173 filings carry an older count
 too), available from its filing date (`filed`).
 
@@ -15,7 +16,9 @@ its filing date (used from the close of that session, hence for decisions of the
 `attach_shares` joins the counts to a daily frame: at each session t, the last filing with
 `filed <= t`, its count brought to the adjusted space like a volume (count / F at `end`), so
 that `close x shares_out` is the market cap of t in raw dollars whatever the splits between
-the count and t.
+the count and t. A count older than the maximum age of its form (FON-001, D70: 180 days
+after a 10-Q, 550 days after an annual report) is unknown: the last filing only is looked at,
+an older annual report never stands in for a stale quarterly one.
 """
 
 from __future__ import annotations
@@ -36,7 +39,9 @@ from noam.data.ingest.layout import RawLayout
 from noam.data.reference.build import reference_dir
 from noam.features import library as lib
 
-SHARES_FORMS = ("10-Q", "10-K", "20-F")  # D69
+SHARES_FORMS = ("10-Q", "10-K", "20-F", "40-F")  # D69, D70
+# FON-001 max_fundamental_age, in calendar days from the filing date (D70)
+MAX_AGE_DAYS: dict[str, int] = {"10-Q": 180, "10-K": 550, "20-F": 550, "40-F": 550}
 TAXONOMY, CONCEPT = "dei", "EntityCommonStockSharesOutstanding"
 
 SHARES_COLUMNS: dict[str, Any] = {
@@ -122,10 +127,14 @@ def to_instruments(shares: pl.DataFrame, links: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def attach_shares(frame: pl.DataFrame, shares: pl.DataFrame) -> pl.DataFrame:
+def attach_shares(
+    frame: pl.DataFrame, shares: pl.DataFrame, max_age: dict[str, int] | None = None
+) -> pl.DataFrame:
     """Add `lib.SHARES` to a daily frame (instrument_id, session, adj_factor): the count of
     the last filing with `filed <= session`, divided by F at the session of its count date
-    (the first session of the instrument when the count is older), null without filing."""
+    (the first session of the instrument when the count is older); null without filing, or
+    when the filing is older than the maximum age of its form (unknown form: no limit)."""
+    ages = MAX_AGE_DAYS if max_age is None else max_age
     if lib.SHARES in frame.columns:
         frame = frame.drop(lib.SHARES)
     factors = frame.select(lib.GROUP, lib.SESSION, lib.FACTOR).sort(lib.SESSION)
@@ -135,7 +144,7 @@ def attach_shares(frame: pl.DataFrame, shares: pl.DataFrame) -> pl.DataFrame:
         .agg(pl.col(lib.FACTOR).first().alias("__first"))
     )
     counts = (
-        shares.select(lib.GROUP, "end", "filed", "shares")
+        shares.select(lib.GROUP, "form", "end", "filed", "shares")
         .filter(pl.col(lib.GROUP).is_in(frame.get_column(lib.GROUP).unique().to_list()))
         .sort("end")
         .join_asof(
@@ -150,8 +159,14 @@ def attach_shares(frame: pl.DataFrame, shares: pl.DataFrame) -> pl.DataFrame:
         .with_columns((pl.col("shares") / pl.coalesce(lib.FACTOR, "__first")).alias(lib.SHARES))
         .filter(pl.col(lib.SHARES).is_not_null())
         .sort("filed", "end")
-        .select(lib.GROUP, "filed", lib.SHARES)
+        .select(
+            lib.GROUP,
+            "filed",
+            lib.SHARES,
+            pl.col("form").replace_strict(ages, default=None, return_dtype=pl.Int64).alias("__age"),
+        )
     )
+    too_old = (pl.col(lib.SESSION) - pl.col("filed")).dt.total_days() > pl.col("__age")
     order = frame.columns
     return (
         frame.with_row_index("__row")
@@ -165,6 +180,12 @@ def attach_shares(frame: pl.DataFrame, shares: pl.DataFrame) -> pl.DataFrame:
             check_sortedness=False,
         )
         .sort("__row")
+        .with_columns(
+            pl.when(too_old.fill_null(False))
+            .then(None)
+            .otherwise(pl.col(lib.SHARES))
+            .alias(lib.SHARES)
+        )
         .select(*order, lib.SHARES)
     )
 

@@ -97,7 +97,13 @@ def test_store_reads_the_shares_only_for_mkt_cap(
     path = shares_path(tmp_path)
     path.parent.mkdir(parents=True)
     pl.DataFrame(
-        {"instrument_id": ["LEAD"], "end": [filed], "filed": [filed], "shares": [1e6]}
+        {
+            "instrument_id": ["LEAD"],
+            "form": ["10-K"],
+            "end": [filed],
+            "filed": [filed],
+            "shares": [1e6],
+        }
     ).write_parquet(path)
     with_shares = replace(inputs, shares=path)
     plain = {"c": compile_expression("C > 0")}
