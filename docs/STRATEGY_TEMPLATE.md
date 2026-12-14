@@ -130,22 +130,52 @@ entry:
     - type: opening_range_breakout
       or_minutes: 5
       buffer_ticks: 1
-      above_level: pivot
+      above_level: pivot           # T = max(haut de l'OR, pivot) + 1 tick, dès la fin de l'OR
+      against_gap: level_only      # keep | level_only | skip
     - type: level_breakout
       level: pivot
       after_minutes: 5
       require_fresh_cross: true    # pas de poursuite d'un prix déjà au-dessus
-  filters:                         # expressions intraday, toutes vraies au signal
-    - "price > VWAP"
-    - "rvol_ok(RVOL_DAY, minutes_since_open, MKT_CAP)"
-    - "(price - stop) / ATR_D1 <= 0.60"
+  filters:                         # expressions intraday, toutes VRAIES au signal
+    - { id: ENT-004, when: "PRICE > VWAP" }
+    - "(PRICE - STOP) / ATR_D1 <= 0.60"      # sans id : entry.2
   window: { first_minute: 5, last_minute_before_close: 30 }
-  initial_stop: { type: lod, buffer_ticks: 1 }   # lod | atr_multiple | swing_high | swing_low | expression
+  initial_stop: { type: lod, buffer_ticks: 1 }   # lod | hod | atr_multiple | swing_high | swing_low | expression
 ```
 
 `swing_high` et `swing_low` prennent un `level` figé par le funnel (ex. `MAXH5`). `daily_level_break` prend un `level` et un `side` (`above` ou `below`).
 
-Types de déclencheurs disponibles : `opening_range_breakout`, `level_breakout`, `opening_range_breakdown` (short), `level_breakdown` (short), `daily_next_open`, `daily_level_break` (stratégies daily, entrée sur cassure du plus haut ou plus bas de la veille).
+Types de déclencheurs disponibles : `opening_range_breakout`, `level_breakout`, `opening_range_breakdown` (short), `level_breakdown` (short), `daily_next_open`, `daily_level_break` (stratégies daily, entrée sur cassure du plus haut ou plus bas de la veille). `daily_next_open` n'est pas encore exécuté par la passe B (P2).
+
+**Sémantique (passe B, P1-09, décision D68, ADR 0016).**
+
+- **Seuil.** Chaque déclencheur donne un seuil T par titre et par séance, et la minute à partir de laquelle il est actif :
+  - `opening_range_breakout` : T = max(haut de l'OR, niveau) + `buffer_ticks`, actif dès la fin de l'OR (`or_minutes`) ;
+  - `level_breakout` et `daily_level_break` : T = niveau ± `buffer_ticks`, actif dès `after_minutes` ;
+  - les versions `breakdown` en miroir (bas de l'OR, min, moins le tampon).
+  Un tick vaut 0,01 $. T est arrondi au tick, vers le haut pour une cassure par le haut. Une donnée inconnue (aucune barre dans l'OR, niveau absent) : pas de déclencheur ce jour-là.
+- **Gap contre le trade** (`against_gap`) : ouverture officielle strictement sous la clôture de la veille pour un long (au-dessus pour un short), à 1e-9 près en relatif.
+  - `keep` : l'OR reste utilisé ;
+  - `level_only` : le niveau seul, T = niveau + tampon, toujours à partir de la fin de l'OR ;
+  - `skip` : aucun déclencheur.
+  Une ouverture égale à la clôture n'est pas un gap. Pour Noam : `level_only` (D68, ENT-007).
+- **Nouveau franchissement.** Un signal dans la barre m demande que la barre atteigne T (High ≥ T vers le haut, Low ≤ T vers le bas) et que la clôture de la barre précédente soit strictement de l'autre côté de T. Pour la première barre de la séance, on compare à l'ouverture officielle.
+  - Cela revient à : réarmement par une clôture minute sous T, puis nouveau passage ; jamais de rattrapage. La barre du signal compte : si elle clôture sous T, le déclencheur est réarmé.
+  - Un signal refusé par un filtre ou non exécuté désarme comme les autres.
+  - Avec `require_fresh_cross: false`, la première barre de la fenêtre est armée quoi qu'il arrive.
+  - Pour une cassure de l'OR, T dépasse toutes les clôtures de l'OR : le déclencheur est toujours armé à la fin de l'OR.
+- **Fenêtre.** Une barre peut donner un signal si elle commence :
+  - au plus tôt à max(`first_minute`, activation) ;
+  - strictement avant `last_minute_before_close` minutes de la clôture (MAR-003 : dernière barre 15:29, ou 12:29 un jour de séance écourtée).
+  La barre d'enchère de clôture (16:00) n'est jamais une barre de signal.
+- **Plusieurs déclencheurs.** Au plus un signal par barre et par titre : le premier déclencheur de la liste l'emporte. La passe C garde un seul trade par titre à la fois. Une nouvelle entrée le même jour après une sortie est permise et compte pour HR-02.
+- **Au signal** :
+  - l'entrée estimée `PRICE` est T ;
+  - le stop initial est calculé avec l'état connu à l'instant du signal et arrondi au tick, en s'éloignant de l'entrée. Par exemple `lod` = plus bas du jour − tampon ;
+  - chaque filtre vaut VRAI, FAUX ou INCONNU. Le signal n'est accepté que si tous sont VRAIS.
+  - Les filtres prennent un `id` facultatif, par défaut `entry.<rang>` : les refus sont journalisés par identifiant.
+- **Ordre** (EXE-003). Limite = T + bande pour un long (T − bande pour un short), la bande étant la formule `execution.entry_order.band`. Le backtest exécute à l'Open de la minute m + 1 s'il est dans la limite. Sinon le signal est journalisé `not_filled`, y compris quand la minute suivante n'a pas de barre ou que le signal tombe dans la dernière minute. Un ordre `market` exécute à l'Open suivant sans limite.
+- **Qualité (D63).** Un signal est marqué (`flagged`) quand son seuil, sa barre de signal ou son stop vient d'une barre corrigée par le filtre de bad ticks ou exemptée de ce filtre : barre de 09:30, ou reprise après une suspension de 5 minutes ou plus.
 
 ### 5. `risk`
 
@@ -192,6 +222,8 @@ execution:
   borrow_fee_annual_pct: 0          # short uniquement
   max_cost_to_risk: 0.20
 ```
+
+`band` est une formule en `trigger` (le seuil T) et `D` (la distance entre T et le stop initial). Elle peut utiliser des nombres, `+ - * /`, et `min` / `max` de deux valeurs ou plus. Le validateur refuse tout autre nom. La limite de l'ordre est T + bande pour un long : `min(0.001 * trigger, 0.10 * D)` donne la limite de EXE-003. Par exemple, T = 100 et D = 3 donnent 100,10 (V19).
 
 ### 9. `research`
 
@@ -283,6 +315,25 @@ Vérification d'une expression : `uv run noam features check "C > AVGC20 AND ran
 ### Espace intraday (filtres d'entrée uniquement)
 
 `price`, `VWAP`, `RVOL_DAY`, `OR_HIGH`, `OR_LOW`, `LOD`, `HOD`, `minutes_since_open`, `gap_pct`, `stop`, `ATR_D1`, `ADR_D1`, plus les niveaux figés du funnel (`pivot`…). Le validateur interdit ces noms dans les étages daily (anti fuite du futur). Dans un filtre d'entrée, un nom daily (`ATR14`) désigne sa valeur figée à D−1 ; les fonctions de série y sont refusées.
+
+Valeurs au signal, dans la barre m (conventions validées le 2026-12-13, ADR 0016) :
+
+| Nom | Valeur |
+|---|---|
+| `PRICE` | entrée estimée = seuil T du déclencheur |
+| `VWAP` | Σ((H + L + C) / 3 × V) / ΣV des barres minute de séance **avant** m (inconnu sans volume) |
+| `RVOL_DAY` | 100 × volume cumulé des barres avant m / `AVGV_RTH50` de D−1 (ENT-001) |
+| `LOD`, `HOD` | plus bas / plus haut des barres avant m et de l'Open de m |
+| `OR_HIGH`, `OR_LOW` | extrêmes des `or_minutes` premières minutes, connus à partir de la fin de l'OR |
+| `minutes_since_open` | minutes entre l'ouverture et le début de m |
+| `gap_pct` | 100 × (ouverture officielle de D / clôture de D−1 − 1), prix ajustés |
+| `stop` | stop initial estimé au signal |
+| `ATR_D1`, `ADR_D1` | ATR14 et ADR20 de D−1 |
+| `MKT_CAP` | inconnu en P1 (fondamentaux en P2) |
+
+Les niveaux et les valeurs figés à D−1 sont convertis à l'échelle de D par (F(D) / F(D−1))^e. Ici F est le facteur d'ajustement de `daily_adj` et e l'exposant de split de leur programme : −1 pour un prix, +1 pour un volume. Les barres minute sont les prix bruts de D.
+
+Logique à trois valeurs : `MKT_CAP >= 10000000000 OR (… AND RVOL_DAY > 40)` vaut INCONNU quand la capitalisation est inconnue et le RVOL insuffisant, VRAI quand le RVOL suffit. Le filtre est donc appliqué quand la capitalisation est inconnue (ENT-002, V05).
 
 ### Espace d'ouverture (`at: open`)
 

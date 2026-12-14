@@ -118,6 +118,28 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - Pré-lecture asynchrone des barres minute de la séance suivante pendant le traitement de la séance courante (lecture à froid de 0,5 à 2 s sur le disque dur USB, ADR 0007).
 - **Trajectoires fantômes (D65), en option** (`--ghosts`, désactivée par défaut) : mêmes déclencheurs, même stop et même gestion appliqués aux titres écartés par un seul critère (liste de P1-08 : `n_failed = 1`, FAUX et INCONNU comptés, donc titres sans base exclus ; environ 14 par séance sur l'entraînement ; l'effet de CON-001 se mesure par les variantes V0 à V3) et aux signaux refusés par une hard rule ou faute de place (renvoyés par la passe C). Marquées `ghost` avec leur motif, jamais comptées dans le portefeuille ni dans les métriques du run.
 - **Acceptation** : cas SPEC V01, V04, V05, V19 en tests golden.
+- **Fait (2026-12-14)** :
+  - **Code.**
+    - `features/intraday.py` : état causal des barres d'une séance.
+    - `strategy/blocks/triggers.py` et `strategy/blocks/orders.py` : seuils, nouveau franchissement, stop initial, limite EXE-003.
+    - `engine/signals.py`, `engine/pass_b.py` et `noam signals --strategy --from --to [--ghosts]`.
+  - **Schéma.** `against_gap` sur les cassures de l'OR ; filtres d'entrée nommés (`id`) ; formule `band` contrôlée par le validateur. Décisions dans l'ADR 0016, sémantique dans STRATEGY_TEMPLATE §2.4.
+  - **YAML de Noam.** Section `entry` selon D68 : un déclencheur `opening_range_breakout` (OR 5 min, pivot, `against_gap: level_only`), filtres ENT-004, ENT-002 et ENT-003, fenêtre 09:35–15:30, stop LOD − 1 tick.
+  - **Tests.**
+    - Golden : V01, V04, V05, V19 et V28.
+    - Réarmement, gap négatif, fins de fenêtre 15:30 et 12:30, priorité entre déclencheurs, marquage D63.
+    - Causalité (hypothesis) sur l'état et sur les signaux ; rejeu ; bout-en-bout CLI sur un DATA_ROOT synthétique.
+  - **Données réelles 2018–2022, avec fantômes** (1 244 séances).
+    - Chronométrage :
+      - magasin de features reconstruit une fois en 16 min (nouveaux programmes `d1:`) ;
+      - passe B en 20 min 12 s : passe A 1 min 00, contexte daily 11 s, lecture des barres minute 17 min 21, calcul des signaux 1 min 04.
+      - La lecture du disque USB domine (≈ 0,8 s par séance avec ≈ 25 tickers).
+    - ACTIONNABLES :
+      - 5 114 candidats, 6 154 signaux, 298 acceptés, 232 exécutés, dont 72 marqués D63, surtout un LOD de la barre de 09:30.
+      - Une fois les répétitions d'un même titre dans la journée retirées : **52 titres-jours exécutés, soit 0,87 par mois**.
+      - Le RVOL (ENT-002) refuse 830 des 911 premiers signaux. La capitalisation étant inconnue en P1, ENT-002 vaut VRAI ou INCONNU, jamais FAUX.
+      - Médiane de 5 signaux par titre-jour : une barre qui touche T et clôture dessous réarme aussitôt (36 % des barres de signal).
+    - Fantômes : 23 201 candidats, 1 122 exécutions, 242 titres-jours. Exécutions par critère manqué : TEC-007 374, MOM-004 345, seuils `tradable` 239.
 
 ### P1-10 Gestion des trades (passe B, partie 2) 🟡
 - Règles de `management` : tranches, BE, partiels en R, J4, paliers d'extension (D28), sortie sous MM, trailing, sortie temporelle ; règle earnings HR-05 ; slippage D24 ; gaps ; ambiguïté même barre.
