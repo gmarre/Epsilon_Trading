@@ -44,7 +44,7 @@ def extension_price(level: float, average: float | None, atr: float | None) -> f
     """Lowest tick P with EXT(P) = (P - A) x P / (A x ATR) >= level (DEC 01, TG-005).
 
     Positive root of P^2 - A P - level A ATR = 0. None without a positive A or ATR.
-    TG-005: A = 100, ATR = 2, level 8 gives 114.04 (EXT50(114.03) = 7.998)."""
+    TG-005: A = 100, ATR = 2, level 8 gives 114.04 (EXT50(114.03) = 7.9992, SPEC r7)."""
     if average is None or atr is None or average <= 0 or atr <= 0:
         return None
     root = (average + math.sqrt(average * average + 4.0 * level * average * atr)) / 2.0

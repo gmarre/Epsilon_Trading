@@ -62,7 +62,7 @@ La passe B donne les signaux d'entrée exécutés (ADR 0016). Il faut suivre cha
 - La même gestion tourne sur les trades réels et fantômes (D65). La passe C n'a plus de barres à relire.
 - Le statut libre et le réexamen J4 supposent des tranches non vides. Pour quelques actions, une vente partielle peut vider une tranche. La passe C recalcule alors le statut libre à partir des déplacements de stops et des quantités. Le choix de branche de J4 (« un stop a été exécuté ») reste celui du chemin : c'est une limite connue des très petites positions.
 - Après un split, les niveaux sont arrondis au tick à l'échelle de J1, pas à celle de la séance.
-- Exemple de TG-005 : le palier 8 (AVGC50 = 100, ATR14 = 2) vaut 114,04, premier tick où EXT50 ≥ 8. La SPEC donne 114,03, la racine arrondie au cent, où EXT50 vaut 7,999.
+- Exemple de TG-005 : le palier 8 (AVGC50 = 100, ATR14 = 2) vaut 114,04, premier tick où EXT50 ≥ 8 (à 114,03, EXT50 vaut 7,999). La SPEC r7 a corrigé son exemple, qui donnait 114,03 (D74).
 - Restent à faire :
   - l'option `path_resolution: daily_with_minute_fallback`. Elle n'économise rien ici, puisque la partition minute de chaque séance est lue de toute façon pour les candidats ;
   - la parallélisation par blocs de séances ;
