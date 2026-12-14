@@ -99,6 +99,8 @@ funnel:
       max_size: 300                # taille maximale de la liste ACTIONNABLE
   levels:                          # niveaux figés à D−1 transmis à l'entrée
     pivot: "base_high(5, 20, 15)"  # borne haute de la base la plus longue admissible
+  context:                         # valeurs affichées avec les candidats, jamais des règles
+    base_sessions: "base_len(5, 20, 15)"
 ```
 
 Critères d'un étage `filter` : une chaîne, ou `{ id, when, label }` pour nommer le critère (`TEC-002`…). Sans `id`, le critère prend l'identifiant `<étage>.<position>` (`structure.1`). Les identifiants sont uniques dans l'entonnoir : la passe A enregistre, pour chaque titre de la watchlist et chaque séance, la liste des critères FAUX et celle des critères INCONNUS (D65), tous critères confondus et pas seulement jusqu'au premier échec.
@@ -113,6 +115,7 @@ Lecture par la passe A (P1-08) :
 - les seuils `price_min` et `dollar_volume_min` (sur `liquidity_window` séances) de l'`universe` sont des critères d'achat (MAR-002) : ils forment l'étage `tradable`, placé avant le premier étage `rank`, et ne changent pas la population des percentiles (l'univers MAR-001) ;
 - `rank` : tri par clés (`-X` décroissant, valeurs manquantes en dernier, `instrument_id` ajouté en dernier départage s'il manque), puis troncature à `max_size` ;
 - les `levels` sont lus sur la ligne de D−1 et figés pour la séance D.
+- `context` (facultatif) : expressions daily lues sur la ligne de D−1 et écrites dans `funnel_log` sous `ctx_<nom>`, à l'échelle de D−1. Elles ne filtrent ni ne classent rien. La vue Marché affiche `ctx_base_sessions` et `ctx_base_depth_adr`.
 
 `retention` (facultatif dans un étage `union`) : règle de maintien des candidats au-delà de `valid_sessions`. Deux modes : `fixed` (sortie après `valid_sessions` séances sans redétection) ou `hysteresis` (maintien tant qu'une condition plus souple que l'entrée reste vraie). Exemple, profil de référence NOAM (SPEC SCN-006) :
 

@@ -108,6 +108,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
     - `noam funnel` sur le test ne compte pas comme essai ;
     - lecture défensive d'un régime inconnu non bloquant (ADR 0015) ;
     - `explain --strategy` reporté en P1-18.
+- **Suite (2026-12-14)** : section `funnel.context` (valeurs affichées, jamais des règles) écrite dans `funnel_log` (`ctx_<nom>`). Le YAML de Noam y déclare `base_sessions` (`base_len`) et `base_depth_adr` (amplitude de la base / ADR20), avec les paramètres de sa base. La vue Marché les lit (ADR 0020 : ils restaient nuls).
 
 ## Moteur
 
