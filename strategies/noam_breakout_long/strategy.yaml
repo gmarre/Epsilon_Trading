@@ -1,9 +1,10 @@
 # NOAM — breakout momentum long (SPEC v1.1, correspondance dans docs/NOAM_RULES.md).
-# Sections universe, regime et funnel : complètes (P1-08), reprises du catalogue P1-06
-# (backend/src/noam/features/scans.py ; un test vérifie qu'elles restent identiques).
+# Sections universe, regime et funnel : complètes (P1-08). Le profil V0 (strategies/_drafts/) reprend
+# à l'identique le catalogue P1-06 (backend/src/noam/features/scans.py), un test le vérifie.
 # Sections entry à research : PROVISOIRES, reprises du modèle ; complétées en P1-09 à P1-11
 # et P1-17. Elles ne sont pas lues par la passe A.
-# Variantes de base V0 à V3 (D66) : réglages de ce fichier ; V0 = règles actuelles (ci-dessous).
+# Variante de référence V2 (D66, D70) : base min(4 × ADR20, 35 %) sur 5 à 25 séances, TEC-007 en
+# bonus de classement. Profil V0 et variantes V1, V3 dans strategies/_drafts/
 
 meta:
   schema_version: 1
@@ -94,14 +95,15 @@ funnel:
     - id: base
       kind: filter
       all:
-        - { id: CON-001, label: "Base", when: "base_len(5, 20, 15, 20, 15) >= 5" }
-        - { id: TEC-007, label: "Participation", when: "base_updown(5, 20, 15, 20, 15) >= 1.2" }
+        - { id: CON-001, label: "Base", when: "base_len(5, 25, least(4 * ADR20, 35), 20, 15) >= 5" }
+      bonus:                         # D70 : TEC-007 en bonus de classement
+        - { when: "base_updown(5, 25, least(4 * ADR20, 35), 20, 15) >= 1.2" }
     - id: classement                 # FON-009, D12 : QG_SCORE inconnu (= 50 pour tous en V1), donc omis
       kind: rank
-      by: ["-MOM_RATING", "instrument_id"]
+      by: ["-BONUS", "-MOM_RATING", "instrument_id"]
       max_size: 300
   levels:
-    pivot: "base_high(5, 20, 15, 20, 15)"   # CON-001 : haut figé de la base
+    pivot: "base_high(5, 25, least(4 * ADR20, 35), 20, 15)"   # CON-001 : haut figé de la base
 
 entry:                               # ENT-001 à ENT-008, MAR-003 ; déclencheur D68
   triggers:

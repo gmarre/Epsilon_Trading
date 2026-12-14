@@ -6,6 +6,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import polars as pl
@@ -39,6 +40,7 @@ START = date(2025, 1, 2)
 END = date(2025, 3, 31)
 STRATEGIES = REPO_ROOT / "strategies"
 FORCED = ("CON-001", "TEC-007")  # a smooth trend never forms a base (see test_cascade)
+V0 = STRATEGIES / "_drafts" / "noam_breakout_long_v0"  # the P1-06 catalogue, as written (D70)
 
 
 def _stock(name: str, drift: float, width: float) -> pl.DataFrame:
@@ -91,7 +93,7 @@ def daily() -> pl.DataFrame:
 
 @pytest.fixture(scope="module")
 def strategy() -> Strategy:
-    loaded = load_strategy(STRATEGIES / "noam_breakout_long")
+    loaded = load_strategy(V0)
     assert loaded.ok, loaded.issues
     assert loaded.strategy is not None
     return loaded.strategy
@@ -152,6 +154,29 @@ def test_the_noam_yaml_carries_the_p1_06_catalogue(plan: FunnelPlan) -> None:
     assert plan.programs["keep:scans"].canonical == canonical(scans.KEEP.expr)
     assert plan.programs["rank:classement:0"].canonical == canonical(scans.RANK_BY)
     assert plan.programs["level:pivot"].canonical == canonical(scans.PIVOT)
+
+
+def test_the_reference_yaml_is_v0_with_the_base_of_d70() -> None:
+    def document(folder: Path) -> dict[str, Any]:
+        return yaml.safe_load((folder / "strategy.yaml").read_text(encoding="utf-8"))
+
+    v0, v2 = document(V0), document(STRATEGIES / "noam_breakout_long")
+    base = "base_len(5, 25, least(4 * ADR20, 35), 20, 15) >= 5"
+    stages = {s["id"]: s for s in v2["funnel"]["stages"]}
+    assert stages["base"]["all"] == [{"id": "CON-001", "label": "Base", "when": base}]
+    assert stages["base"]["bonus"] == [
+        {"when": "base_updown(5, 25, least(4 * ADR20, 35), 20, 15) >= 1.2"}
+    ]
+    assert stages["classement"]["by"] == ["-BONUS", "-MOM_RATING", "instrument_id"]
+    assert v2["funnel"]["levels"]["pivot"] == "base_high(5, 25, least(4 * ADR20, 35), 20, 15)"
+    # everything else is the V0 profile
+    for doc in (v0, v2):
+        del doc["meta"]["id"], doc["meta"]["name"]
+        doc["funnel"]["stages"] = [
+            s for s in doc["funnel"]["stages"] if s["id"] not in ("base", "classement")
+        ]
+        del doc["funnel"]["levels"]["pivot"]
+    assert v2 == v0
 
 
 def _with(strategy: Strategy, path: list[str], value: object) -> Strategy:
