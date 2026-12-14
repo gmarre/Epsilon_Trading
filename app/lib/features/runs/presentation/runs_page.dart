@@ -27,10 +27,10 @@ class RunsPage extends ConsumerWidget {
             'Runs enregistrés, du plus récent au plus ancien.',
             style: TextStyle(color: context.noam.muted),
           ),
-          actions: const [
-            Tooltip(
-              message: 'Écran de lancement : P1-16',
-              child: FilledButton(onPressed: null, child: Text('Nouveau backtest')),
+          actions: [
+            FilledButton(
+              onPressed: () => context.go('/runs/new'),
+              child: const Text('Nouveau backtest'),
             ),
           ],
         ),

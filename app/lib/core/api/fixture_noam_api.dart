@@ -5,20 +5,29 @@ import 'package:material_ui/material_ui.dart' show FlutterError;
 
 import 'models.dart';
 import 'noam_api.dart';
+import 'simulated_job.dart';
 
 /// [NoamApi] reading the JSON fixtures of `assets/fixtures/api/` (see the README there).
 ///
 /// Data are illustrative. [latency] simulates the network so that loading states
 /// show up in the app; tests leave it at zero.
 class FixtureNoamApi implements NoamApi {
-  FixtureNoamApi({AssetBundle? bundle, this.latency = Duration.zero})
-    : _bundle = bundle ?? rootBundle;
+  FixtureNoamApi({
+    AssetBundle? bundle,
+    this.latency = Duration.zero,
+    this.jobTick = const Duration(milliseconds: 250),
+  }) : _bundle = bundle ?? rootBundle;
 
   static const root = 'assets/fixtures/api';
   static final _validId = RegExp(r'^[A-Za-z0-9_.:-]+$');
 
   final AssetBundle _bundle;
   final Duration latency;
+
+  /// Interval between two messages of a simulated job (60 messages per job).
+  final Duration jobTick;
+
+  final _jobs = <String, SimulatedJob>{};
 
   @override
   String get sourceLabel => 'API factice · données d\'illustration';
@@ -69,6 +78,43 @@ class FixtureNoamApi implements NoamApi {
 
   @override
   Future<Json> getStrategySchema() => _get('strategy_schema.json');
+
+  @override
+  Future<LaunchedRun> createRun(RunRequest request) async {
+    if (latency > Duration.zero) await Future<void>.delayed(latency);
+    final ranges = [request.train, request.test, request.validation];
+    for (var i = 0; i < ranges.length; i++) {
+      if (ranges[i].from.isAfter(ranges[i].to) ||
+          (i > 0 && !ranges[i - 1].to.isBefore(ranges[i].from))) {
+        throw const NoamApiException(
+          'Périodes invalides : entraînement, test et validation doivent se suivre sans se '
+          'chevaucher.',
+        );
+      }
+    }
+    if (request.touched.contains(ResearchPeriod.validation) && !request.unlockValidation) {
+      throw const NoamApiException('Validation verrouillée : --unlock-validation requis.');
+    }
+    final runs = await listRuns();
+    final next =
+        runs.map((r) => int.tryParse(r.id) ?? 0).fold(0, (a, b) => a > b ? a : b) +
+        1 +
+        _jobs.length;
+    final runId = '$next';
+    final job = SimulatedJob(request: request, runId: runId, jobId: 'job-$runId');
+    _jobs[job.jobId] = job;
+    return LaunchedRun(runId: runId, jobId: job.jobId);
+  }
+
+  @override
+  Stream<JobProgress> watchJob(String jobId) {
+    final job = _jobs[jobId];
+    if (job == null) return Stream.error(NotFoundException('job inconnu : $jobId'));
+    return job.run(jobTick);
+  }
+
+  @override
+  Future<void> cancelJob(String jobId) async => _jobs[jobId]?.cancel();
 
   /// Ids become file names: refuse anything but a plain identifier, map `:` to `_`.
   String _id(String id) {

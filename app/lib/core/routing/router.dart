@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/lab/presentation/charts_lab_page.dart';
+import '../../features/runs/presentation/launch_page.dart';
 import '../../features/runs/presentation/run_detail_page.dart';
 import '../../features/runs/presentation/runs_page.dart';
 import '../../features/strategies/presentation/strategies_page.dart';
@@ -57,6 +58,17 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
             path: '/runs',
             pageBuilder: (context, state) => page(state, const RunsPage()),
             routes: [
+              // Before `:runId`, which would match `new` too.
+              GoRoute(
+                path: 'new',
+                pageBuilder: (context, state) => page(
+                  state,
+                  LaunchPage(
+                    strategyId: state.uri.queryParameters['strategy'],
+                    costMultiplier: double.tryParse(state.uri.queryParameters['costs'] ?? ''),
+                  ),
+                ),
+              ),
               GoRoute(
                 path: ':runId',
                 pageBuilder: (context, state) =>

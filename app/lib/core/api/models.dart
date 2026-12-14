@@ -526,9 +526,183 @@ class StrategyDetail {
   final Json document;
 }
 
+/// Dates of a research period (D62), session dates at UTC midnight.
+class DateRange {
+  const DateRange(this.from, this.to);
+
+  final DateTime from;
+  final DateTime to;
+
+  Json toJson() => {'from': _isoDate(from), 'to': _isoDate(to)};
+}
+
+/// Engine of a run: the three passes, or the minute-by-minute reference (ADR 0003).
+enum EngineMode {
+  fast('fast', 'Rapide (3 passes)'),
+  reference('reference', 'Référence (minute par minute)');
+
+  const EngineMode(this.wire, this.label);
+  final String wire;
+  final String label;
+}
+
+/// Body of `POST /runs`.
+class RunRequest {
+  const RunRequest({
+    required this.strategyId,
+    required this.strategyVersion,
+    required this.capital,
+    required this.costMultiplier,
+    required this.engine,
+    required this.warmupSessions,
+    required this.train,
+    required this.test,
+    required this.validation,
+    required this.includeTest,
+    required this.unlockValidation,
+  });
+
+  final String strategyId;
+  final String strategyVersion;
+  final double capital;
+  final double costMultiplier;
+  final EngineMode engine;
+  final int warmupSessions;
+  final DateRange train;
+  final DateRange test;
+  final DateRange validation;
+
+  /// The run goes on into the test period: it counts as a trial of the family (D62).
+  final bool includeTest;
+
+  /// The run also plays the validation period (`--unlock-validation`, logged).
+  final bool unlockValidation;
+
+  /// Periods the run touches, in order.
+  List<ResearchPeriod> get touched => [
+    ResearchPeriod.train,
+    if (includeTest || unlockValidation) ResearchPeriod.test,
+    if (unlockValidation) ResearchPeriod.validation,
+  ];
+
+  Json toJson() => {
+    'strategy_id': strategyId,
+    'strategy_version': strategyVersion,
+    'capital': capital,
+    'cost_multiplier': costMultiplier,
+    'engine': engine.wire,
+    'periods': {
+      'warmup_sessions': warmupSessions,
+      'train': train.toJson(),
+      'test': test.toJson(),
+      'validation': validation.toJson(),
+    },
+    'touched': [for (final p in touched) p.name],
+    'unlock_validation': unlockValidation,
+  };
+}
+
+/// Answer of `POST /runs`: the run and the job that computes it.
+class LaunchedRun {
+  const LaunchedRun({required this.runId, required this.jobId});
+
+  factory LaunchedRun.fromJson(Json j) =>
+      LaunchedRun(runId: j['run_id'] as String, jobId: j['job_id'] as String);
+
+  final String runId;
+  final String jobId;
+}
+
+enum PhaseState {
+  waiting('en attente'),
+  running('en cours'),
+  done('terminée');
+
+  const PhaseState(this.label);
+  final String label;
+}
+
+/// A pass of the engine in a job's progress.
+class PhaseProgress {
+  const PhaseProgress({
+    required this.key,
+    required this.label,
+    required this.state,
+    required this.progress,
+    required this.detail,
+  });
+
+  factory PhaseProgress.fromJson(Json j) => PhaseProgress(
+    key: j['key'] as String,
+    label: j['label'] as String,
+    state: PhaseState.values.byName(j['state'] as String),
+    progress: _double(j['progress']),
+    detail: j['detail'] as String,
+  );
+
+  final String key;
+  final String label;
+  final PhaseState state;
+  final double progress;
+  final String detail;
+}
+
+/// A message of `WS /ws/jobs/{id}`: where the job stands.
+class JobProgress {
+  const JobProgress({
+    required this.jobId,
+    required this.runId,
+    required this.status,
+    required this.progress,
+    required this.remaining,
+    required this.phases,
+    required this.counters,
+    required this.equity,
+    required this.log,
+    this.error,
+  });
+
+  factory JobProgress.fromJson(Json j) => JobProgress(
+    jobId: j['job_id'] as String,
+    runId: j['run_id'] as String,
+    status: RunStatus.values.byName(j['status'] as String),
+    progress: _double(j['progress']),
+    remaining: j['remaining_s'] == null
+        ? null
+        : Duration(seconds: (j['remaining_s'] as num).round()),
+    phases: [for (final p in j['phases'] as List<Object?>) PhaseProgress.fromJson(p as Json)],
+    counters: {for (final e in (j['counters'] as Json).entries) e.key: (e.value as num).toInt()},
+    equity: [for (final v in j['equity'] as List<Object?>) _double(v)],
+    log: [for (final l in j['log'] as List<Object?>) l as String],
+    error: j['error'] as String?,
+  );
+
+  final String jobId;
+  final String runId;
+  final RunStatus status;
+  final double progress;
+  final Duration? remaining;
+  final List<PhaseProgress> phases;
+
+  /// `signals`, `trades`, `hard_rule_refusals`, `non_executions`.
+  final Map<String, int> counters;
+
+  /// Equity so far, one value per simulated session (for a sparkline).
+  final List<double> equity;
+
+  /// Log lines so far.
+  final List<String> log;
+  final String? error;
+
+  bool get finished =>
+      status == RunStatus.succeeded || status == RunStatus.failed || status == RunStatus.cancelled;
+}
+
 double _double(Object? v) => (v as num).toDouble();
 double? _doubleOrNull(Object? v) => (v as num?)?.toDouble();
 
 /// A session date `YYYY-MM-DD`, as a UTC midnight.
 DateTime _date(Object? v) => DateTime.parse('${v as String}T00:00:00Z');
 DateTime? _instantOrNull(Object? v) => v == null ? null : DateTime.parse(v as String);
+
+String _isoDate(DateTime d) => d.toIso8601String().substring(0, 10);

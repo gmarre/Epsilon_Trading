@@ -39,6 +39,16 @@ abstract interface class NoamApi {
   /// JSON Schema of the strategy format, as `noam strategy schema` exports it
   /// (`GET /strategies/schema`, endpoint to add in P1-14).
   Future<Json> getStrategySchema();
+
+  /// `POST /runs`: creates the run and its job. Refuses a run that touches the
+  /// validation period without [RunRequest.unlockValidation] (D62).
+  Future<LaunchedRun> createRun(RunRequest request);
+
+  /// `WS /ws/jobs/{id}`: the job's progress until it ends.
+  Stream<JobProgress> watchJob(String jobId);
+
+  /// `DELETE /jobs/{id}` (cancel; endpoint to add in P1-14).
+  Future<void> cancelJob(String jobId);
 }
 
 class NoamApiException implements Exception {

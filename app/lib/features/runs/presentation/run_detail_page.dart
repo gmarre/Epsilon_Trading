@@ -119,14 +119,14 @@ class _RunDetailView extends StatelessWidget {
                 ),
             ],
           ),
-          actions: const [
-            Tooltip(
-              message: 'Comparaison : P1-16',
-              child: OutlinedButton(onPressed: null, child: Text('Comparer')),
+          actions: [
+            OutlinedButton(
+              onPressed: () => context.go('/compare?ids=${s.id}'),
+              child: const Text('Comparer'),
             ),
-            Tooltip(
-              message: 'Lancement : P1-16',
-              child: OutlinedButton(onPressed: null, child: Text('Relancer avec coûts ×2')),
+            OutlinedButton(
+              onPressed: () => context.go('/runs/new?strategy=${s.strategy.id}&costs=2'),
+              child: const Text('Relancer avec coûts ×2'),
             ),
           ],
         ),
