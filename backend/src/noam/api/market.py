@@ -361,8 +361,8 @@ class MarketViews:
                     "adr20": adr if adr is not None else values.get("adr20"),
                     "rs25": values.get("rs25"),
                     "pivot": r.get("level_pivot"),
-                    "base_sessions": None,
-                    "base_depth_adr": None,
+                    "base_sessions": _int(r.get("ctx_base_sessions")),
+                    "base_depth_adr": r.get("ctx_base_depth_adr"),
                     "bonus": r.get("bonus"),
                     "earnings": earnings.get(iid),
                     "checks": [
@@ -635,3 +635,7 @@ def sensitivity(view: StrategyView, output: FunnelOutput) -> dict[str, Any]:
         "actionable_median": round(float(cast(float, median) or 0)),
         "items": items,
     }
+
+
+def _int(value: Any) -> int | None:
+    return None if value is None else int(value)

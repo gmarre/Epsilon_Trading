@@ -510,7 +510,7 @@ def _all_daily_expressions(s: Strategy) -> list[str]:
                 for t in stage.by
                 if t.strip().removeprefix("-") not in (TIE_BREAKER, BONUS)
             ]
-    out += list(s.funnel.levels.values())
+    out += list(s.funnel.levels.values()) + list(s.funnel.context.values())
     for r in s.management.rules:
         if r.type == "exit_on_close_condition":
             out.append(r.expression)

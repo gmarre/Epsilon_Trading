@@ -112,6 +112,7 @@ class FunnelPlan:
     steps: tuple[Step, ...]
     bonus: tuple[tuple[str, float], ...]  # (column, points), all filter stages
     levels: Mapping[str, str]  # level name -> column
+    context: Mapping[str, str]  # context name -> column (shown, never a rule)
     entry_inputs: Mapping[str, str]  # daily name read at D-1 by the entry (D1.<name>) -> column
     programs: Mapping[str, Program]  # instrument programs, for the feature store
     direction: Literal["long", "short"]
@@ -127,6 +128,7 @@ class FunnelPlan:
         out = [col for _, col in self.criteria] + [col for col, _ in self.bonus]
         out += [c for s in self.steps if isinstance(s, RankStep) for c, _ in s.keys]
         out += list(self.levels.values()) + list(self.entry_inputs.values())
+        out += list(self.context.values())
         # TIE_BREAKER is a key of the log; BONUS_COLUMN is computed later by `_statuses`
         return list(dict.fromkeys(c for c in out if c not in (TIE_BREAKER, BONUS_COLUMN)))
 
@@ -215,6 +217,10 @@ def compile_plan(strategy: Strategy) -> FunnelPlan:
         name: add(f"level:{name}", text, "daily", False)
         for name, text in strategy.funnel.levels.items()
     }
+    context = {
+        name: add(f"ctx:{name}", text, "daily", False)
+        for name, text in strategy.funnel.context.items()
+    }
     entry_inputs = {
         name: add(f"d1:{name}", name, "daily", False) for name in entry_daily_names(strategy)
     }
@@ -227,6 +233,7 @@ def compile_plan(strategy: Strategy) -> FunnelPlan:
         steps=tuple(steps),
         bonus=tuple(bonus),
         levels=levels,
+        context=context,
         entry_inputs=entry_inputs,
         programs=programs,
         direction=strategy.meta.direction,
@@ -693,6 +700,7 @@ def _final_columns(log: pl.DataFrame, plan: FunnelPlan) -> pl.DataFrame:
         BONUS_COLUMN,
         *levels,
         *[pl.col(col).alias(f"D1.{name}") for name, col in plan.entry_inputs.items()],
+        *[pl.col(col).alias(f"ctx_{name}") for name, col in plan.context.items()],
     )
 
 

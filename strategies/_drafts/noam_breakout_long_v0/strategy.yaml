@@ -13,7 +13,7 @@ meta:
   id: noam_breakout_long_v0
   family: noam_breakout_long         # D72 : V0 à V3 dans la même famille, un seul compteur d'essais
   name: "NOAM — Breakout momentum long, profil V0"
-  version: 0.2.0
+  version: 0.3.0
   status: draft
   direction: long
   scope: multi
@@ -106,6 +106,9 @@ funnel:
       max_size: 300
   levels:
     pivot: "base_high(5, 20, 15, 20, 15)"   # CON-001 : haut figé de la base
+  context:                           # affichés avec les candidats (vue Marché), jamais des règles
+    base_sessions: "base_len(5, 20, 15, 20, 15)"
+    base_depth_adr: "100 * (base_high(5, 20, 15, 20, 15) / base_low(5, 20, 15, 20, 15) - 1) / ADR20"   # amplitude de la base en ADR20
 
 entry:                               # ENT-001 à ENT-008, MAR-003 ; déclencheur D68
   triggers:

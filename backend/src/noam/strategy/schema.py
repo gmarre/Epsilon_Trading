@@ -276,6 +276,8 @@ Stage = Annotated[UnionStage | FilterStage | RankStage, Field(discriminator="kin
 class Funnel(Model):
     stages: list[Stage] = Field(min_length=1)
     levels: dict[Identifier, Expression] = Field(default_factory=dict[str, str])
+    # values shown with the candidates (funnel_log `ctx_<name>`, row of D-1), never a rule
+    context: dict[Identifier, Expression] = Field(default_factory=dict[str, str])
 
     @model_validator(mode="after")
     def _stage_ids_are_unique(self) -> Self:

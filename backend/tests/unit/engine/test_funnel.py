@@ -175,7 +175,7 @@ def test_the_reference_yaml_is_v0_with_the_base_of_d70() -> None:
         doc["funnel"]["stages"] = [
             s for s in doc["funnel"]["stages"] if s["id"] not in ("base", "classement")
         ]
-        del doc["funnel"]["levels"]["pivot"]
+        del doc["funnel"]["levels"]["pivot"], doc["funnel"]["context"]
     assert v2 == v0
 
 
@@ -280,6 +280,23 @@ def test_levels_are_frozen_at_d_minus_1(daily: pl.DataFrame, strategy: Strategy)
     assert log.height > 0
     assert log.get_column("level_pivot").null_count() == 0
     assert (log.get_column("level_pivot") == log.get_column("expected")).all()
+
+
+def test_context_values_are_written_at_d_minus_1(daily: pl.DataFrame, strategy: Strategy) -> None:
+    context = {"base_sessions": "base_len(5, 20, 15)", "range20": "MAXH20 / MINL20"}
+    plan = compile_plan(_with(strategy, ["funnel", "context"], context))
+    refs = references()
+    results = evaluated(daily, plan, refs)
+    log = run_funnel(results, refs, CAL, plan, start=START, end=END).log
+    values = results.select(
+        pl.col("session").alias("d1"), "instrument_id", pl.col("ctx:range20").alias("expected")
+    )
+    log = log.with_columns(
+        pl.col("session").map_elements(CAL.previous_session, return_dtype=pl.Date).alias("d1")
+    ).join(values, on=["d1", "instrument_id"], how="left")
+    assert log.height > 0 and {"ctx_base_sessions", "ctx_range20"} <= set(log.columns)
+    assert (log.get_column("ctx_range20") == log.get_column("expected")).all()
+    assert log.get_column("ctx_base_sessions").min() >= 0  # pyright: ignore[reportOperatorIssue]
 
 
 # --- regime --------------------------------------------------------------------------------
