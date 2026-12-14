@@ -5,6 +5,8 @@ Each subcommand is implemented by the backlog task named in its help text.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import typer
 
 from noam import __version__
@@ -100,15 +102,38 @@ def backtest() -> None:
 
 
 @app.command(cls=FrenchCommand)
-def serve() -> None:
+def serve(
+    port: int = typer.Option(8000, "--port", help="Port de l'API sur 127.0.0.1."),
+    no_worker: bool = typer.Option(
+        False, "--no-worker", help="Ne lance pas le worker (un `noam worker` tourne déjà)."
+    ),
+) -> None:
     """Démarre l'API locale sur 127.0.0.1 et le worker de jobs (P1-14)."""
-    _not_implemented("P1-14")
+    from noam.api.serve import serve as run_serve
+
+    run_serve(port, with_worker=not no_worker)
 
 
 @app.command(cls=FrenchCommand)
-def worker() -> None:
+def worker(
+    poll: float = typer.Option(1.0, "--poll", help="Secondes entre deux lectures de la file."),
+) -> None:
     """Démarre seul le worker de jobs (P1-14)."""
-    _not_implemented("P1-14")
+    from noam.api.serve import run_worker
+
+    run_worker(poll)
+
+
+@app.command(cls=FrenchCommand)
+def openapi(
+    output: Path = typer.Option(
+        None, "-o", "--output", help="Fichier écrit (défaut : app/openapi.json)."
+    ),
+) -> None:
+    """Exporte le schéma OpenAPI de l'API, source du client Dart (P1-14)."""
+    from noam.api.serve import OPENAPI_FILE, export_openapi
+
+    export_openapi(output or OPENAPI_FILE)
 
 
 def main() -> None:

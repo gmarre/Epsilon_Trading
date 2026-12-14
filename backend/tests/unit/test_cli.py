@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from fixtures.cli_runner import USAGE_ERROR, Cli
@@ -15,9 +18,10 @@ SUBCOMMANDS = (
     "runs",
     "serve",
     "worker",
+    "openapi",
 )
 GROUPS = ("data", "features", "strategy", "runs")
-STUBS = ("backtest", "serve", "worker")
+STUBS = ("backtest",)
 
 
 def test_help_lists_every_subcommand(cli: Cli) -> None:
@@ -69,3 +73,11 @@ def test_help_option_is_in_french(cli: Cli, args: list[str]) -> None:
     assert result.exit_code == 0, result.output
     assert "Affiche ce message et quitte." in result.output
     assert "Show this message and exit" not in result.output
+
+
+def test_openapi_is_exported_without_data_root(cli: Cli, tmp_path: Path) -> None:
+    out = tmp_path / "openapi.json"
+    result = cli(["openapi", "-o", str(out)])
+    assert result.exit_code == 0, result.output
+    document = json.loads(out.read_text(encoding="utf-8"))
+    assert "/runs" in document["paths"] and "/strategies/{strategy_id}" in document["paths"]
