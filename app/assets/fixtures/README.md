@@ -6,8 +6,8 @@ L'API factice lit ces fichiers JSON à travers `FixtureNoamApi`
 locale (`HttpNoamApi`, P1-14, ADR 0019).
 
 Le schéma `app/openapi.json` fait foi. Un test du backend (`tests/unit/api/test_contract.py`)
-valide les fixtures des runs et des stratégies contre les modèles de l'API. Les ressources
-marquées « proposé » ne sont pas encore servies par l'API locale.
+valide toutes les fixtures contre les modèles de l'API. Toutes les ressources sont servies
+par l'API locale (ADR 0019 et 0020).
 
 **Toutes les données sont d'illustration** : trades, equity et barres synthétiques, produits
 par `tool/generate_fixtures.dart` à partir de graines fixes. Ce ne sont ni des données de
@@ -46,27 +46,27 @@ uv run noam strategy schema -o ../app/assets/fixtures/api/strategy_schema.json
 | `GET /instruments/{id}/bars?tf=1d` | `api/instruments/{id}.bars_1d.json` (`:` remplacé par `_`) |
 | `GET /strategies` | `api/strategies.json` |
 | `GET /strategies/{id}` | `api/strategies/{id}.json` |
-| `GET /strategies/schema` (à ajouter en P1-14) | `api/strategy_schema.json` |
-| `GET /market/sessions` (proposé pour P1-14) | `api/market/sessions.json` |
-| `GET /market/sessions/{date}` (proposé) | `api/market/sessions/{date}.json` |
-| `GET /strategies/{id}/sensitivity` (proposé) | `api/strategies/{id}.sensitivity.json` |
+| `GET /strategies/schema` | `api/strategy_schema.json` |
+| `GET /market/sessions` | `api/market/sessions.json` |
+| `GET /market/sessions/{date}` | `api/market/sessions/{date}.json` |
+| `GET /strategies/{id}/sensitivity` | `api/strategies/{id}.sensitivity.json` |
 | `GET /instruments?q=` | `api/instruments.json` (filtré par l'API factice) |
 | `GET /instruments/{id}` | `api/instruments/{id}.json` |
 | `GET /instruments/{id}/bars?tf=&prices=` | `api/instruments/{id}.bars_{tf}.json` (échelles dérivées par l'API factice) |
-| `GET /data/status` (proposé) | `api/data/status.json` |
-| `POST /data/verify` (proposé) | réponse simulée par l'API factice |
+| `GET /data/status` | `api/data/status.json` |
+| `POST /data/verify` | réponse simulée par l'API factice |
+| `GET /runs/compare?ids=` | calculé par l'API factice à partir de `api/runs/{id}.json` |
 
 ## Contrat provisoire
 
-Ce contrat est une **proposition** tirée d'ARCHITECTURE §6 et §7 ; le schéma OpenAPI de P1-14
-fera foi. Conventions : clés en `snake_case` ; instants en UTC ISO 8601 (`…Z`) ; dates de
+Résumé du contrat ; le schéma `app/openapi.json` fait foi. Conventions : clés en `snake_case` ; instants en UTC ISO 8601 (`…Z`) ; dates de
 séance en `AAAA-MM-JJ` ; ratios en fraction (`0.106` = 10,6 %) ; résultats en R ; montants
 en USD (`float`) ; listes enveloppées (`{"items": [...]}`, `{"points": [...]}`).
 
 **Résumé d'un run** (`GET /runs` → `items[]`) :
 `id`, `status` (`queued | running | succeeded | partial | failed | cancelled` ; `partial` :
 passes A et B seulement, `headline` toujours `null`, jamais un essai), `strategy`
-(`id`, `name`, `version`, `hash`, `family_hash`), `git_commit`, `data_version`, `created_at`,
+(`id`, `name`, `version`, `hash`, `family` : `meta.family`, D72), `git_commit`, `data_version`, `created_at`,
 `finished_at`, `period` (`start`, `end`, `touched` ⊂ `train | test | validation`),
 `counts_as_trial`, `validation_unlocked`, `family_trial_count`, `capital`, `cost_multiplier`,
 `seed`, `progress` (0–1 pendant l'exécution), `error`, `headline` (`trades`, `expectancy_r`,
@@ -101,9 +101,11 @@ passes A et B seulement, `headline` toujours `null`, jamais un essai), `strategy
 écrit comme une simple chaîne devient `{"when": "..."}`, comme le fait le chargeur).
 
 **Séances de marché** (`GET /market/sessions`) : `strategy` (`id`, `name`, `version`) et
-`items[]`, les dates de séance calculées (passe A). `GET /market/sessions/{date}` donne :
+`items[]`, les dates de séance de la dernière sortie de la passe A de la stratégie, et
+`strategy_current` (faux si cette sortie vient d'une autre version de la stratégie). `GET /market/sessions/{date}` donne :
 
-- `regime` : le bloc SA de D−1 (`size_multiplier`, `unfavorable` sur `conditions`, `vix` et
+- `regime` : le bloc SA de D−1 (`size_multiplier`, nul en passe A car fixé minute par minute
+  ensuite, `unfavorable` sur `conditions`, `vix` et
   `vix_max`, `indices_above` sur `indices`, `extension_atr` et `extension_max`) et
   `next_macro` (`event`, `date`, `blocked_session`, `rule`), chaque valeur pouvant être `null`
   si inconnue ;
@@ -111,9 +113,10 @@ passes A et B seulement, `headline` toujours `null`, jamais un essai), `strategy
   éliminés à cette étape avec leurs critères en échec (`id`, `label`, `when`, `verdict` EXE-007) ;
 - `scan_contributions[]` : `label`, `count` ;
 - `actionable[]` : `rank`, `symbol`, `instrument_id`, `scans`, `ext50` (ATR), `adr20` (%),
-  `rs25` (ratio), `pivot`, `base_sessions`, `base_depth_adr`, `earnings` (`date`, `form`, ou
-  `null` si inconnue) et `checks[]` (`id`, `label`, `value`, `unit` facultatif : `ratio`, `%`,
-  `séances`, et `verdict`).
+  `rs25` (points de %, `RS25` du langage), `pivot`, `base_sessions`, `base_depth_adr` (chacun
+  `null` si inconnu), `earnings` (`date`, `form`, ou `null` si inconnue) et `checks[]` (`id`,
+  `label`, `value`, `unit` facultatif : `ratio`, `%`, `séances`, `verdict`, et pour l'API
+  `when` et `pieces[]`, chaque morceau de la règle avec les valeurs de ses opérandes).
 
 Un titre n'apparaît jamais à la fois parmi les éliminés et dans `actionable` d'une même séance.
 Les valeurs (multiplicateur SA, comptes, titres) sont d'illustration.
@@ -135,11 +138,13 @@ chaque séance à son échelle (exécution, ADR 0006) ; `adjusted`, ajustés des
 de la dernière séance, volumes multipliés (indicateurs, ADR 0009) ; `raw`, valeurs reçues avant
 corrections. Les fichiers marqués `"prices": "raw"` gardent les valeurs brutes : l'API factice
 en dérive les deux autres échelles. Seul NVDA a un split (10:1, 10/06/2024), une correction
-(High du 10/06/2024) et des barres 5 min et 1 min.
+(High du 10/06/2024) et des barres 5 min et 1 min. Les barres intraday viennent par fenêtre
+(`from`, `sessions` : 5 séances en 5 min, 1 en 1 min par défaut) ; chaque barre porte
+`corrected` quand une correction D63 la touche.
 
 **État des données** (`GET /data/status`) : `data_root`, `updated_at`, `coverage` (`sessions`,
 `from`, `to`), `minute` (`size_gb`, `bars`), `instruments` (`count`, `delisted_included`),
 `earnings` (`count`, `forms`), `macro` (`count`, `types`), `integrity` (`ok`, `checked_at`,
-`problems[]`) et `quality[]` par année (`sessions`, `universe_per_session`, `minute_bars`,
+`problems[]`, `checked_at` nul si jamais vérifié) et `quality[]` par année (`sessions`, `universe_per_session`, `minute_bars`,
 `bad_ticks_fixed`, `earnings_known`, `jumps_excluded`). `POST /data/verify` renvoie un
 `integrity` à jour. Chiffres d'illustration.
