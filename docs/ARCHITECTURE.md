@@ -157,8 +157,9 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
 - **Servi en P1-14** (ADR 0019) :
   - `GET /runs`, `POST /runs`, `GET /runs/{id}` et ses `/trades`, `/equity`, `/funnel` ;
   - `GET|DELETE /jobs/{id}`, `WS /ws/jobs/{id}` ;
-  - `GET /strategies`, `GET /strategies/schema`, `GET|PUT /strategies/{id}`, `POST /strategies/{id}/validate`, `GET /strategies/{id}/file` ;
+  - `GET /strategies`, `POST /strategies` (nouvelle stratégie, D72), `GET /strategies/schema`, `GET|PUT /strategies/{id}`, `POST /strategies/{id}/validate`, `GET /strategies/{id}/file` ;
   - `GET /health`.
+- **Vues en lecture seule** sur les sorties du moteur (ADR 0020) : `GET /market/sessions` et `/market/sessions/{date}`, `GET /strategies/{id}/sensitivity`, `GET /instruments?q=`, `GET /instruments/{id}` et `/bars?tf=&prices=&from=`, `GET /data/status`, `POST /data/verify`, `GET /runs/compare?ids=`.
 - Les règles (hard rules, verrou D62, compteur d'essais) passent par le registre partagé `noam/research/registry.py`, pour la CLI comme pour l'API.
 - Un run sans passe C est `partial` : aucune métrique de gain, jamais un essai.
 - Sécurité P1 : écoute sur `127.0.0.1` uniquement. P3 : authentification (jeton) et accès via VPN.
