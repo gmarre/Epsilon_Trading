@@ -4,6 +4,9 @@ The `cli` fixture runs the `noam` CLI with a stable output (no colors, fixed wid
 
 Tests marked `@pytest.mark.data` read the real data tree under DATA_ROOT. They are
 skipped when DATA_ROOT is not configured or not mounted (CI, other machines).
+
+Tests marked `@pytest.mark.perf` (speed limits of the USB disk, D47) are deselected unless
+the `-m` expression names them: `pytest -m perf` (D73).
 """
 
 from __future__ import annotations
@@ -36,7 +39,17 @@ def _data_root_available() -> bool:
     return settings.data_root.is_dir()
 
 
+def _deselect_perf(config: pytest.Config, items: list[pytest.Item]) -> None:
+    if "perf" in (config.getoption("markexpr") or ""):
+        return
+    perf = [item for item in items if item.get_closest_marker("perf") is not None]
+    if perf:
+        config.hook.pytest_deselected(items=perf)
+        items[:] = [item for item in items if item.get_closest_marker("perf") is None]
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    _deselect_perf(config, items)
     data_items = [item for item in items if item.get_closest_marker("data") is not None]
     if not data_items or _data_root_available():
         return

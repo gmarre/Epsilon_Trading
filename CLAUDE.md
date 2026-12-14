@@ -109,7 +109,7 @@ flutter test ; flutter analyze ; dart format lib test tool
 - Tout bloc de règle a des tests unitaires, avec les cas de vérification de la SPEC quand ils existent (`tests/golden/test_V01_or_causal.py`, etc.).
 - **Test de causalité** (invariant) : tronquer les données après une date T ne change aucune décision prise jusqu'à T.
 - **Test de rejeu** : deux runs identiques produisent des sorties identiques.
-- Données de test : petits jeux synthétiques dans `tests/fixtures/` ; jamais `DATA_ROOT` dans les tests unitaires (tests marqués `@pytest.mark.data` pour ceux qui lisent `DATA_ROOT`).
+- Données de test : petits jeux synthétiques dans `tests/fixtures/` ; jamais `DATA_ROOT` dans les tests unitaires (tests marqués `@pytest.mark.data` pour ceux qui lisent `DATA_ROOT`). Les limites de vitesse du disque USB sont marquées `@pytest.mark.perf` : hors suite par défaut, lancées avec `uv run pytest -m perf` (D73).
 
 ## Manière de travailler
 

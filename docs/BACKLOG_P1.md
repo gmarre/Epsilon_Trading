@@ -23,7 +23,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - `daily_raw` par année (`noam data build-daily`) : O, H, L, C, V de `day_aggs` jusqu'au 2026-12-04, reconstruction depuis la minute à partir du 2026-12-07 (D44) ; colonnes `volume_rth`, `n_bars`, `source` (D45).
 - Idempotent et reprenable (une partition déjà valide n'est pas refaite). Schémas dans `data/base/schemas.py`. Décisions : ADR 0007.
 - Contrôle du changement Massive du 07/12/2026 : fait (`noam data compare-daily`, étape B).
-- **Acceptation** : rapport par année (séances, titres par séance, lignes ; `noam data base-report`) ; lecture des barres minute de 200 tickers d'une séance en < 2 s à froid sur le disque dur USB actuel et < 0,2 s en cache (`tests/data/test_base_read.py`, ADR 0007).
+- **Acceptation** : rapport par année (séances, titres par séance, lignes ; `noam data base-report`) ; lecture des barres minute de 200 tickers d'une séance en < 2 s à froid sur le disque dur USB actuel et < 0,2 s en cache (`tests/data/test_base_read.py`, ADR 0007 ; marqueur `perf`, hors suite par défaut et hors CI, lancé à la demande avec `uv run pytest -m perf`, D73).
 
 ### P1-03 Référentiel et univers point-in-time 🟢
 - Téléchargement unique de l'API Massive avant la résiliation (`noam data download --source reference-api`) : détails, changements de symbole, splits et dividendes à jour.

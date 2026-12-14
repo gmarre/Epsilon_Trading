@@ -1,4 +1,6 @@
-"""Read performance of the real Parquet base under DATA_ROOT (P1-02 acceptance)."""
+"""Read performance of the real Parquet base under DATA_ROOT (P1-02 acceptance).
+
+The USB disk makes these limits unstable: they run on demand only, `pytest -m perf` (D73)."""
 
 from __future__ import annotations
 
@@ -12,7 +14,7 @@ from noam.data.base.daily_raw import daily_partition
 from noam.data.base.minute import minute_partition, read_minute_bars
 from noam.settings import get_settings
 
-pytestmark = pytest.mark.data
+pytestmark = [pytest.mark.data, pytest.mark.perf]
 
 N_TICKERS = 200
 # DATA_ROOT is on a USB hard disk (~30 MB/s cold): a cold read is bounded by the disk,

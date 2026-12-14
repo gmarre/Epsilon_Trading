@@ -65,6 +65,7 @@ norecursedirs = ["NOAM_DATA", ".*", "build", "dist", "*.egg-info", "node_modules
 addopts = ["-ra", "--strict-markers", "--strict-config"]
 markers = [
     "data: reads real data under DATA_ROOT (skipped when DATA_ROOT is unset or missing)",
+    "perf: speed limits of the USB disk (D47), deselected unless run with -m perf (D73)",
 ]
 xfail_strict = true
 # Process pools use spawn (noam.data.process_pool): a fork() in a multi-threaded process
