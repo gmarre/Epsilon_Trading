@@ -34,6 +34,7 @@ flutter:
     - assets/fixtures/api/
     - assets/fixtures/api/runs/
     - assets/fixtures/api/instruments/
+    - assets/fixtures/api/strategies/
     - assets/fonts/inter/OFL.txt
     - assets/fonts/jetbrains_mono/OFL.txt
 

@@ -29,6 +29,16 @@ abstract interface class NoamApi {
 
   /// `GET /instruments/{id}/bars?tf=`.
   Future<BarSeries> getBars(String instrumentId, {required Timeframe tf});
+
+  /// `GET /strategies`.
+  Future<List<StrategySummary>> listStrategies();
+
+  /// `GET /strategies/{id}`.
+  Future<StrategyDetail> getStrategy(String strategyId);
+
+  /// JSON Schema of the strategy format, as `noam strategy schema` exports it
+  /// (`GET /strategies/schema`, endpoint to add in P1-14).
+  Future<Json> getStrategySchema();
 }
 
 class NoamApiException implements Exception {

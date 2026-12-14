@@ -1,0 +1,2260 @@
+{
+  "$defs": {
+    "AccountRules": {
+      "additionalProperties": true,
+      "description": "Tightenings of config/hard_rules.yaml, keyed by hard-rule name or id.\n\nA value is a mapping of parameters, or a single value when the hard rule has exactly one\nparameter (`max_new_positions_per_session: 2`). Checked by `noam.strategy.hard_rules`.",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "title": "AccountRules",
+      "type": "object"
+    },
+    "Bonus": {
+      "additionalProperties": false,
+      "properties": {
+        "when": {
+          "minLength": 1,
+          "title": "When",
+          "type": "string"
+        },
+        "points": {
+          "default": 1.0,
+          "title": "Points",
+          "type": "number"
+        }
+      },
+      "required": [
+        "when"
+      ],
+      "title": "Bonus",
+      "type": "object"
+    },
+    "Branch": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "when": {
+          "minLength": 1,
+          "title": "When",
+          "type": "string"
+        },
+        "valid_sessions": {
+          "minimum": 1,
+          "title": "Valid Sessions",
+          "type": "integer"
+        },
+        "cadence": {
+          "anyOf": [
+            {
+              "enum": [
+                "daily",
+                "weekly"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cadence"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "enum": [
+                "close",
+                "open"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        }
+      },
+      "required": [
+        "id",
+        "when",
+        "valid_sessions"
+      ],
+      "title": "Branch",
+      "type": "object"
+    },
+    "Commission": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "const": "per_order",
+          "title": "Model",
+          "type": "string"
+        },
+        "usd": {
+          "minimum": 0,
+          "title": "Usd",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model",
+        "usd"
+      ],
+      "title": "Commission",
+      "type": "object"
+    },
+    "Criterion": {
+      "additionalProperties": false,
+      "description": "A mandatory condition of a filter stage. A plain string is a criterion without id;\nits id is then `<stage id>.<position from 1>` (failed criteria log, D65).",
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "when": {
+          "minLength": 1,
+          "title": "When",
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "when"
+      ],
+      "title": "Criterion",
+      "type": "object"
+    },
+    "DailyLevelBreak": {
+      "additionalProperties": false,
+      "properties": {
+        "buffer_ticks": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Buffer Ticks",
+          "type": "integer"
+        },
+        "type": {
+          "const": "daily_level_break",
+          "title": "Type",
+          "type": "string"
+        },
+        "level": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Level",
+          "type": "string"
+        },
+        "side": {
+          "enum": [
+            "above",
+            "below"
+          ],
+          "title": "Side",
+          "type": "string"
+        },
+        "after_minutes": {
+          "default": 0,
+          "minimum": 0,
+          "title": "After Minutes",
+          "type": "integer"
+        },
+        "require_fresh_cross": {
+          "default": true,
+          "title": "Require Fresh Cross",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "level",
+        "side"
+      ],
+      "title": "DailyLevelBreak",
+      "type": "object"
+    },
+    "DailyNextOpen": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "daily_next_open",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "DailyNextOpen",
+      "type": "object"
+    },
+    "DrawdownLadder": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "rates_pct": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "propertyNames": {
+                "enum": [
+                  "START",
+                  "DD1",
+                  "DD2",
+                  "DD3",
+                  "DD4"
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rates Pct"
+        },
+        "down_after_consecutive_losses": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Down After Consecutive Losses"
+        },
+        "down_after_loss_debt_R": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Down After Loss Debt R"
+        },
+        "up_after_recovery_R": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Up After Recovery R"
+        },
+        "up_min_wins": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Up Min Wins"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "title": "DrawdownLadder",
+      "type": "object"
+    },
+    "Entry": {
+      "additionalProperties": false,
+      "properties": {
+        "triggers": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "daily_level_break": "#/$defs/DailyLevelBreak",
+                "daily_next_open": "#/$defs/DailyNextOpen",
+                "level_breakdown": "#/$defs/LevelBreakdown",
+                "level_breakout": "#/$defs/LevelBreakout",
+                "opening_range_breakdown": "#/$defs/OpeningRangeBreakdown",
+                "opening_range_breakout": "#/$defs/OpeningRangeBreakout"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/OpeningRangeBreakout"
+              },
+              {
+                "$ref": "#/$defs/OpeningRangeBreakdown"
+              },
+              {
+                "$ref": "#/$defs/LevelBreakout"
+              },
+              {
+                "$ref": "#/$defs/LevelBreakdown"
+              },
+              {
+                "$ref": "#/$defs/DailyNextOpen"
+              },
+              {
+                "$ref": "#/$defs/DailyLevelBreak"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Triggers",
+          "type": "array"
+        },
+        "filters": {
+          "items": {
+            "$ref": "#/$defs/EntryFilter"
+          },
+          "title": "Filters",
+          "type": "array"
+        },
+        "window": {
+          "$ref": "#/$defs/EntryWindow"
+        },
+        "initial_stop": {
+          "discriminator": {
+            "mapping": {
+              "atr_multiple": "#/$defs/StopAtrMultiple",
+              "expression": "#/$defs/StopExpression",
+              "hod": "#/$defs/StopHod",
+              "lod": "#/$defs/StopLod",
+              "swing_high": "#/$defs/StopSwingHigh",
+              "swing_low": "#/$defs/StopSwingLow"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/StopLod"
+            },
+            {
+              "$ref": "#/$defs/StopHod"
+            },
+            {
+              "$ref": "#/$defs/StopAtrMultiple"
+            },
+            {
+              "$ref": "#/$defs/StopSwingHigh"
+            },
+            {
+              "$ref": "#/$defs/StopSwingLow"
+            },
+            {
+              "$ref": "#/$defs/StopExpression"
+            }
+          ],
+          "title": "Initial Stop"
+        }
+      },
+      "required": [
+        "triggers",
+        "window",
+        "initial_stop"
+      ],
+      "title": "Entry",
+      "type": "object"
+    },
+    "EntryFilter": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z][A-Za-z0-9_.-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "when": {
+          "minLength": 1,
+          "title": "When",
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "$ref": "#/$defs/FilterNote"
+          },
+          "title": "Notes",
+          "type": "array"
+        }
+      },
+      "required": [
+        "when"
+      ],
+      "title": "EntryFilter",
+      "type": "object"
+    },
+    "EntryOrder": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": [
+            "limit_after_trigger",
+            "market"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "band": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Band"
+        },
+        "timeout_s": {
+          "default": 5,
+          "minimum": 1,
+          "title": "Timeout S",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "EntryOrder",
+      "type": "object"
+    },
+    "EntryWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "first_minute": {
+          "minimum": 0,
+          "title": "First Minute",
+          "type": "integer"
+        },
+        "last_minute_before_close": {
+          "minimum": 0,
+          "title": "Last Minute Before Close",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "first_minute",
+        "last_minute_before_close"
+      ],
+      "title": "EntryWindow",
+      "type": "object"
+    },
+    "ExceptionalPermission": {
+      "additionalProperties": false,
+      "description": "MM-009: coded, disabled by default in every profile (D12).",
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "params": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "title": "Params",
+          "type": "object"
+        }
+      },
+      "title": "ExceptionalPermission",
+      "type": "object"
+    },
+    "Execution": {
+      "additionalProperties": false,
+      "properties": {
+        "entry_order": {
+          "$ref": "#/$defs/EntryOrder"
+        },
+        "slippage": {
+          "discriminator": {
+            "mapping": {
+              "fixed_bps": "#/$defs/SlippageFixed",
+              "liquidity_tiers": "#/$defs/SlippageTiers"
+            },
+            "propertyName": "model"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SlippageTiers"
+            },
+            {
+              "$ref": "#/$defs/SlippageFixed"
+            }
+          ],
+          "title": "Slippage"
+        },
+        "commission": {
+          "$ref": "#/$defs/Commission"
+        },
+        "borrow_fee_annual_pct": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Borrow Fee Annual Pct",
+          "type": "number"
+        },
+        "max_cost_to_risk": {
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Max Cost To Risk",
+          "type": "number"
+        }
+      },
+      "required": [
+        "entry_order",
+        "slippage",
+        "commission",
+        "max_cost_to_risk"
+      ],
+      "title": "Execution",
+      "type": "object"
+    },
+    "ExitOnCloseCondition": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "exit_on_close_condition",
+          "title": "Type",
+          "type": "string"
+        },
+        "expression": {
+          "minLength": 1,
+          "title": "Expression",
+          "type": "string"
+        },
+        "execute": {
+          "default": "next_open",
+          "enum": [
+            "next_open",
+            "close"
+          ],
+          "title": "Execute",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "expression"
+      ],
+      "title": "ExitOnCloseCondition",
+      "type": "object"
+    },
+    "FilterNote": {
+      "additionalProperties": false,
+      "description": "A reason logged with an entry filter that is FALSE when its condition is TRUE\n(D69: RVOL insufficient with an unknown market cap).",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "when": {
+          "minLength": 1,
+          "title": "When",
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "when"
+      ],
+      "title": "FilterNote",
+      "type": "object"
+    },
+    "FilterStage": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "filter",
+          "title": "Kind",
+          "type": "string"
+        },
+        "at": {
+          "default": "close",
+          "enum": [
+            "close",
+            "open"
+          ],
+          "title": "At",
+          "type": "string"
+        },
+        "all": {
+          "items": {
+            "$ref": "#/$defs/Criterion"
+          },
+          "minItems": 1,
+          "title": "All",
+          "type": "array"
+        },
+        "bonus": {
+          "items": {
+            "$ref": "#/$defs/Bonus"
+          },
+          "title": "Bonus",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "all"
+      ],
+      "title": "FilterStage",
+      "type": "object"
+    },
+    "FixedSymbols": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "fixed_symbols",
+          "title": "Type",
+          "type": "string"
+        },
+        "symbols": {
+          "items": {
+            "pattern": "^[A-Z][A-Z0-9.]*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Symbols",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "symbols"
+      ],
+      "title": "FixedSymbols",
+      "type": "object"
+    },
+    "Funnel": {
+      "additionalProperties": false,
+      "properties": {
+        "stages": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "filter": "#/$defs/FilterStage",
+                "rank": "#/$defs/RankStage",
+                "union": "#/$defs/UnionStage"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/UnionStage"
+              },
+              {
+                "$ref": "#/$defs/FilterStage"
+              },
+              {
+                "$ref": "#/$defs/RankStage"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "Stages",
+          "type": "array"
+        },
+        "levels": {
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "title": "Levels",
+          "type": "object"
+        }
+      },
+      "required": [
+        "stages"
+      ],
+      "title": "Funnel",
+      "type": "object"
+    },
+    "LevelBreakdown": {
+      "additionalProperties": false,
+      "properties": {
+        "buffer_ticks": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Buffer Ticks",
+          "type": "integer"
+        },
+        "type": {
+          "const": "level_breakdown",
+          "title": "Type",
+          "type": "string"
+        },
+        "level": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Level",
+          "type": "string"
+        },
+        "after_minutes": {
+          "default": 0,
+          "minimum": 0,
+          "title": "After Minutes",
+          "type": "integer"
+        },
+        "require_fresh_cross": {
+          "default": true,
+          "title": "Require Fresh Cross",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "level"
+      ],
+      "title": "LevelBreakdown",
+      "type": "object"
+    },
+    "LevelBreakout": {
+      "additionalProperties": false,
+      "properties": {
+        "buffer_ticks": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Buffer Ticks",
+          "type": "integer"
+        },
+        "type": {
+          "const": "level_breakout",
+          "title": "Type",
+          "type": "string"
+        },
+        "level": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Level",
+          "type": "string"
+        },
+        "after_minutes": {
+          "default": 0,
+          "minimum": 0,
+          "title": "After Minutes",
+          "type": "integer"
+        },
+        "require_fresh_cross": {
+          "default": true,
+          "title": "Require Fresh Cross",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "level"
+      ],
+      "title": "LevelBreakout",
+      "type": "object"
+    },
+    "Management": {
+      "additionalProperties": false,
+      "properties": {
+        "rules": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "exit_on_close_condition": "#/$defs/ExitOnCloseCondition",
+                "move_stops_to_be": "#/$defs/MoveStopsToBe",
+                "partial_at_R": "#/$defs/PartialAtR",
+                "partial_at_extension": "#/$defs/PartialAtExtension",
+                "review_on_day": "#/$defs/ReviewOnDay",
+                "time_exit": "#/$defs/TimeExit",
+                "trailing_atr": "#/$defs/TrailingAtr"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/MoveStopsToBe"
+              },
+              {
+                "$ref": "#/$defs/PartialAtR"
+              },
+              {
+                "$ref": "#/$defs/ReviewOnDay"
+              },
+              {
+                "$ref": "#/$defs/PartialAtExtension"
+              },
+              {
+                "$ref": "#/$defs/ExitOnCloseCondition"
+              },
+              {
+                "$ref": "#/$defs/TrailingAtr"
+              },
+              {
+                "$ref": "#/$defs/TimeExit"
+              }
+            ]
+          },
+          "title": "Rules",
+          "type": "array"
+        }
+      },
+      "title": "Management",
+      "type": "object"
+    },
+    "Meta": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^\\d+\\.\\d+\\.\\d+$",
+          "title": "Version",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "draft",
+            "backtested",
+            "validated",
+            "paper",
+            "live",
+            "archived"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "long",
+            "short"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "multi",
+            "mono"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "timeframes": {
+          "$ref": "#/$defs/Timeframes"
+        },
+        "hypothesis": {
+          "minLength": 1,
+          "title": "Hypothesis",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "notes": {
+          "default": "",
+          "title": "Notes",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "id",
+        "name",
+        "version",
+        "status",
+        "direction",
+        "scope",
+        "timeframes",
+        "hypothesis"
+      ],
+      "title": "Meta",
+      "type": "object"
+    },
+    "MoveStopsToBe": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "move_stops_to_be",
+          "title": "Type",
+          "type": "string"
+        },
+        "at_R": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At R"
+        },
+        "after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After"
+        },
+        "tranches": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tranches"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "MoveStopsToBe",
+      "type": "object"
+    },
+    "OpeningRangeBreakdown": {
+      "additionalProperties": false,
+      "description": "Threshold min(OR low, level) - buffer from the end of the opening range.",
+      "properties": {
+        "buffer_ticks": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Buffer Ticks",
+          "type": "integer"
+        },
+        "type": {
+          "const": "opening_range_breakdown",
+          "title": "Type",
+          "type": "string"
+        },
+        "or_minutes": {
+          "minimum": 1,
+          "title": "Or Minutes",
+          "type": "integer"
+        },
+        "below_level": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Below Level"
+        },
+        "against_gap": {
+          "default": "keep",
+          "enum": [
+            "keep",
+            "level_only",
+            "skip"
+          ],
+          "title": "Against Gap",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "or_minutes"
+      ],
+      "title": "OpeningRangeBreakdown",
+      "type": "object"
+    },
+    "OpeningRangeBreakout": {
+      "additionalProperties": false,
+      "description": "Threshold max(OR high, level) + buffer from the end of the opening range (D68).",
+      "properties": {
+        "buffer_ticks": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Buffer Ticks",
+          "type": "integer"
+        },
+        "type": {
+          "const": "opening_range_breakout",
+          "title": "Type",
+          "type": "string"
+        },
+        "or_minutes": {
+          "minimum": 1,
+          "title": "Or Minutes",
+          "type": "integer"
+        },
+        "above_level": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Above Level"
+        },
+        "against_gap": {
+          "default": "keep",
+          "enum": [
+            "keep",
+            "level_only",
+            "skip"
+          ],
+          "title": "Against Gap",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "or_minutes"
+      ],
+      "title": "OpeningRangeBreakout",
+      "type": "object"
+    },
+    "Outcome": {
+      "additionalProperties": false,
+      "properties": {
+        "size_multiplier": {
+          "minimum": 0,
+          "title": "Size Multiplier",
+          "type": "number"
+        },
+        "allow_long": {
+          "title": "Allow Long",
+          "type": "boolean"
+        },
+        "allow_short": {
+          "title": "Allow Short",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "size_multiplier",
+        "allow_long",
+        "allow_short"
+      ],
+      "title": "Outcome",
+      "type": "object"
+    },
+    "PartialAtExtension": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "partial_at_extension",
+          "title": "Type",
+          "type": "string"
+        },
+        "levels": {
+          "items": {
+            "type": "number"
+          },
+          "minItems": 1,
+          "title": "Levels",
+          "type": "array"
+        },
+        "pct_of_remaining": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Pct Of Remaining",
+          "type": "number"
+        },
+        "from_day": {
+          "default": 1,
+          "minimum": 1,
+          "title": "From Day",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "levels",
+        "pct_of_remaining"
+      ],
+      "title": "PartialAtExtension",
+      "type": "object"
+    },
+    "PartialAtR": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "partial_at_R",
+          "title": "Type",
+          "type": "string"
+        },
+        "at_R": {
+          "exclusiveMinimum": 0,
+          "title": "At R",
+          "type": "number"
+        },
+        "pct_of_remaining": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Pct Of Remaining",
+          "type": "number"
+        },
+        "once": {
+          "default": true,
+          "title": "Once",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "at_R",
+        "pct_of_remaining"
+      ],
+      "title": "PartialAtR",
+      "type": "object"
+    },
+    "Period": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "format": "date",
+          "title": "From",
+          "type": "string"
+        },
+        "to": {
+          "format": "date",
+          "title": "To",
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "title": "Period",
+      "type": "object"
+    },
+    "Periods": {
+      "additionalProperties": false,
+      "description": "D62: warm-up, then train (free), test (runs counted as trials), validation (locked).",
+      "properties": {
+        "warmup_sessions": {
+          "minimum": 0,
+          "title": "Warmup Sessions",
+          "type": "integer"
+        },
+        "train": {
+          "$ref": "#/$defs/Period"
+        },
+        "test": {
+          "$ref": "#/$defs/Period"
+        },
+        "validation": {
+          "$ref": "#/$defs/Period"
+        }
+      },
+      "required": [
+        "warmup_sessions",
+        "train",
+        "test",
+        "validation"
+      ],
+      "title": "Periods",
+      "type": "object"
+    },
+    "PortfolioCaps": {
+      "additionalProperties": false,
+      "properties": {
+        "gross_exposure_pct": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Gross Exposure Pct",
+          "type": "number"
+        },
+        "symbol_exposure_pct": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Symbol Exposure Pct",
+          "type": "number"
+        },
+        "aggregate_stop_risk_pct": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Aggregate Stop Risk Pct",
+          "type": "number"
+        }
+      },
+      "required": [
+        "gross_exposure_pct",
+        "symbol_exposure_pct",
+        "aggregate_stop_risk_pct"
+      ],
+      "title": "PortfolioCaps",
+      "type": "object"
+    },
+    "RankStage": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "rank",
+          "title": "Kind",
+          "type": "string"
+        },
+        "by": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "By",
+          "type": "array"
+        },
+        "max_size": {
+          "minimum": 1,
+          "title": "Max Size",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "by",
+        "max_size"
+      ],
+      "title": "RankStage",
+      "type": "object"
+    },
+    "RegimeDisabled": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "const": false,
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "title": "RegimeDisabled",
+      "type": "object"
+    },
+    "RegimeRules": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "const": true,
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "type": {
+          "const": "rules",
+          "title": "Type",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "count",
+            "activation"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "conditions": {
+          "minProperties": 1,
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "title": "Conditions",
+          "type": "object"
+        },
+        "activation": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Activation"
+        },
+        "outcomes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Outcome"
+          },
+          "minProperties": 1,
+          "title": "Outcomes",
+          "type": "object"
+        },
+        "block_entries_if_unknown": {
+          "default": true,
+          "title": "Block Entries If Unknown",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "mode",
+        "conditions",
+        "outcomes"
+      ],
+      "title": "RegimeRules",
+      "type": "object"
+    },
+    "RegimeSituationalAwareness": {
+      "additionalProperties": false,
+      "description": "SPEC section 14 (SA). The block reads its parameters from `params` (P1-08).",
+      "properties": {
+        "enabled": {
+          "const": true,
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "type": {
+          "const": "noam_situational_awareness",
+          "title": "Type",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "title": "Params",
+          "type": "object"
+        },
+        "block_entries_if_unknown": {
+          "default": true,
+          "title": "Block Entries If Unknown",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "RegimeSituationalAwareness",
+      "type": "object"
+    },
+    "Research": {
+      "additionalProperties": false,
+      "properties": {
+        "benchmark": {
+          "pattern": "^[A-Z][A-Z0-9.]*$",
+          "title": "Benchmark",
+          "type": "string"
+        },
+        "initial_capital_usd": {
+          "exclusiveMinimum": 0,
+          "title": "Initial Capital Usd",
+          "type": "number"
+        },
+        "periods": {
+          "$ref": "#/$defs/Periods"
+        },
+        "tunable": {
+          "items": {
+            "$ref": "#/$defs/Tunable"
+          },
+          "title": "Tunable",
+          "type": "array"
+        },
+        "max_trials": {
+          "minimum": 1,
+          "title": "Max Trials",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "benchmark",
+        "initial_capital_usd",
+        "periods",
+        "max_trials"
+      ],
+      "title": "Research",
+      "type": "object"
+    },
+    "Retention": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "fixed",
+            "hysteresis"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "applies_to": {
+          "items": {
+            "enum": [
+              "daily",
+              "weekly"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Applies To",
+          "type": "array"
+        },
+        "keep_while": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Keep While"
+        },
+        "check": {
+          "default": "weekly",
+          "enum": [
+            "daily",
+            "weekly"
+          ],
+          "title": "Check",
+          "type": "string"
+        },
+        "max_sessions_without_detection": {
+          "minimum": 1,
+          "title": "Max Sessions Without Detection",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "mode",
+        "applies_to",
+        "max_sessions_without_detection"
+      ],
+      "title": "Retention",
+      "type": "object"
+    },
+    "ReviewAction": {
+      "additionalProperties": false,
+      "properties": {
+        "when": {
+          "minLength": 1,
+          "title": "When",
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "exit",
+            "partial",
+            "move_stops_to_be",
+            "hold"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "pct_of_remaining": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pct Of Remaining"
+        }
+      },
+      "required": [
+        "when",
+        "action"
+      ],
+      "title": "ReviewAction",
+      "type": "object"
+    },
+    "ReviewOnDay": {
+      "additionalProperties": false,
+      "description": "TG-004 (J4 review). The detail of the conditional actions is set by P1-10.",
+      "properties": {
+        "type": {
+          "const": "review_on_day",
+          "title": "Type",
+          "type": "string"
+        },
+        "day": {
+          "minimum": 1,
+          "title": "Day",
+          "type": "integer"
+        },
+        "at": {
+          "default": "first_5m_close",
+          "title": "At",
+          "type": "string"
+        },
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/ReviewAction"
+          },
+          "title": "Actions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "day"
+      ],
+      "title": "ReviewOnDay",
+      "type": "object"
+    },
+    "Risk": {
+      "additionalProperties": false,
+      "properties": {
+        "sizing": {
+          "$ref": "#/$defs/Sizing"
+        },
+        "drawdown_ladder": {
+          "$ref": "#/$defs/DrawdownLadder"
+        },
+        "exceptional_permission": {
+          "$ref": "#/$defs/ExceptionalPermission"
+        },
+        "tranches": {
+          "$ref": "#/$defs/Tranches"
+        },
+        "portfolio_caps": {
+          "$ref": "#/$defs/PortfolioCaps"
+        }
+      },
+      "required": [
+        "sizing",
+        "drawdown_ladder",
+        "exceptional_permission",
+        "tranches",
+        "portfolio_caps"
+      ],
+      "title": "Risk",
+      "type": "object"
+    },
+    "Sizing": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "risk_pct_equity",
+          "title": "Type",
+          "type": "string"
+        },
+        "base_pct": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Base Pct",
+          "type": "number"
+        },
+        "apply_regime_multiplier": {
+          "title": "Apply Regime Multiplier",
+          "type": "boolean"
+        },
+        "cap_pct": {
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Cap Pct",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "base_pct",
+        "apply_regime_multiplier",
+        "cap_pct"
+      ],
+      "title": "Sizing",
+      "type": "object"
+    },
+    "SlippageFixed": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "const": "fixed_bps",
+          "title": "Model",
+          "type": "string"
+        },
+        "bps": {
+          "minimum": 0,
+          "title": "Bps",
+          "type": "number"
+        },
+        "min_usd": {
+          "default": 0.01,
+          "minimum": 0,
+          "title": "Min Usd",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model",
+        "bps"
+      ],
+      "title": "SlippageFixed",
+      "type": "object"
+    },
+    "SlippageTiers": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "const": "liquidity_tiers",
+          "title": "Model",
+          "type": "string"
+        },
+        "tiers_bps": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "minItems": 1,
+          "title": "Tiers Bps",
+          "type": "array"
+        },
+        "min_usd": {
+          "minimum": 0,
+          "title": "Min Usd",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model",
+        "tiers_bps",
+        "min_usd"
+      ],
+      "title": "SlippageTiers",
+      "type": "object"
+    },
+    "StopAtrMultiple": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "atr_multiple",
+          "title": "Type",
+          "type": "string"
+        },
+        "atr": {
+          "default": "ATR14",
+          "title": "Atr",
+          "type": "string"
+        },
+        "multiple": {
+          "exclusiveMinimum": 0,
+          "title": "Multiple",
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "multiple"
+      ],
+      "title": "StopAtrMultiple",
+      "type": "object"
+    },
+    "StopExpression": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "expression",
+          "title": "Type",
+          "type": "string"
+        },
+        "expression": {
+          "minLength": 1,
+          "title": "Expression",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "expression"
+      ],
+      "title": "StopExpression",
+      "type": "object"
+    },
+    "StopHod": {
+      "additionalProperties": false,
+      "description": "Mirror of `lod` for a short: high of the day known at the signal.",
+      "properties": {
+        "type": {
+          "const": "hod",
+          "title": "Type",
+          "type": "string"
+        },
+        "buffer_ticks": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Buffer Ticks",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "StopHod",
+      "type": "object"
+    },
+    "StopLod": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "lod",
+          "title": "Type",
+          "type": "string"
+        },
+        "buffer_ticks": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Buffer Ticks",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "StopLod",
+      "type": "object"
+    },
+    "StopSwingHigh": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "swing_high",
+          "title": "Type",
+          "type": "string"
+        },
+        "level": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Level",
+          "type": "string"
+        },
+        "buffer_ticks": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Buffer Ticks",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "level"
+      ],
+      "title": "StopSwingHigh",
+      "type": "object"
+    },
+    "StopSwingLow": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "swing_low",
+          "title": "Type",
+          "type": "string"
+        },
+        "level": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Level",
+          "type": "string"
+        },
+        "buffer_ticks": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Buffer Ticks",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "level"
+      ],
+      "title": "StopSwingLow",
+      "type": "object"
+    },
+    "TimeExit": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "time_exit",
+          "title": "Type",
+          "type": "string"
+        },
+        "sessions": {
+          "minimum": 1,
+          "title": "Sessions",
+          "type": "integer"
+        },
+        "execute": {
+          "default": "next_open",
+          "enum": [
+            "next_open",
+            "close"
+          ],
+          "title": "Execute",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "sessions"
+      ],
+      "title": "TimeExit",
+      "type": "object"
+    },
+    "Timeframes": {
+      "additionalProperties": false,
+      "properties": {
+        "selection": {
+          "const": "1d",
+          "default": "1d",
+          "title": "Selection",
+          "type": "string"
+        },
+        "entry": {
+          "default": "5m",
+          "enum": [
+            "1m",
+            "5m",
+            "1d"
+          ],
+          "title": "Entry",
+          "type": "string"
+        },
+        "decision_step": {
+          "default": "1m",
+          "enum": [
+            "1m",
+            "5m",
+            "1d"
+          ],
+          "title": "Decision Step",
+          "type": "string"
+        }
+      },
+      "title": "Timeframes",
+      "type": "object"
+    },
+    "TrailingAtr": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "trailing_atr",
+          "title": "Type",
+          "type": "string"
+        },
+        "atr": {
+          "default": "ATR14",
+          "title": "Atr",
+          "type": "string"
+        },
+        "multiple": {
+          "exclusiveMinimum": 0,
+          "title": "Multiple",
+          "type": "number"
+        },
+        "reference": {
+          "enum": [
+            "highest_high_since_entry",
+            "lowest_low_since_entry"
+          ],
+          "title": "Reference",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "multiple",
+        "reference"
+      ],
+      "title": "TrailingAtr",
+      "type": "object"
+    },
+    "Tranches": {
+      "additionalProperties": false,
+      "properties": {
+        "stops": {
+          "items": {
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "type": "number"
+          },
+          "minItems": 1,
+          "title": "Stops",
+          "type": "array"
+        },
+        "min_qty_for_tranches": {
+          "minimum": 1,
+          "title": "Min Qty For Tranches",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stops",
+        "min_qty_for_tranches"
+      ],
+      "title": "Tranches",
+      "type": "object"
+    },
+    "Tunable": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "values": {
+          "items": {},
+          "minItems": 2,
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "values"
+      ],
+      "title": "Tunable",
+      "type": "object"
+    },
+    "UnionStage": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "const": "union",
+          "title": "Kind",
+          "type": "string"
+        },
+        "cadence": {
+          "default": "daily",
+          "enum": [
+            "daily",
+            "weekly"
+          ],
+          "title": "Cadence",
+          "type": "string"
+        },
+        "at": {
+          "default": "close",
+          "enum": [
+            "close",
+            "open"
+          ],
+          "title": "At",
+          "type": "string"
+        },
+        "branches": {
+          "items": {
+            "$ref": "#/$defs/Branch"
+          },
+          "minItems": 1,
+          "title": "Branches",
+          "type": "array"
+        },
+        "retention": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Retention"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "branches"
+      ],
+      "title": "UnionStage",
+      "type": "object"
+    },
+    "UsEquities": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "us_equities",
+          "title": "Type",
+          "type": "string"
+        },
+        "exchanges": {
+          "items": {
+            "enum": [
+              "NYSE",
+              "NASDAQ"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Exchanges",
+          "type": "array"
+        },
+        "security_types": {
+          "items": {
+            "enum": [
+              "common",
+              "adr"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Security Types",
+          "type": "array"
+        },
+        "exclude": {
+          "items": {
+            "enum": [
+              "etf",
+              "warrant",
+              "spac",
+              "otc",
+              "preferred"
+            ],
+            "type": "string"
+          },
+          "title": "Exclude",
+          "type": "array"
+        },
+        "price_min": {
+          "minimum": 0,
+          "title": "Price Min",
+          "type": "number"
+        },
+        "dollar_volume_min": {
+          "minimum": 0,
+          "title": "Dollar Volume Min",
+          "type": "number"
+        },
+        "liquidity_window": {
+          "minimum": 1,
+          "title": "Liquidity Window",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "exchanges",
+        "security_types",
+        "price_min",
+        "dollar_volume_min",
+        "liquidity_window"
+      ],
+      "title": "UsEquities",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A strategy file (`strategies/<id>/strategy.yaml`), format v1.",
+  "properties": {
+    "meta": {
+      "$ref": "#/$defs/Meta"
+    },
+    "universe": {
+      "discriminator": {
+        "mapping": {
+          "fixed_symbols": "#/$defs/FixedSymbols",
+          "us_equities": "#/$defs/UsEquities"
+        },
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/UsEquities"
+        },
+        {
+          "$ref": "#/$defs/FixedSymbols"
+        }
+      ],
+      "title": "Universe"
+    },
+    "regime": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/RegimeDisabled"
+        },
+        {
+          "$ref": "#/$defs/RegimeRules"
+        },
+        {
+          "$ref": "#/$defs/RegimeSituationalAwareness"
+        }
+      ],
+      "title": "Regime"
+    },
+    "funnel": {
+      "$ref": "#/$defs/Funnel"
+    },
+    "entry": {
+      "$ref": "#/$defs/Entry"
+    },
+    "risk": {
+      "$ref": "#/$defs/Risk"
+    },
+    "management": {
+      "$ref": "#/$defs/Management"
+    },
+    "account_rules": {
+      "$ref": "#/$defs/AccountRules"
+    },
+    "execution": {
+      "$ref": "#/$defs/Execution"
+    },
+    "research": {
+      "$ref": "#/$defs/Research"
+    }
+  },
+  "required": [
+    "meta",
+    "universe",
+    "regime",
+    "funnel",
+    "entry",
+    "risk",
+    "management",
+    "account_rules",
+    "execution",
+    "research"
+  ],
+  "title": "NOAM strategy, format v1",
+  "type": "object",
+  "$id": "https://noam.local/strategy.v1.schema.json"
+}

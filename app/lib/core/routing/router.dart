@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../features/lab/presentation/charts_lab_page.dart';
 import '../../features/runs/presentation/run_detail_page.dart';
 import '../../features/runs/presentation/runs_page.dart';
+import '../../features/strategies/presentation/strategies_page.dart';
+import '../../features/strategies/presentation/strategy_page.dart';
 import '../layout/app_shell.dart';
 import '../layout/coming_soon_page.dart';
 
@@ -40,11 +42,16 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
             'Régime de marché (VIX, SPY, QQQ, IWM et leurs moyennes mobiles, multiplicateur SA) '
                 'et entonnoir d\'une séance : titres retenus à chaque étape, motifs d\'élimination.',
           ),
-          soon(
-            '/strategies',
-            'Stratégies',
-            'P1-16',
-            'Réglages d\'une stratégie sans éditer le YAML, aperçu du fichier et téléchargement.',
+          GoRoute(
+            path: '/strategies',
+            pageBuilder: (context, state) => page(state, const StrategiesPage()),
+            routes: [
+              GoRoute(
+                path: ':strategyId',
+                pageBuilder: (context, state) =>
+                    page(state, StrategyPage(strategyId: state.pathParameters['strategyId']!)),
+              ),
+            ],
           ),
           GoRoute(
             path: '/runs',

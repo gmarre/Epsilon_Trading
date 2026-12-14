@@ -1,0 +1,245 @@
+// French labels of the strategy format (docs/STRATEGY_TEMPLATE.md). The schema
+// gives the structure; these words are for the interface only. A key without a
+// label is shown as is.
+
+/// Top-level sections, in the file's order.
+const sectionLabels = {
+  'meta': 'Description',
+  'universe': 'Univers',
+  'regime': 'Santé du marché',
+  'funnel': 'Entonnoir',
+  'entry': 'Entrée',
+  'risk': 'Risque et taille',
+  'management': 'Gestion du trade',
+  'account_rules': 'Règles du compte',
+  'execution': 'Exécution et coûts',
+  'research': 'Protocole de recherche',
+};
+
+const _keyLabels = {
+  // meta
+  'schema_version': 'Version du format',
+  'id': 'Identifiant',
+  'name': 'Nom',
+  'version': 'Version',
+  'status': 'Statut',
+  'direction': 'Sens',
+  'scope': 'Portée',
+  'timeframes': 'Unités de temps',
+  'selection': 'Sélection',
+  'entry': 'Entrée',
+  'decision_step': 'Pas de décision',
+  'hypothesis': 'Hypothèse',
+  'sources': 'Sources',
+  'notes': 'Notes',
+  // universe
+  'type': 'Type',
+  'exchanges': 'Places',
+  'security_types': 'Types de titres',
+  'exclude': 'Exclusions',
+  'price_min': 'Prix minimum',
+  'dollar_volume_min': 'Volume en dollars minimum',
+  'liquidity_window': 'Fenêtre de liquidité',
+  'symbols': 'Symboles',
+  // regime
+  'enabled': 'Activé',
+  'params': 'Paramètres',
+  'vix_max': 'VIX maximum',
+  'participation_min': 'Indices au-dessus de leur MM20, minimum',
+  'extension_max': 'Extension SPY maximum (ATR)',
+  'block_entries_if_unknown': 'Bloquer les entrées si inconnu',
+  'mode': 'Mode',
+  'conditions': 'Conditions',
+  'activation': 'Activation',
+  'outcomes': 'Issues',
+  'size_multiplier': 'Multiplicateur de taille',
+  'allow_long': 'Achat permis',
+  'allow_short': 'Vente à découvert permise',
+  // funnel
+  'stages': 'Étapes',
+  'levels': 'Niveaux',
+  'kind': 'Nature',
+  'cadence': 'Cadence',
+  'at': 'Moment',
+  'branches': 'Branches',
+  'when': 'Condition',
+  'valid_sessions': 'Validité',
+  'retention': 'Rétention',
+  'applies_to': 'S\'applique à',
+  'keep_while': 'Maintien tant que',
+  'check': 'Contrôle',
+  'max_sessions_without_detection': 'Âge maximum sans détection',
+  'all': 'Critères (tous requis)',
+  'bonus': 'Bonus de classement',
+  'points': 'Points',
+  'label': 'Libellé',
+  'by': 'Tri',
+  'max_size': 'Taille maximum',
+  // entry
+  'triggers': 'Déclencheurs',
+  'filters': 'Filtres',
+  'window': 'Fenêtre d\'entrée',
+  'first_minute': 'Première minute',
+  'last_minute_before_close': 'Dernière minute avant la clôture',
+  'initial_stop': 'Stop initial',
+  'or_minutes': 'Range d\'ouverture',
+  'above_level': 'Au-dessus du niveau',
+  'below_level': 'Sous le niveau',
+  'level': 'Niveau',
+  'buffer_ticks': 'Marge',
+  'against_gap': 'Gap contraire',
+  'require_fresh_cross': 'Franchissement frais exigé',
+  'reference': 'Référence',
+  'atr': 'ATR',
+  'multiple': 'Multiple',
+  'expression': 'Expression',
+  // risk
+  'sizing': 'Taille',
+  'base_pct': 'Risque de base',
+  'apply_regime_multiplier': 'Appliquer le multiplicateur SA',
+  'cap_pct': 'Plafond de risque',
+  'drawdown_ladder': 'Paliers de drawdown',
+  'rates_pct': 'Taux par palier',
+  'down_after_consecutive_losses': 'Descente après pertes consécutives',
+  'down_after_loss_debt_R': 'Descente après dette de pertes',
+  'up_after_recovery_R': 'Remontée après récupération',
+  'up_min_wins': 'Gains minimum pour remonter',
+  'exceptional_permission': 'Permission exceptionnelle',
+  'tranches': 'Tranches',
+  'stops': 'Stops',
+  'min_qty_for_tranches': 'Quantité minimum pour les tranches',
+  'portfolio_caps': 'Plafonds du portefeuille',
+  'gross_exposure_pct': 'Exposition brute',
+  'symbol_exposure_pct': 'Exposition par titre',
+  'aggregate_stop_risk_pct': 'Risque cumulé aux stops',
+  // management
+  'rules': 'Règles',
+  'at_R': 'À',
+  'pct_of_remaining': 'Part du restant',
+  'day': 'Jour',
+  'actions': 'Actions',
+  'action': 'Action',
+  'from_day': 'À partir du jour',
+  'execute': 'Exécution',
+  'atr_multiple': 'Multiple d\'ATR',
+  'sessions': 'Séances',
+  'after_minutes': 'Après',
+  'once': 'Une seule fois',
+  // execution
+  'entry_order': 'Ordre d\'entrée',
+  'band': 'Bande de prix',
+  'timeout_s': 'Délai',
+  'slippage': 'Slippage',
+  'model': 'Modèle',
+  'tiers_bps': 'Paliers (volume en \$, points de base)',
+  'min_usd': 'Minimum',
+  'fixed_bps': 'Fixe',
+  'bps': 'Points de base',
+  'commission': 'Commission',
+  'usd': 'Montant',
+  'borrow_fee_annual_pct': 'Frais d\'emprunt annuels',
+  'max_cost_to_risk': 'Coût maximum rapporté au risque',
+  // research
+  'benchmark': 'Indice de référence',
+  'initial_capital_usd': 'Capital initial',
+  'periods': 'Périodes (D62)',
+  'warmup_sessions': 'Préchauffage',
+  'train': 'Entraînement',
+  'test': 'Test',
+  'validation': 'Validation',
+  'from': 'Du',
+  'to': 'Au',
+  'tunable': 'Réglages explorables',
+  'path': 'Chemin',
+  'values': 'Valeurs',
+  'max_trials': 'Essais maximum',
+};
+
+/// Label of a key: the French word, or the key itself.
+String keyLabel(String key) => _keyLabels[key] ?? key;
+
+/// Unit shown after a number, from the key's suffix.
+String? unitOf(String key) {
+  if (key.endsWith('_pct')) return '%';
+  if (key.endsWith('_usd') || key == 'usd' || key == 'price_min') return '\$';
+  if (key == 'dollar_volume_min') return '\$';
+  if (key.endsWith('_bps') || key == 'bps') return 'pb';
+  if (key.endsWith('sessions') || key == 'liquidity_window') return 'séances';
+  if (key.endsWith('_minutes') || key.endsWith('_minute') || key == 'or_minutes') return 'min';
+  if (key.endsWith('_s')) return 's';
+  if (key.endsWith('_R') || key == 'at_R') return 'R';
+  if (key == 'buffer_ticks') return 'ticks';
+  return null;
+}
+
+const _valueLabels = {
+  'draft': 'brouillon',
+  'backtested': 'testée',
+  'validated': 'validée',
+  'paper': 'paper trading',
+  'live': 'en réel',
+  'archived': 'archivée',
+  'long': 'long',
+  'short': 'short',
+  'multi': 'multi-titres',
+  'mono': 'mono-titre',
+  'daily': 'quotidienne',
+  'weekly': 'hebdomadaire',
+  'close': 'à la clôture',
+  'open': 'à l\'ouverture',
+  'next_open': 'à l\'ouverture suivante',
+  'fixed': 'fixe',
+  'hysteresis': 'hystérésis',
+  'count': 'comptage',
+  'level_only': 'cassure du niveau seule',
+  // variants
+  'us_equities': 'Actions US (NYSE, Nasdaq)',
+  'fixed_symbols': 'Liste fixe de symboles',
+  'noam_situational_awareness': 'Situational Awareness (NOAM)',
+  'rules': 'Règles',
+  'union': 'Union de scans',
+  'filter': 'Filtre',
+  'rank': 'Classement',
+  'opening_range_breakout': 'Cassure du range d\'ouverture',
+  'opening_range_breakdown': 'Cassure baissière du range d\'ouverture',
+  'level_breakout': 'Cassure d\'un niveau',
+  'level_breakdown': 'Cassure baissière d\'un niveau',
+  'daily_next_open': 'Ouverture du lendemain',
+  'daily_level_break': 'Cassure d\'un niveau daily',
+  'lod': 'Plus bas du jour (LOD)',
+  'hod': 'Plus haut du jour (HOD)',
+  'swing_low': 'Dernier creux',
+  'swing_high': 'Dernier sommet',
+  'risk_pct_equity': '% du capital risqué',
+  'move_stops_to_be': 'Stops au point mort',
+  'partial_at_R': 'Sortie partielle en R',
+  'review_on_day': 'Réexamen au jour J',
+  'partial_at_extension': 'Sortie partielle sur extension',
+  'exit_on_close_condition': 'Sortie sur condition de clôture',
+  'trailing_atr': 'Stop suiveur en ATR',
+  'time_exit': 'Sortie temporelle',
+  'limit_after_trigger': 'Limite après déclenchement',
+  'liquidity_tiers': 'Paliers de liquidité',
+  'per_order': 'Par ordre',
+};
+
+/// Label of an enum value or of a variant: the French words, or the value itself.
+String valueLabel(Object? value) => switch (value) {
+  false => 'Désactivé',
+  true => 'Activé',
+  null => '—',
+  _ => _valueLabels['$value'] ?? '$value',
+};
+
+/// Keys whose text is an expression of the TC2000-like language (shown in mono).
+bool isExpressionKey(String key) => const {
+  'when',
+  'keep_while',
+  'activation',
+  'expression',
+  'band',
+  'level',
+  'above_level',
+  'below_level',
+  'reference',
+}.contains(key);

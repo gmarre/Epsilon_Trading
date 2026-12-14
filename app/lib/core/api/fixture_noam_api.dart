@@ -57,6 +57,19 @@ class FixtureNoamApi implements NoamApi {
   Future<BarSeries> getBars(String instrumentId, {required Timeframe tf}) async =>
       BarSeries.fromJson(await _get('instruments/${_id(instrumentId)}.bars_${tf.wire}.json'));
 
+  @override
+  Future<List<StrategySummary>> listStrategies() async {
+    final json = await _get('strategies.json');
+    return [for (final s in json['items'] as List<Object?>) StrategySummary.fromJson(s as Json)];
+  }
+
+  @override
+  Future<StrategyDetail> getStrategy(String strategyId) async =>
+      StrategyDetail.fromJson(await _get('strategies/${_id(strategyId)}.json'));
+
+  @override
+  Future<Json> getStrategySchema() => _get('strategy_schema.json');
+
   /// Ids become file names: refuse anything but a plain identifier, map `:` to `_`.
   String _id(String id) {
     if (!_validId.hasMatch(id)) throw NotFoundException('identifiant invalide : $id');

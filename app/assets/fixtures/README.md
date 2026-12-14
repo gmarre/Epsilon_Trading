@@ -1,4 +1,4 @@
-# Fixtures de l'API factice (P1-15)
+# Fixtures de l'API factice (P1-15, P1-16)
 
 L'API du backend n'existe pas encore (P1-14). En attendant, l'application lit ces fichiers
 JSON à travers `FixtureNoamApi` (`lib/core/api/fixture_noam_api.dart`), derrière l'interface
@@ -14,6 +14,19 @@ cd app
 dart run tool/generate_fixtures.dart
 ```
 
+Exceptions, qui ne sont pas inventées :
+
+- les stratégies (`strategies.json`, `strategies/{id}.json`) sont lues dans les vrais fichiers
+  `strategies/<id>/strategy.yaml` du dépôt par le même outil (les dossiers `_drafts` et
+  `_template` sont ignorés, D32) ;
+- le JSON Schema du format (`strategy_schema.json`) est celui du backend, que l'outil ne
+  touche pas. Le régénérer après un changement de `strategy/schema.py` :
+
+```powershell
+cd backend
+uv run noam strategy schema -o ../app/assets/fixtures/api/strategy_schema.json
+```
+
 ## Correspondance endpoint → fichier
 
 | Endpoint (ARCHITECTURE §7) | Fichier |
@@ -24,6 +37,9 @@ dart run tool/generate_fixtures.dart
 | `GET /runs/{id}/equity` | `api/runs/{id}.equity.json` |
 | `GET /runs/{id}/funnel` | `api/runs/{id}.funnel.json` |
 | `GET /instruments/{id}/bars?tf=1d` | `api/instruments/{id}.bars_1d.json` (`:` remplacé par `_`) |
+| `GET /strategies` | `api/strategies.json` |
+| `GET /strategies/{id}` | `api/strategies/{id}.json` |
+| `GET /strategies/schema` (à ajouter en P1-14) | `api/strategy_schema.json` |
 
 ## Contrat provisoire
 
@@ -60,3 +76,9 @@ en USD (`float`) ; listes enveloppées (`{"items": [...]}`, `{"points": [...]}`)
 
 **Barres** (`GET /instruments/{id}/bars`) : `instrument_id`, `symbol`, `tf`, `bars[]`
 (`time`, `open`, `high`, `low`, `close`, `volume`).
+
+**Stratégie** (`GET /strategies` → `items[]`) : `id`, `name`, `version`, `status`, `direction`,
+`scope`, `path` (fichier dans le dépôt), `family_hash` (famille du compteur d'essais, D62).
+`GET /strategies/{id}` ajoute `yaml` (le fichier tel qu'écrit, commentaires compris) et
+`document` (le même en JSON, formes abrégées développées : un critère, un filtre ou un bonus
+écrit comme une simple chaîne devient `{"when": "..."}`, comme le fait le chargeur).

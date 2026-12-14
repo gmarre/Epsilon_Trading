@@ -10,7 +10,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:yaml/yaml.dart';
+
 const _root = 'assets/fixtures/api';
+const _schemaFile = 'strategy_schema.json';
 const _strategy = {
   'id': 'noam_breakout_long',
   'name': 'NOAM breakout long',
@@ -133,8 +136,13 @@ final _runs = [
 ];
 
 void main() {
+  // Start clean, but keep the JSON Schema exported by the backend (not generated here).
   final dir = Directory(_root);
-  if (dir.existsSync()) dir.deleteSync(recursive: true);
+  if (dir.existsSync()) {
+    for (final f in dir.listSync(recursive: true).whereType<File>()) {
+      if (!f.path.replaceAll('\\', '/').endsWith(_schemaFile)) f.deleteSync();
+    }
+  }
   final items = <Map<String, Object?>>[];
   var barsWritten = false;
   for (final spec in _runs) {
@@ -158,6 +166,7 @@ void main() {
     items.add(summary);
   }
   _write('runs.json', {'items': items});
+  _writeStrategies();
   stdout.writeln('Fixtures written to $_root/');
 }
 
@@ -538,6 +547,65 @@ String _iso(DateTime d) => '${d.toIso8601String().substring(0, 19)}Z';
 double _round(num v, int digits) => double.parse(v.toStringAsFixed(digits));
 double _round2(num v) => _round(v, 2);
 double _mean(Iterable<double> xs) => xs.isEmpty ? 0 : xs.reduce((a, b) => a + b) / xs.length;
+
+// --- strategies -------------------------------------------------------------------------
+
+/// `GET /strategies` and `GET /strategies/{id}` from the real files of `strategies/`
+/// (not data: the YAML of the repository). Folders starting with `_` (template,
+/// drafts) are not loaded by the application (D32). The JSON Schema
+/// (`strategy_schema.json`) is not generated here: see assets/fixtures/README.md.
+void _writeStrategies() {
+  final items = <Map<String, Object?>>[];
+  final dirs = Directory('../strategies').listSync().whereType<Directory>().toList()
+    ..sort((a, b) => a.path.compareTo(b.path));
+  for (final dir in dirs) {
+    final name = dir.uri.pathSegments.where((s) => s.isNotEmpty).last;
+    final file = File('${dir.path}/strategy.yaml');
+    if (name.startsWith('_') || !file.existsSync()) continue;
+    final text = file.readAsStringSync().replaceAll('\r\n', '\n');
+    final document = _normalizeStrategy(_plain(loadYaml(text)) as Map<String, Object?>);
+    final meta = document['meta']! as Map<String, Object?>;
+    final summary = {
+      'id': meta['id'],
+      'name': meta['name'],
+      'version': meta['version'],
+      'status': meta['status'],
+      'direction': meta['direction'],
+      'scope': meta['scope'],
+      'path': 'strategies/$name/strategy.yaml',
+      'family_hash': name == _strategy['id'] ? _strategy['family_hash'] : null,
+    };
+    items.add(summary);
+    _write('strategies/$name.json', {...summary, 'yaml': text, 'document': document});
+  }
+  _write('strategies.json', {'items': items});
+}
+
+/// YAML nodes as plain JSON values (dates stay strings: the files write them unquoted
+/// and package:yaml reads them as strings).
+Object? _plain(Object? node) => switch (node) {
+  YamlMap m => {for (final e in m.entries) e.key.toString(): _plain(e.value)},
+  YamlList l => [for (final v in l) _plain(v)],
+  _ => node,
+};
+
+/// The shorthand of the loader (a plain string for a criterion, a filter or a bonus)
+/// written as the object of the JSON Schema, as the API returns the document.
+Map<String, Object?> _normalizeStrategy(Map<String, Object?> doc) {
+  List<Object?> objects(Object? list) => [
+    for (final v in (list as List<Object?>?) ?? const []) v is String ? {'when': v} : v,
+  ];
+  final funnel = doc['funnel'] as Map<String, Object?>?;
+  for (final stage in (funnel?['stages'] as List<Object?>?) ?? const []) {
+    final s = stage! as Map<String, Object?>;
+    if (s['kind'] != 'filter') continue;
+    s['all'] = objects(s['all']);
+    if (s.containsKey('bonus')) s['bonus'] = objects(s['bonus']);
+  }
+  final entry = doc['entry'] as Map<String, Object?>?;
+  if (entry != null && entry.containsKey('filters')) entry['filters'] = objects(entry['filters']);
+  return doc;
+}
 
 /// Indented JSON, except long lists of objects: one compact object per line.
 void _write(String relative, Object json) {

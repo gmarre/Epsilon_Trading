@@ -467,6 +467,65 @@ class BarSeries {
   final List<Bar> bars;
 }
 
+/// A strategy of `strategies/<id>/` (`GET /strategies`).
+class StrategySummary {
+  const StrategySummary({
+    required this.id,
+    required this.name,
+    required this.version,
+    required this.status,
+    required this.direction,
+    required this.scope,
+    required this.path,
+    this.familyHash,
+  });
+
+  factory StrategySummary.fromJson(Json j) => StrategySummary(
+    id: j['id'] as String,
+    name: j['name'] as String,
+    version: j['version'] as String,
+    status: j['status'] as String,
+    direction: j['direction'] as String,
+    scope: j['scope'] as String,
+    path: j['path'] as String,
+    familyHash: j['family_hash'] as String?,
+  );
+
+  final String id;
+  final String name;
+  final String version;
+
+  /// `meta.status`: draft, backtested, validated, paper, live, archived.
+  final String status;
+  final String direction;
+  final String scope;
+
+  /// Path of the YAML file in the repository.
+  final String path;
+
+  /// Family of the strategy for the trial counter (D62), when it has runs.
+  final String? familyHash;
+}
+
+/// A strategy with its file (`GET /strategies/{id}`).
+class StrategyDetail {
+  const StrategyDetail({required this.summary, required this.yaml, required this.document});
+
+  factory StrategyDetail.fromJson(Json j) => StrategyDetail(
+    summary: StrategySummary.fromJson(j),
+    yaml: j['yaml'] as String,
+    document: j['document'] as Json,
+  );
+
+  final StrategySummary summary;
+
+  /// The file as written, comments included.
+  final String yaml;
+
+  /// The file as JSON, shorthands written out (plain-string criteria as objects).
+  final Json document;
+}
+
 double _double(Object? v) => (v as num).toDouble();
 double? _doubleOrNull(Object? v) => (v as num?)?.toDouble();
 

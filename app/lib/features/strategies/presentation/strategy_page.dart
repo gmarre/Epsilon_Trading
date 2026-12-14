@@ -1,0 +1,567 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/api/models.dart';
+import '../../../core/download/file_saver.dart';
+import '../../../core/theme/noam_colors.dart';
+import '../../../core/widgets/notice_banner.dart';
+import '../../../core/widgets/page_frame.dart';
+import '../../../core/widgets/panel.dart';
+import '../../runs/data/runs_providers.dart';
+import '../../runs/presentation/runs_page.dart' show RunsTable;
+import '../data/strategies_providers.dart';
+import '../domain/guards.dart';
+import '../domain/json_schema.dart';
+import '../domain/labels.dart';
+import '../domain/line_diff.dart';
+import '../domain/strategy_draft.dart';
+import 'schema_form.dart';
+
+/// Settings of a strategy without editing its YAML (`/strategies/:id`).
+///
+/// Mock-up: `docs/design/Strategie.dc.html`. The form is generated from the JSON
+/// Schema of `noam strategy schema`; the YAML is rewritten as the settings change,
+/// with the diff against the file and the guard rails beside it.
+class StrategyPage extends ConsumerStatefulWidget {
+  const StrategyPage({super.key, required this.strategyId});
+
+  final String strategyId;
+
+  @override
+  ConsumerState<StrategyPage> createState() => _StrategyPageState();
+}
+
+class _StrategyPageState extends ConsumerState<StrategyPage> {
+  StrategyDraft? _draft;
+  StrategyDetail? _draftOf;
+
+  @override
+  void dispose() {
+    _draft?.dispose();
+    super.dispose();
+  }
+
+  StrategyDraft _draftFor(StrategyDetail detail, SchemaNode schema) {
+    if (_draft == null || !identical(_draftOf, detail)) {
+      _draft?.dispose();
+      _draft = StrategyDraft(schema: schema, original: detail.document);
+      _draftOf = detail;
+    }
+    return _draft!;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = ref.watch(strategyProvider(widget.strategyId));
+    final schema = ref.watch(strategySchemaProvider);
+    if ((detail, schema) case (AsyncData(value: final d), AsyncData(value: final s))) {
+      return DraftScope(
+        draft: _draftFor(d, s),
+        child: _StrategyView(detail: d),
+      );
+    }
+    final failed = detail.hasError ? detail : schema;
+    return PageFrame(
+      children: [
+        PageHeader(
+          title: 'Stratégie',
+          above: _Breadcrumb(id: widget.strategyId),
+        ),
+        AsyncView(
+          value: failed,
+          onRetry: () {
+            ref.invalidate(strategyProvider(widget.strategyId));
+            ref.invalidate(strategySchemaProvider);
+          },
+          data: (_) => const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
+}
+
+class _Breadcrumb extends StatelessWidget {
+  const _Breadcrumb({required this.id});
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = TextStyle(fontSize: 13, color: context.noam.muted);
+    return Wrap(
+      children: [
+        Semantics(
+          link: true,
+          child: InkWell(
+            onTap: () => context.go('/strategies'),
+            child: Text('Stratégies', style: muted.copyWith(decoration: TextDecoration.underline)),
+          ),
+        ),
+        Text(' › ', style: muted),
+        Text(id, style: context.mono.copyWith(fontSize: 13, color: context.noam.muted)),
+      ],
+    );
+  }
+}
+
+class _StrategyView extends ConsumerStatefulWidget {
+  const _StrategyView({required this.detail});
+
+  final StrategyDetail detail;
+
+  @override
+  ConsumerState<_StrategyView> createState() => _StrategyViewState();
+}
+
+class _StrategyViewState extends ConsumerState<_StrategyView> {
+  int _tab = 0;
+
+  /// Sections unfolded; the funnel first, as in the mock-up.
+  final _open = <String>{'funnel'};
+
+  /// Trials already counted for the family of this strategy (D62), from its runs.
+  int? _trialsUsed(List<RunSummary>? runs) {
+    if (runs == null) return null;
+    final mine = runs.where((r) => r.strategy.id == widget.detail.summary.id);
+    if (mine.isEmpty) return 0;
+    return mine.map((r) => r.familyTrialCount).reduce((a, b) => a > b ? a : b);
+  }
+
+  Future<void> _download(StrategyDraft draft) async {
+    final s = widget.detail.summary;
+    final message = await ref
+        .read(fileSaverProvider)
+        .saveText(
+          '${s.id}-v${draft.targetVersion}.strategy.yaml',
+          draft.outputYaml,
+          mimeType: 'application/yaml',
+        );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.noam;
+    final draft = DraftScope.of(context);
+    final s = widget.detail.summary;
+    final runs = ref.watch(runsProvider).value;
+    final mine = runs?.where((r) => r.strategy.id == s.id).toList();
+    final used = _trialsUsed(runs);
+    final maxTrials = ((draft.current['research'] as Json?)?['max_trials'] as num?)?.toInt();
+    final version = draft.isModified && draft.targetVersion != draft.originalVersion
+        ? 'v${draft.originalVersion} → v${draft.targetVersion}'
+        : 'v${draft.originalVersion}';
+    final count = draft.modifiedPaths.length;
+
+    return PageFrame(
+      children: [
+        PageHeader(
+          above: _Breadcrumb(id: s.id),
+          title: (draft.current['meta'] as Json?)?['name'] as String? ?? s.name,
+          titleSuffix: version,
+          below: Text(
+            'Réglez les paramètres ici : le fichier YAML est réécrit en même temps, sans '
+            'avoir à l\'éditer.',
+            style: TextStyle(color: c.muted),
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: draft.isModified ? draft.reset : null,
+              child: const Text('Annuler les modifications'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _download(draft),
+              icon: const Icon(Icons.download, size: 18),
+              label: const Text('Télécharger le YAML'),
+            ),
+            Tooltip(
+              message: 'Enregistrement par l\'API (PUT /strategies, P1-14)',
+              child: FilledButton(
+                onPressed: null,
+                child: Text('Enregistrer en v${draft.targetVersion}'),
+              ),
+            ),
+          ],
+        ),
+        if (draft.isModified)
+          NoticeBanner(
+            info: true,
+            icon: Icons.edit_note,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: count == 1 ? '1 paramètre modifié' : '$count paramètres modifiés',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  if (used != null && maxTrials != null)
+                    TextSpan(
+                      text:
+                          ' · un backtest sur la période de test comptera l\'essai '
+                          'n° ${used + 1} sur $maxTrials de la famille',
+                    ),
+                ],
+              ),
+            ),
+          ),
+        _Tabs(
+          index: _tab,
+          labels: ['Réglages', 'YAML complet', 'Runs (${mine?.length ?? '…'})'],
+          onSelect: (i) => setState(() => _tab = i),
+        ),
+        switch (_tab) {
+          0 => ResponsiveRow(
+            flex: const [3, 2],
+            minWidths: const [520, 340],
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 16,
+                children: [
+                  for (final key in draft.schema.properties.keys)
+                    _Section(
+                      sectionKey: key,
+                      open: _open.contains(key),
+                      onToggle: () =>
+                          setState(() => _open.contains(key) ? _open.remove(key) : _open.add(key)),
+                    ),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 16,
+                children: [
+                  const _DiffPanel(),
+                  _GuardsPanel(trialsUsed: used),
+                ],
+              ),
+            ],
+          ),
+          1 => _YamlPanel(detail: widget.detail),
+          _ => Panel(
+            child: mine == null
+                ? const Center(child: CircularProgressIndicator())
+                : mine.isEmpty
+                ? const Text('Aucun run pour cette stratégie.')
+                : RunsTable(runs: mine),
+          ),
+        },
+      ],
+    );
+  }
+}
+
+/// The tabs of the mock-up: a row of buttons, the selected one underlined.
+class _Tabs extends StatelessWidget {
+  const _Tabs({required this.index, required this.labels, required this.onSelect});
+
+  final int index;
+  final List<String> labels;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.noam;
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.line)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (var i = 0; i < labels.length; i++)
+              Semantics(
+                selected: i == index,
+                button: true,
+                child: InkWell(
+                  onTap: () => onSelect(i),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: i == index ? c.accent : Colors.transparent,
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      labels[i],
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: i == index ? c.text : c.muted,
+                        fontWeight: i == index ? FontWeight.w600 : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A section of the file (`funnel`, `entry`…): its summary when folded, its
+/// generated form when unfolded.
+class _Section extends StatelessWidget {
+  const _Section({required this.sectionKey, required this.open, required this.onToggle});
+
+  final String sectionKey;
+  final bool open;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.noam;
+    final draft = DraftScope.of(context);
+    final node = draft.schema.properties[sectionKey]!;
+    final modified = draft.modifiedCountAt([sectionKey]);
+    final issues = draft.issues.where((i) => i.path.isNotEmpty && i.path.first == sectionKey);
+    return Panel(
+      title: sectionLabels[sectionKey] ?? sectionKey,
+      trailing: Wrap(
+        spacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(sectionKey, style: context.mono.copyWith(fontSize: 12, color: c.muted)),
+          if (modified > 0) ModifiedTag(count: modified),
+          if (issues.isNotEmpty)
+            Text(
+              issues.length == 1 ? '1 problème' : '${issues.length} problèmes',
+              style: TextStyle(fontSize: 12, color: c.loss, fontWeight: FontWeight.w600),
+            ),
+          OutlinedButton(
+            onPressed: onToggle,
+            style: OutlinedButton.styleFrom(minimumSize: const Size(64, 36)),
+            child: Text(open ? 'Replier' : 'Régler'),
+          ),
+        ],
+      ),
+      child: open
+          ? SchemaEditor(node: node, path: [sectionKey], name: sectionKey)
+          : Text(
+              summarize(draft.current[sectionKey]),
+              style: TextStyle(fontSize: 13, color: c.muted),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+    );
+  }
+}
+
+/// The changes of the YAML against the file: removed lines with `−`, added with `+`.
+class _DiffPanel extends StatelessWidget {
+  const _DiffPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.noam;
+    final draft = DraftScope.of(context);
+    final valid = draft.issues.isEmpty;
+    final hunks = draft.isModified
+        ? diffHunks(diffLines(draft.originalYaml, draft.outputYaml))
+        : const <DiffLine?>[];
+    final mono = context.mono.copyWith(fontSize: 12, height: 1.5);
+    return Panel(
+      title: 'YAML généré · changements',
+      trailing: Text(
+        valid
+            ? '✓ valide'
+            : '✗ ${draft.issues.length} problème${draft.issues.length > 1 ? 's' : ''}',
+        style: TextStyle(
+          fontSize: 12,
+          color: valid ? c.accent : c.loss,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      child: hunks.isEmpty
+          ? Text(
+              'Aucun changement : le YAML est celui du fichier.',
+              style: TextStyle(fontSize: 13, color: c.muted),
+            )
+          : Container(
+              decoration: BoxDecoration(color: c.bg, borderRadius: NoamTokens.borderRadius),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final line in hunks)
+                      if (line == null)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Text('  ⋯', style: mono.copyWith(color: c.muted)),
+                        )
+                      else
+                        Container(
+                          color: switch (line.kind) {
+                            DiffKind.removed => c.loss.withValues(alpha: 0.14),
+                            DiffKind.added => c.accent.withValues(alpha: 0.14),
+                            DiffKind.same => null,
+                          },
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Text(
+                            '${switch (line.kind) {
+                              DiffKind.removed => '−',
+                              DiffKind.added => '+',
+                              DiffKind.same => ' ',
+                            }} ${line.text}',
+                            style: mono.copyWith(
+                              color: switch (line.kind) {
+                                DiffKind.removed => c.loss,
+                                DiffKind.added => c.accent,
+                                DiffKind.same => c.muted,
+                              },
+                            ),
+                          ),
+                        ),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+class _GuardsPanel extends StatelessWidget {
+  const _GuardsPanel({required this.trialsUsed});
+
+  final int? trialsUsed;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.noam;
+    final draft = DraftScope.of(context);
+    final checks = strategyGuards(draft.output, issues: draft.issues, trialsUsed: trialsUsed);
+    final issues = draft.issues;
+    return Panel(
+      title: 'Garde-fous',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          for (final check in checks)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [
+                SizedBox(
+                  width: 16,
+                  child: Text(
+                    switch (check.level) {
+                      GuardLevel.ok => '✓',
+                      GuardLevel.warning => '!',
+                      GuardLevel.error => '✗',
+                      GuardLevel.info => 'i',
+                    },
+                    style: context.mono.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: switch (check.level) {
+                        GuardLevel.ok => c.accent,
+                        GuardLevel.warning || GuardLevel.error => c.loss,
+                        GuardLevel.info => c.muted,
+                      },
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    check.text,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: check.level == GuardLevel.info ? c.muted : c.text,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          if (issues.isNotEmpty) ...[
+            const Divider(),
+            for (final i in issues.take(8))
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: formatPath(i.path),
+                      style: context.mono.copyWith(fontSize: 12, color: c.loss),
+                    ),
+                    TextSpan(text: ' : ${i.message}'),
+                  ],
+                ),
+                style: const TextStyle(fontSize: 12),
+              ),
+            if (issues.length > 8)
+              Text(
+                'et ${issues.length - 8} autres',
+                style: TextStyle(fontSize: 12, color: c.muted),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The whole YAML: as it would be written, or the file as it is (with its comments).
+class _YamlPanel extends StatefulWidget {
+  const _YamlPanel({required this.detail});
+
+  final StrategyDetail detail;
+
+  @override
+  State<_YamlPanel> createState() => _YamlPanelState();
+}
+
+class _YamlPanelState extends State<_YamlPanel> {
+  bool _original = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.noam;
+    final draft = DraftScope.of(context);
+    final text = _original ? widget.detail.yaml : draft.outputYaml;
+    return Panel(
+      title: _original ? widget.detail.summary.path : 'YAML généré',
+      trailing: SegmentedButton<bool>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: false, label: Text('Généré')),
+          ButtonSegment(value: true, label: Text('Fichier d\'origine')),
+        ],
+        selected: {_original},
+        onSelectionChanged: (s) => setState(() => _original = s.single),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          if (!_original)
+            const NoticeBanner(
+              info: true,
+              child: Text(
+                'Le YAML généré reprend les réglages, pas les commentaires du fichier '
+                'd\'origine (références SPEC, notes) : à reporter à la main si besoin.',
+              ),
+            ),
+          Container(
+            decoration: BoxDecoration(color: c.bg, borderRadius: NoamTokens.borderRadius),
+            padding: const EdgeInsets.all(12),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SelectableText(text, style: context.mono.copyWith(fontSize: 12, height: 1.5)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
