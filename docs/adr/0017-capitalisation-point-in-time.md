@@ -2,7 +2,7 @@
 
 - Statut : Acceptée
 - Date : 2026-12-14
-- Exigences : SPEC v1.1 ENT-001, ENT-002, cas V05 et V28 ; décisions D66 et D69 ; STRATEGY_TEMPLATE §2.4 et §4 ; complète les ADR 0015 et 0016
+- Exigences : SPEC v1.1 ENT-001, ENT-002, FON-001, cas V05 et V28 ; décisions D66, D69 et D70 ; STRATEGY_TEMPLATE §2.4 et §4 ; complète les ADR 0015 et 0016
 
 ## Contexte
 
@@ -43,8 +43,17 @@ D69 demande trois choses :
 
 - La capitalisation est approchée pour les sociétés à plusieurs catégories d'actions : le fait est publié sans dimension de catégorie, et le nombre d'actions peut être le total ou une catégorie seule. C'est acceptable pour un seuil de 10 Md$.
 - Un émetteur sans dépôt XBRL du fait (une partie des 20-F, les 40-F, les titres radiés anciens) garde une capitalisation inconnue. Le filtre lui est alors appliqué, comme le veut D69.
-- Aucune limite d'âge n'est imposée au dernier dépôt. Un nombre d'actions ancien reste utilisé (point ouvert si besoin).
+- Aucune limite d'âge n'est imposée au dernier dépôt. Un nombre d'actions ancien reste utilisé (point ouvert si besoin). *Tranché par D70, voir le complément ci-dessous.*
 - Le magasin de features de chaque stratégie qui lit `MKT_CAP` est recalculé une fois (environ 16 min).
+
+## Complément D70 (2026-12-14)
+
+1. **Âge maximal du nombre d'actions** (FON-001, `max_fundamental_age`) : 180 jours après un 10-Q, 550 jours après un rapport annuel (10-K, 20-F, 40-F), comptés en jours calendaires de la date de dépôt à la séance. Au-delà, la capitalisation est inconnue et le filtre RVOL s'applique.
+   - Seul le dernier dépôt compte : un rapport annuel plus ancien ne remplace jamais un 10-Q périmé.
+   - Paramètre `MAX_AGE_DAYS` de `data/fundamentals/shares.py`, appliqué au rattachement (`attach_shares`) ; il ne demande pas de reconstruire le fichier des dépôts.
+2. **40-F ajoutés** (émetteurs canadiens) ; les amendements restent ignorés.
+3. **Variante de référence V2.** `strategies/noam_breakout_long` porte la V2 ; le profil V0, reproduction exacte du catalogue P1-06, passe dans `strategies/_drafts/noam_breakout_long_v0` (rapporté pour information) ; V1 et V3 restent disponibles. Un test vérifie que la fiche de référence ne diffère du profil V0 que par la base, le bonus TEC-007, le classement et le pivot.
+4. **Sociétés à plusieurs catégories d'actions** : limite inscrite au registre des défauts de données (`docs/data_issues.md`, § 9).
 
 ## Alternatives écartées
 

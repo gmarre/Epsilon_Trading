@@ -1,6 +1,6 @@
 # NOAM — Contexte et journal des décisions
 
-Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 13 décembre 2026 (r19).
+Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 13 décembre 2026 (r21).
 
 ## 1. Le projet
 
@@ -26,7 +26,7 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 
 | Rang | Document | Version | Emplacement projet |
 |---|---|---|---|
-| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 13/12/2026 r19 | `claude/NOAM_Contexte_et_decisions.md` |
+| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 14/12/2026 r21 | `claude/NOAM_Contexte_et_decisions.md` |
 | 1 | **Spécification fonctionnelle v1.1** : 83 exigences (dont scans SCN-001 à SCN-007), cas V01 à V32 ; intègre DEC 01–06, D07–D37 et D62 (périodes) | v1.1 r6 du 13/12/2026 | `claude/Specification_Trading_Automatise_v1_1.md` |
 | 2 | Dossier d'architecture IBKR | v1.0 du 22/10/2026 | `Dossier_Architecture_Trading_Automatise_IBKR_v1_0.docx` |
 | 2bis | Kit Claude Code : CLAUDE.md, ARCHITECTURE, STRATEGY_TEMPLATE, BACKLOG_P1, NOAM_RULES (correspondance SPEC → YAML) | v0.2 du 12/12/2026 | `claude/app/` |
@@ -112,6 +112,8 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 | 13/12 | D66 | **Choix de la variante de base** (V0 à V3, réglages du YAML) : on retient la plus fidèle aux règles de Noam, dans l'ordre V0, V1, V2, V3, qui atteint en moyenne **8 à 10 trades par mois sur l'entraînement**. Mesure faite dès que les passes A à C tournent, en comptant les trades **sans regarder les gains**. |
 | 13/12 | D67 | **Entrée au hasard** (référence de D64) : même liste ACTIONNABLE, jour tiré au sort dans la fenêtre de validité du titre ; entrée à l'**Open de la barre de 09:35** (aucune entrée avant, MAR-003), slippage et coûts normaux ; stop à entrée − k × ATR14 de D−1, avec k = distance médiane entrée–stop (en ATR) des vrais trades du même run ; gestion en R, dimensionnement, hard rules et passe C identiques ; 200 tirages, graine fixée. Variante pour information seulement : entrée au premier déclenchement de la stratégie ce jour-là (isole l'apport du choix du jour). |
 | 13/12 | D68 | **Déclencheur d'entrée** (P1-09) : (1) un seul seuil T = max(High de 09:30–09:35, pivot de base) + 1 tick, actif dès 09:35 ; il réunit ENT-005, ENT-006 et ENT-007 (si le High de l'OR est sous le pivot, T = pivot + 1 tick). (2) **Gap négatif** (ouverture strictement sous la clôture de la veille) : pas de scénario opening range ce jour-là ; seule la cassure du pivot (ENT-007, T = pivot + 1 tick, nouveau franchissement après 09:35) reste possible. Ouverture égale à la clôture : ENT-006. (3) **Réarmement** : après un signal refusé (VWAP, RVOL, distance ATR) ou non exécuté (EXE-003), un nouveau signal exige une clôture minute sous T puis un nouveau passage au-dessus ; jamais de rattrapage. Nouvelle entrée possible le même jour après une sortie (compte pour HR-02), un seul trade par titre à la fois. (4) **Fin de la fenêtre d'entrée** : 30 minutes avant la clôture (MAR-003), soit 15:30, ou 12:30 les jours de séance écourtée. |
+| 14/12 | D69 | **RVOL et capitalisation** (P1-09) : la lecture de la SPEC est confirmée : RVOL = volume cumulé depuis 09:30 / moyenne du volume de séance complet sur 50 jours (pas de volume normalisé à la même heure, ENT-001) ; seuils 20 / 40 / 60 % selon l'heure (ENT-002). Le filtre ne vaut que sous 10 Md$ de capitalisation : en P1, la capitalisation **point-in-time** est calculée = nombre d'actions du dernier dépôt EDGAR connu à D−1 (dei:EntityCommonStockSharesOutstanding, 10-Q/10-K/20-F) × clôture de D−1, à l'échelle du jour ; sans donnée, le filtre reste appliqué. Un RVOL sous le seuil est FAUX (motif « capitalisation inconnue » à part), jamais INCONNU. |
+| 14/12 | D70 | **Variante de référence = V2** (complète D66, comptages D69 sur l'entraînement, sans gains) : aucune variante n'atteint 8 à 10 titres-jours exécutés par mois (borne haute avant passe C : V0 1,7 ; V1 2,4 ; V2 6,4 ; V3 7,5). V2 (base min(4 × ADR20, 35 %) sur 5 à 25 séances, TEC-007 en bonus) est retenue : elle porte l'essentiel du gain de volume en restant dans l'esprit de la pratique du propriétaire. V0 (règles strictes) est rapportée pour information. **Les règles d'entrée de Noam (RVOL ENT-002, distance ATR ENT-003, VWAP) ne sont pas assouplies pour atteindre un nombre de trades** : leur utilité se mesure par les trades fantômes du diagnostic (P1-18), sous les garde-fous de D65. Âge maximal du nombre d'actions pour MKT_CAP : celui de FON-001, 180 jours après un 10-Q, 550 jours après un 10-K ou 20-F ; au-delà, capitalisation inconnue (filtre RVOL appliqué). |
 
 ## 3bis. Avancement
 
@@ -133,6 +135,7 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 
 ## 4. Points ouverts
 
+- **Rendement de l'entrée** (P1-09, 14/12) : 52 titres-jours exécutés en 5 ans sur l'entraînement (0,87 par mois) contre 8 à 10 visés (D60, D66) ; RVOL premier motif de refus. Après D69 (capitalisation) : V0 1,7 / V2 6,4 / V3 7,5 par mois en borne haute ; tranché par D70. Le nombre réel de trades par mois viendra de la passe C (P1-11), à 10 000 $ et 50 000 $.
 - **SPEC v1.1 r4** : plus aucun point ouvert de règle (section 20 fermée le 12/12).
 - **Effet des coûts sur petit capital** (SPEC § 15 et EXE-004) : avec 10 000 USD et 1,5 USD par ordre, tout budget de risque < 30 USD interdit le montage à trois stops (règle coûts ≤ 20 % du risque). À observer dans les premiers résultats.
 - **Sauvegarde** : copier `raw/` (~48 Go) sur un autre support avant la résiliation de Massive ; le disque de données est un disque dur unique.

@@ -12,6 +12,7 @@ Registre des défauts de données relevés, avec leur impact estimé et leur tra
 | 6 | Corrections minute sans `instrument_id` | Gardées par ticker | Nul sur l'entonnoir |
 | 7 | VIX absent du magasin de features | À brancher en P1-08 | Bloque les régimes à base de VIX |
 | 8 | Barres entièrement fausses (corps compris) | Pas de règle (D63) | Inconnu, non mesuré |
+| 9 | Nombre d'actions des sociétés à plusieurs catégories d'actions | Aucun (D70) : limite notée | Faible sur le seuil de 10 Md$ ; voir § 9 |
 
 ## 1. Bad ticks minute (D63)
 
@@ -80,3 +81,9 @@ Le compilateur accepte `VIX.C`, utilisé par les conditions de régime du modèl
 ## 8. Barres entièrement fausses
 
 Le filtre (b) ne corrige que les mèches. Une barre dont le corps est faux n'est pas traitée (pas de règle sur le corps, D63). Son ampleur n'est pas mesurée.
+
+## 9. Catégories d'actions multiples (capitalisation D69, D70)
+
+Le fait `dei:EntityCommonStockSharesOutstanding` des companyfacts est publié sans dimension de catégorie d'actions. Pour une société qui en a plusieurs (GOOGL et GOOG, BRK.A et BRK.B, META avant la conversion de ses actions B, etc.), la valeur retenue peut être le total ou une seule catégorie, selon la façon dont la société remplit sa page de garde. La capitalisation `MKT_CAP` (clôture × nombre d'actions) est alors juste, sous-estimée ou surestimée.
+
+Traitement : aucun (D70). Impact : faible, le nombre ne sert qu'au seuil de 10 Md$ d'ENT-002 et ces sociétés sont presque toutes bien au-dessus ou bien au-dessous. Une erreur ne fait que basculer un titre entre « dispensé du RVOL » et « RVOL exigé ».

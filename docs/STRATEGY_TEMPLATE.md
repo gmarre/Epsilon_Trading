@@ -285,7 +285,7 @@ Un booléen vaut 1 ou 0 dans une addition : `(SPY.C > SPY.AVGC20) + (QQQ.C > QQQ
 | `EXT50` | ((C − AVGC50)/AVGC50 × 100) / ((ATR14/C) × 100) |
 | `DVOL20` | Moyenne de C × V sur 20 séances |
 | `NR7` | Amplitude H − L strictement la plus faible des 7 dernières séances |
-| `MKT_CAP` | Capitalisation point-in-time (D69) : nombre d'actions du dernier dépôt 10-Q, 10-K ou 20-F connu à la séance (dei:EntityCommonStockSharesOutstanding, date de dépôt ≤ séance) × clôture de la séance ; nombre ramené à l'échelle de la séance malgré les splits ; inconnue sans dépôt (`noam data build-shares`) |
+| `MKT_CAP` | Capitalisation point-in-time (D69, D70) : nombre d'actions du dernier dépôt 10-Q, 10-K, 20-F ou 40-F connu à la séance (dei:EntityCommonStockSharesOutstanding, date de dépôt ≤ séance) × clôture de la séance ; nombre ramené à l'échelle de la séance malgré les splits ; inconnue sans dépôt (`noam data build-shares`) ou si ce dépôt a plus de 180 jours (10-Q) ou 550 jours (rapport annuel), selon FON-001 |
 | `MOM_RATING` | Percentile sur l'univers de la moyenne de PERF21, PERF63, PERF126 (MOM-002) |
 | `QG_SCORE` | Moyenne Quality / Growth (P2) ; inconnu → 50 pour le classement seulement (FON-009) |
 

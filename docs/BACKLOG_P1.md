@@ -93,7 +93,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - Sortie `funnel_log` et statistiques par étage (médiane, p95, max par jour).
 - Brancher `VIX` dans les séries de référence du store (le compilateur l'accepte déjà, P1-07 : `VIX.C > 20` du modèle).
 - **Critères ratés (D65)** : pour chaque titre de la watchlist et chaque séance, la liste des critères non remplis (FAUX ou INCONNU) avec leurs valeurs et seuils. Elle sert à repérer les titres écartés par un seul critère, les candidats aux trades fantômes de P1-09. Mesure sur l'entraînement 2018–2022 : médiane de 4 titres par séance qui passent tout, 29 écartés par un seul critère (p95 59).
-- **Variantes de base V0 à V3** (D66) : ce sont des réglages du YAML (paramètres de `base_len` et `base_updown`, amplitude maximale fonction de l'ADR pour V1, TEC-007 en bonus de classement pour V2, seuil de DVOL20 pour V3), pas du code. On retiendra la plus fidèle aux règles de Noam, dans l'ordre V0, V1, V2, V3, qui atteint en moyenne 8 à 10 trades par mois sur l'entraînement, comptés sans regarder les gains, dès que les passes A à C tournent.
+- **Variantes de base V0 à V3** (D66) : ce sont des réglages du YAML (paramètres de `base_len` et `base_updown`, amplitude maximale fonction de l'ADR pour V1, TEC-007 en bonus de classement pour V2, seuil de DVOL20 pour V3), pas du code. On retiendra la plus fidèle aux règles de Noam, dans l'ordre V0, V1, V2, V3, qui atteint en moyenne 8 à 10 trades par mois sur l'entraînement, comptés sans regarder les gains, dès que les passes A à C tournent. **Tranché par D70** : la V2 est la variante de référence (`strategies/noam_breakout_long`), le profil V0 est rapporté pour information (`strategies/_drafts/noam_breakout_long_v0`), V1 et V3 restent disponibles.
 - `noam funnel` applique le verrou de la période de validation (D62) : refus sans `--unlock-validation`, déverrouillage journalisé.
 - **Acceptation** : `noam funnel --strategy <id> --from 2018-01-01 --to 2024-12-31` en < 2 min ; test de causalité (tronquer après T ne change rien avant T).
 - **Fait (2026-12-13)** :
@@ -157,6 +157,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 
     - Refus des premiers signaux de chaque titre-jour : ENT-002 en échec sur 81 % (V0) à 79 % (V3), seul en échec sur 45 % à 42 % ; ENT-003 sur 47 % à 50 % ; ENT-004 marginal. Environ 10 % des premiers signaux sont refusés pour la seule capitalisation inconnue.
     - Durée : magasin de features 9 à 12 min par variante, passe B 24 à 28 min, dominée par la lecture des barres minute.
+  - **Suite D70** : V2 devient la fiche de référence ; âge maximal du nombre d'actions selon FON-001 (180 jours après un 10-Q, 550 après un rapport annuel), 40-F ajoutés, amendements ignorés ; catégories d'actions multiples notées dans `data_issues.md` (§ 9). Les filtres d'entrée ENT-002, ENT-003 et ENT-004 ne changent pas.
 
 ### P1-10 Gestion des trades (passe B, partie 2) 🟡
 - Règles de `management` : tranches, BE, partiels en R, J4, paliers d'extension (D28), sortie sous MM, trailing, sortie temporelle ; règle earnings HR-05 ; slippage D24 ; gaps ; ambiguïté même barre.
