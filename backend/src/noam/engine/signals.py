@@ -83,6 +83,8 @@ class EntryPlan:
     direction: Direction
     triggers: tuple[tg.TriggerSpec, ...]
     filters: tuple[tuple[str, Program], ...]  # (filter id, intraday boolean program)
+    # (filter id, ((note id, intraday boolean program), ...)): reason of a FALSE filter (D69)
+    notes: tuple[tuple[str, tuple[tuple[str, Program], ...]], ...]
     first_minute: int
     last_minute_before_close: int
     stop: s.InitialStop
@@ -95,6 +97,10 @@ class EntryPlan:
     def filter_ids(self) -> list[str]:
         return [fid for fid, _ in self.filters]
 
+    @property
+    def note_columns(self) -> list[str]:
+        return [f"r:{fid}" for fid, _ in self.notes]
+
 
 def compile_entry(strategy: s.Strategy, plan: FunnelPlan) -> EntryPlan:
     entry = strategy.entry
@@ -106,6 +112,11 @@ def compile_entry(strategy: s.Strategy, plan: FunnelPlan) -> EntryPlan:
     filters = tuple(
         (fid, compile_expression(c.when, "intraday", want="bool"))
         for fid, c in entry.named_filters()
+    )
+    notes = tuple(
+        (fid, tuple((n.id, compile_expression(n.when, "intraday", want="bool")) for n in c.notes))
+        for fid, c in entry.named_filters()
+        if c.notes
     )
     stop = entry.initial_stop
     stop_program = (
@@ -120,6 +131,7 @@ def compile_entry(strategy: s.Strategy, plan: FunnelPlan) -> EntryPlan:
         direction=strategy.meta.direction,
         triggers=tuple(triggers),
         filters=filters,
+        notes=notes,
         first_minute=entry.window.first_minute,
         last_minute_before_close=entry.window.last_minute_before_close,
         stop=stop,
@@ -239,13 +251,15 @@ def session_signals(
     `cands`: one row per candidate with `ticker`, `gap_pct` (%, official open of D against
     the close of D-1), one column per level name and the `D1.<NAME>` columns, all at the
     scale of D; other columns are carried to the output. `state`: `session_state` of the
-    minute bars of D. Output: one row per signal, the candidate columns, SIGNAL_COLUMNS and
-    one status column `f:<filter id>` per entry filter.
+    minute bars of D. Output: one row per signal, the candidate columns, SIGNAL_COLUMNS, one
+    status column `f:<filter id>` per entry filter and one column `r:<filter id>` per filter
+    with notes: the id of its first note that is TRUE when the filter is FALSE, else null.
     """
     th = _thresholds(cands, state, entry)
     status_cols = [f"f:{fid}" for fid in entry.filter_ids]
+    note_cols = entry.note_columns
     if th is None:
-        return _empty(cands, status_cols)
+        return _empty(cands, status_cols, note_cols)
     end_minute = session_minutes - entry.last_minute_before_close
     bars = state.join(th, on="ticker", how="inner")
     sig = (
@@ -254,7 +268,7 @@ def session_signals(
         .unique(subset=["ticker", "minute"], keep="first", maintain_order=True)
     )
     if sig.height == 0:
-        return _empty(cands, status_cols)
+        return _empty(cands, status_cols, note_cols)
     sig = sig.join(cands, on="ticker", how="left").with_columns(
         pl.col("threshold").alias("price"),
         pl.col("minute").cast(pl.Float64).alias("minutes_since_open"),
@@ -284,6 +298,13 @@ def session_signals(
         for fid in entry.filter_ids
     ]
     sig = sig.with_columns(statuses)
+    for fid, notes in entry.notes:
+        reason: Any = pl.lit(None, dtype=pl.String)
+        for nid, prog in reversed(notes):
+            reason = pl.when(prog.expr.fill_null(False)).then(pl.lit(nid)).otherwise(reason)
+        sig = sig.with_columns(
+            pl.when(pl.col(f"f:{fid}") == "FALSE").then(reason).alias(f"r:{fid}")
+        )
     if status_cols:
         accepted = pl.all_horizontal([pl.col(c) == "TRUE" for c in status_cols])
         failed = pl.concat_list(
@@ -305,14 +326,17 @@ def session_signals(
     )
     sig = _orders(sig, entry)
     carried = [c for c in cands.columns if c not in SIGNAL_COLUMNS]
-    return sig.select(*carried, *SIGNAL_COLUMNS, *status_cols)
+    return sig.select(*carried, *SIGNAL_COLUMNS, *status_cols, *note_cols)
 
 
-def _empty(cands: pl.DataFrame, status_cols: Sequence[str]) -> pl.DataFrame:
+def _empty(
+    cands: pl.DataFrame, status_cols: Sequence[str], note_cols: Sequence[str] = ()
+) -> pl.DataFrame:
     carried = [c for c in cands.columns if c not in SIGNAL_COLUMNS]
     schema: dict[str, Any] = {c: cands.schema[c] for c in carried}
     schema |= SIGNAL_SCHEMA
     schema |= dict.fromkeys(status_cols, pl.String)
+    schema |= dict.fromkeys(note_cols, pl.String)
     return pl.DataFrame(schema=schema)
 
 

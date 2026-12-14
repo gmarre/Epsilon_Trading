@@ -46,20 +46,27 @@ def test_v04_distance_to_stop_at_most_060_atr(lod: float, passes: bool) -> None:
     assert sig.item(0, "accepted") is passes
 
 
-@pytest.mark.parametrize(("cap", "status"), [(5e9, "FALSE"), (10e9, "TRUE"), (None, "UNKNOWN")])
-def test_v05_rvol_filter_by_capitalisation(cap: float | None, status: str) -> None:
+@pytest.mark.parametrize(
+    ("cap", "status", "reason"),
+    [(5e9, "FALSE", None), (10e9, "TRUE", None), (None, "FALSE", "cap_unknown")],
+)
+def test_v05_rvol_filter_by_capitalisation(
+    cap: float | None, status: str, reason: str | None
+) -> None:
     # 10 minutes after the open with RVOL 40 %: fails under 10 bn, not applicable at 10 bn,
-    # applied when the capitalisation is unknown (unknown OR FALSE = UNKNOWN, which blocks)
+    # applied when the capitalisation is unknown: FALSE with its own reason, never UNKNOWN (D69)
     sig = _signals(breakout_bars(signal_minute=10, volume=40_000), **{"D1.MKT_CAP": cap})
     assert sig.item(0, "minute") == 10
     assert sig.item(0, "rvol_day") == pytest.approx(40.0)
     assert sig.item(0, "f:ENT-002") == status
+    assert sig.item(0, "r:ENT-002") == reason
     assert sig.item(0, "accepted") is (status == "TRUE")
 
 
 def test_v05_unknown_capitalisation_with_enough_volume() -> None:
     sig = _signals(breakout_bars(signal_minute=10, volume=41_000))
     assert sig.item(0, "f:ENT-002") == "TRUE"
+    assert sig.item(0, "r:ENT-002") is None
 
 
 def test_v19_limit_band_blocks_a_far_open() -> None:
@@ -88,6 +95,5 @@ def test_v28_rvol_at_0940(cumulated: float, admitted: bool, cap: float | None) -
     bars = breakout_bars(signal_minute=10, volume=cumulated / 10)
     sig = _signals(bars, **{"D1.MKT_CAP": cap})
     assert sig.item(0, "rvol_day") == pytest.approx(cumulated / 1e4)
-    refused = "FALSE" if cap is not None else "UNKNOWN"
-    assert sig.item(0, "f:ENT-002") == ("TRUE" if admitted else refused)
+    assert sig.item(0, "f:ENT-002") == ("TRUE" if admitted else "FALSE")  # D69
     assert sig.item(0, "outcome") == (FILLED if admitted else REFUSED)

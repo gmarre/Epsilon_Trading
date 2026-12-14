@@ -254,6 +254,8 @@ def _expressions(s: Strategy, issues: list[Issue]) -> None:
     for j, criterion in enumerate(s.entry.filters):
         where = f"entry.filters[{j}]" + (".when" if criterion.id else "")
         _compile(issues, where, criterion.when, "intraday", "bool")
+        for k, note in enumerate(criterion.notes):
+            _compile(issues, f"entry.filters[{j}].notes[{k}].when", note.when, "intraday", "bool")
     stop = s.entry.initial_stop
     if stop.type == "expression":
         _compile(issues, "entry.initial_stop.expression", stop.expression, "intraday", "num")

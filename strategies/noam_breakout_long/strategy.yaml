@@ -115,12 +115,16 @@ entry:                               # ENT-001 à ENT-008, MAR-003 ; déclencheu
   filters:
     - id: ENT-004                    # cours au-dessus du VWAP (strict)
       when: "PRICE > VWAP"
-    - id: ENT-002                    # RVOL selon l'heure, si capitalisation < 10 Md$ (inconnue : filtre appliqué)
+    - id: ENT-002                    # RVOL selon l'heure, si capitalisation < 10 Md$ (D69)
+      # MKT_CAP : actions du dernier dépôt EDGAR connu à D−1 × clôture de D−1 ; inconnue :
+      # filtre appliqué, RVOL sous le seuil = FAUX (motif cap_unknown), jamais INCONNU
       when: >-
-        MKT_CAP >= 10000000000
+        (known(MKT_CAP) AND MKT_CAP >= 10000000000)
         OR (MINUTES_SINCE_OPEN < 10 AND RVOL_DAY > 20)
         OR (MINUTES_SINCE_OPEN >= 10 AND MINUTES_SINCE_OPEN < 30 AND RVOL_DAY > 40)
         OR (MINUTES_SINCE_OPEN >= 30 AND RVOL_DAY > 60)
+      notes:
+        - { id: cap_unknown, when: "NOT known(MKT_CAP)", label: "capitalisation inconnue" }
     - id: ENT-003                    # distance entrée–stop ≤ 0,60 ATR14 de D−1, et positive
       when: "PRICE - STOP > 0 AND (PRICE - STOP) / ATR_D1 <= 0.60"
   window: { first_minute: 5, last_minute_before_close: 30 }   # V01 ; MAR-003 : 15:30 (12:30)

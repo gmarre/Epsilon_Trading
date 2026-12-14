@@ -260,6 +260,7 @@ def entry_daily_names(strategy: Strategy) -> list[str]:
     frozen at D-1), plus the built-in inputs of the intraday runtime."""
     names: set[str] = set(ENTRY_BUILTINS)
     texts = [c.when for c in strategy.entry.filters]
+    texts += [n.when for c in strategy.entry.filters for n in c.notes]
     stop = strategy.entry.initial_stop
     if isinstance(stop, StopExpression):
         texts.append(stop.expression)

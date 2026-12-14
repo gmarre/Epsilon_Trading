@@ -254,6 +254,18 @@ def test_entry_filters_take_an_id(tmp_path: Path, hard: HardRules) -> None:
     assert any("filtre d'entrée en double : ENT-004" in m for m in errors.values()), errors
 
 
+def test_entry_filter_notes_are_checked(tmp_path: Path, hard: HardRules) -> None:
+    loaded = _load(tmp_path / "a", hard, lambda d: None, NOAM)
+    assert loaded.strategy is not None
+    notes = loaded.strategy.entry.named_filters()[1][1].notes  # ENT-002 (D69)
+    assert [(n.id, n.when) for n in notes] == [("cap_unknown", "NOT known(MKT_CAP)")]
+
+    def bad(d: Doc) -> None:
+        d["entry"]["filters"][1]["notes"][0]["when"] = "MKT_CAP"  # a value, not a condition
+
+    assert "entry.filters[1].notes[0].when" in _errors(_load(tmp_path / "b", hard, bad, base=NOAM))
+
+
 def test_a_bad_order_band_is_refused(tmp_path: Path, hard: HardRules) -> None:
     def band(d: Doc) -> None:
         d["execution"]["entry_order"]["band"] = "min(0.001 * trigger, 0.1 * ATR14)"

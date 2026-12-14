@@ -413,11 +413,24 @@ InitialStop = Annotated[
 ]
 
 
+class FilterNote(Model):
+    """A reason logged with an entry filter that is FALSE when its condition is TRUE
+    (D69: RVOL insufficient with an unknown market cap)."""
+
+    id: Identifier
+    when: Expression
+    label: str = ""
+
+
+class EntryFilter(Criterion):
+    notes: list[FilterNote] = Field(default_factory=list[FilterNote])
+
+
 class Entry(Model):
     triggers: list[Trigger] = Field(min_length=1)
-    # intraday conditions, all TRUE at the signal; a string or { id, when, label }, the id
-    # defaulting to entry.<position from 1>
-    filters: list[Criterion] = Field(default_factory=list[Criterion])
+    # intraday conditions, all TRUE at the signal; a string or { id, when, label, notes },
+    # the id defaulting to entry.<position from 1>
+    filters: list[EntryFilter] = Field(default_factory=list[EntryFilter])
     window: EntryWindow
     initial_stop: InitialStop
 
@@ -428,7 +441,7 @@ class Entry(Model):
             return [{"when": v} if isinstance(v, str) else v for v in value]  # pyright: ignore[reportUnknownVariableType]
         return value
 
-    def named_filters(self) -> list[tuple[str, Criterion]]:
+    def named_filters(self) -> list[tuple[str, EntryFilter]]:
         return [(c.id or f"entry.{j + 1}", c) for j, c in enumerate(self.filters)]
 
     @model_validator(mode="after")

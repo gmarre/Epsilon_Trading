@@ -307,6 +307,10 @@ def summary(signals: pl.DataFrame, cands: pl.DataFrame, kind: str) -> pl.DataFra
         (pl.col("outcome") == FILLED).sum().alias("exécutés"),
         (pl.col("outcome") == NOT_FILLED).sum().alias("non exécutés"),
         (pl.col("flagged") & (pl.col("outcome") == FILLED)).sum().alias("exécutés marqués"),
+        pl.struct("session", "instrument_id")
+        .filter(pl.col("outcome") == FILLED)
+        .n_unique()
+        .alias("titres-jours exécutés"),
     )
     return (
         per_c.join(first, on="year", how="left")
@@ -336,6 +340,41 @@ def filter_counts(signals: pl.DataFrame, entry: EntryPlan, kind: str) -> pl.Data
     return pl.DataFrame(rows)
 
 
+def note_counts(signals: pl.DataFrame, entry: EntryPlan, kind: str) -> pl.DataFrame:
+    """FALSE filters by note (D69: RVOL insufficient with an unknown market cap)."""
+    s = signals.filter(pl.col("kind") == kind) if "kind" in signals.columns else signals
+    rows: list[dict[str, object]] = []
+    for fid, notes in entry.notes:
+        col = f"r:{fid}"
+        if col not in s.columns:
+            continue
+        false = s.filter(pl.col(f"f:{fid}") == "FALSE")
+        for nid, _ in notes:
+            rows.append({"filtre": fid, "motif": nid, "FAUX": (false[col] == nid).sum()})
+        rows.append({"filtre": fid, "motif": "(aucun)", "FAUX": false[col].is_null().sum()})
+    return pl.DataFrame(rows)
+
+
+MARKET_CAP = "D1.MKT_CAP"
+LARGE_CAP = 10_000_000_000  # ENT-002: no RVOL filter at or above 10 B$
+
+
+def market_cap_lines(signals: pl.DataFrame, kind: str) -> list[str]:
+    """Coverage of the point-in-time market cap at the signals (D69)."""
+    if MARKET_CAP not in signals.columns:
+        return []
+    s = signals.filter(pl.col("kind") == kind) if "kind" in signals.columns else signals
+    if s.height == 0:
+        return []
+    cap = s.get_column(MARKET_CAP)
+    known = int(cap.is_not_null().sum())
+    large = int((cap >= LARGE_CAP).sum())
+    return [
+        f"Capitalisation connue à D-1 : {known} signaux sur {s.height} "
+        f"({100 * known / s.height:.1f} %) ; au moins 10 Md$ : {large}.",
+    ]
+
+
 def stats_report(
     signals: pl.DataFrame,
     cands: pl.DataFrame,
@@ -359,6 +398,11 @@ def stats_report(
         "",
         _table(filter_counts(signals, entry, ACTIONABLE)),
     ]
+    if entry.notes:
+        lines += ["", "Motifs des refus :", "", _table(note_counts(signals, entry, ACTIONABLE))]
+    cap_lines = market_cap_lines(signals, ACTIONABLE)
+    if cap_lines:
+        lines += ["", *cap_lines]
     if ghosts:
         lines += [
             "",
