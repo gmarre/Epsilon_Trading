@@ -209,10 +209,11 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
   - App : `HttpNoamApi` derrière `NoamApi`, client généré par `tool/generate_api_client.dart`. L'API factice reste disponible (`--dart-define=NOAM_API=fixtures`, tests).
   - Tests : API sur un DATA_ROOT temporaire et un worker à faux moteur ; fixtures de l'app validées par les modèles de l'API ; client Dart à jour.
   - Vérifié : `flutter build web` sur l'API locale affiche la liste des runs servie par `noam serve`.
-- Reste :
-  - endpoints Marché, Titre (barres), Données et Sensibilité, que l'app signale « pas encore servi » ;
-  - `GET /runs/compare` (la comparaison est calculée dans l'app) ;
-  - un run réel de bout en bout sur DATA_ROOT par l'API, pas encore lancé.
+- **Fait ensuite (2026-12-14, branche `app`)** :
+  - D72 : famille déclarée (`meta.family`), compteur d'essais par famille, `POST /strategies` pour une nouvelle famille avec son README ;
+  - vues Marché, Titre (barres 1 j, 5 min, 1 min), Données, Sensibilité et `GET /runs/compare`, en lecture seule (ADR 0020) ; l'app ne lève plus « pas encore servi ».
+  - Vérifié sur DATA_ROOT : run partiel 2022-03 (passes A et B) lancé par `HttpNoamApi` ; statut `partial`, progression par phase (construction du magasin de features comprise), non compté comme essai ; vue Marché servie sur cette sortie.
+- Reste : un run complet (passe C, P1-11) par l'API.
 
 ### P1-15 Squelette Flutter 🟢
 - Guide d'installation Windows (`docs/SETUP_FLUTTER.md` : SDK, Chrome, `flutter doctor`), projet `app/`, Riverpod, go_router, thème, mise en page responsive, client généré depuis l'OpenAPI.
