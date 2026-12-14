@@ -139,6 +139,9 @@ class Program:
         default_factory=lambda: dict[str, tuple[str, pl.Expr]]()
     )
     ranks: list[RankStage] = field(default_factory=lambda: list[RankStage]())
+    # split exponents of the value before it was brought to the scale of t: a value frozen
+    # at D-1 is carried to the scale of D by (F(D) / F(D-1)) ** exponent (pass B)
+    scale: Scale = ()
 
 
 def _scale(items: dict[str, int]) -> Scale:
@@ -550,6 +553,7 @@ def compile_expression(text: str, space: Space = "daily", *, want: Kind | None =
             "Une condition est attendue (comparaison, AND, OR…), pas une valeur.", text, 0,
             len(text),
         )  # fmt: skip
+    scale = value.scale
     if value.kind == "num":
         value = to_t(value)
     return Program(
@@ -560,4 +564,5 @@ def compile_expression(text: str, space: Space = "daily", *, want: Kind | None =
         expr=value.expr,
         references=compiler.references,
         ranks=compiler.ranks,
+        scale=scale,
     )
