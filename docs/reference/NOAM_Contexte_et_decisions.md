@@ -1,6 +1,6 @@
 # NOAM — Contexte et journal des décisions
 
-Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 13 décembre 2026 (r25).
+Point d'entrée du projet. À lire en premier à chaque session. Mis à jour le 13 décembre 2026 (r26).
 
 ## 1. Le projet
 
@@ -26,8 +26,8 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 
 | Rang | Document | Version | Emplacement projet |
 |---|---|---|---|
-| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 14/12/2026 r25 | `claude/NOAM_Contexte_et_decisions.md` |
-| 1 | **Spécification fonctionnelle v1.1** : 83 exigences (dont scans SCN-001 à SCN-007), cas V01 à V32 ; intègre DEC 01–06, D07–D37 et D62 (périodes) | v1.1 r7 du 14/12/2026 | `claude/Specification_Trading_Automatise_v1_1.md` |
+| 0 | **Ce journal des décisions** (prime sur la SPEC en cas d'écart) | 14/12/2026 r26 | `claude/NOAM_Contexte_et_decisions.md` |
+| 1 | **Spécification fonctionnelle v1.1** : 83 exigences (dont scans SCN-001 à SCN-007), cas V01 à V32 ; intègre DEC 01–06, D07–D37 et D62 (périodes) | v1.1 r8 du 14/12/2026 | `claude/Specification_Trading_Automatise_v1_1.md` |
 | 2 | Dossier d'architecture IBKR | v1.0 du 22/10/2026 | `Dossier_Architecture_Trading_Automatise_IBKR_v1_0.docx` |
 | 2bis | Kit Claude Code : CLAUDE.md, ARCHITECTURE, STRATEGY_TEMPLATE, BACKLOG_P1, NOAM_RULES (correspondance SPEC → YAML) | v0.2 du 12/12/2026 | `claude/app/` |
 | 3 | Dossier de réalisation (backlog ChatGPT) | v1.0 du 23/10/2026 | `claude/Dossier_Realisation_Backlog_v1_0.md` |
@@ -118,6 +118,7 @@ Application web + mobile (Flutter) avec backend Python, codée avec Claude Code.
 | 14/12 | D72 | **Famille de stratégie** (compteur d'essais, D62) : la famille est déclarée explicitement dans le YAML (`meta.family`), elle n'est pas déduite des différences de contenu. Toute modification à l'intérieur d'une famille (nombre, booléen, date, chaîne, liste de scans, type de déclencheur, structure) est un essai de la même famille. Une nouvelle famille exige un nouvel identifiant et une hypothèse écrite (README) ; l'interface prévient quand on en crée une. V0 à V3 appartiennent à la famille `noam_breakout_long`. |
 | 14/12 | D73 | (1) **TG-002 à 1R** : les « deux stops proches » sont ceux des tranches 1 et 2 par construction (E − D/3 et E − 2D/3). À 1R, ceux qui sont encore actifs passent au BE ; le stop final (E − D) reste en place jusqu'à 2R. Si la tranche 1 a déjà été stoppée, seule la tranche 2 passe au BE et le trade reste risky jusqu'à 2R (cohérent avec V03). (2) **Tests de vitesse du disque** (D47) : le seuil reste un objectif, mais ces tests sortent de la suite par défaut et de la CI (marqueur `perf`, lancés à la demande), car le disque USB les rend instables. |
 | 14/12 | D74 | **Lectures de P1-10 validées** : HR-05 avec ADR inconnu → sortie ; niveau d'un palier d'extension arrondi au cent supérieur (palier 8 = 114,04 dans l'exemple TG-005, SPEC r7) ; réexamen J4 appliqué même après un passage à 3R ; une tranche sortie sur un stop remonté au BE compte comme stop exécuté ; objectif 3R actif dès J1 ; palier de slippage de l'entrée pour tous les ordres du trade ; MAE/MFE de la barre de sortie au seul prix de sortie ; sortie MM20 à l'ouverture officielle du lendemain. **Diagnostic** : les conditions testées viennent d'un catalogue écrit à l'avance et versionné (avec leur explication de trading), jamais d'une saisie libre ; le nombre de conditions testées est donc fixé avant de voir les résultats. **ADR** : la session moteur garde la suite principale, la session application numérote ses ADR à partir de 0100. |
+| 14/12 | D75 | **Passe C** (P1-11) : (1) note de séance : un membre de la watchlist sans transaction depuis l'ouverture compte comme « pas en hausse » ; note inconnue (et entrées bloquées) seulement si la watchlist est vide ou qu'aucun membre n'a de prix ; cas comptés. (2) Coûts : le contrôle des 20 % (EXE-004) compare les **commissions** prévues (entrée + un ordre par stop) au risque Σ q × (prix limite − stop) ; le slippage estimé entre dans le budget (risque + coûts ≤ budget) et dans R_monétaire. (3) Risque agrégé 3 % (EXP-006) mesuré depuis le prix d'entrée : Σ q × max(0, E − stop) ; un trade free compte 0. (4) Plafond de 1 % du volume : à l'entrée, Q plafonné à 1 % du volume de la barre du fill (reste annulé), tranches et contrôle des coûts recalculés, refus sous une action ; sorties non plafonnées, dépassements comptés. Lectures validées sans changement : VIX = clôture de la veille en backtest (écart avec le live noté) ; HR-04 sur [signal, signal + 72 h], annonce déjà passée non bloquante ; classement EXE-005 à la lettre ; dimensionnement au prix limite maximal, risque figé au fill ; repli trois stops → 2 puis 1 action à stop unique ; plafonds d'exposition vérifiés avant chaque ordre seulement. |
 
 ## 3bis. Avancement
 

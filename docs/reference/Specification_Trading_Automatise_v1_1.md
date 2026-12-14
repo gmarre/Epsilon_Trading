@@ -1,4 +1,4 @@
-Version 1.1 révision 7 | 14 décembre 2026 | SPEC MOM US 001 | Référence fonctionnelle pour développement et backtest
+Version 1.1 révision 8 | 14 décembre 2026 | SPEC MOM US 001 | Référence fonctionnelle pour développement et backtest
 
 # Objet du document
 
@@ -1151,7 +1151,7 @@ En V1, les fondamentaux ne sont pas chargés : Quality et Growth valent INCONNU 
 
 ## EXE-004 Frais et liquidité
 
-**Description** Le système **doit** inclure dans le dimensionnement et les résultats une commission de 1,5 USD par ordre exécuté (chaque sortie partielle et chaque stop exécuté est un ordre ; un ordre annulé sans exécution ne coûte rien) et un slippage par palier de liquidité, sans double compte (le slippage inclut le demi-spread). Il **doit** rejeter un plan si les coûts estimés (entrée + stops prévus) dépassent 20 % de son risque initial planifié, sans augmenter le risque pour contourner ce rejet. Les fills simulés respectent 1 % du volume de la barre.
+**Description** Le système **doit** inclure dans le dimensionnement et les résultats une commission de 1,5 USD par ordre exécuté (chaque sortie partielle et chaque stop exécuté est un ordre ; un ordre annulé sans exécution ne coûte rien) et un slippage par palier de liquidité, sans double compte (le slippage inclut le demi-spread). Il **doit** rejeter un plan si les commissions prévues (entrée + un ordre par stop) dépassent 20 % de son risque initial planifié Σ q × (prix limite − stop), le slippage estimé restant compté dans le budget et dans R_monétaire mais pas dans ce ratio (r8, D75), sans augmenter le risque pour contourner ce rejet. Les fills simulés respectent 1 % du volume de la barre.
 
 **Paramètres variables** commission : USD/ordre = 1,5 ; slippage_tiers : DVOL20 > 100 M$ → 5 pb ; 20–100 M$ → 10 pb ; < 20 M$ → 20 pb ; slippage_min : 0,01 USD ; cost_to_risk_max : 0,20 ; participation_max : 1 % ; stress : ×1, ×2, ×3. Repli si le calcul par palier est trop coûteux : valeur fixe majorante de 10 pb.
 
@@ -1219,7 +1219,7 @@ En V1, les fondamentaux ne sont pas chargés : Quality et Growth valent INCONNU 
 
 # 14 Algorithme du Situational Awareness
 
-La watchlist est l'ensemble ACTIONNABLE figé avant l'ouverture ; les candidats Gap ajoutés à 09 h 30 n'en font pas partie. Les parts en hausse utilisent le dernier prix reçu strictement supérieur à la clôture précédente. Le Top10 comprend les dix membres au RVOL courant le plus élevé (tous s'il y en a moins de dix), départagés par instrument_id. Un membre non coté ou une watchlist vide rend la note inconnue.
+La watchlist est l'ensemble ACTIONNABLE figé avant l'ouverture ; les candidats Gap ajoutés à 09 h 30 n'en font pas partie. Les parts en hausse utilisent le dernier prix reçu strictement supérieur à la clôture précédente. Le Top10 comprend les dix membres au RVOL courant le plus élevé (tous s'il y en a moins de dix), départagés par instrument_id. Un membre sans aucune transaction depuis l'ouverture (pas encore coté, ou suspendu) compte comme « pas en hausse » (r8, D75). La note est inconnue seulement si la watchlist est vide ou si aucun de ses membres n'a de prix (panne de données).
 
 Holdings vaut 1 (Strong) si au moins deux tiers des lignes détenues sont en hausse sur la séance, 0 (Weak) si au plus un tiers, 0,5 (Mixed) sinon ou sans position.
 
@@ -1351,5 +1351,6 @@ Aucun. Tous les points ouverts de la v1.1 sont fermés :
 | r5 | Earnings inconnus non bloquants (D52) ; annonces pendant la séance traitées comme avant l'ouverture (D53). |
 | r6 | Trois périodes : entraînement, test (runs comptés comme essais), validation verrouillée (D62, remplace D23). |
 | r7 | Exemple de TG-005 corrigé : niveau du palier 8 = 114,04 au cent supérieur (calcul exact 114,0313). |
+| r8 | Membre de watchlist sans transaction = pas en hausse (section 14) ; contrôle des 20 % d'EXE-004 sur les commissions seules (D75). |
 
 Toute nouvelle question de règle passe par le journal des décisions, puis par une nouvelle révision de ce document.
