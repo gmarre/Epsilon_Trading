@@ -1,0 +1,2311 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "NOAM",
+    "description": "API locale de NOAM (P1-14). Les hard rules, le verrou de la période de validation et le compteur d'essais (D62) sont appliqués ici, jamais seulement dans l'application. Progression d'un job : WebSocket `/ws/jobs/{job_id}` (messages JobProgress).",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "List Runs",
+        "operationId": "list_runs_runs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunList"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Create Run",
+        "description": "Create a run and its job. The hard rules, the D62 lock and the trial budget are\nchecked here (registry), whatever the application showed.",
+        "operationId": "create_run_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchedRun"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Période de validation verrouillée (D62).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Plafond d'essais atteint ou version changée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Stratégie ou paramètres invalides.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Get Run",
+        "operationId": "get_run_runs__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{run_id}/trades": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Get Run Trades",
+        "operationId": "get_run_trades_runs__run_id__trades_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TradeList"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{run_id}/equity": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Get Run Equity",
+        "operationId": "get_run_equity_runs__run_id__equity_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EquityCurve"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{run_id}/funnel": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Get Run Funnel",
+        "description": "Average count per session at each stage of pass A (once the run computed it).",
+        "operationId": "get_run_funnel_runs__run_id__funnel_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FunnelStats"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Get Job",
+        "operationId": "get_job_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobProgress"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Cancel Job",
+        "description": "Cancel a job: at once if queued, at the next step of the engine if running.",
+        "operationId": "cancel_job_jobs__job_id__delete",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobProgress"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/strategies": {
+      "get": {
+        "tags": [
+          "strategies"
+        ],
+        "summary": "List Strategies",
+        "operationId": "list_strategies_strategies_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/strategies/schema": {
+      "get": {
+        "tags": [
+          "strategies"
+        ],
+        "summary": "Get Strategy Schema",
+        "description": "JSON Schema of the strategy format (`noam strategy schema`).",
+        "operationId": "get_strategy_schema_strategies_schema_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Get Strategy Schema Strategies Schema Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/strategies/{strategy_id}": {
+      "get": {
+        "tags": [
+          "strategies"
+        ],
+        "summary": "Get Strategy",
+        "operationId": "get_strategy_strategies__strategy_id__get",
+        "parameters": [
+          {
+            "name": "strategy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Strategy Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "strategies"
+        ],
+        "summary": "Save Strategy",
+        "description": "Save an edited strategy as a new version of its file, comments kept. Refused if\nthe result breaks the schema or loosens a hard rule.",
+        "operationId": "save_strategy_strategies__strategy_id__put",
+        "parameters": [
+          {
+            "name": "strategy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Strategy Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategySaved"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Le fichier a changé entre-temps.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Stratégie invalide : rien n'est écrit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyCheck"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/strategies/{strategy_id}/file": {
+      "get": {
+        "tags": [
+          "strategies"
+        ],
+        "summary": "Download Strategy",
+        "description": "The YAML file as saved, comments included.",
+        "operationId": "download_strategy_strategies__strategy_id__file_get",
+        "parameters": [
+          {
+            "name": "strategy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Strategy Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "application/yaml": {}
+            }
+          },
+          "404": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/strategies/{strategy_id}/validate": {
+      "post": {
+        "tags": [
+          "strategies"
+        ],
+        "summary": "Validate Strategy",
+        "description": "The file that `PUT` would write (comments kept, version bumped) and its issues\n(schema and hard rules). Writes nothing.",
+        "operationId": "validate_strategy_strategies__strategy_id__validate_post",
+        "parameters": [
+          {
+            "name": "strategy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Strategy Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyCheck"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiError": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "ApiError"
+      },
+      "Benchmark": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "cagr": {
+            "type": "number",
+            "title": "Cagr"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "cagr"
+        ],
+        "title": "Benchmark"
+      },
+      "DateRange": {
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "title": "To"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "DateRange"
+      },
+      "EquityCurve": {
+        "properties": {
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/EquityPoint"
+            },
+            "type": "array",
+            "title": "Points"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "points"
+        ],
+        "title": "EquityCurve"
+      },
+      "EquityPoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "equity": {
+            "type": "number",
+            "title": "Equity"
+          },
+          "drawdown": {
+            "type": "number",
+            "title": "Drawdown"
+          },
+          "benchmark": {
+            "type": "number",
+            "title": "Benchmark"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "equity",
+          "drawdown",
+          "benchmark"
+        ],
+        "title": "EquityPoint"
+      },
+      "FunnelStats": {
+        "properties": {
+          "sessions": {
+            "type": "integer",
+            "title": "Sessions"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/FunnelStep"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "most_eliminating": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Most Eliminating"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sessions",
+          "steps",
+          "most_eliminating"
+        ],
+        "title": "FunnelStats"
+      },
+      "FunnelStep": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "avg_per_session": {
+            "type": "number",
+            "title": "Avg Per Session"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "avg_per_session"
+        ],
+        "title": "FunnelStep"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "data_root": {
+            "type": "string",
+            "title": "Data Root"
+          },
+          "data_root_present": {
+            "type": "boolean",
+            "title": "Data Root Present"
+          },
+          "worker_jobs_running": {
+            "type": "integer",
+            "title": "Worker Jobs Running"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "version",
+          "data_root",
+          "data_root_present",
+          "worker_jobs_running"
+        ],
+        "title": "Health"
+      },
+      "IssueOut": {
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "error",
+              "warning"
+            ],
+            "title": "Level"
+          },
+          "where": {
+            "type": "string",
+            "title": "Where"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "level",
+          "where",
+          "message"
+        ],
+        "title": "IssueOut"
+      },
+      "JobProgress": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "partial",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "progress": {
+            "type": "number",
+            "title": "Progress"
+          },
+          "remaining_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining S"
+          },
+          "phases": {
+            "items": {
+              "$ref": "#/components/schemas/PhaseProgress"
+            },
+            "type": "array",
+            "title": "Phases"
+          },
+          "counters": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counters"
+          },
+          "equity": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Equity"
+          },
+          "log": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Log"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "run_id",
+          "status",
+          "progress",
+          "remaining_s",
+          "phases",
+          "counters",
+          "equity",
+          "log"
+        ],
+        "title": "JobProgress",
+        "description": "A message of `WS /ws/jobs/{id}` (also `GET /jobs/{id}`)."
+      },
+      "LaunchedRun": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "counts_as_trial": {
+            "type": "boolean",
+            "title": "Counts As Trial",
+            "description": "Le run comptera comme essai s'il produit des résultats chiffrés (D62)."
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "job_id",
+          "counts_as_trial",
+          "warnings"
+        ],
+        "title": "LaunchedRun"
+      },
+      "PhaseProgress": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "running",
+              "done"
+            ],
+            "title": "State"
+          },
+          "progress": {
+            "type": "number",
+            "title": "Progress"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "state",
+          "progress",
+          "detail"
+        ],
+        "title": "PhaseProgress"
+      },
+      "RegimeStats": {
+        "properties": {
+          "size_multiplier": {
+            "type": "number",
+            "title": "Size Multiplier"
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades"
+          },
+          "win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate"
+          },
+          "expectancy_r": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectancy R"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "size_multiplier",
+          "trades",
+          "win_rate",
+          "expectancy_r"
+        ],
+        "title": "RegimeStats"
+      },
+      "RunCreate": {
+        "properties": {
+          "strategy_id": {
+            "type": "string",
+            "title": "Strategy Id"
+          },
+          "strategy_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Version"
+          },
+          "capital": {
+            "type": "number",
+            "title": "Capital",
+            "default": 10000.0
+          },
+          "cost_multiplier": {
+            "type": "number",
+            "title": "Cost Multiplier",
+            "default": 1.0
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "reference"
+            ],
+            "title": "Engine",
+            "default": "fast"
+          },
+          "periods": {
+            "$ref": "#/components/schemas/RunPeriods"
+          },
+          "touched": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "train",
+                "test",
+                "validation"
+              ]
+            },
+            "type": "array",
+            "title": "Touched"
+          },
+          "unlock_validation": {
+            "type": "boolean",
+            "title": "Unlock Validation",
+            "default": false
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "strategy_id",
+          "periods"
+        ],
+        "title": "RunCreate",
+        "description": "Body of `POST /runs`. The run covers `train.from` to the end of the last period\nasked for (`touched`). The periods sent only bound the run: the D62 lock is checked\nagainst the periods of the strategy file, on the server."
+      },
+      "RunDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "partial",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyRef"
+          },
+          "git_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Git Commit"
+          },
+          "data_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "period": {
+            "$ref": "#/components/schemas/RunPeriod"
+          },
+          "counts_as_trial": {
+            "type": "boolean",
+            "title": "Counts As Trial"
+          },
+          "validation_unlocked": {
+            "type": "boolean",
+            "title": "Validation Unlocked"
+          },
+          "family_trial_count": {
+            "type": "integer",
+            "title": "Family Trial Count"
+          },
+          "capital": {
+            "type": "number",
+            "title": "Capital"
+          },
+          "cost_multiplier": {
+            "type": "number",
+            "title": "Cost Multiplier"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "headline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunHeadline"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seulement pour un run avec résultats chiffrés (passe C) ; null sinon."
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "reference"
+            ],
+            "title": "Engine",
+            "default": "fast"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "by_year": {
+            "items": {
+              "$ref": "#/components/schemas/YearStats"
+            },
+            "type": "array",
+            "title": "By Year"
+          },
+          "by_regime": {
+            "items": {
+              "$ref": "#/components/schemas/RegimeStats"
+            },
+            "type": "array",
+            "title": "By Regime"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "strategy",
+          "git_commit",
+          "data_version",
+          "created_at",
+          "finished_at",
+          "period",
+          "counts_as_trial",
+          "validation_unlocked",
+          "family_trial_count",
+          "capital",
+          "cost_multiplier",
+          "seed",
+          "progress",
+          "error",
+          "headline"
+        ],
+        "title": "RunDetail"
+      },
+      "RunHeadline": {
+        "properties": {
+          "trades": {
+            "type": "integer",
+            "title": "Trades"
+          },
+          "expectancy_r": {
+            "type": "number",
+            "title": "Expectancy R"
+          },
+          "profit_factor": {
+            "type": "number",
+            "title": "Profit Factor"
+          },
+          "cagr": {
+            "type": "number",
+            "title": "Cagr"
+          },
+          "max_drawdown": {
+            "type": "number",
+            "title": "Max Drawdown"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trades",
+          "expectancy_r",
+          "profit_factor",
+          "cagr",
+          "max_drawdown"
+        ],
+        "title": "RunHeadline"
+      },
+      "RunList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "RunList"
+      },
+      "RunMetrics": {
+        "properties": {
+          "trades": {
+            "type": "integer",
+            "title": "Trades"
+          },
+          "trades_per_month": {
+            "type": "number",
+            "title": "Trades Per Month"
+          },
+          "expectancy_r": {
+            "type": "number",
+            "title": "Expectancy R"
+          },
+          "win_rate": {
+            "type": "number",
+            "title": "Win Rate"
+          },
+          "avg_win_r": {
+            "type": "number",
+            "title": "Avg Win R"
+          },
+          "avg_loss_r": {
+            "type": "number",
+            "title": "Avg Loss R"
+          },
+          "profit_factor": {
+            "type": "number",
+            "title": "Profit Factor"
+          },
+          "cagr": {
+            "type": "number",
+            "title": "Cagr"
+          },
+          "max_drawdown": {
+            "type": "number",
+            "title": "Max Drawdown"
+          },
+          "max_drawdown_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Drawdown Date"
+          },
+          "max_underwater_sessions": {
+            "type": "integer",
+            "title": "Max Underwater Sessions"
+          },
+          "sharpe": {
+            "type": "number",
+            "title": "Sharpe"
+          },
+          "sortino": {
+            "type": "number",
+            "title": "Sortino"
+          },
+          "exposure": {
+            "type": "number",
+            "title": "Exposure"
+          },
+          "avg_holding_sessions": {
+            "type": "number",
+            "title": "Avg Holding Sessions"
+          },
+          "cost_per_trade": {
+            "type": "number",
+            "title": "Cost Per Trade"
+          },
+          "non_executions": {
+            "type": "integer",
+            "title": "Non Executions"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Benchmark"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trades",
+          "trades_per_month",
+          "expectancy_r",
+          "win_rate",
+          "avg_win_r",
+          "avg_loss_r",
+          "profit_factor",
+          "cagr",
+          "max_drawdown",
+          "max_drawdown_date",
+          "max_underwater_sessions",
+          "sharpe",
+          "sortino",
+          "exposure",
+          "avg_holding_sessions",
+          "cost_per_trade",
+          "non_executions",
+          "benchmark"
+        ],
+        "title": "RunMetrics"
+      },
+      "RunPeriod": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "touched": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "train",
+                "test",
+                "validation"
+              ]
+            },
+            "type": "array",
+            "title": "Touched"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "touched"
+        ],
+        "title": "RunPeriod"
+      },
+      "RunPeriods": {
+        "properties": {
+          "warmup_sessions": {
+            "type": "integer",
+            "title": "Warmup Sessions",
+            "default": 0
+          },
+          "train": {
+            "$ref": "#/components/schemas/DateRange"
+          },
+          "test": {
+            "$ref": "#/components/schemas/DateRange"
+          },
+          "validation": {
+            "$ref": "#/components/schemas/DateRange"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "train",
+          "test",
+          "validation"
+        ],
+        "title": "RunPeriods"
+      },
+      "RunSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "partial",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyRef"
+          },
+          "git_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Git Commit"
+          },
+          "data_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "period": {
+            "$ref": "#/components/schemas/RunPeriod"
+          },
+          "counts_as_trial": {
+            "type": "boolean",
+            "title": "Counts As Trial"
+          },
+          "validation_unlocked": {
+            "type": "boolean",
+            "title": "Validation Unlocked"
+          },
+          "family_trial_count": {
+            "type": "integer",
+            "title": "Family Trial Count"
+          },
+          "capital": {
+            "type": "number",
+            "title": "Capital"
+          },
+          "cost_multiplier": {
+            "type": "number",
+            "title": "Cost Multiplier"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "headline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunHeadline"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Seulement pour un run avec résultats chiffrés (passe C) ; null sinon."
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "reference"
+            ],
+            "title": "Engine",
+            "default": "fast"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "strategy",
+          "git_commit",
+          "data_version",
+          "created_at",
+          "finished_at",
+          "period",
+          "counts_as_trial",
+          "validation_unlocked",
+          "family_trial_count",
+          "capital",
+          "cost_multiplier",
+          "seed",
+          "progress",
+          "error",
+          "headline"
+        ],
+        "title": "RunSummary"
+      },
+      "StrategyCheck": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "changed": {
+            "type": "boolean",
+            "title": "Changed"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "yaml": {
+            "type": "string",
+            "title": "Yaml",
+            "description": "Le fichier qui serait enregistré, commentaires conservés."
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/IssueOut"
+            },
+            "type": "array",
+            "title": "Issues"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "changed",
+          "version",
+          "yaml",
+          "issues"
+        ],
+        "title": "StrategyCheck"
+      },
+      "StrategyDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "family_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Hash"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash",
+            "description": "À renvoyer en `base_hash` pour enregistrer une modification."
+          },
+          "yaml": {
+            "type": "string",
+            "title": "Yaml",
+            "description": "Le fichier tel qu'écrit, commentaires compris."
+          },
+          "document": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Document",
+            "description": "Le même en JSON, formes abrégées développées ({\"when\": ...})."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "status",
+          "direction",
+          "scope",
+          "path",
+          "family_hash",
+          "yaml",
+          "document"
+        ],
+        "title": "StrategyDetail"
+      },
+      "StrategyEdit": {
+        "properties": {
+          "base_hash": {
+            "type": "string",
+            "title": "Base Hash",
+            "description": "`content_hash` de la version modifiée."
+          },
+          "document": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Document"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "base_hash",
+          "document"
+        ],
+        "title": "StrategyEdit",
+        "description": "Body of `POST /strategies/{id}/validate` and `PUT /strategies/{id}`."
+      },
+      "StrategyList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StrategySummary"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "StrategyList"
+      },
+      "StrategyRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "hash": {
+            "type": "string",
+            "title": "Hash",
+            "description": "Hash du contenu de la stratégie (commentaires exclus)."
+          },
+          "family_hash": {
+            "type": "string",
+            "title": "Family Hash",
+            "description": "Famille du compteur d'essais (D62)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "hash",
+          "family_hash"
+        ],
+        "title": "StrategyRef"
+      },
+      "StrategySaved": {
+        "properties": {
+          "strategy": {
+            "$ref": "#/components/schemas/StrategyDetail"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/IssueOut"
+            },
+            "type": "array",
+            "title": "Issues"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "strategy",
+          "issues"
+        ],
+        "title": "StrategySaved"
+      },
+      "StrategySummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "direction": {
+            "type": "string",
+            "title": "Direction"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "family_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family Hash"
+          },
+          "content_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Hash",
+            "description": "À renvoyer en `base_hash` pour enregistrer une modification."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "status",
+          "direction",
+          "scope",
+          "path",
+          "family_hash"
+        ],
+        "title": "StrategySummary"
+      },
+      "Trade": {
+        "properties": {
+          "trade_id": {
+            "type": "string",
+            "title": "Trade Id"
+          },
+          "instrument_id": {
+            "type": "string",
+            "title": "Instrument Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "setup": {
+            "type": "string",
+            "title": "Setup"
+          },
+          "entry_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Entry Time"
+          },
+          "entry_price": {
+            "type": "number",
+            "title": "Entry Price"
+          },
+          "initial_stop": {
+            "type": "number",
+            "title": "Initial Stop"
+          },
+          "exit_time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Exit Time"
+          },
+          "exit_price": {
+            "type": "number",
+            "title": "Exit Price"
+          },
+          "exit_reason": {
+            "type": "string",
+            "title": "Exit Reason"
+          },
+          "holding_sessions": {
+            "type": "integer",
+            "title": "Holding Sessions"
+          },
+          "shares": {
+            "type": "integer",
+            "title": "Shares"
+          },
+          "size_multiplier": {
+            "type": "number",
+            "title": "Size Multiplier"
+          },
+          "result_r": {
+            "type": "number",
+            "title": "Result R"
+          },
+          "pnl": {
+            "type": "number",
+            "title": "Pnl"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trade_id",
+          "instrument_id",
+          "symbol",
+          "setup",
+          "entry_time",
+          "entry_price",
+          "initial_stop",
+          "exit_time",
+          "exit_price",
+          "exit_reason",
+          "holding_sessions",
+          "shares",
+          "size_multiplier",
+          "result_r",
+          "pnl"
+        ],
+        "title": "Trade"
+      },
+      "TradeList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Trade"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "TradeList"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "YearStats": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades"
+          },
+          "win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate"
+          },
+          "expectancy_r": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectancy R"
+          },
+          "return": {
+            "type": "number",
+            "title": "Return"
+          },
+          "max_drawdown": {
+            "type": "number",
+            "title": "Max Drawdown"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "trades",
+          "win_rate",
+          "expectancy_r",
+          "return",
+          "max_drawdown"
+        ],
+        "title": "YearStats"
+      }
+    }
+  }
+}
