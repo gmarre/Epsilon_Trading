@@ -7,7 +7,10 @@ l'implémentation factice sans toucher aux écrans.
 
 **Toutes les données sont d'illustration** : trades, equity et barres synthétiques, produits
 par `tool/generate_fixtures.dart` à partir de graines fixes. Ce ne sont ni des données de
-marché ni des résultats de backtest. Pour régénérer :
+marché ni des résultats de backtest. Elles imitent quand même le déterminisme du moteur : les
+runs terminés 125, 127 et 128 (même stratégie, mêmes données) prennent les mêmes trades là où
+leurs périodes se recouvrent. 125 est 128 arrêté fin 2022, 127 est 128 avec les coûts doublés.
+Pour régénérer :
 
 ```powershell
 cd app

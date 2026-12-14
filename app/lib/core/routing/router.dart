@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/compare/presentation/compare_page.dart';
 import '../../features/lab/presentation/charts_lab_page.dart';
 import '../../features/market/presentation/market_page.dart';
 import '../../features/runs/presentation/launch_page.dart';
@@ -83,11 +84,17 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
             'P1-18',
             'Comment on perd, conditions récurrentes des pertes, trades manqués, voisinage des réglages.',
           ),
-          soon(
-            '/compare',
-            'Comparaison de runs',
-            'P1-16',
-            'Courbes d\'equity superposées, différences de paramètres, indicateurs côte à côte.',
+          GoRoute(
+            path: '/compare',
+            pageBuilder: (context, state) => page(
+              state,
+              ComparePage(
+                ids: [
+                  for (final id in (state.uri.queryParameters['ids'] ?? '').split(','))
+                    if (id.trim().isNotEmpty) id.trim(),
+                ],
+              ),
+            ),
           ),
           soon(
             '/data',

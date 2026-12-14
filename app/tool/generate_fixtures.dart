@@ -53,15 +53,21 @@ class _RunSpec {
     required this.familyTrialCount,
     this.costMultiplier = 1.0,
     this.durationMinutes = 0,
+    int? signalSeed,
     this.progress,
     this.error,
-  });
+  }) : signalSeed = signalSeed ?? seed;
 
   final String id;
   final String status;
   final DateTime start;
   final DateTime end;
   final int seed;
+
+  /// Seed of the signals and of SPY. Runs of the same strategy on the same data share it:
+  /// the engine is deterministic, so they take the same trades where their periods overlap
+  /// and differ only by what the run changes (period, costs).
+  final int signalSeed;
   final DateTime createdAt;
   final int familyTrialCount;
   final double costMultiplier;
@@ -94,6 +100,7 @@ final _runs = [
   _RunSpec(
     id: '127',
     status: 'succeeded',
+    signalSeed: 128,
     start: DateTime.utc(2018, 1, 2),
     end: DateTime.utc(2024, 12, 31),
     seed: 127,
@@ -117,6 +124,7 @@ final _runs = [
   _RunSpec(
     id: '125',
     status: 'succeeded',
+    signalSeed: 128,
     start: DateTime.utc(2018, 1, 2),
     end: DateTime.utc(2022, 12, 30),
     seed: 125,
@@ -235,10 +243,17 @@ class _Trade {
 }
 
 class _Simulation {
-  _Simulation(this.spec) : rnd = Random(spec.seed);
+  _Simulation(this.spec)
+    : rnd = Random(spec.signalSeed),
+      noiseRnd = Random(spec.seed + 2000),
+      spyRnd = Random(spec.signalSeed + 1000);
 
   final _RunSpec spec;
   final Random rnd;
+
+  /// Mark-to-market noise of the run, and SPY, shared by runs on the same data.
+  final Random noiseRnd;
+  final Random spyRnd;
   final sessions = <DateTime>[];
   final trades = <_Trade>[];
   final equity = <double>[];
@@ -316,7 +331,7 @@ class _Simulation {
     var eq = 10000.0, noise = 0.0, peak = 10000.0, spy = 10000.0;
     for (var i = 0; i < n; i++) {
       if (i > 0) eq += realizedDelta[i - 1];
-      noise = 0.85 * noise + _gauss() * 0.0025 * min(open[i], 4);
+      noise = 0.85 * noise + _gauss(noiseRnd) * 0.0025 * min(open[i], 4);
       final shown = eq * (1 + noise);
       peak = max(peak, shown);
       equity.add(_round2(shown));
@@ -335,7 +350,7 @@ class _Simulation {
                   2024: 0.0009,
                 }[d.year] ??
                 0.0005;
-      if (i > 0) spy *= 1 + drift + _gauss() * (crash ? 0.035 : 0.010);
+      if (i > 0) spy *= 1 + drift + _gauss(spyRnd) * (crash ? 0.035 : 0.010);
       benchmark.add(_round2(spy));
       openCount.add(open[i]);
     }
@@ -494,7 +509,7 @@ class _Simulation {
 
   T _pick<T>(List<T> xs) => xs[rnd.nextInt(xs.length)];
   double _expo(double mean) => -mean * log(1 - rnd.nextDouble());
-  double _gauss() => sqrt(-2 * log(1 - rnd.nextDouble())) * cos(2 * pi * rnd.nextDouble());
+  double _gauss(Random r) => sqrt(-2 * log(1 - r.nextDouble())) * cos(2 * pi * r.nextDouble());
 }
 
 /// Daily bars around a trade: a base before the entry, the trade path, then a drift.
