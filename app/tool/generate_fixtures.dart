@@ -19,7 +19,7 @@ const _strategy = {
   'name': 'NOAM breakout long',
   'version': '1.0.0',
   'hash': 'sha256:7c41d0a2e9b35f18',
-  'family_hash': 'sha256:52be09f4c3a1d877',
+  'family': 'noam_breakout_long',
 };
 
 // Default periods of the strategy (D62).
@@ -775,7 +775,7 @@ void _writeStrategies() {
       'direction': meta['direction'],
       'scope': meta['scope'],
       'path': 'strategies/$name/strategy.yaml',
-      'family_hash': name == _strategy['id'] ? _strategy['family_hash'] : null,
+      'family': meta['family'],
     };
     items.add(summary);
     _write('strategies/$name.json', {...summary, 'yaml': text, 'document': document});

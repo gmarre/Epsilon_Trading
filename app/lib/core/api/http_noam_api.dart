@@ -108,12 +108,29 @@ class HttpNoamApi implements NoamApi {
     String strategyId, {
     required String baseHash,
     required Json document,
-  }) async {
+  }) => _written(
+    () => _client.saveStrategy(
+      strategyId: strategyId,
+      body: {'base_hash': baseHash, 'document': document},
+    ),
+  );
+
+  @override
+  Future<StrategyDetail> createStrategy(
+    String sourceId, {
+    required String baseHash,
+    required Json document,
+    required String readme,
+  }) => _written(
+    () => _client.createNewStrategy(
+      body: {'source_id': sourceId, 'base_hash': baseHash, 'document': document, 'readme': readme},
+    ),
+  );
+
+  /// A strategy written by the backend; a 422 carries the validator's issues.
+  Future<StrategyDetail> _written(Future<Object?> Function() call) async {
     try {
-      final json = await _client.saveStrategy(
-        strategyId: strategyId,
-        body: {'base_hash': baseHash, 'document': document},
-      );
+      final json = await call();
       return StrategyDetail.fromJson((json as Json)['strategy'] as Json);
     } on ApiResponseException catch (e) {
       final body = e.body;

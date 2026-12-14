@@ -6,7 +6,7 @@
     "name": "NOAM breakout long",
     "version": "1.0.0",
     "hash": "sha256:7c41d0a2e9b35f18",
-    "family_hash": "sha256:52be09f4c3a1d877"
+    "family": "noam_breakout_long"
   },
   "git_commit": "a3f9c1e",
   "data_version": "2026-12-01",

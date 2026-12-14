@@ -587,11 +587,11 @@ class _CautionPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final families = runs.map((r) => r.summary.strategy.familyHash).toSet();
+    final families = runs.map((r) => r.summary.strategy.family).toSet();
     final trials = [
       for (final f in families)
         all
-            .where((r) => r.strategy.familyHash == f)
+            .where((r) => r.strategy.family == f)
             .fold<int>(0, (m, r) => r.familyTrialCount > m ? r.familyTrialCount : m),
     ].fold<int>(0, (s, n) => s + n);
     return Panel(

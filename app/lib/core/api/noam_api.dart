@@ -77,6 +77,16 @@ abstract interface class NoamApi {
     required Json document,
   });
 
+  /// `POST /strategies`: saves an edited copy of [sourceId] as a new strategy, under
+  /// the `meta.id` of [document], with its README ([readme], the hypothesis). The only
+  /// way to change family (D72).
+  Future<StrategyDetail> createStrategy(
+    String sourceId, {
+    required String baseHash,
+    required Json document,
+    required String readme,
+  });
+
   /// `GET /strategies/{id}/file`: the YAML file as saved, comments included.
   Future<String> downloadStrategyFile(String strategyId);
 

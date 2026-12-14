@@ -122,10 +122,14 @@ class _StrategyViewState extends ConsumerState<_StrategyView> {
   /// Sections unfolded; the funnel first, as in the mock-up.
   final _open = <String>{'funnel'};
 
-  /// Trials already counted for the family of this strategy (D62), from its runs.
+  /// Trials already counted for the family of this strategy (D62, D72: every variant
+  /// declaring the same `meta.family`), from the runs.
   int? _trialsUsed(List<RunSummary>? runs) {
     if (runs == null) return null;
-    final mine = runs.where((r) => r.strategy.id == widget.detail.summary.id);
+    final s = widget.detail.summary;
+    final mine = runs.where(
+      (r) => s.family == null ? r.strategy.id == s.id : r.strategy.family == s.family,
+    );
     if (mine.isEmpty) return 0;
     return mine.map((r) => r.familyTrialCount).reduce((a, b) => a > b ? a : b);
   }
@@ -164,6 +168,54 @@ class _StrategyViewState extends ConsumerState<_StrategyView> {
         .read(fileSaverProvider)
         .saveText('${s.id}-v$version.strategy.yaml', text, mimeType: 'application/yaml');
     if (mounted) _snack(message);
+  }
+
+  /// `POST /strategies`: the draft as a new strategy, with its id and README (D72).
+  Future<void> _saveAsNew(StrategyDraft draft, {required bool familyChanges}) async {
+    final s = widget.detail.summary;
+    final meta = draft.current['meta'] as Json? ?? const {};
+    final edited = meta['id'] as String?;
+    final result = await showDialog<({String id, String readme})>(
+      context: context,
+      builder: (context) => _NewStrategyDialog(
+        initialId: edited != null && edited != s.id ? edited : '${s.id}_variante',
+        initialReadme:
+            '# ${meta['name'] ?? s.name}\n\n## Hypothèse\n\n'
+            '${(meta['hypothesis'] as String? ?? '').trim()}\n',
+        familyChanges: familyChanges,
+        family: meta['family'] as String? ?? '',
+      ),
+    );
+    if (result == null || !mounted) return;
+    final output = Map<String, Object?>.of(draft.output);
+    output['meta'] = {...(output['meta'] as Json? ?? const {}), 'id': result.id};
+    setState(() => _saving = true);
+    try {
+      final created = await ref
+          .read(noamApiProvider)
+          .createStrategy(s.id, baseHash: s.contentHash!, document: output, readme: result.readme);
+      ref.invalidate(strategiesProvider);
+      if (!mounted) return;
+      _snack('Stratégie ${created.summary.id} créée (famille ${created.summary.family})');
+      context.go('/strategies/${created.summary.id}');
+    } on StrategyRejectedException catch (e) {
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Création refusée'),
+            content: SelectableText(e.message),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Fermer')),
+            ],
+          ),
+        );
+      }
+    } on NoamApiException catch (e) {
+      if (mounted) _snack(e.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   /// `PUT /strategies/{id}`: the backend validates (schema, hard rules) and writes a
@@ -214,8 +266,15 @@ class _StrategyViewState extends ConsumerState<_StrategyView> {
     final api = ref.watch(noamApiProvider);
     final canSave = api.canSaveStrategies && s.contentHash != null;
     final hasErrors = draft.isModified && draft.issues.isNotEmpty;
+    final meta = draft.current['meta'] as Json?;
+    final newFamily = meta?['family'] != s.family;
+    final newId = meta?['id'] != s.id;
+    // D72: changing family (or id) is a new strategy, never an in-place save
+    final identityChanged = newFamily || newId;
     final saveBlocker = !canSave
         ? 'L\'API factice n\'enregistre pas : lancer `noam serve`'
+        : identityChanged
+        ? 'Nouvelle famille ou nouvel identifiant : enregistrer comme nouvelle stratégie'
         : 'Corriger les erreurs avant d\'enregistrer';
 
     return PageFrame(
@@ -239,13 +298,18 @@ class _StrategyViewState extends ConsumerState<_StrategyView> {
               icon: const Icon(Icons.download, size: 18),
               label: const Text('Télécharger le YAML'),
             ),
+            if (canSave && draft.isModified)
+              OutlinedButton(
+                onPressed: _saving ? null : () => _saveAsNew(draft, familyChanges: newFamily),
+                child: const Text('Enregistrer comme nouvelle stratégie…'),
+              ),
             Tooltip(
-              message: canSave
+              message: canSave && !identityChanged
                   ? 'Le backend valide puis enregistre une nouvelle version du fichier, '
                         'commentaires conservés'
                   : saveBlocker,
               child: FilledButton(
-                onPressed: canSave && draft.isModified && !hasErrors && !_saving
+                onPressed: canSave && draft.isModified && !hasErrors && !identityChanged && !_saving
                     ? () => _save(draft)
                     : null,
                 child: Text('Enregistrer en v${draft.targetVersion}'),
@@ -253,6 +317,16 @@ class _StrategyViewState extends ConsumerState<_StrategyView> {
             ),
           ],
         ),
+        if (newFamily)
+          NoticeBanner(
+            icon: Icons.warning_amber,
+            child: Text(
+              'Changer de famille (« ${s.family ?? '?'} » → « ${meta?['family'] ?? ''} ») crée une '
+              'nouvelle stratégie : nouvel identifiant et README avec l\'hypothèse (D72). Son '
+              'compteur d\'essais repart de zéro ; une variante de la même hypothèse reste dans '
+              'sa famille, où chaque modification compte comme un essai.',
+            ),
+          ),
         if (draft.isModified)
           NoticeBanner(
             info: true,
@@ -630,6 +704,101 @@ class _YamlPanelState extends State<_YamlPanel> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Id and README of a new strategy; warns when the family changes (D72).
+class _NewStrategyDialog extends StatefulWidget {
+  const _NewStrategyDialog({
+    required this.initialId,
+    required this.initialReadme,
+    required this.familyChanges,
+    required this.family,
+  });
+
+  final String initialId;
+  final String initialReadme;
+  final bool familyChanges;
+  final String family;
+
+  @override
+  State<_NewStrategyDialog> createState() => _NewStrategyDialogState();
+}
+
+class _NewStrategyDialogState extends State<_NewStrategyDialog> {
+  late final _id = TextEditingController(text: widget.initialId);
+  late final _readme = TextEditingController(text: widget.initialReadme);
+  static final _identifier = RegExp(r'^[a-z][a-z0-9_]*$');
+
+  @override
+  void dispose() {
+    _id.dispose();
+    _readme.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.noam;
+    final validId = _identifier.hasMatch(_id.text);
+    return AlertDialog(
+      title: const Text('Enregistrer comme nouvelle stratégie'),
+      content: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              if (widget.familyChanges)
+                NoticeBanner(
+                  icon: Icons.warning_amber,
+                  child: Text(
+                    'Nouvelle famille « ${widget.family} » : le compteur d\'essais repart de '
+                    'zéro. Ne changez de famille que pour une hypothèse différente, écrite '
+                    'ci-dessous (D72).',
+                  ),
+                )
+              else
+                Text(
+                  'Même famille « ${widget.family} » : les essais de cette variante s\'ajoutent '
+                  'à ceux de la famille.',
+                  style: TextStyle(color: c.muted),
+                ),
+              TextField(
+                controller: _id,
+                decoration: InputDecoration(
+                  labelText: 'Identifiant (nom du dossier strategies/…)',
+                  errorText: validId ? null : 'snake_case : lettres minuscules, chiffres, _',
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              TextField(
+                controller: _readme,
+                minLines: 6,
+                maxLines: 12,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'README.md : l\'hypothèse, écrite avant de tester',
+                  alignLabelWithHint: true,
+                ),
+                style: context.mono.copyWith(fontSize: 13),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+        FilledButton(
+          onPressed: validId && _readme.text.trim().length >= 20
+              ? () => Navigator.pop(context, (id: _id.text, readme: _readme.text))
+              : null,
+          child: const Text('Créer'),
+        ),
+      ],
     );
   }
 }

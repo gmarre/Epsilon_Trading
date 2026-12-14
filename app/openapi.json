@@ -449,6 +449,66 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "strategies"
+        ],
+        "summary": "Create New Strategy",
+        "description": "Save an edited copy of a strategy as a new strategy (new id, README with the\nhypothesis). The only way to change family (D72): the trial counter of a new family\nstarts from zero.",
+        "operationId": "create_new_strategy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StrategyCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategySaved"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Le fichier source a changé entre-temps.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Stratégie invalide : rien n'est écrit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StrategyCheck"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/strategies/schema": {
@@ -1865,6 +1925,39 @@
         ],
         "title": "StrategyCheck"
       },
+      "StrategyCreate": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "base_hash": {
+            "type": "string",
+            "title": "Base Hash",
+            "description": "`content_hash` de la version source."
+          },
+          "document": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Document"
+          },
+          "readme": {
+            "type": "string",
+            "title": "Readme",
+            "description": "README.md de la nouvelle stratégie : son hypothèse."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_id",
+          "base_hash",
+          "document",
+          "readme"
+        ],
+        "title": "StrategyCreate",
+        "description": "Body of `POST /strategies`: an edited copy of `source_id` saved under the new\n`document.meta.id`, with its README (the hypothesis). Needed to change family (D72)."
+      },
       "StrategyDetail": {
         "properties": {
           "id": {
@@ -1895,7 +1988,7 @@
             "type": "string",
             "title": "Path"
           },
-          "family_hash": {
+          "family": {
             "anyOf": [
               {
                 "type": "string"
@@ -1904,7 +1997,8 @@
                 "type": "null"
               }
             ],
-            "title": "Family Hash"
+            "title": "Family",
+            "description": "meta.family (D72)."
           },
           "content_hash": {
             "anyOf": [
@@ -1940,7 +2034,7 @@
           "direction",
           "scope",
           "path",
-          "family_hash",
+          "family",
           "yaml",
           "document"
         ],
@@ -2004,10 +2098,10 @@
             "title": "Hash",
             "description": "Hash du contenu de la stratégie (commentaires exclus)."
           },
-          "family_hash": {
+          "family": {
             "type": "string",
-            "title": "Family Hash",
-            "description": "Famille du compteur d'essais (D62)."
+            "title": "Family",
+            "description": "Famille du compteur d'essais (meta.family, D62, D72)."
           }
         },
         "additionalProperties": false,
@@ -2017,7 +2111,7 @@
           "name",
           "version",
           "hash",
-          "family_hash"
+          "family"
         ],
         "title": "StrategyRef"
       },
@@ -2072,7 +2166,7 @@
             "type": "string",
             "title": "Path"
           },
-          "family_hash": {
+          "family": {
             "anyOf": [
               {
                 "type": "string"
@@ -2081,7 +2175,8 @@
                 "type": "null"
               }
             ],
-            "title": "Family Hash"
+            "title": "Family",
+            "description": "meta.family (D72)."
           },
           "content_hash": {
             "anyOf": [
@@ -2106,7 +2201,7 @@
           "direction",
           "scope",
           "path",
-          "family_hash"
+          "family"
         ],
         "title": "StrategySummary"
       },

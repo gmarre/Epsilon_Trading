@@ -208,6 +208,14 @@ class FixtureNoamApi implements NoamApi {
   }) async => throw _readOnly;
 
   @override
+  Future<StrategyDetail> createStrategy(
+    String sourceId, {
+    required String baseHash,
+    required Json document,
+    required String readme,
+  }) async => throw _readOnly;
+
+  @override
   Future<String> downloadStrategyFile(String strategyId) async =>
       (await getStrategy(strategyId)).yaml;
 

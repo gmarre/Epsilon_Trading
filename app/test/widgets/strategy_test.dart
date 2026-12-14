@@ -134,6 +134,18 @@ void main() {
     expect(find.text('nombre attendu'), findsOneWidget);
   });
 
+  testWidgets('changing family warns that it makes a new strategy (D72)', (tester) async {
+    await _pumpStrategy(tester, saver: _FakeSaver());
+    await _openSection(tester, 'Description');
+    final family = _field('meta.family');
+    await tester.scrollUntilVisible(family, 300, scrollable: _page.first);
+    expect(tester.widget<TextField>(family).controller!.text, 'noam_breakout_long');
+    await tester.enterText(family, 'autre_hypothese');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Changer de famille'), findsOneWidget);
+    expect(find.textContaining('nouvel identifiant et README'), findsOneWidget);
+  });
+
   testWidgets('overlapping periods are flagged', (tester) async {
     await _pumpStrategy(tester, saver: _FakeSaver());
     await _openSection(tester, 'Protocole de recherche');

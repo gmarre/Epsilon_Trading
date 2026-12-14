@@ -44,7 +44,7 @@ class StrategyRef {
     required this.name,
     required this.version,
     required this.hash,
-    required this.familyHash,
+    required this.family,
   });
 
   /// Id, name and version only (screens that do not need the hashes).
@@ -53,7 +53,7 @@ class StrategyRef {
     name: j['name'] as String,
     version: j['version'] as String,
     hash: '',
-    familyHash: '',
+    family: '',
   );
 
   factory StrategyRef.fromJson(Json j) => StrategyRef(
@@ -61,14 +61,16 @@ class StrategyRef {
     name: j['name'] as String,
     version: j['version'] as String,
     hash: j['hash'] as String,
-    familyHash: j['family_hash'] as String,
+    family: j['family'] as String,
   );
 
   final String id;
   final String name;
   final String version;
   final String hash;
-  final String familyHash;
+
+  /// `meta.family`: the trial counter is kept per family (D62, D72).
+  final String family;
 }
 
 class RunPeriod {
@@ -501,7 +503,7 @@ class StrategySummary {
     required this.direction,
     required this.scope,
     required this.path,
-    this.familyHash,
+    this.family,
     this.contentHash,
   });
 
@@ -513,7 +515,7 @@ class StrategySummary {
     direction: j['direction'] as String,
     scope: j['scope'] as String,
     path: j['path'] as String,
-    familyHash: j['family_hash'] as String?,
+    family: j['family'] as String?,
     contentHash: j['content_hash'] as String?,
   );
 
@@ -529,8 +531,8 @@ class StrategySummary {
   /// Path of the YAML file in the repository.
   final String path;
 
-  /// Family of the strategy for the trial counter (D62), when it has runs.
-  final String? familyHash;
+  /// `meta.family` (D72): the trial counter is kept per family; null for an old file.
+  final String? family;
 
   /// Hash of the file's content: the base of a save (`base_hash`); null in fixtures.
   final String? contentHash;

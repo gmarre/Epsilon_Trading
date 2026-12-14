@@ -880,6 +880,11 @@
           "title": "Id",
           "type": "string"
         },
+        "family": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Family",
+          "type": "string"
+        },
         "name": {
           "minLength": 1,
           "title": "Name",
@@ -942,6 +947,7 @@
       "required": [
         "schema_version",
         "id",
+        "family",
         "name",
         "version",
         "status",

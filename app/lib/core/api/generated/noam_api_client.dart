@@ -101,6 +101,10 @@ class NoamApiClient {
   /// `GET /strategies`: List Strategies.
   Future<Object?> listStrategies() => _send('GET', '/strategies', json: true);
 
+  /// `POST /strategies`: Create New Strategy.
+  Future<Object?> createNewStrategy({required Object body}) =>
+      _send('POST', '/strategies', body: body, json: true);
+
   /// `GET /strategies/schema`: Get Strategy Schema.
   Future<Object?> getStrategySchema() => _send('GET', '/strategies/schema', json: true);
 
