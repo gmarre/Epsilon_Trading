@@ -185,6 +185,24 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - Choix de la variante (D66) : compter les trades par mois avec un capital initial de 10 000 $ et de 50 000 $. Cela sépare l'effet du capital (SA 0,25 et règle de coût EXE-004, qui refusent les petits budgets) de celui de l'entonnoir.
 - Earnings (ADR 0010) : HR-04 avec `unknown_date_blocks: false` (D52), date inconnue = aucune annonce à ±100 jours, dates approchées (`proxy`, 10-Q/10-K) bloquantes sur les 7 jours qui précèdent (HR-05 : même fenêtre), dates 6-K lues par `guard_dates` (avancées de `sixk_shift_sessions` séances, puis règles normales ; marque `source = 6k_exhibit` gardée dans le journal), trades d'un titre sans date connue marqués `earnings_unknown` et rapportés à part, variante `true` comparée ; HR-05 avec `intraday_filing: before_open` (D53). HR-03 lit `events/macro_calendar.csv` (ADR 0011) et bloque `eve_session` (dernière séance avant l'événement, même un jour de bourse fermée) ; calendrier absent = entrées bloquées.
 - **Acceptation** : cas V02, V10, V11, V12, V13, V16, V17, V18, V20 ; rejeu identique.
+- **Fait (2026-12-15)** :
+  - Passe C (`engine/portfolio.py`, `engine/pass_c.py`, `noam portfolio`) ; blocs `strategy/blocks/sizing.py`, `progressive.py`, note de séance dans `regime.py` ; `guards/entry.py` (HR-01 à HR-04) ; décisions dans l'ADR 0024 (D75, lectures validées).
+  - La passe B écrit en plus `session_note.parquet` et `marks.parquet` ; YAML de Noam en 0.4.0 (paliers DD actifs, `risk.priority`, `participation_max_pct: 1`).
+  - Les neuf cas de la SPEC passent, ainsi que le rejeu et les tests de causalité de la passe C.
+  - Données réelles, entraînement 2018–2022 (V2) : passe B en 17 min, passe C en 1 s par capital. 2 137 signaux exécutés en passe B.
+  - Comptes D66 (aucun gain) :
+
+    | Capital | Trades | Par mois | Premier motif de refus |
+    |---|---|---|---|
+    | 10 000 $ | 5 | 0,08 | coûts EXE-004 1 528, budget 235, HR-03 184, HR-04 157, déjà en position 28 |
+    | 50 000 $ | 15 | 0,25 | coûts EXE-004 1 608, HR-03 184, HR-04 155, budget 100, déjà en position 75 |
+
+  - **TODO(RULE?) ouvert : palier absorbant.**
+    - Les paliers descendent vite : à 10 000 $, DD2 dès juillet 2018 ; à 50 000 $, DD4 dès juin 2018. Un stop au BE compte comme une perte, car r est négatif à cause des coûts (MM-008).
+    - Le palier n'en sort plus. Le budget y est trop petit pour le contrôle des coûts EXE-004, aucun trade n'est pris, donc aucune remontée n'est possible (MM-004).
+    - Mesure pour information, paliers désactivés (script hors dépôt, YAML inchangé) : 73 trades à 10 000 $ (1,2 par mois), 222 à 50 000 $ (3,7 par mois).
+  - Note de séance (D75) : aucune décision avec une note inconnue ni avec un membre de la watchlist sans transaction. La watchlist ACTIONNABLE compte 24 titres en médiane aux minutes de décision, tous cotés dès la cinquième minute.
+- Reste : stress des coûts de sortie (×2, ×3) ; passe C short ; profil V0 (D70) à mesurer.
 
 ### P1-12 Mode de référence et équivalence 🟢
 - Boucle événementielle minute par minute utilisant les mêmes blocs (préfigure le runtime live).

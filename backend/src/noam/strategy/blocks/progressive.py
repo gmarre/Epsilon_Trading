@@ -16,6 +16,12 @@ After each closed trade, in this order:
 
 START does not go up and DD4 does not go down. The new level applies to the next entry.
 
+TODO(RULE?): a deep level can be absorbing. Up moves need closed trades, but below some
+budget the cost gate of EXE-004 refuses every entry (DD2 at 10 000 USD, DD4 at 50 000 USD on
+the training period of `noam_breakout_long`, ADR 0024), so the level never moves again. A
+stop at the BE also counts as a loss (net r < 0 by the costs, MM-008). Literal reading kept
+until the owner decides.
+
 Pure state machines: no I/O; the caller feeds them in the order of the closes.
 """
 
