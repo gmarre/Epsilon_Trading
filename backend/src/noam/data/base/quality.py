@@ -513,12 +513,29 @@ def read_clean_minute(
     session: date,
     corrections: pl.DataFrame | None = None,
     columns: Sequence[str] | None = None,
+    tickers: Sequence[str] | None = None,
 ) -> pl.DataFrame:
     """One session of base/minute with the corrections applied (column `corrected` added).
 
     `corrections` may be the year's table (read once by the caller); by default it is read.
+    `tickers` restricts the read to some symbols: the filter is pushed down to the Parquet
+    reader (row-group statistics; the partition is sorted by ticker).
     """
     cols = None if columns is None else sorted({*columns, "ticker", "ts", "high", "low"})
-    minute = pl.read_parquet(minute_partition(data_root, session), columns=cols)
+    path = minute_partition(data_root, session)
+    if tickers is None:
+        minute = pl.read_parquet(path, columns=cols)
+    else:
+        scan = pl.scan_parquet(path)
+        if cols is not None:
+            scan = scan.select(cols)
+        minute = (
+            scan.with_columns(pl.col("ticker").cast(pl.String))
+            .filter(pl.col("ticker").is_in(sorted(set(tickers))))
+            .collect()
+        )
     table = read_corrections(data_root, session.year) if corrections is None else corrections
-    return apply_corrections(minute, table.filter(pl.col("session") == session))
+    table = table.filter(pl.col("session") == session)
+    if tickers is not None:
+        table = table.filter(pl.col("ticker").is_in(sorted(set(tickers))))
+    return apply_corrections(minute, table)

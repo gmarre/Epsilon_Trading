@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dtime
+from pathlib import Path
 
 import polars as pl
 import pytest
 
 from noam.data.base.daily_raw import fix_range
+from noam.data.base.minute import minute_partition
 from noam.data.base.quality import (
     BadTickConfig,
     Incident,
@@ -17,6 +19,7 @@ from noam.data.base.quality import (
     incident_bars,
     load_incidents,
     load_quality,
+    read_clean_minute,
     version_of,
 )
 
@@ -177,6 +180,28 @@ def test_apply_corrections_replaces_extremes_and_drops_ignored_bars() -> None:
     row = out.filter(pl.col("ts") == ts).row(0, named=True)
     assert (row["high"], row["low"], row["corrected"]) == (100.1, 100.0, True)
     assert out["corrected"].sum() == 1
+
+
+def test_read_clean_minute_of_some_tickers(tmp_path: Path) -> None:
+    bars = pl.concat([_bars("A", n=3), _bars("B", n=3), _bars("C", n=3)])
+    path = minute_partition(tmp_path, SESSION)
+    path.parent.mkdir(parents=True)
+    bars.with_columns(pl.col("ticker").cast(pl.Categorical)).write_parquet(path)
+    ts = OPEN + timedelta(minutes=1)
+    corrections = pl.DataFrame(
+        {
+            "session": [SESSION, SESSION],
+            "ticker": ["A", "C"],
+            "ts": [ts, ts],
+            "field": ["high", "high"],
+            "corrected": [100.05, 100.05],
+        }
+    ).with_columns(pl.col("ts").dt.cast_time_unit("ns"))
+    out = read_clean_minute(tmp_path, SESSION, corrections, tickers=["C", "B", "C"])
+    assert sorted(set(out.get_column("ticker").to_list())) == ["B", "C"]
+    assert out.filter(pl.col("corrected")).select("ticker", "high").rows() == [("C", 100.05)]
+    everything = read_clean_minute(tmp_path, SESSION, corrections)
+    assert everything.height == 9 and everything.get_column("corrected").sum() == 2
 
 
 def test_daily_range_is_fixed_beyond_the_tolerance_only() -> None:
