@@ -24,6 +24,7 @@ from pydantic import ValidationError
 from noam.features.expr import ExpressionError, compile_expression
 from noam.features.expr.compiler import Kind, Space
 from noam.features.expr.syntax import Binary, Call, Compare, Name, Node, Number, Unary, parse
+from noam.strategy.blocks.orders import BandError, check_band
 from noam.strategy.hard_rules import HardRules, check_account_rules, load_hard_rules
 from noam.strategy.registry import MODELS
 from noam.strategy.schema import (
@@ -250,8 +251,9 @@ def _expressions(s: Strategy, issues: list[Issue]) -> None:
                     _compile(issues, f"{base}.by[{j}]", key, "daily", "num")
     for name, text in s.funnel.levels.items():
         _compile(issues, f"funnel.levels.{name}", text, "daily", "num")
-    for j, text in enumerate(s.entry.filters):
-        _compile(issues, f"entry.filters[{j}]", text, "intraday", "bool")
+    for j, criterion in enumerate(s.entry.filters):
+        where = f"entry.filters[{j}]" + (".when" if criterion.id else "")
+        _compile(issues, where, criterion.when, "intraday", "bool")
     stop = s.entry.initial_stop
     if stop.type == "expression":
         _compile(issues, "entry.initial_stop.expression", stop.expression, "intraday", "num")
@@ -266,6 +268,13 @@ def _expressions(s: Strategy, issues: list[Issue]) -> None:
         elif rule.type == "review_on_day":
             for k, action in enumerate(rule.actions):
                 _compile(issues, f"{where}.actions[{k}].when", action.when, "intraday", "bool")
+    band = s.execution.entry_order.band
+    if band is not None:
+        try:
+            check_band(band)
+        except (BandError, ExpressionError) as exc:
+            message = exc.message if isinstance(exc, ExpressionError) else str(exc)
+            issues.append(Issue("error", "execution.entry_order.band", message))
 
 
 def _direction(s: Strategy, issues: list[Issue]) -> None:

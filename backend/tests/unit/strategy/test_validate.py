@@ -34,7 +34,7 @@ def _doc(folder: Path) -> Doc:
 
 def _write(tmp_path: Path, doc: Doc) -> Path:
     folder = tmp_path / str(doc["meta"]["id"])
-    folder.mkdir()
+    folder.mkdir(parents=True)
     text = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True)
     (folder / "strategy.yaml").write_text(text, encoding="utf-8")
     return folder
@@ -81,7 +81,7 @@ def test_the_template_id_mismatch_is_tolerated_but_not_elsewhere(
     doc = copy.deepcopy(_doc(TEMPLATE))
     rename(doc)
     folder = tmp_path / "not_other"
-    folder.mkdir()
+    folder.mkdir(parents=True)
     (folder / "strategy.yaml").write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
     assert "meta.id" in _errors(load_strategy(folder, hard))
 
@@ -215,6 +215,51 @@ def test_a_trigger_on_an_undeclared_level_is_refused(tmp_path: Path, hard: HardR
         d["entry"]["triggers"][0]["level"] = "nowhere"
 
     assert "entry.triggers[0].level" in _errors(_load(tmp_path, hard, level))
+
+
+def test_an_opening_range_above_an_undeclared_level_is_refused(
+    tmp_path: Path, hard: HardRules
+) -> None:
+    def level(d: Doc) -> None:
+        d["entry"]["triggers"][0]["above_level"] = "nowhere"
+
+    assert "entry.triggers[0].above_level" in _errors(_load(tmp_path, hard, level, base=NOAM))
+
+
+def test_level_only_against_a_gap_needs_a_level(tmp_path: Path, hard: HardRules) -> None:
+    def bare(d: Doc) -> None:
+        del d["entry"]["triggers"][0]["above_level"]
+
+    errors = _errors(_load(tmp_path, hard, bare, base=NOAM))
+    assert any("level_only demande `above_level`" in m for m in errors.values()), errors
+
+
+def test_entry_filters_take_an_id(tmp_path: Path, hard: HardRules) -> None:
+    loaded = _load(
+        tmp_path / "a", hard, lambda d: d["entry"]["filters"].append("PRICE > LOD"), NOAM
+    )
+    assert loaded.strategy is not None
+    ids = [fid for fid, _ in loaded.strategy.entry.named_filters()]
+    assert ids == ["ENT-004", "ENT-002", "ENT-003", "entry.4"]
+
+    def bad(d: Doc) -> None:
+        d["entry"]["filters"][0]["when"] = "C > VWAP AND sma(PRICE, 3) > 1"
+
+    assert "entry.filters[0].when" in _errors(_load(tmp_path / "b", hard, bad, base=NOAM))
+
+    def twice(d: Doc) -> None:
+        d["entry"]["filters"][1]["id"] = "ENT-004"
+
+    errors = _errors(_load(tmp_path / "c", hard, twice, base=NOAM))
+    assert any("filtre d'entrée en double : ENT-004" in m for m in errors.values()), errors
+
+
+def test_a_bad_order_band_is_refused(tmp_path: Path, hard: HardRules) -> None:
+    def band(d: Doc) -> None:
+        d["execution"]["entry_order"]["band"] = "min(0.001 * trigger, 0.1 * ATR14)"
+
+    errors = _errors(_load(tmp_path, hard, band))
+    assert "ATR14" in errors.get("execution.entry_order.band", ""), errors
 
 
 def test_regime_outcomes_must_cover_every_count(tmp_path: Path, hard: HardRules) -> None:

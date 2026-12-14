@@ -103,17 +103,28 @@ funnel:
   levels:
     pivot: "base_high(5, 20, 15, 20, 15)"   # CON-001 : haut figé de la base
 
-entry:                               # PROVISOIRE (P1-09)
+entry:                               # ENT-001 à ENT-008, MAR-003 ; déclencheur D68
   triggers:
-    - type: level_breakout
-      level: pivot
-      after_minutes: 5
+    # T = max(High 09:30–09:35, pivot) + 1 tick, actif dès 09:35 (ENT-005 à ENT-007) ;
+    # ouverture strictement sous la clôture de la veille : cassure du pivot seule
+    - type: opening_range_breakout
+      or_minutes: 5
+      above_level: pivot
       buffer_ticks: 1
-      require_fresh_cross: true
+      against_gap: level_only
   filters:
-    - "price > VWAP"
-  window: { first_minute: 5, last_minute_before_close: 30 }
-  initial_stop: { type: lod, buffer_ticks: 1 }
+    - id: ENT-004                    # cours au-dessus du VWAP (strict)
+      when: "PRICE > VWAP"
+    - id: ENT-002                    # RVOL selon l'heure, si capitalisation < 10 Md$ (inconnue : filtre appliqué)
+      when: >-
+        MKT_CAP >= 10000000000
+        OR (MINUTES_SINCE_OPEN < 10 AND RVOL_DAY > 20)
+        OR (MINUTES_SINCE_OPEN >= 10 AND MINUTES_SINCE_OPEN < 30 AND RVOL_DAY > 40)
+        OR (MINUTES_SINCE_OPEN >= 30 AND RVOL_DAY > 60)
+    - id: ENT-003                    # distance entrée–stop ≤ 0,60 ATR14 de D−1, et positive
+      when: "PRICE - STOP > 0 AND (PRICE - STOP) / ATR_D1 <= 0.60"
+  window: { first_minute: 5, last_minute_before_close: 30 }   # V01 ; MAR-003 : 15:30 (12:30)
+  initial_stop: { type: lod, buffer_ticks: 1 }                 # ENT-008 : LOD − 1 tick
 
 risk:                                # PROVISOIRE (P1-11)
   sizing: { type: risk_pct_equity, base_pct: 1.0, apply_regime_multiplier: true, cap_pct: 2.5 }

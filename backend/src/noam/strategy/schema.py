@@ -294,16 +294,40 @@ class _Trigger(Model):
     buffer_ticks: int = Field(default=1, ge=0)
 
 
+# Opening range on a session that gaps against the trade (an open below the previous close
+# for a long, above it for a short; D68): keep the opening range, trigger on the level
+# alone (fresh cross after the opening range), or no trigger that session.
+AgainstGap = Literal["keep", "level_only", "skip"]
+
+
 class OpeningRangeBreakout(_Trigger):
+    """Threshold max(OR high, level) + buffer from the end of the opening range (D68)."""
+
     type: Literal["opening_range_breakout"]
     or_minutes: int = Field(ge=1)
     above_level: Identifier | None = None
+    against_gap: AgainstGap = "keep"
+
+    @model_validator(mode="after")
+    def _level_only_needs_a_level(self) -> Self:
+        if self.against_gap == "level_only" and self.above_level is None:
+            raise ValueError("against_gap: level_only demande `above_level`")
+        return self
 
 
 class OpeningRangeBreakdown(_Trigger):
+    """Threshold min(OR low, level) - buffer from the end of the opening range."""
+
     type: Literal["opening_range_breakdown"]
     or_minutes: int = Field(ge=1)
     below_level: Identifier | None = None
+    against_gap: AgainstGap = "keep"
+
+    @model_validator(mode="after")
+    def _level_only_needs_a_level(self) -> Self:
+        if self.against_gap == "level_only" and self.below_level is None:
+            raise ValueError("against_gap: level_only demande `below_level`")
+        return self
 
 
 class LevelBreakout(_Trigger):
@@ -391,9 +415,29 @@ InitialStop = Annotated[
 
 class Entry(Model):
     triggers: list[Trigger] = Field(min_length=1)
-    filters: list[Expression] = Field(default_factory=list[str])
+    # intraday conditions, all TRUE at the signal; a string or { id, when, label }, the id
+    # defaulting to entry.<position from 1>
+    filters: list[Criterion] = Field(default_factory=list[Criterion])
     window: EntryWindow
     initial_stop: InitialStop
+
+    @field_validator("filters", mode="before")
+    @classmethod
+    def _plain_strings_are_filters(cls, value: Any) -> Any:
+        if isinstance(value, list):
+            return [{"when": v} if isinstance(v, str) else v for v in value]  # pyright: ignore[reportUnknownVariableType]
+        return value
+
+    def named_filters(self) -> list[tuple[str, Criterion]]:
+        return [(c.id or f"entry.{j + 1}", c) for j, c in enumerate(self.filters)]
+
+    @model_validator(mode="after")
+    def _filter_ids_are_unique(self) -> Self:
+        ids = [i for i, _ in self.named_filters()]
+        dup = sorted({i for i in ids if ids.count(i) > 1})
+        if dup:
+            raise ValueError(f"identifiants de filtre d'entrée en double : {', '.join(dup)}")
+        return self
 
 
 # --- 5. risk ------------------------------------------------------------------------------
@@ -578,7 +622,7 @@ class AccountRules(BaseModel):
 
 class EntryOrder(Model):
     type: Literal["limit_after_trigger", "market"]
-    band: str | None = None  # P1-09: formula of `trigger` and `D` (tick)
+    band: str | None = None  # EXE-003: formula of `trigger` and D = distance to the stop
     timeout_s: int = Field(default=5, ge=1)
 
 
