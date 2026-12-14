@@ -571,7 +571,27 @@
     },
     "ExitOnCloseCondition": {
       "additionalProperties": false,
+      "description": "TG-006: daily condition read at the close of a session from J`from_day`; TRUE sells\neverything at the next Open (`next_open`) or at that close (`close`). Stops stay until\nthen.",
       "properties": {
+        "from_day": {
+          "default": 1,
+          "minimum": 1,
+          "title": "From Day",
+          "type": "integer"
+        },
+        "to_day": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Day"
+        },
         "type": {
           "const": "exit_on_close_condition",
           "title": "Type",
@@ -734,6 +754,16 @@
             }
           },
           "title": "Levels",
+          "type": "object"
+        },
+        "context": {
+          "patternProperties": {
+            "^[a-z][a-z0-9_]*$": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "title": "Context",
           "type": "object"
         }
       },
@@ -961,7 +991,27 @@
     },
     "MoveStopsToBe": {
       "additionalProperties": false,
+      "description": "TG-002: stops raised to break-even (BE = entry price) once the high touches\nE + at_R x R_prix, or right after the first execution of an earlier rule (`after`).\n\n`tranches` (numbers from 1, the closest stop first; all when omitted) names the stops\nmoved: by construction (`select: by_design`, D73: those still active among them), or the\n`len(tranches)` highest stops still active (`nearest_active`). `layouts`: tranche layout\n(several stops) and/or single stop. A stop is never lowered. The move takes effect from\nthe next bar.",
       "properties": {
+        "from_day": {
+          "default": 1,
+          "minimum": 1,
+          "title": "From Day",
+          "type": "integer"
+        },
+        "to_day": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Day"
+        },
         "type": {
           "const": "move_stops_to_be",
           "title": "Type",
@@ -996,6 +1046,7 @@
           "anyOf": [
             {
               "items": {
+                "minimum": 1,
                 "type": "integer"
               },
               "type": "array"
@@ -1006,6 +1057,27 @@
           ],
           "default": null,
           "title": "Tranches"
+        },
+        "select": {
+          "default": "by_design",
+          "enum": [
+            "by_design",
+            "nearest_active"
+          ],
+          "title": "Select",
+          "type": "string"
+        },
+        "layouts": {
+          "items": {
+            "enum": [
+              "tranches",
+              "single"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Layouts",
+          "type": "array"
         }
       },
       "required": [
@@ -1143,7 +1215,27 @@
     },
     "PartialAtExtension": {
       "additionalProperties": false,
+      "description": "TG-005: sell `pct_of_remaining` % at each first cross of EXT = (P - A) x P / (A x ATR)\nover each level, A and ATR read at D-1 (`average`, `atr`; DEC 01). Limit orders posted\nin advance, filled as `partial_at_R` (D71); levels crossed at once go in ascending\norder; a consumed level never comes back.",
       "properties": {
+        "from_day": {
+          "default": 1,
+          "minimum": 1,
+          "title": "From Day",
+          "type": "integer"
+        },
+        "to_day": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Day"
+        },
         "type": {
           "const": "partial_at_extension",
           "title": "Type",
@@ -1151,6 +1243,7 @@
         },
         "levels": {
           "items": {
+            "exclusiveMinimum": 0,
             "type": "number"
           },
           "minItems": 1,
@@ -1163,10 +1256,20 @@
           "title": "Pct Of Remaining",
           "type": "number"
         },
-        "from_day": {
+        "average": {
+          "default": "AVGC50",
+          "title": "Average",
+          "type": "string"
+        },
+        "atr": {
+          "default": "ATR14",
+          "title": "Atr",
+          "type": "string"
+        },
+        "through_ticks": {
           "default": 1,
-          "minimum": 1,
-          "title": "From Day",
+          "minimum": 0,
+          "title": "Through Ticks",
           "type": "integer"
         }
       },
@@ -1180,7 +1283,27 @@
     },
     "PartialAtR": {
       "additionalProperties": false,
+      "description": "TG-003: limit sell of `pct_of_remaining` % at E + at_R x R_prix, posted in advance.\nFilled at the level when the high of a minute exceeds it by `through_ticks` ticks, or at\nthe Open when the minute opens that far above it (D71).",
       "properties": {
+        "from_day": {
+          "default": 1,
+          "minimum": 1,
+          "title": "From Day",
+          "type": "integer"
+        },
+        "to_day": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Day"
+        },
         "type": {
           "const": "partial_at_R",
           "title": "Type",
@@ -1201,6 +1324,12 @@
           "default": true,
           "title": "Once",
           "type": "boolean"
+        },
+        "through_ticks": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Through Ticks",
+          "type": "integer"
         }
       },
       "required": [
@@ -1563,23 +1692,14 @@
     },
     "ReviewAction": {
       "additionalProperties": false,
+      "description": "First action of the list whose `when` is TRUE runs. Names: GAIN_R (gain of the last\nprice over the entry, in R_prix), GAIN_PCT (in %), STOPPED (a stop of the trade was\nexecuted), DAY. An action without effect keeps the trade as it is.",
       "properties": {
         "when": {
           "minLength": 1,
           "title": "When",
           "type": "string"
         },
-        "action": {
-          "enum": [
-            "exit",
-            "partial",
-            "move_stops_to_be",
-            "hold"
-          ],
-          "title": "Action",
-          "type": "string"
-        },
-        "pct_of_remaining": {
+        "partial_pct": {
           "anyOf": [
             {
               "exclusiveMinimum": 0,
@@ -1591,19 +1711,28 @@
             }
           ],
           "default": null,
-          "title": "Pct Of Remaining"
+          "title": "Partial Pct"
+        },
+        "stops_to_be": {
+          "default": false,
+          "title": "Stops To Be",
+          "type": "boolean"
+        },
+        "exit": {
+          "default": false,
+          "title": "Exit",
+          "type": "boolean"
         }
       },
       "required": [
-        "when",
-        "action"
+        "when"
       ],
       "title": "ReviewAction",
       "type": "object"
     },
     "ReviewOnDay": {
       "additionalProperties": false,
-      "description": "TG-004 (J4 review). The detail of the conditional actions is set by P1-10.",
+      "description": "TG-004: one review on session J`day`, on the close of the bar before minute\n`at_minute` (minute 0 = the opening bar); the actions run at the Open of minute\n`at_minute` (D71: 09:34 close, 09:35 Open).",
       "properties": {
         "type": {
           "const": "review_on_day",
@@ -1615,22 +1744,25 @@
           "title": "Day",
           "type": "integer"
         },
-        "at": {
-          "default": "first_5m_close",
-          "title": "At",
-          "type": "string"
+        "at_minute": {
+          "default": 5,
+          "minimum": 1,
+          "title": "At Minute",
+          "type": "integer"
         },
         "actions": {
           "items": {
             "$ref": "#/$defs/ReviewAction"
           },
+          "minItems": 1,
           "title": "Actions",
           "type": "array"
         }
       },
       "required": [
         "type",
-        "day"
+        "day",
+        "actions"
       ],
       "title": "ReviewOnDay",
       "type": "object"
@@ -1911,6 +2043,7 @@
     },
     "TimeExit": {
       "additionalProperties": false,
+      "description": "Exit after `sessions` sessions (J1 included): at the next Open or at that close.",
       "properties": {
         "type": {
           "const": "time_exit",
@@ -1974,6 +2107,7 @@
     },
     "TrailingAtr": {
       "additionalProperties": false,
+      "description": "Every stop raised to (highest high since the entry - multiple x ATR of D-1) at the\nclose of each minute, from the next bar; never lowered.",
       "properties": {
         "type": {
           "const": "trailing_atr",
@@ -2009,6 +2143,7 @@
     },
     "Tranches": {
       "additionalProperties": false,
+      "description": "MM-006: one stop per tranche at E - f x D (f in `stops`, D = E - final stop), equal\nquantities floor(Q / n) and the remainder on the final stop; under `min_qty_for_tranches`\nshares, a single final stop. A value within 5e-4 of a simple fraction (1/3, 2/3...) is\nread as that fraction, so that 0.3333 x 3.00 gives 1.00.",
       "properties": {
         "stops": {
           "items": {
