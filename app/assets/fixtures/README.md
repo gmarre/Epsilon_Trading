@@ -86,10 +86,22 @@ passes A et B seulement, `headline` toujours `null`, jamais un essai), `strategy
 
 **Trade** (`GET /runs/{id}/trades` → `items[]`) : `trade_id`, `instrument_id`, `symbol`,
 `setup`, `entry_time`, `entry_price`, `initial_stop`, `exit_time`, `exit_price`,
-`exit_reason`, `holding_sessions`, `shares`, `size_multiplier`, `result_r`, `pnl`.
+`exit_reason`, `holding_sessions`, `shares`, `size_multiplier`, `result_r`, `pnl`, `shadow`
+(facultatif, `false` par défaut ; ADR 0100) :
+- un trade **à blanc** (`shadow: true`, D76) est un signal refusé seulement parce que le budget
+  du palier courant est trop petit, ou parce que le contrôle des coûts échoue. Il est suivi
+  sans capital (`shares` = 0, `pnl` = 0) et son `result_r` compte pour les paliers (MM-004) ;
+- il n'entre pas dans `metrics`, `by_year` ni `by_regime` ;
+- l'écran Résultats le liste à part, marqué « à blanc », et la comparaison l'ignore ;
+- un `result_r` entre −0,1 et +0,1 R est un résultat **nul** (D76), affiché en neutre.
 
 **Equity** (`GET /runs/{id}/equity` → `points[]`) : `date`, `equity`, `drawdown` (≤ 0),
-`benchmark` (SPY ramené au capital de départ).
+`benchmark` (SPY ramené au capital de départ), `level` (facultatif : palier défensif
+`START | DD1 | DD2 | DD3 | DD4` à la clôture de la séance, MM-004 ; `null` si les paliers sont
+désactivés). L'écran Résultats en tire la frise des paliers, sous l'equity.
+
+Les runs d'illustration partent du capital de référence de D76, 28 000 USD. Leurs paliers
+suivent MM-004 avec D76, appliqué aux trades simulés : ce n'est pas le moteur.
 
 **Entonnoir** (`GET /runs/{id}/funnel`) : `sessions`, `steps[]` (`key`, `label`,
 `avg_per_session`), `most_eliminating[]`.
@@ -175,7 +187,8 @@ le run n'est pas terminé (`succeeded`) ou ne touche pas l'entraînement.
   par nombre décroissant : `key`, `label`, `trades`, `share` (part des pertes), `avg_r`. Les
   types de perte sont fixés par le moteur à partir du motif de sortie (P1-10), sans recherche
   libre : par exemple `failed_breakout`, `gap_below_stop`, `slow_bleed`, `partial_stops`,
-  `forced_exit` (HR-05), `breakeven`.
+  `forced_exit` (HR-05). Un résultat nul (entre −0,1 et +0,1 R, sortie au BE) n'est pas une
+  perte (D76).
 - `excursions` : `threshold_r` (seuil de MFE mis en avant, 1 R), `points[]` un par trade :
   `trade_id` (celui de `GET /runs/{id}/trades`), `mae_r` (pire point, ≤ 0), `mfe_r` (meilleur
   point, ≥ 0), `result_r`.
