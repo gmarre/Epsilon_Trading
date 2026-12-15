@@ -1,6 +1,9 @@
 # Données de marché locales (trop volumineuses, jamais dans git)
 /NOAM_DATA/
 
+# Documents privés : jamais dans le dépôt public (copie de travail dans DATA_ROOT/docs/)
+docs/private/
+
 # Secrets — dépôt public : rien de tout ça ne doit être versionné
 .env
 .env.*

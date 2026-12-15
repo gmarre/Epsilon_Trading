@@ -23,7 +23,7 @@ La section 20 de la SPEC liste les rares points appliqués par défaut en attent
 
 ## Version 0.7.0, fidèle au plan (D79, D80, ADR 0030)
 
-Source primaire : `reference/sources/Plan_de_Trading_Noam.md`. La V2 (0.6.0, premier verdict, D78) est dans `strategies/_drafts/noam_breakout_long_v2/`.
+Source primaire : le plan de trading de Noam, document privé hors du dépôt (`DATA_ROOT/docs/`, D81). La V2 (0.6.0, premier verdict, D78) est dans `strategies/_drafts/noam_breakout_long_v2/`.
 
 | Règle | 0.7.0 | V2 |
 |---|---|---|

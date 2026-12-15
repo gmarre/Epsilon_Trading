@@ -2,7 +2,7 @@
 
 - Statut : Acceptée (cinq lectures à confirmer par le propriétaire, marquées TODO(RULE?))
 - Date : 2026-12-15
-- Exigences : SPEC v1.1 TEC-001 à TEC-007, CON-001 à CON-003, ENT-004, TG-004, TG-006, EXE-001 ; décisions D39, D72, D75, D78, D79, D80 ; source : `docs/reference/sources/Plan_de_Trading_Noam.md`
+- Exigences : SPEC v1.1 TEC-001 à TEC-007, CON-001 à CON-003, ENT-004, TG-004, TG-006, EXE-001 ; décisions D39, D72, D75, D78, D79, D80 ; source : plan de trading de Noam (document privé, hors du dépôt)
 
 ## Contexte
 
