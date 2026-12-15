@@ -227,6 +227,7 @@ def build_inputs(
                 tranche_stops=tuple(float(x) for x in row["tranche_stops"]),
                 j1_factor=float(row["j1_factor"]),
                 slippage_bps=float(row["slippage_bps"]),
+                fill_price=float(row["fill_price"]),
             )
             per_layout.setdefault(row["signal_id"], {})[row["layout"]] = info
             entry_ts[row["signal_id"]] = row["entry_ts"]

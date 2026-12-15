@@ -90,6 +90,7 @@ class PathInfo:
     tranche_stops: tuple[float, ...]
     j1_factor: float
     slippage_bps: float
+    fill_price: float | None = None  # raw Open of the fill minute (entry slippage = E - fill)
 
 
 @dataclass(frozen=True)
@@ -785,6 +786,7 @@ def _trade_row(t: Trade) -> dict[str, Any]:
         "tranche_qty": [int(x) for x in _initial_quantities(t)],
         "tranche_stops": list(t.path.tranche_stops),
         "limit": c.limit,
+        "fill_price": t.path.fill_price,
         "entry_price": t.entry,
         "initial_stop": c.stop,
         "planned_risk": t.planned_risk,

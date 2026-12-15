@@ -142,6 +142,7 @@ class Reference:
     candidates: int
     sessions: int
     states: int  # intraday states computed (one per bar known)
+    non_executions: int  # orders posted and not filled (EXE-003)
     seconds: float
 
 
@@ -169,6 +170,7 @@ def path_info(path: Path) -> PathInfo:
         tranche_stops=tuple(float(x) for x in row["tranche_stops"]),
         j1_factor=float(row["j1_factor"]),
         slippage_bps=float(row["slippage_bps"]),
+        fill_price=float(row["fill_price"]),
     )
 
 
@@ -272,6 +274,7 @@ def run_reference(
 
     order = 0
     states = 0
+    unfilled = 0
     for i, (day, minute) in enumerate(sessions_minutes(data_root, sessions, tickers)):
         open_ts = calendar.session_open(day)
         n_minutes = calendar.session_minutes(day)
@@ -351,6 +354,8 @@ def run_reference(
                     if not orders.fills(entry.direction, limit, row["_open"]):
                         continue
                     filled.append(row)
+            if pending is not None:
+                unfilled += pending.height - len(filled)
             if filled:
                 assert state_k is not None
                 frame = pl.DataFrame(filled, infer_schema_length=None).with_columns(
@@ -440,6 +445,8 @@ def run_reference(
                     ]
                     pending = now.with_columns(pl.Series("_limit", limits, pl.Float64))
                     pending_minute = k
+        if pending is not None:  # orders of the last bar: no next bar in the session
+            unfilled += pending.height
         # close of the session
         close_ts = calendar.session_close(day)
         for a in accounts:
@@ -477,7 +484,9 @@ def run_reference(
                 rows_frame(result.shadows),
             )
         )
-    return Reference(runs, cands.height, len(sessions), states, time.perf_counter() - began)
+    return Reference(
+        runs, cands.height, len(sessions), states, unfilled, time.perf_counter() - began
+    )
 
 
 def _feed(a: _Account, day: date, upto: int) -> None:
