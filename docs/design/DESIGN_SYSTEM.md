@@ -71,6 +71,7 @@ Le contraste texte/fond respecte WCAG AA dans les deux thèmes ; le vérifier po
 | Lancer un backtest et suivre sa progression (`/runs/new`) | `Lancement.dc.html` | P1-16 |
 | Comparaison de runs (`/compare`) | `Comparaison.dc.html` | P1-16 |
 | Données (`/data`) | `Donnees.dc.html` | P1-16 |
+| Verdict (`/verdict`, `/runs/:id/verdict`) | aucune (ADR 0102) | P1-17 |
 | Diagnostic (`/runs/:id/diagnostic`) | `Diagnostic.dc.html` | P1-18 |
 | Mobile : positions, alertes, kill switch | `Mobile.dc.html` | P2+ |
 

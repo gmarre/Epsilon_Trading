@@ -38,6 +38,8 @@ Numérotation (D74) : la session moteur tient la suite principale ; les ADR de l
 | [0028](0028-backtest-metriques-et-registre.md) | `noam backtest`, métriques du run et contrôle de version | Acceptée (stress des coûts ajouté par 0029) |
 | [0029](0029-verdict-stress-des-couts-et-entree-au-hasard.md) | Verdict : stress des coûts, entrée au hasard et lecture des dix critères | Acceptée |
 | [0100](0100-affichage-des-paliers-et-des-trades-a-blanc.md) | Affichage des paliers, des trades à blanc et du résultat nul | Acceptée |
+| [0101](0101-deux-profils-par-run-dans-l-api-et-les-ecrans.md) | Deux profils par run dans l'API et les écrans | Acceptée |
+| [0102](0102-ecran-du-verdict.md) | Écran du verdict | Acceptée |
 
 ## Modèle
 
