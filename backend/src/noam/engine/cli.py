@@ -1,5 +1,6 @@
-"""`noam funnel` (P1-08, pass A), `noam signals` (P1-09, P1-10, pass B) and `noam portfolio`
-(P1-11, pass C) over a period, with the D62 period lock."""
+"""`noam funnel` (P1-08, pass A), `noam signals` (P1-09, P1-10, pass B), `noam portfolio`
+(P1-11, pass C) and `noam reference` (P1-12, equivalence of the reference mode) over a period,
+with the D62 period lock."""
 
 from __future__ import annotations
 
@@ -243,3 +244,49 @@ def run_portfolio_command(
                     f"  profil défensif (comparaison, D77) : {done.companion.trades.height} "
                     f"trades, sorties dans {done.companion.out}"
                 )
+
+
+def run_reference_command(
+    reference: str,
+    start_text: str,
+    end_text: str,
+    capital: float | None,
+    n_instruments: int,
+    instruments: list[str],
+    *,
+    unlock_validation: bool,
+) -> None:
+    from noam.engine.equivalence import run_equivalence
+
+    p = _prepare(reference, start_text, end_text, unlock_validation)
+    try:
+        entry = compile_entry(p.strategy, p.plan)
+    except (EntryError, BandError) as exc:
+        fail(str(exc))
+    amount = capital if capital is not None else float(p.strategy.research.initial_capital_usd)
+    if amount <= 0 or n_instruments <= 0:
+        fail("--capital et --tickers : valeurs strictement positives attendues")
+    clock = SystemClock()
+    with run_logger("reference", p.data_root / "logs", clock) as log:
+        log.info(
+            f"Mode de référence (P1-12) : {p.strategy.meta.id} v{p.strategy.meta.version} "
+            f"(hash {p.loaded.content_hash[:12]}), {p.start} → {p.end}, {amount:g} USD, "
+            f"périodes touchées : {', '.join(p.use.touched) or 'aucune'}"
+        )
+        _record_unlock(p, "reference", clock, log.warning)
+        strategy_store(p.data_root, p.plan).build(xnys(), log=log.info)
+        try:
+            done = run_equivalence(
+                p.data_root, p.loaded, p.plan, entry, xnys(), p.start, p.end, p.use, amount,
+                n_instruments=n_instruments, instruments=instruments or None, log=log.info,
+            )  # fmt: skip
+        except (EarningsMissing, PortfolioError) as exc:
+            fail(str(exc))
+        for row in done.rows:
+            log.info(
+                f"  {row['profile']} : {row['trades_bc']} trades (B+C), {row['trades_ref']} "
+                f"(référence), équivalents : {'oui' if row['equivalent'] else 'NON'}"
+            )
+        log.info(f"Rapport : {done.out / 'equivalence.md'}")
+        if not done.equivalent:
+            fail("le mode de référence et les passes B + C diffèrent (voir equivalence.md)")

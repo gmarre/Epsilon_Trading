@@ -291,3 +291,26 @@ def test_pass_c_needs_the_run_of_pass_b(cli: Cli, settings: Path) -> None:
     result = cli([*args, "--to", "2024-11-08"])
     assert result.exit_code == 1
     assert "noam signals" in result.output
+
+
+def test_the_reference_mode_matches_passes_b_and_c(cli: Cli, settings: Path, loose: Path) -> None:
+    """P1-12: minute by minute, the same trades and the same equity as passes B + C."""
+    args = ["reference", "--strategy", str(loose), "--from", START, "--to", "2024-11-08"]
+    result = cli([*args, "--tickers", "3", "--capital", "50000"])
+    assert result.exit_code == 0, result.output
+    root = settings / "runs" / "reference" / "noam_breakout_long"
+    (out,) = root.glob(f"{START}_2024-11-08_*_3t_50000usd")
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["equivalent"] is True and len(manifest["instruments"]) == 3
+    by_profile = {r["profile"]: r for r in manifest["profiles"]}
+    assert set(by_profile) == {"constant_risk", "defensive"}
+    assert by_profile["constant_risk"]["trades_ref"] > 0
+    for name in by_profile:
+        bc = pl.read_parquet(out / "bc" / name / "trades.parquet")
+        ref = pl.read_parquet(out / "reference" / name / "trades.parquet")
+        assert bc.equals(ref)
+        assert pl.read_parquet(out / "bc" / name / "equity.parquet").equals(
+            pl.read_parquet(out / "reference" / name / "equity.parquet")
+        )
+    text = (out / "equivalence.md").read_text(encoding="utf-8")
+    assert "ÉQUIVALENTS" in text and "net" not in text

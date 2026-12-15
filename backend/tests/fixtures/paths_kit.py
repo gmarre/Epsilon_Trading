@@ -133,6 +133,19 @@ def run(
     path.start(calendar().session_open(sig.session))
     for number, (d, b) in enumerate(days, start=1):
         path.run_day(d, b, day_number=number)
+    # the reference mode (P1-12) gives the same path bar by bar, without skipping any bar
+    step = Path(plan, sig, layout)
+    step.start(calendar().session_open(sig.session))
+    for number, (d, b) in enumerate(days, start=1):
+        first = float(b.open[0]) if b is not None and len(b) else None
+        if not step.begin_day(d, first, day_number=number):
+            continue
+        for k in range(len(b) if b is not None else 0):
+            assert b is not None
+            step.on_bar(d, b, k)
+        step.end_day(d)
+    assert step.events == path.events
+    assert step.summary() == path.summary()
     return path
 
 

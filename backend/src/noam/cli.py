@@ -120,6 +120,36 @@ def portfolio(
 
 
 @app.command(cls=FrenchCommand)
+def reference(
+    strategy: str = typer.Option(
+        ..., "--strategy", help="Identifiant (strategies/<id>) ou dossier de la stratégie."
+    ),
+    start: str = typer.Option(..., "--from", help="Première séance (AAAA-MM-JJ)."),
+    end: str = typer.Option(..., "--to", help="Dernière séance (AAAA-MM-JJ)."),
+    capital: float | None = typer.Option(
+        None, "--capital", help="Capital initial en USD ; défaut : research.initial_capital_usd."
+    ),
+    tickers: int = typer.Option(
+        20, "--tickers", help="Nombre de titres de l'échantillon (les plus souvent ACTIONNABLES)."
+    ),
+    instrument: list[str] = typer.Option(
+        [], "--instrument", help="instrument_id de l'échantillon (répétable ; remplace --tickers)."
+    ),
+    unlock_validation: bool = typer.Option(
+        False,
+        "--unlock-validation",
+        help="Autorise un run qui touche la période de validation (déverrouillage journalisé).",
+    ),
+) -> None:
+    """Mode de référence minute par minute, comparé aux passes B + C (P1-12)."""
+    from noam.engine.cli import run_reference_command
+
+    run_reference_command(
+        strategy, start, end, capital, tickers, instrument, unlock_validation=unlock_validation
+    )
+
+
+@app.command(cls=FrenchCommand)
 def backtest() -> None:
     """Lance un backtest complet et enregistre le run (P1-13)."""
     _not_implemented("P1-13")
