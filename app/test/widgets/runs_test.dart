@@ -48,6 +48,10 @@ void main() {
     await tester.scrollUntilVisible(find.text('Trades').last, 400, scrollable: _page.first);
     await tester.pumpAndSettle();
     expect(find.text('50 sur 461 trades'), findsOneWidget);
+    expect(find.text('Slippage (bps)'), findsOneWidget);
+    expect(find.text('Cassure OR'), findsWidgets); // never the identifier of the API
+    expect(find.textContaining('_breakout'), findsNothing);
+    expect(find.byTooltip(RegExp('palier de liquidité')), findsNWidgets(50));
 
     await tester.enterText(find.byType(TextField), 'tsla');
     await tester.pumpAndSettle();

@@ -4998,6 +4998,17 @@
               }
             ],
             "title": "Fill Price"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
           }
         },
         "additionalProperties": false,

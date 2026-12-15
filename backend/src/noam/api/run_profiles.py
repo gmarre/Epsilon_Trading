@@ -7,7 +7,8 @@ Read-only views of the run folder written by `noam.research.backtest`:
   its equity, its trades and its shadow trades are read from the Parquet files of `defensive/`
   and put in the shape of the API contract by the same functions as the reference profile.
 
-The level of each session and the raw fill price of each trade are only in the Parquet files.
+The level of each session, the raw fill price and the slippage rate of each trade are only in
+the Parquet files.
 A profile at constant risk has no level: the ladder is off.
 """
 
@@ -25,6 +26,7 @@ from noam.research import metrics as mx
 from noam.research.backtest import trade_items
 
 COMPANION_METRICS = f"metrics_{DEFENSIVE}.json"
+FILL_COLUMNS = ("fill_price", "slippage_bps")
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -88,12 +90,14 @@ def companion_equity(folder: Path, capital: float) -> list[dict[str, Any]]:
     ]
 
 
-def _with_fill_price(items: list[dict[str, Any]], trades: pl.DataFrame) -> list[dict[str, Any]]:
-    """The items are one per row of `trades`, in the same order (`trade_items`)."""
-    if "fill_price" not in trades.columns or trades.height != len(items):
+def _with_fill(items: list[dict[str, Any]], trades: pl.DataFrame) -> list[dict[str, Any]]:
+    """The items are one per row of `trades`, in the same order (`trade_items`). A run older
+    than a column goes without it."""
+    columns = [c for c in FILL_COLUMNS if c in trades.columns]
+    if not columns or trades.height != len(items):
         return items
-    fills = trades.get_column("fill_price").to_list()
-    return [{**item, "fill_price": f} for item, f in zip(items, fills, strict=True)]
+    rows = trades.select(columns).iter_rows(named=True)
+    return [{**item, **row} for item, row in zip(items, rows, strict=True)]
 
 
 def reference_trades(
@@ -101,7 +105,7 @@ def reference_trades(
 ) -> list[dict[str, Any]]:
     path = folder / "trades.json"
     items: list[dict[str, Any]] = _read(path)["items"] if path.is_file() else []
-    items = _with_fill_price(items, _frame(folder / "trades.parquet"))
+    items = _with_fill(items, _frame(folder / "trades.parquet"))
     if profile != DEFENSIVE:
         return items
     shadows = _shadow_items(_frame(folder / "shadows.parquet"), setups, default_setup)
@@ -113,7 +117,7 @@ def companion_trades(
 ) -> list[dict[str, Any]]:
     """Trades of the defensive profile, shadow trades (D76) included and marked."""
     trades = _frame(folder / DEFENSIVE / "trades.parquet")
-    items = _with_fill_price(trade_items(trades, setups, default_setup), trades)
+    items = _with_fill(trade_items(trades, setups, default_setup), trades)
     shadows = _shadow_items(_frame(folder / DEFENSIVE / "shadows.parquet"), setups, default_setup)
     return _by_entry([*items, *shadows])
 

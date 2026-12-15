@@ -295,6 +295,7 @@ class _Trade {
     required this.pnl,
     required this.id,
     required this.fill,
+    required this.slippageBps,
     this.shadow = false,
   });
 
@@ -315,6 +316,9 @@ class _Trade {
 
   /// Raw Open of the fill minute, below [entry] by the slippage (ADR 0027).
   final double fill;
+
+  /// Slippage rate of the liquidity tier (D24), in basis points.
+  final int slippageBps;
 
   /// D76: refused only for the budget of the level or the cost check, followed without capital.
   final bool shadow;
@@ -431,8 +435,11 @@ class _Simulation {
       final pnl = shadow ? 0.0 : _round2(shares * (entry - stop) * result);
       final entryMinute = 5 + rnd.nextInt(115);
       final symbol = _pick(_symbols);
-      final setup = rnd.nextDouble() < 0.7 ? 'OR 5 min' : 'Pivot base';
-      final slip = max(0.01, entry * (3 + fillRnd.nextDouble() * 7) / 10000);
+      final setup = rnd.nextDouble() < 0.7 ? 'opening_range_breakout' : 'level_breakout';
+      // Liquidity tiers of D24; the entry is the Open plus the slippage.
+      final tier = fillRnd.nextDouble();
+      final bps = tier < 0.5 ? 5 : (tier < 0.85 ? 10 : 20);
+      final slip = max(0.01, entry * bps / (10000 + bps));
       if (refused && !ladderOn) continue;
       allTrades.add(
         _Trade(
@@ -451,6 +458,7 @@ class _Simulation {
           pnl: pnl,
           id: (allTrades.length + 1).toString().padLeft(4, '0'),
           fill: _round(entry - slip, 4),
+          slippageBps: bps,
           shadow: shadow,
         ),
       );
@@ -608,6 +616,7 @@ class _Simulation {
         'pnl': t.pnl,
         'shadow': t.shadow,
         'fill_price': t.shadow ? null : t.fill,
+        'slippage_bps': t.shadow ? null : t.slippageBps,
       },
   ];
 

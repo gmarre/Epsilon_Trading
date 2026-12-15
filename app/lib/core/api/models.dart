@@ -410,6 +410,7 @@ class Trade {
     required this.pnl,
     this.shadow = false,
     this.fillPrice,
+    this.slippageBps,
   });
 
   factory Trade.fromJson(Json j) => Trade(
@@ -430,6 +431,7 @@ class Trade {
     pnl: _double(j['pnl']),
     shadow: j['shadow'] as bool? ?? false,
     fillPrice: _doubleOrNull(j['fill_price']),
+    slippageBps: _doubleOrNull(j['slippage_bps']),
   );
 
   /// A result within ±[neutralBandR] is « nul » (exit at breakeven): neither a loss
@@ -462,6 +464,10 @@ class Trade {
 
   /// Raw Open of the fill minute: [entryPrice] − [fillPrice] is the slippage of the entry.
   final double? fillPrice;
+
+  /// Slippage rate of the liquidity tier of the title (D24), in basis points, at costs ×1.
+  /// Null when the run does not have it.
+  final double? slippageBps;
 
   bool get isNeutral => resultR.abs() <= neutralBandR;
 }

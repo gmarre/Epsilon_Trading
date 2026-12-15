@@ -94,11 +94,13 @@ résultats) nomme le profil de référence, seul lu par le verdict ; `metrics`, 
 acceptent `?profile=` (référence par défaut) ; 404 si le run n'a pas ce profil.
 
 **Trade** (`GET /runs/{id}/trades` → `items[]`) : `trade_id`, `instrument_id`, `symbol`,
-`setup`, `entry_time`, `entry_price`, `initial_stop`, `exit_time`, `exit_price` (`null` pour un
-trade à blanc), `exit_reason`, `holding_sessions` (séances d'entrée et de sortie comprises),
+`setup` (type de déclencheur du format de stratégie, par exemple `opening_range_breakout` ; l'écran
+affiche un nom français), `entry_time`, `entry_price`, `initial_stop`, `exit_time`, `exit_price`
+(`null` pour un trade à blanc), `exit_reason`, `holding_sessions` (séances d'entrée et de sortie comprises),
 `shares`, `size_multiplier`, `result_r`, `pnl`, `fill_price` (facultatif : Open brut de la minute
-d'exécution ; `entry_price` − `fill_price` est le slippage, ADR 0027), `shadow` (facultatif,
-`false` par défaut ; ADR 0100) :
+d'exécution ; `entry_price` − `fill_price` est le slippage, ADR 0027), `slippage_bps` (facultatif :
+taux du palier de liquidité du titre en points de base, D24, à coûts normaux même si le run les
+multiplie, ADR 0029), `shadow` (facultatif, `false` par défaut ; ADR 0100) :
 - un trade **à blanc** (`shadow: true`, D76) est un signal refusé seulement parce que le budget
   du palier courant est trop petit, ou parce que le contrôle des coûts échoue. Il est suivi
   sans capital (`shares` = 0, `pnl` = 0) et son `result_r` compte pour les paliers (MM-004) ;

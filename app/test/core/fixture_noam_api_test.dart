@@ -53,6 +53,7 @@ void main() {
           expect(t.initialStop, lessThan(t.entryPrice));
           expect(t.exitTime.isAfter(t.entryTime), isTrue);
           if (!t.shadow) expect(t.fillPrice, lessThan(t.entryPrice)); // slippage
+          expect(t.slippageBps, t.shadow ? isNull : isIn([5, 10, 20])); // tiers of D24
         }
       }
     }

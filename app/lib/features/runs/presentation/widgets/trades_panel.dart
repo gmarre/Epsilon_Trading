@@ -9,10 +9,23 @@ import '../../../../core/widgets/data_grid.dart';
 import '../../../../core/widgets/noam_chip.dart';
 import '../../../../core/widgets/page_frame.dart';
 import '../../../../core/widgets/panel.dart';
+import '../../../strategies/domain/labels.dart';
 import '../../data/runs_providers.dart';
 
 /// Colour of a trade result: plain text for a « nul » result (±0.1 R, D76), else signed.
 Color resultColor(NoamColors c, Trade t) => t.isNeutral ? c.text : c.signed(t.resultR);
+
+/// Short name of a trigger type in the trades; its tooltip gives the one of the strategy
+/// screen. A setup without a short name is shown as is.
+const _setupLabels = {
+  'opening_range_breakout': 'Cassure OR',
+  'opening_range_breakdown': 'Cassure OR ↓',
+  'level_breakout': 'Cassure niveau',
+  'level_breakdown': 'Cassure niveau ↓',
+  'daily_level_break': 'Niveau daily',
+};
+
+String _setupLabel(Trade t) => _setupLabels[t.setup] ?? t.setup;
 
 /// Trades of a profile of a run, most recent first, with a text filter (symbol, setup, exit). The trades
 /// played « à blanc » (D76) are not in it: [ShadowTradesPanel] lists them.
@@ -58,12 +71,13 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
             spacing: 8,
             children: [
               DataGrid(
-                minWidth: 860,
+                minWidth: 960,
                 columns: const [
                   GridColumn('Entrée (New York)', flex: 15),
                   GridColumn('Titre', flex: 8),
-                  GridColumn('Setup', flex: 10),
+                  GridColumn('Setup', flex: 12),
                   GridColumn('Prix', flex: 9, numeric: true),
+                  GridColumn('Slippage (bps)', flex: 11, numeric: true),
                   GridColumn('Stop', flex: 9, numeric: true),
                   GridColumn('Séances', flex: 8, numeric: true),
                   GridColumn('Sortie', flex: 17),
@@ -97,7 +111,8 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
   bool _matches(Trade t) =>
       _filter.isEmpty ||
       t.symbol.toLowerCase().contains(_filter) ||
-      t.setup.toLowerCase().contains(_filter) ||
+      _setupLabel(t).toLowerCase().contains(_filter) ||
+      valueLabel(t.setup).toLowerCase().contains(_filter) ||
       t.exitReason.toLowerCase().contains(_filter);
 
   /// The price paid; its tooltip gives the Open it was filled at and the slippage.
@@ -107,9 +122,28 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
     if (fill == null) return price;
     return Tooltip(
       message:
-          'Open de la minute ${Fr.price(fill)}, glissement '
+          'Open de la minute ${Fr.price(fill)}, slippage '
           '${Fr.number(t.entryPrice - fill, decimals: 3)}${Fr.nbsp}\$ par action',
       child: price,
+    );
+  }
+
+  Widget _setup(Trade t) {
+    final label = Text(_setupLabel(t), overflow: TextOverflow.ellipsis);
+    return _setupLabels.containsKey(t.setup)
+        ? Tooltip(message: valueLabel(t.setup), child: label)
+        : label;
+  }
+
+  /// Rate of the liquidity tier of the title, at costs ×1; a run older than the column has none.
+  Widget _slippage(Trade t) {
+    final bps = t.slippageBps;
+    if (bps == null) return const Text('—');
+    return Tooltip(
+      message:
+          'Taux du palier de liquidité du titre, à coûts normaux\n'
+          '(100${Fr.nbsp}bps = 1${Fr.nbsp}%), avant le minimum par action',
+      child: Text(Fr.number(bps, decimals: bps == bps.roundToDouble() ? 0 : 1)),
     );
   }
 
@@ -122,8 +156,9 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
           style: context.mono.copyWith(fontSize: 13),
         ),
         Text(t.symbol, style: const TextStyle(fontWeight: FontWeight.w600)),
-        Text(t.setup),
+        _setup(t),
         _entryPrice(t),
+        _slippage(t),
         Text(Fr.price(t.initialStop)),
         Text(Fr.number(t.holdingSessions)),
         Text(t.exitReason),

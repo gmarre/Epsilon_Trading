@@ -435,6 +435,7 @@ def _trade_row(minute: int, level: str, **kw: Any) -> dict[str, Any]:
         "qty": 10,
         "fill_price": 99.95,
         "entry_price": 100.0,
+        "slippage_bps": 5.0,
         "initial_stop": 97.0,
         "level": level,
         "sa": 1.5,
@@ -479,7 +480,8 @@ def _write_run(folder: Path, capital: float, *, companion: bool) -> Outcome:
         trades.write_parquet(other / "trades.parquet")
         curve.write_parquet(other / "equity.parquet")
         shadow = _trade_row(2, "DD4", shadow_id=1, r=-0.05)
-        for unknown in ("qty", "proceeds", "net", "fill_price"):  # not in shadows.parquet
+        # not in shadows.parquet
+        for unknown in ("qty", "proceeds", "net", "fill_price", "slippage_bps"):
             del shadow[unknown]
         pl.DataFrame([shadow]).write_parquet(other / "shadows.parquet")
         figures = mx.compute(trades, curve, capital, D1, D2, non_executions=1)
@@ -506,7 +508,7 @@ def test_a_complete_run_gives_its_two_profiles(client: TestClient) -> None:
 
     trades = client.get(f"/runs/{run_id}/trades").json()["items"]
     assert [t["result_r"] for t in trades] == [1.8, -1.0]
-    assert [t["fill_price"] for t in trades] == [99.95, 99.95]
+    assert [(t["fill_price"], t["slippage_bps"]) for t in trades] == [(99.95, 5.0)] * 2
     assert not any(t["shadow"] for t in trades)
     points = client.get(f"/runs/{run_id}/equity").json()["points"]
     assert [p["level"] for p in points] == [None, None]  # constant risk: no ladder
@@ -514,10 +516,10 @@ def test_a_complete_run_gives_its_two_profiles(client: TestClient) -> None:
 
     shadow, real = client.get(f"/runs/{run_id}/trades?profile=defensive").json()["items"]
     assert (shadow["shadow"], shadow["shares"], shadow["pnl"]) == (True, 0, 0.0)
-    assert (shadow["exit_price"], shadow["fill_price"]) == (None, None)
+    assert (shadow["exit_price"], shadow["fill_price"], shadow["slippage_bps"]) == (None,) * 3
     assert shadow["result_r"] == -0.05
     assert shadow["setup"] == real["setup"] == "opening_range_breakout"
-    assert (real["shadow"], real["exit_price"]) == (False, 106.0)
+    assert (real["shadow"], real["exit_price"], real["slippage_bps"]) == (False, 106.0, 5.0)
     points = client.get(f"/runs/{run_id}/equity?profile=defensive").json()["points"]
     assert [p["level"] for p in points] == ["DD1", "DD4"]
     assert points[1]["drawdown"] == pytest.approx(27_000 / 28_058 - 1)

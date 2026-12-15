@@ -290,6 +290,9 @@ class Trade(Model):
     # Raw Open of the fill minute (ADR 0027): `entry_price` - `fill_price` is the slippage of
     # the entry. None when the run does not have it.
     fill_price: float | None = None
+    # Slippage rate of the liquidity tier of the title (D24), in basis points, at costs x1
+    # (ADR 0029). None when the run does not have it.
+    slippage_bps: float | None = None
 
 
 class TradeList(Model):
