@@ -6,8 +6,8 @@ initial capital gives its own output folder
 (`DATA_ROOT/runs/portfolio/<strategy id>/<from>_<to>_<hash12>_<capital>usd/`, regenerable):
 `trades.parquet`, `fills.parquet`, `decisions.parquet` (each filled ACTIONNABLE signal,
 taken or refused with its motive), `equity.parquet` (one row per session), `ladder.parquet`
-(changes of defensive level and MM-009 permissions), `stats.md` (counts only, D66) and
-`manifest.json`.
+(changes of defensive level and MM-009 permissions), `shadows.parquet` (shadow trades, D76),
+`stats.md` (counts only, D66) and `manifest.json`.
 """
 
 from __future__ import annotations
@@ -44,6 +44,7 @@ from noam.engine.signals import FILLED
 from noam.guards.entry import EarningsIndex, entry_rules, macro_blocked_sessions
 from noam.research.periods import PeriodUse
 from noam.strategy import schema as s
+from noam.strategy.blocks import sizing as sz
 from noam.strategy.blocks.regime import sa_params
 from noam.strategy.hard_rules import load_hard_rules
 from noam.strategy.validate import Loaded
@@ -113,12 +114,24 @@ def config_of(strategy: s.Strategy, capital: float) -> Config:
         fractions=tuple(strategy.risk.tranches.stops),
         min_qty=strategy.risk.tranches.min_qty_for_tranches,
         caps=strategy.risk.portfolio_caps,
-        commission_usd=ex.commission.usd,
+        commission=commission_of(ex.commission),
         min_usd=ex.slippage.min_usd,
         max_cost_to_risk=ex.max_cost_to_risk,
         participation_pct=ex.participation_max_pct,
         sa=sa,
         rules=entry_rules(load_hard_rules(), overrides),
+    )
+
+
+def commission_of(model: s.CommissionPerOrder | s.CommissionIbkrFixed) -> sz.Commission:
+    if isinstance(model, s.CommissionPerOrder):
+        return sz.Commission.flat(model.usd)
+    return sz.Commission(
+        per_share_usd=model.per_share_usd,
+        min_usd=model.min_usd,
+        max_pct_of_value=model.max_pct_of_value,
+        sec_fee_rate=model.sec_fee_rate,
+        finra_taf_per_share=model.finra_taf_per_share,
     )
 
 
@@ -324,6 +337,7 @@ def run_pass_c(
     decisions = _frame(result.decisions)
     equity = _frame(result.equity)
     ladder = _frame(result.ladder_changes)
+    shadows = _frame(result.shadows)
     out = portfolio_dir(data_root, loaded, start, end, capital)
     out.mkdir(parents=True, exist_ok=True)
     trades.write_parquet(out / "trades.parquet")
@@ -331,7 +345,10 @@ def run_pass_c(
     decisions.write_parquet(out / "decisions.parquet")
     equity.write_parquet(out / "equity.parquet")
     ladder.write_parquet(out / "ladder.parquet")
-    text = stats_report(trades, decisions, fills, start, end, capital, seconds)
+    shadows.write_parquet(out / "shadows.parquet")
+    text = stats_report(
+        trades, decisions, fills, start, end, capital, seconds, equity, ladder, shadows
+    )
     (out / "stats.md").write_text(text + "\n", encoding="utf-8", newline="\n")
     manifest = {
         "kind": "portfolio",
@@ -355,6 +372,7 @@ def run_pass_c(
             "fills": fills.height,
             "decisions": decisions.height,
             "sessions": equity.height,
+            "shadows": shadows.height,
         },
         "timing_s": {"portfolio": round(seconds, 1)},
     }
@@ -379,6 +397,64 @@ def _table(df: pl.DataFrame) -> str:
         float_precision=2,
     ):
         return str(df)
+
+
+LEVEL_ORDER = ("START", "DD1", "DD2", "DD3", "DD4")
+
+
+def _ladder_lines(
+    equity: pl.DataFrame | None, ladder: pl.DataFrame | None, shadows: pl.DataFrame | None
+) -> list[str]:
+    """Sessions at each defensive level, level changes and shadow trades (MM-004, D76)."""
+    if equity is None or not equity.height or "level" not in equity.columns:
+        return []
+    per = equity.group_by("level").agg(pl.len().alias("séances"))
+    levels = (
+        pl.DataFrame({"level": list(LEVEL_ORDER)})
+        .join(per, on="level", how="left")
+        .with_columns(pl.col("séances").fill_null(0).cast(pl.Int64))
+        .with_columns((100.0 * pl.col("séances") / equity.height).round(1).alias("%"))
+        .rename({"level": "palier"})
+    )
+    changes = (
+        ladder.filter(pl.col("change").is_not_null())
+        if ladder is not None and ladder.height
+        else pl.DataFrame()
+    )
+    by_shadow = (
+        int(changes.get_column("shadow").sum())
+        if changes.height and "shadow" in changes.columns
+        else 0
+    )
+    lines = [
+        "",
+        "## Paliers défensifs (MM-004)",
+        "",
+        "Séances passées à chaque palier (palier à la clôture) :",
+        "",
+        _table(levels),
+        "",
+        f"- changements de palier : {changes.height} (dont {by_shadow} après un trade à blanc)",
+    ]
+    if changes.height:
+        kinds = changes.group_by("change").agg(pl.len().alias("fois")).sort("change")
+        lines += ["", _table(kinds)]
+    n = shadows.height if shadows is not None else 0
+    lines += ["", f"- trades à blanc (D76, sans capital, comptés pour les paliers) : {n}"]
+    if shadows is not None and n:
+        by_level = (
+            shadows.group_by("level")
+            .agg(pl.len().alias("à blanc"))
+            .rename({"level": "palier à l'entrée"})
+            .sort("palier à l'entrée")
+        )
+        by_year = (
+            shadows.group_by(pl.col("session").dt.year().alias("année"))
+            .agg(pl.len().alias("à blanc"))
+            .sort("année")
+        )
+        lines += ["", _table(by_level), "", _table(by_year)]
+    return lines
 
 
 def months_in(start: date, end: date) -> int:
@@ -416,6 +492,9 @@ def stats_report(
     end: date,
     capital: float,
     seconds: float,
+    equity: pl.DataFrame | None = None,
+    ladder: pl.DataFrame | None = None,
+    shadows: pl.DataFrame | None = None,
 ) -> str:
     """Counts of pass C, without any result in R or in dollars (D66)."""
     n_months = months_in(start, end)
@@ -523,5 +602,6 @@ def stats_report(
             f"- trades marqués D63 (barre corrigée ou exemptée) : "
             f"{trades.filter(pl.col('flagged')).height}",
         ]
+    lines += _ladder_lines(equity, ladder, shadows)
     lines += ["", "## Chronométrage", "", f"- portefeuille : {human_duration(seconds)}"]
     return "\n".join(lines)

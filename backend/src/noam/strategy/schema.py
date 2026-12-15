@@ -481,6 +481,11 @@ class DrawdownLadder(Model):
     down_after_loss_debt_R: float | None = Field(default=None, gt=0)
     up_after_recovery_R: float | None = Field(default=None, gt=0)
     up_min_wins: int | None = Field(default=None, ge=1)
+    # MM-008 (D76): |r| <= neutral_band_R is a flat result, neither a loss nor a win
+    neutral_band_R: float = Field(default=0.0, ge=0)
+    # MM-004 (D76): a signal refused only by the budget or the cost gate of the current level
+    # is followed without capital (three stops) and its r feeds the counters
+    shadow_trades: bool = False
 
     @model_validator(mode="after")
     def _complete_when_enabled(self) -> Self:
@@ -516,6 +521,9 @@ class Tranches(Model):
 
     stops: list[Annotated[float, Field(gt=0, le=1)]] = Field(min_length=1)
     min_qty_for_tranches: int = Field(ge=1)
+    # when the tranche plan fails the cost gate: one or two shares on the final stop (MM-006),
+    # or the whole quantity on the final stop (`final_stop`, profile REPLI_STOP_FINAL, MM-007)
+    cost_fallback: Literal["one_or_two_shares", "final_stop"] = "one_or_two_shares"
 
     @field_validator("stops")
     @classmethod
@@ -775,9 +783,26 @@ class SlippageFixed(Model):
     min_usd: float = Field(default=0.01, ge=0)
 
 
-class Commission(Model):
+class CommissionPerOrder(Model):
+    """A flat fee per executed order (D21, replaced by D76 for Noam)."""
+
     model: Literal["per_order"]
     usd: float = Field(ge=0)
+
+
+class CommissionIbkrFixed(Model):
+    """IBKR Fixed (D76): max(min_usd, per_share_usd x shares) per order, capped at
+    max_pct_of_value % of the order's value; sells add SEC and FINRA TAF fees."""
+
+    model: Literal["ibkr_fixed"]
+    per_share_usd: float = Field(default=0.005, ge=0)
+    min_usd: float = Field(default=1.0, ge=0)
+    max_pct_of_value: float | None = Field(default=1.0, gt=0, le=100)
+    sec_fee_rate: float = Field(default=0.0000206, ge=0)
+    finra_taf_per_share: float = Field(default=0.000195, ge=0)
+
+
+Commission = Annotated[CommissionPerOrder | CommissionIbkrFixed, Field(discriminator="model")]
 
 
 class Execution(Model):

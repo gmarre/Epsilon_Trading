@@ -8,7 +8,8 @@ path). For Q shares:
   fractions, else the final stop alone (MM-006, MM-007);
 - quantities floor(Q / n) on each tranche and the remainder on the final stop;
 - risk = sum q x (P - stop) (EXE-004: the planned initial risk);
-- commissions = one order for the entry and one per stop (D75);
+- commissions = the planned commission of the entry order and of one sell order per stop
+  (D75, D76), each by the commission model (`Commission`);
 - estimated slippage = the tier's slippage per share on the entry and on each stop.
 
 Constraints (the largest Q meeting all of them wins, MM-007):
@@ -17,10 +18,14 @@ Constraints (the largest Q meeting all of them wins, MM-007):
 - `cost_gate`: commissions <= max_cost_to_risk x risk (EXE-004, D75: commissions only); it
   is never met by taking more risk than the budget allows, so when the tranche plan fails it,
   only one or two shares on a single stop remain (EXE-004 example);
-- `cash`: Q x (P + slippage) + commission <= cash available (leverage 1);
+- `cash`: Q x (P + slippage) + entry commission <= cash available (leverage 1);
 - `symbol_cap` and `gross_cap`: Q x P within the room left by EXP-006;
 - `aggregate_risk`: risk within the room left by the aggregate stop-risk cap (EXP-006, D75);
 - `participation`: Q <= the share of the fill bar's volume allowed (EXE-004, D75).
+
+When the tranche plan fails the cost gate, the default fallback keeps one or two shares on
+the final stop (MM-006, EXE-004 example). The `final_stop` fallback (profile REPLI_STOP_FINAL,
+MM-007: a distinct profile) sizes the whole quantity on the final stop instead.
 
 Pure functions: no I/O, no state.
 """
@@ -50,8 +55,42 @@ EPS = 1e-9
 
 
 @dataclass(frozen=True)
+class Commission:
+    """Commission of one order (EXE-004, D21, D76).
+
+    fee = per_order_usd + max(min_usd, per_share_usd x shares), capped at max_pct_of_value %
+    of the order's value when set; a sell also pays sec_fee_rate x value and
+    finra_taf_per_share x shares. IBKR Fixed (D76): per_share 0.005, min 1.00, cap 1 %, SEC
+    0.0000206, FINRA TAF 0.000195. Flat (D21, replaced): per_order 1.5. Not rounded.
+    """
+
+    per_order_usd: float = 0.0
+    per_share_usd: float = 0.0
+    min_usd: float = 0.0
+    max_pct_of_value: float | None = None
+    sec_fee_rate: float = 0.0
+    finra_taf_per_share: float = 0.0
+
+    @classmethod
+    def flat(cls, usd: float) -> Commission:
+        return cls(per_order_usd=usd)
+
+    def order(self, shares: float, price: float, *, sell: bool) -> float:
+        """Commission of an order of `shares` real shares at `price` (0 for no share)."""
+        if shares <= 0:
+            return 0.0
+        value = shares * abs(price)
+        fee = self.per_order_usd + max(self.min_usd, self.per_share_usd * shares)
+        if self.max_pct_of_value is not None:
+            fee = min(fee, value * self.max_pct_of_value / 100.0)
+        if sell:
+            fee += self.sec_fee_rate * value + self.finra_taf_per_share * shares
+        return fee
+
+
+@dataclass(frozen=True)
 class Costs:
-    commission_usd: float  # per executed order
+    commission: Commission
     bps: float  # slippage tier of the signal (DVOL20 of D-1)
     min_usd: float  # minimal slippage per share
     max_cost_to_risk: float  # EXE-004
@@ -112,7 +151,9 @@ def plan_for(
     stops = tuple(tranche_stops(price, stop, fractions)) if layout == "tranches" else (stop,)
     quantities = allocate(qty, len(stops))
     risk = sum(q * (price - s) for q, s in zip(quantities, stops, strict=True))
-    orders = 1 + sum(1 for q in quantities if q > 0)
+    commissions = costs.commission.order(qty, price, sell=False) + sum(
+        costs.commission.order(q, s, sell=True) for q, s in zip(quantities, stops, strict=True)
+    )
     slippage = qty * slip_per_share(price, costs.bps, costs.min_usd) + sum(
         q * slip_per_share(s, costs.bps, costs.min_usd)
         for q, s in zip(quantities, stops, strict=True)
@@ -123,7 +164,7 @@ def plan_for(
         quantities=quantities,
         stops=stops,
         risk=risk,
-        commissions=orders * costs.commission_usd,
+        commissions=commissions,
         slippage=slippage,
     )
 
@@ -136,7 +177,7 @@ def failing(
     if limits.max_shares is not None and q > limits.max_shares:
         return PARTICIPATION
     entry_slip = slip_per_share(price, costs.bps, costs.min_usd)
-    if q * (price + entry_slip) + costs.commission_usd > limits.cash + EPS:
+    if q * (price + entry_slip) + costs.commission.order(q, price, sell=False) > limits.cash + EPS:
         return CASH
     if q * price > limits.symbol_value + EPS:
         return SYMBOL_CAP
@@ -158,11 +199,16 @@ def size(
     min_qty: int,
     costs: Costs,
     limits: Limits,
+    *,
+    final_stop_fallback: bool = False,
 ) -> Plan:
     """The largest admissible plan (MM-007); qty = 0 with the motive in `binding` if none."""
 
     def plan(q: int) -> Plan:
         return plan_for(q, price, stop, fractions, min_qty, costs)
+
+    def single(q: int) -> Plan:
+        return plan_for(q, price, stop, (1.0,), min_qty, costs)
 
     if not price - stop > EPS:
         return Plan(0, "single", (0,), (stop,), 0.0, 0.0, 0.0, INVALID_STOP)
@@ -179,6 +225,15 @@ def size(
             chosen = plan(best)
             if failing(chosen, price, limits, costs) is None:
                 return _with_binding(chosen, plan(best + 1), price, limits, costs)
+    if tranches and final_stop_fallback and bound >= 1:
+        # REPLI_STOP_FINAL: the whole quantity on the final stop (MM-007)
+        best = _largest(
+            1, bound, lambda q: failing(single(q), price, limits, costs, gate=False) is None
+        )
+        if best is not None:
+            chosen = single(best)
+            if failing(chosen, price, limits, costs) is None:
+                return _with_binding(chosen, single(best + 1), price, limits, costs)
     # the tranche plan is out of reach or fails the cost gate: one or two shares, single stop
     if tranches:
         for q in range(min(bound, lowest_tranche - 1), 0, -1):
@@ -188,6 +243,22 @@ def size(
     one = plan(1)
     motive = failing(one, price, limits, costs) or BUDGET
     return Plan(0, one.layout, (0,), one.stops, 0.0, 0.0, 0.0, motive)
+
+
+def exposure_ok(price: float, stop: float, costs: Costs, limits: Limits) -> bool:
+    """One share on the final stop meets participation, cash, exposure and aggregate risk
+    (the budget and the cost gate aside): a refusal is then due to the level's budget only
+    (shadow trades, D76)."""
+    one = plan_for(1, price, stop, (1.0,), 1, costs)
+    free = Limits(
+        budget=math.inf,
+        cash=limits.cash,
+        symbol_value=limits.symbol_value,
+        gross_room=limits.gross_room,
+        risk_room=limits.risk_room,
+        max_shares=limits.max_shares,
+    )
+    return failing(one, price, free, costs, gate=False) is None
 
 
 def _with_binding(chosen: Plan, nxt: Plan, price: float, limits: Limits, costs: Costs) -> Plan:
@@ -213,7 +284,7 @@ def _linear_bound(
     nearest = price - max(tranche_stops(price, stop, fractions)) if len(fractions) > 1 else 0.0
     smallest = min(price - stop, nearest) if nearest > EPS else price - stop
     bounds = [
-        (limits.cash - costs.commission_usd) / (price + entry_slip),
+        limits.cash / (price + entry_slip),
         limits.symbol_value / price,
         limits.gross_room / price,
         limits.budget / smallest,

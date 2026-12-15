@@ -29,6 +29,7 @@ from noam.engine.portfolio import (
 from noam.guards.entry import EntryRules
 from noam.settings import REPO_ROOT
 from noam.strategy import schema as s
+from noam.strategy.blocks import sizing as sz
 from noam.strategy.blocks.management import tranche_stops
 from noam.strategy.validate import load_strategy
 
@@ -162,7 +163,7 @@ def config(**overrides: Any) -> Config:
         fractions=THIRDS,
         min_qty=3,
         caps=st.risk.portfolio_caps,
-        commission_usd=1.5,
+        commission=sz.Commission.flat(1.5),
         min_usd=0.01,
         max_cost_to_risk=0.20,
         participation_pct=1.0,

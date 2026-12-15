@@ -9,7 +9,9 @@ import pytest
 
 from fixtures import portfolio_kit as kit
 from noam.engine.portfolio import NoteRow, RegimeDay
+from noam.strategy import schema as s
 from noam.strategy.blocks import regime as rb
+from noam.strategy.blocks import sizing as sz
 
 
 def be_moves(path_id: str, entry: float, minute: int = 6, day: int = 1) -> list[kit.PathEvent]:
@@ -183,3 +185,54 @@ def test_later_candidates_never_change_earlier_decisions() -> None:
     full = kit.run([*early, *late])
     cut = kit.run(early)
     assert full.decisions[: len(early)] == cut.decisions
+
+
+def shadow_risk(**updates: object) -> s.Risk:
+    st = kit.strategy()
+    ladder = st.risk.drawdown_ladder.model_copy(
+        update={"enabled": True, "shadow_trades": True, "neutral_band_R": 0.1, **updates}
+    )
+    return st.risk.model_copy(update={"drawdown_ladder": ladder})
+
+
+def stopped_out(c: kit.Candidate, day: int) -> list[kit.PathEvent]:
+    pid = c.paths["tranches"].path_id
+    return [
+        kit.event(pid, k, "stop_initial", tranche=k + 1, pct=100.0, price=p, minute=30 + k, day=day)
+        for k, p in enumerate(c.paths["tranches"].tranche_stops)
+    ]
+
+
+def test_signals_refused_by_the_budget_are_followed_without_capital() -> None:
+    # D76: 1 000 USD at 1 %: 10 USD of budget, the cost gate refuses every plan; both signals
+    # are followed as shadow trades, stopped out, and their r takes the ladder down
+    a = kit.candidate("A", day=1)
+    b = kit.candidate("B", day=2)
+    events = {
+        a.paths["tranches"].path_id: stopped_out(a, 1),
+        b.paths["tranches"].path_id: stopped_out(b, 2),
+    }
+    result = kit.run([a, b], events=events, capital=1_000.0, risk=shadow_risk())
+    assert [d["motive"] for d in result.decisions] == [sz.COST_GATE, sz.COST_GATE]
+    assert [d["shadow"] for d in result.decisions] == [True, True]
+    assert result.trades == [] and result.fills == []
+    assert len(result.shadows) == 2
+    assert all(s["r"] < -0.1 for s in result.shadows)  # every stop hit: about -1 R
+    assert [(c["change"], c["shadow"]) for c in result.ladder_changes] == [("START→DD1", True)]
+    # no capital: the equity never moves
+    assert {row["equity"] for row in result.equity} == {1_000.0}
+    assert result.equity[-1]["level"] == "DD1"
+
+
+def test_refusals_by_a_hard_rule_are_not_followed() -> None:
+    c = kit.candidate("A")
+    rules = dataclasses.replace(kit.RULES, max_new=0)
+    result = kit.run([c], capital=1_000.0, risk=shadow_risk(), rules=rules)
+    assert result.decisions[0]["motive"] == "HR-02"
+    assert result.shadows == [] and not result.decisions[0]["shadow"]
+
+
+def test_shadow_trades_are_off_unless_enabled() -> None:
+    c = kit.candidate("A")
+    result = kit.run([c], capital=1_000.0, risk=shadow_risk(shadow_trades=False))
+    assert result.decisions[0]["motive"] == sz.COST_GATE and result.shadows == []

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import date
 
 import polars as pl
@@ -13,7 +14,7 @@ from noam.strategy.blocks import sizing as sz
 from noam.strategy.blocks.progressive import Ladder
 
 THIRDS = (1 / 3, 2 / 3, 1.0)
-COSTS = sz.Costs(commission_usd=1.5, bps=10.0, min_usd=0.01, max_cost_to_risk=0.20)
+COSTS = sz.Costs(commission=sz.Commission.flat(1.5), bps=10.0, min_usd=0.01, max_cost_to_risk=0.20)
 
 
 def limits(**kw: float | int | None) -> sz.Limits:
@@ -150,3 +151,50 @@ def test_the_note_counts_members_without_trade_as_not_up() -> None:
     assert (row["top_size"], row["top_up"]) == (2, 0.5)
     [empty] = note_rows(date(2024, 3, 4), _state(), members.head(0), [1], 2, 0.3)
     assert empty["wl_up"] is None and empty["top_up"] is None
+
+
+RATES = {"START": 1, "DD1": 0.5, "DD2": 0.25, "DD3": 0.125, "DD4": 0.0625}
+
+
+def test_a_flat_result_is_neither_a_loss_nor_a_win() -> None:
+    # D76: |r| <= 0.1 is flat; it resets the consecutive losses and is no win
+    lad = Ladder(RATES, 4, 2, 6, 3, neutral_band_R=0.1)
+    assert lad.close_trade(-0.08) is None and lad.close_trade(-0.1) is None
+    assert lad.consecutive_losses == 0
+    assert lad.close_trade(-0.5) is None and lad.close_trade(0.05) is None
+    assert lad.close_trade(-0.5) is None  # the flat result broke the series
+    assert lad.close_trade(-0.5) == "START→DD1"
+    assert lad.close_trade(0.1) is None and lad.level_wins == 0
+    assert lad.close_trade(0.11) is None and lad.level_wins == 1
+
+
+def test_the_loss_debt_takes_flat_results_as_they_are() -> None:
+    lad = Ladder(RATES, 4, 2, 6, 3, neutral_band_R=0.1)
+    for _ in range(44):
+        assert lad.close_trade(-0.09) is None
+    assert lad.loss_debt == pytest.approx(3.96)
+    assert lad.close_trade(-0.09) == "START→DD1"
+
+
+def test_the_final_stop_fallback_sizes_the_whole_quantity() -> None:
+    # REPLI_STOP_FINAL (MM-007): the three stops fail the cost gate, the whole quantity goes on
+    # the final stop instead of one or two shares
+    costs = sz.Costs(sz.Commission.flat(1.5), 0.0, 0.0, 0.20)
+    lim = sz.Limits(
+        budget=25.0, cash=1e9, symbol_value=1e9, gross_room=1e9, risk_room=1e9, max_shares=None
+    )
+    default = sz.size(100.0, 97.0, (1 / 3, 2 / 3, 1.0), 3, costs, lim)
+    assert (default.qty, default.layout) == (0, "single") and default.binding == sz.COST_GATE
+    full = sz.size(100.0, 97.0, (1 / 3, 2 / 3, 1.0), 3, costs, lim, final_stop_fallback=True)
+    # three stops: risk <= 25 - 6 < 30 = 6 / 20 %; final stop: 7 x 3 = 21 + 3 <= 25, 3 <= 4.2
+    assert (full.qty, full.layout, full.quantities) == (7, "single", (7,))
+
+
+def test_exposure_ok_ignores_only_the_budget_and_the_cost_gate() -> None:
+    costs = sz.Costs(sz.Commission.flat(1.5), 0.0, 0.0, 0.20)
+    lim = sz.Limits(
+        budget=0.0, cash=1e9, symbol_value=1e9, gross_room=1e9, risk_room=1e9, max_shares=None
+    )
+    assert sz.exposure_ok(100.0, 97.0, costs, lim)
+    assert not sz.exposure_ok(100.0, 97.0, costs, dataclasses.replace(lim, symbol_value=50.0))
+    assert not sz.exposure_ok(100.0, 97.0, costs, dataclasses.replace(lim, max_shares=0))

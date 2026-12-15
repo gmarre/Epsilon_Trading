@@ -29,7 +29,14 @@ the slippage of the entry's tier (ADR 0021) and a commission per executed order 
 
 r = net PnL / R_monétaire, R_monétaire = sum q x (E - stop) at the fill + the estimated
 costs of the plan, frozen (MM-001, MM-008, D75). The defensive levels and MM-009 count each
-trade at its full close (MM-004, MM-008).
+trade at its full close (MM-004, MM-008), with the neutral band of D76.
+
+Shadow trades (MM-004, D76): a signal that passed every check and is refused only by the
+budget or the cost gate of the current level (one share would meet participation, cash and
+exposure) is followed without capital on its three-stop path, with a notional quantity of
+`SHADOW_QTY` shares, exit slippage and no commission: r = (proceeds - Q x E) / sum q x
+(E - stop). Its r feeds the defensive levels only (not MM-009), it never touches cash,
+equity, HR-01, HR-02 or the exposure, and one shadow at a time per symbol.
 
 Long only in P1: a short strategy is refused by `engine.pass_c`.
 """
@@ -60,6 +67,8 @@ from noam.strategy.blocks.progressive import Exceptional, ExceptionalRule, Ladde
 
 TRADE_EVENT, ENTRY_DECISION, SESSION_CLOSE = 0, 1, 2
 EPS = 1e-9
+SHADOW_QTY = 3000  # notional shares of a shadow trade (rounding of partial sales negligible)
+SHADOW_KEY = 1_000_000_000  # heap key offset: at one instant, real trades before shadows
 
 # refusal motives, in the order they are checked
 ALREADY_HELD = "already_held"
@@ -141,7 +150,7 @@ class Config:
     fractions: tuple[float, ...]
     min_qty: int
     caps: s.PortfolioCaps
-    commission_usd: float
+    commission: sz.Commission
     min_usd: float
     max_cost_to_risk: float
     participation_pct: float | None
@@ -194,6 +203,7 @@ class Trade:
     net: float | None = None
     r: float | None = None
     level_after: str | None = None
+    shadow: bool = False
 
     @property
     def qty(self) -> int:
@@ -220,6 +230,7 @@ class Result:
     decisions: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     equity: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     ladder_changes: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    shadows: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
 
 
 class Portfolio:
@@ -231,8 +242,15 @@ class Portfolio:
         self.peak = config.capital
         self.open: dict[str, Trade] = {}  # instrument_id -> trade
         self.trades: list[Trade] = []
+        self.shadow_open: dict[str, Trade] = {}  # instrument_id -> shadow trade
+        self.shadows: list[Trade] = []
         self.ladder = Ladder.from_strategy(config.risk)
-        self.exceptional = Exceptional(ExceptionalRule.from_strategy(config.risk))
+        self.exceptional = Exceptional(
+            ExceptionalRule.from_strategy(config.risk),
+            neutral_band_R=config.risk.drawdown_ladder.neutral_band_R,
+        )
+        self.shadow_enabled = self.ladder is not None and config.risk.drawdown_ladder.shadow_trades
+        self.final_stop_fallback = config.risk.tranches.cost_fallback == "final_stop"
         self.session: date | None = None
         self.new_today = 0
         self.result = Result()
@@ -256,7 +274,9 @@ class Portfolio:
             else:
                 self._close_session(item)
         assert not self.open, "trades still open after the last session"
+        assert not self.shadow_open, "shadow trades still open after the last session"
         self.result.trades = [_trade_row(t) for t in self.trades]
+        self.result.shadows = [_shadow_row(t) for t in self.shadows]
         return self.result
 
     def _push(self, ts: datetime, cls: int, key: int, item: Any) -> None:
@@ -349,6 +369,7 @@ class Portfolio:
             "minute": c.minute,
             "order": c.order,
             "flagged": c.flagged,
+            "shadow": False,
         }
         if c.instrument_id in self.open:
             failed.append(ALREADY_HELD)
@@ -408,7 +429,7 @@ class Portfolio:
             if cfg.participation_pct is not None and c.next_volume is not None
             else None
         )
-        costs = sz.Costs(cfg.commission_usd, path.slippage_bps, cfg.min_usd, cfg.max_cost_to_risk)
+        costs = sz.Costs(cfg.commission, path.slippage_bps, cfg.min_usd, cfg.max_cost_to_risk)
         limits = sz.Limits(
             budget=budget,
             cash=self.cash,
@@ -417,7 +438,15 @@ class Portfolio:
             risk_room=equity * cfg.caps.aggregate_stop_risk_pct / 100.0 - open_risk,
             max_shares=max_shares,
         )
-        plan = sz.size(c.limit, c.stop, cfg.fractions, cfg.min_qty, costs, limits)
+        plan = sz.size(
+            c.limit,
+            c.stop,
+            cfg.fractions,
+            cfg.min_qty,
+            costs,
+            limits,
+            final_stop_fallback=self.final_stop_fallback,
+        )
         record.update(
             {
                 "rate_pct": rate,
@@ -433,6 +462,15 @@ class Portfolio:
             }
         )
         if plan.qty == 0:
+            if (
+                self.shadow_enabled
+                and plan.binding in (sz.BUDGET, sz.COST_GATE)
+                and "tranches" in c.paths
+                and c.instrument_id not in self.shadow_open
+                and sz.exposure_ok(c.limit, c.stop, costs, limits)
+            ):
+                record["shadow"] = True
+                self._open_shadow(c, c.paths["tranches"], record)
             self._refuse(record, plan.binding or sz.BUDGET)
             return
         if plan.layout not in c.paths:
@@ -487,14 +525,50 @@ class Portfolio:
         self.new_today += 1
         if exceptional:
             self.exceptional.consume()
-        self.cash -= plan.qty * entry + self.cfg.commission_usd
-        trade.commissions += self.cfg.commission_usd
+        fee = self.cfg.commission.order(plan.qty, entry, sell=False)
+        self.cash -= plan.qty * entry + fee
+        trade.commissions += fee
         trade.orders += 1
-        self._fill(trade, c.ts, c.session, ENTRY, plan.qty, 1.0, entry, entry, c.next_volume)
+        self._fill(trade, c.ts, c.session, ENTRY, plan.qty, 1.0, entry, entry, c.next_volume, fee)
         for event in self.inputs.events.get(path.path_id, ()):
             if event.kind == ENTRY:
                 continue
             self._push(event.ts, TRADE_EVENT, trade.trade_id, (trade, event))
+
+    def _open_shadow(self, c: Candidate, path: PathInfo, record: Mapping[str, Any]) -> None:
+        entry = path.entry_price
+        stops = list(path.tranche_stops)
+        quantities = list(sz.allocate(SHADOW_QTY, len(stops)))
+        risk = sum(q * max(0.0, entry - st) for q, st in zip(quantities, stops, strict=True))
+        trade = Trade(
+            trade_id=len(self.shadows) + 1,
+            candidate=c,
+            path=path,
+            entry=entry,
+            quantities=quantities,
+            stops=stops,
+            qty0=SHADOW_QTY,
+            r_money=risk,
+            est_costs=0.0,
+            planned_risk=risk,
+            level=str(record["level"]),
+            rate_pct=float(record["rate_pct"]),
+            sa=record.get("sa"),
+            risk_pct=float(record["risk_pct"]),
+            budget=float(record["budget"]),
+            equity=float(record["equity"]),
+            binding=None,
+            exceptional=False,
+            earnings_unknown=bool(record.get("earnings_unknown", False)),
+            last_price=entry,
+            shadow=True,
+        )
+        self.shadows.append(trade)
+        self.shadow_open[c.instrument_id] = trade
+        for event in self.inputs.events.get(path.path_id, ()):
+            if event.kind == ENTRY:
+                continue
+            self._push(event.ts, TRADE_EVENT, SHADOW_KEY + trade.trade_id, (trade, event))
 
     # --- trade events ----------------------------------------------------------------------
 
@@ -526,9 +600,15 @@ class Portfolio:
         trade.quantities = [h - x for h, x in zip(held, sold, strict=True)]
         trade.proceeds += qty * exec_price
         trade.slippage += qty * (e.price - exec_price)
-        trade.commissions += self.cfg.commission_usd
         trade.orders += 1
-        self.cash += qty * exec_price - self.cfg.commission_usd
+        if trade.shadow:
+            if trade.qty == 0:
+                self._close_shadow(trade, e)
+            return
+        # quantities at the scale of J1: real shares = qty x scale, value = qty x exec_price
+        fee = self.cfg.commission.order(qty * e.scale, exec_price / e.scale, sell=True)
+        trade.commissions += fee
+        self.cash += qty * exec_price - fee
         over = (
             self.cfg.participation_pct is not None
             and e.volume is not None
@@ -537,7 +617,7 @@ class Portfolio:
         if over:
             trade.over_participation += 1
         self._fill(
-            trade, e.ts, e.session, e.kind, qty, e.scale, e.price, exec_price, e.volume, over
+            trade, e.ts, e.session, e.kind, qty, e.scale, e.price, exec_price, e.volume, fee, over
         )
         if trade.qty == 0:
             self._close_trade(trade, e)
@@ -553,6 +633,7 @@ class Portfolio:
         price: float,
         exec_price: float,
         volume: float | None,
+        commission: float,
         over: bool = False,
     ) -> None:
         self.result.fills.append(
@@ -565,7 +646,7 @@ class Portfolio:
                 "shares": qty * scale,
                 "price": price,
                 "exec_price": exec_price,
-                "commission": self.cfg.commission_usd,
+                "commission": commission,
                 "bar_volume": volume,
                 "over_participation": over,
             }
@@ -599,6 +680,28 @@ class Portfolio:
                     "trade_id": trade.trade_id,
                     "change": change,
                     "permission": created,
+                    "shadow": False,
+                }
+            )
+
+    def _close_shadow(self, trade: Trade, e: PathEvent) -> None:
+        trade.exit_ts = e.ts
+        trade.exit_session = e.session
+        trade.exit_type = e.kind
+        trade.net = trade.proceeds - trade.qty0 * trade.entry
+        trade.r = trade.net / trade.r_money if trade.r_money > 0 else None
+        del self.shadow_open[trade.candidate.instrument_id]
+        assert self.ladder is not None
+        change = self.ladder.close_trade(trade.r if trade.r is not None else 0.0)
+        trade.level_after = self.ladder.name
+        if change is not None:
+            self.result.ladder_changes.append(
+                {
+                    "ts": e.ts,
+                    "trade_id": trade.trade_id,
+                    "change": change,
+                    "permission": False,
+                    "shadow": True,
                 }
             )
 
@@ -675,6 +778,29 @@ def _trade_row(t: Trade) -> dict[str, Any]:
         "level_after": t.level_after,
         "over_participation": t.over_participation,
         "period_end": t.exit_type in (PERIOD_END, DATA_END),
+    }
+
+
+def _shadow_row(t: Trade) -> dict[str, Any]:
+    c = t.candidate
+    return {
+        "shadow_id": t.trade_id,
+        "signal_id": c.signal_id,
+        "path_id": t.path.path_id,
+        "session": c.session,
+        "instrument_id": c.instrument_id,
+        "ticker": c.ticker,
+        "entry_ts": c.ts,
+        "entry_price": t.entry,
+        "initial_stop": c.stop,
+        "level": t.level,
+        "sa": t.sa,
+        "budget": t.budget,
+        "exit_ts": t.exit_ts,
+        "exit_session": t.exit_session,
+        "exit_type": t.exit_type,
+        "r": t.r,
+        "level_after": t.level_after,
     }
 
 

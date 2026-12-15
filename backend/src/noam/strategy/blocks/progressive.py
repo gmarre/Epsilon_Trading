@@ -2,11 +2,12 @@
 and the exceptional permission (MM-009, coded and disabled by default, D12).
 
 A trade is counted once it is entirely closed, with r = net PnL / R_monétaire (MM-008).
-After each closed trade, in this order:
+With the neutral band b (D76, `neutral_band_R`), r < -b is a loss, r > b a gain, anything
+else a flat result. After each closed trade, in this order:
 
-- loss debt L = max(0, L - r); a loss (r < 0) adds one to the consecutive losses, a result
-  >= 0 resets them;
-- in a DD level, the recovery C += r, and a gain (r > 0) counts as a win at this level;
+- loss debt L = max(0, L - r), r as is (D76); a loss adds one to the consecutive losses, a
+  flat result or a gain resets them;
+- in a DD level, the recovery C += r (as is), and a gain counts as a win at this level;
 - at START, a gain extends the winning streak (its count, its total in R and its entry
   sessions, read by MM-009), anything else resets it;
 - down one level when L >= `down_after_loss_debt_R` or after `down_after_consecutive_losses`
@@ -16,11 +17,8 @@ After each closed trade, in this order:
 
 START does not go up and DD4 does not go down. The new level applies to the next entry.
 
-TODO(RULE?): a deep level can be absorbing. Up moves need closed trades, but below some
-budget the cost gate of EXE-004 refuses every entry (DD2 at 10 000 USD, DD4 at 50 000 USD on
-the training period of `noam_breakout_long`, ADR 0024), so the level never moves again. A
-stop at the BE also counts as a loss (net r < 0 by the costs, MM-008). Literal reading kept
-until the owner decides.
+A deep level is no longer absorbing (D76): the shadow trades of pass C (signals refused only
+by the budget or the cost gate of the level) feed `Ladder.close_trade` like real trades.
 
 Pure state machines: no I/O; the caller feeds them in the order of the closes.
 """
@@ -43,6 +41,7 @@ class Ladder:
     down_losses: int
     up_recovery_R: float
     up_wins: int
+    neutral_band_R: float = 0.0
     level: int = 0
     loss_debt: float = 0.0
     consecutive_losses: int = 0
@@ -69,6 +68,7 @@ class Ladder:
             down_losses=dd.down_after_consecutive_losses,
             up_recovery_R=dd.up_after_recovery_R,
             up_wins=dd.up_min_wins,
+            neutral_band_R=dd.neutral_band_R,
         )
 
     @property
@@ -80,11 +80,12 @@ class Ladder:
 
     def close_trade(self, r: float) -> str | None:
         """Count a closed trade; returns the change (`START→DD1`) or None."""
+        band = self.neutral_band_R
         self.loss_debt = max(0.0, self.loss_debt - r)
-        self.consecutive_losses = self.consecutive_losses + 1 if r < 0 else 0
+        self.consecutive_losses = self.consecutive_losses + 1 if r < -band - EPS else 0
         if self.level > 0:
             self.recovery += r
-            if r > 0:
+            if r > band + EPS:
                 self.level_wins += 1
         down = (
             self.loss_debt >= self.down_debt_R - EPS or self.consecutive_losses >= self.down_losses
@@ -161,6 +162,7 @@ class Exceptional:
     """MM-009: one permission at START after a long enough winning streak."""
 
     rule: ExceptionalRule
+    neutral_band_R: float = 0.0  # MM-008 (D76): a flat result breaks the streak
     streak: int = 0
     streak_R: float = 0.0
     sessions: set[date] = field(default_factory=set[date])
@@ -175,7 +177,7 @@ class Exceptional:
     def close_trade(self, r: float, entry_session: date, level: int, expiry: date) -> bool:
         """Count a closed trade (the ladder's level before it); True when a permission is
         created. `expiry`: the session `expiry_sessions` after the close session."""
-        if r <= 0:
+        if r <= self.neutral_band_R + EPS:
             self.expires = None  # cancelled by a loss or a flat result
             self._reset()
             return False
