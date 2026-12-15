@@ -17,6 +17,7 @@ import polars as pl
 import yaml
 from fastapi import (
     APIRouter,
+    Depends,
     FastAPI,
     HTTPException,
     Query,
@@ -34,6 +35,7 @@ from noam.api import schemas as s
 from noam.api.data_status import DataNotFound, DataViews
 from noam.api.instruments import InstrumentNotFound, InstrumentViews, Prices, Timeframe
 from noam.api.jobs import Job, JobStore, initial_state
+from noam.api.lab import LabViews
 from noam.api.market import MarketNotFound, MarketViews
 from noam.api.setup_labels import LabelStore, OutsideTraining, SetupLabel
 from noam.api.strategy_files import (
@@ -50,6 +52,7 @@ from noam.core.clock import Clock, SystemClock
 from noam.engine.funnel import compile_plan
 from noam.engine.pass_a import stage_columns
 from noam.engine.pass_c import CONSTANT, DEFENSIVE
+from noam.lab.views import LabNotFound, Reading
 from noam.research.registry import (
     MANIFEST,
     STRATEGY_COPY,
@@ -88,6 +91,7 @@ class Services:
     instruments: InstrumentViews
     data: DataViews
     labels: LabelStore
+    lab: LabViews
 
 
 def _services(request: Request) -> Services:
@@ -782,6 +786,78 @@ def verify_data(request: Request) -> dict[str, Any]:
 lab = APIRouter(prefix="/lab", tags=["lab"])
 
 
+def _reading(
+    pivot: str = Query("pivot5", description="`pivot3`, `pivot5` ou `pivot_base`."),
+    signal: s.LabSignal = Query(
+        "ent", description="`ent` : premier signal accepté ; `sig` : premier signal, sans filtre."
+    ),
+    exclude_flagged: bool = Query(False, description="Écarter les trades marqués D63."),
+) -> Reading:
+    """The simulated trade that is read: a pivot and a signal."""
+    return Reading(pivot, signal, exclude_flagged)
+
+
+_READING = Depends(_reading)
+_LAB_404: dict[int | str, dict[str, Any]] = {404: {"model": s.ApiError}}
+
+
+@lab.get("/dataset", response_model=s.LabDataset, responses=_LAB_404)
+def get_lab_dataset(request: Request) -> dict[str, Any]:
+    """Period, pivots and dictionary of the dataset (ADR 0032), and the sessions to label."""
+    return _services(request).lab.dataset()
+
+
+@lab.get("/measures/{key}", response_model=s.LabMeasure, responses=_LAB_404)
+def get_lab_measure(
+    key: str,
+    request: Request,
+    reading: Reading = _READING,
+    year: int | None = None,
+    sa: float | None = None,
+) -> dict[str, Any]:
+    """Results of the simulated trades by decile of a measure; the bounds are those of the
+    whole training, whatever the filter."""
+    return _services(request).lab.measure(key, reading, year, sa)
+
+
+@lab.get("/correlations", response_model=s.LabCorrelations, responses=_LAB_404)
+def get_lab_correlations(request: Request) -> dict[str, Any]:
+    return _services(request).lab.correlations()
+
+
+@lab.get("/regime", response_model=s.LabMonthList, responses=_LAB_404)
+def get_lab_regime(request: Request, reading: Reading = _READING) -> dict[str, Any]:
+    """Sessions by size allowed at D-1 and results of the trades, by month. A session without
+    any candidate is not in the dataset, hence not counted."""
+    return _services(request).lab.months(reading)
+
+
+@lab.get("/candidates", response_model=s.LabCandidateList, responses=_LAB_404)
+def list_lab_candidates(
+    request: Request,
+    reading: Reading = _READING,
+    session: date | None = None,
+    month: str | None = Query(None, pattern=r"^\d{4}-\d{2}$", description="`AAAA-MM`."),
+    status: s.LabStatus | None = None,
+) -> dict[str, Any]:
+    """Candidates by session then ticker, with the result of their simulated trade."""
+    return _services(request).lab.candidates(reading, session, month, status)
+
+
+@lab.get("/days/{instrument_id}/{session}", response_model=s.LabDay, responses=_LAB_404)
+def get_lab_day(
+    instrument_id: str, session: date, request: Request, reading: Reading = _READING
+) -> dict[str, Any]:
+    """A candidate on its day, its signals with their filters and its simulated trade."""
+    return _services(request).lab.day(instrument_id, session, reading)
+
+
+@lab.get("/review/{session}", response_model=s.ReviewCharts, responses=_LAB_404)
+def get_lab_review(session: date, request: Request) -> dict[str, Any]:
+    """Charts of a session to label, up to D-1: neither a later bar nor a result."""
+    return _services(request).lab.review(session)
+
+
 @lab.get("/labels", response_model=s.SetupLabelList)
 def list_setup_labels(request: Request, session: date | None = None) -> dict[str, list[SetupLabel]]:
     """Labels of the setup review (ADR 0104), of one session or all of them."""
@@ -831,6 +907,7 @@ def create_app(config: ApiConfig) -> FastAPI:
         InstrumentViews(config.data_root, market_views),
         DataViews(config.data_root, config.clock),
         LabelStore(engine, config.clock),
+        LabViews(config.data_root, config.strategies_root),
     )
     app = FastAPI(
         # operationId = name of the route function: names of the generated Dart client
@@ -851,6 +928,11 @@ def create_app(config: ApiConfig) -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type"],
     )
+
+    def lab_not_found(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=404)
+
+    app.add_exception_handler(LabNotFound, lab_not_found)
 
     @app.get("/health", response_model=s.Health, tags=["system"])
     def health() -> dict[str, Any]:

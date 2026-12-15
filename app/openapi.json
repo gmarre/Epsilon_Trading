@@ -1421,6 +1421,576 @@
         }
       }
     },
+    "/lab/dataset": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Get Lab Dataset",
+        "description": "Period, pivots and dictionary of the dataset (ADR 0032), and the sessions to label.",
+        "operationId": "get_lab_dataset",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabDataset"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/measures/{key}": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Get Lab Measure",
+        "description": "Results of the simulated trades by decile of a measure; the bounds are those of the\nwhole training, whatever the filter.",
+        "operationId": "get_lab_measure",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Year"
+            }
+          },
+          {
+            "name": "sa",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sa"
+            }
+          },
+          {
+            "name": "pivot",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "`pivot3`, `pivot5` ou `pivot_base`.",
+              "default": "pivot5",
+              "title": "Pivot"
+            },
+            "description": "`pivot3`, `pivot5` ou `pivot_base`."
+          },
+          {
+            "name": "signal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ent",
+                "sig"
+              ],
+              "type": "string",
+              "description": "`ent` : premier signal accepté ; `sig` : premier signal, sans filtre.",
+              "default": "ent",
+              "title": "Signal"
+            },
+            "description": "`ent` : premier signal accepté ; `sig` : premier signal, sans filtre."
+          },
+          {
+            "name": "exclude_flagged",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Écarter les trades marqués D63.",
+              "default": false,
+              "title": "Exclude Flagged"
+            },
+            "description": "Écarter les trades marqués D63."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabMeasure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/correlations": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Get Lab Correlations",
+        "operationId": "get_lab_correlations",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabCorrelations"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/regime": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Get Lab Regime",
+        "description": "Sessions by size allowed at D-1 and results of the trades, by month. A session without\nany candidate is not in the dataset, hence not counted.",
+        "operationId": "get_lab_regime",
+        "parameters": [
+          {
+            "name": "pivot",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "`pivot3`, `pivot5` ou `pivot_base`.",
+              "default": "pivot5",
+              "title": "Pivot"
+            },
+            "description": "`pivot3`, `pivot5` ou `pivot_base`."
+          },
+          {
+            "name": "signal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ent",
+                "sig"
+              ],
+              "type": "string",
+              "description": "`ent` : premier signal accepté ; `sig` : premier signal, sans filtre.",
+              "default": "ent",
+              "title": "Signal"
+            },
+            "description": "`ent` : premier signal accepté ; `sig` : premier signal, sans filtre."
+          },
+          {
+            "name": "exclude_flagged",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Écarter les trades marqués D63.",
+              "default": false,
+              "title": "Exclude Flagged"
+            },
+            "description": "Écarter les trades marqués D63."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabMonthList"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/candidates": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "List Lab Candidates",
+        "description": "Candidates by session then ticker, with the result of their simulated trade.",
+        "operationId": "list_lab_candidates",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`AAAA-MM`.",
+              "title": "Month"
+            },
+            "description": "`AAAA-MM`."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "trade",
+                    "rejected",
+                    "no_breakout"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "pivot",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "`pivot3`, `pivot5` ou `pivot_base`.",
+              "default": "pivot5",
+              "title": "Pivot"
+            },
+            "description": "`pivot3`, `pivot5` ou `pivot_base`."
+          },
+          {
+            "name": "signal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ent",
+                "sig"
+              ],
+              "type": "string",
+              "description": "`ent` : premier signal accepté ; `sig` : premier signal, sans filtre.",
+              "default": "ent",
+              "title": "Signal"
+            },
+            "description": "`ent` : premier signal accepté ; `sig` : premier signal, sans filtre."
+          },
+          {
+            "name": "exclude_flagged",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Écarter les trades marqués D63.",
+              "default": false,
+              "title": "Exclude Flagged"
+            },
+            "description": "Écarter les trades marqués D63."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabCandidateList"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/days/{instrument_id}/{session}": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Get Lab Day",
+        "description": "A candidate on its day, its signals with their filters and its simulated trade.",
+        "operationId": "get_lab_day",
+        "parameters": [
+          {
+            "name": "instrument_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Instrument Id"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Session"
+            }
+          },
+          {
+            "name": "pivot",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "`pivot3`, `pivot5` ou `pivot_base`.",
+              "default": "pivot5",
+              "title": "Pivot"
+            },
+            "description": "`pivot3`, `pivot5` ou `pivot_base`."
+          },
+          {
+            "name": "signal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ent",
+                "sig"
+              ],
+              "type": "string",
+              "description": "`ent` : premier signal accepté ; `sig` : premier signal, sans filtre.",
+              "default": "ent",
+              "title": "Signal"
+            },
+            "description": "`ent` : premier signal accepté ; `sig` : premier signal, sans filtre."
+          },
+          {
+            "name": "exclude_flagged",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Écarter les trades marqués D63.",
+              "default": false,
+              "title": "Exclude Flagged"
+            },
+            "description": "Écarter les trades marqués D63."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabDay"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/review/{session}": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Get Lab Review",
+        "description": "Charts of a session to label, up to D-1: neither a later bar nor a result.",
+        "operationId": "get_lab_review",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewCharts"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/lab/labels": {
       "get": {
         "tags": [
@@ -1738,6 +2308,83 @@
         ],
         "title": "ApiError"
       },
+      "AverageBar": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "title": "Time",
+            "description": "Séance `YYYY-MM-DD` (1d) ou ouverture de la barre en UTC."
+          },
+          "open": {
+            "type": "number",
+            "title": "Open"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "volume": {
+            "type": "integer",
+            "title": "Volume"
+          },
+          "corrected": {
+            "type": "boolean",
+            "title": "Corrected",
+            "description": "Barre touchée par une correction D63.",
+            "default": false
+          },
+          "average": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "time",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "average"
+        ],
+        "title": "AverageBar"
+      },
+      "AverageRef": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "AverageRef"
+      },
       "Bar": {
         "properties": {
           "time": {
@@ -1830,6 +2477,44 @@
           "bars"
         ],
         "title": "BarSeries"
+      },
+      "BaseVerdict": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "TRUE",
+              "FALSE",
+              "UNKNOWN",
+              "NOT_APPLICABLE"
+            ],
+            "title": "Verdict"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/RuleCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "verdict",
+          "checks"
+        ],
+        "title": "BaseVerdict"
       },
       "Benchmark": {
         "properties": {
@@ -2341,6 +3026,71 @@
           "trials_used"
         ],
         "title": "FamilyTrials"
+      },
+      "FollowedSession": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "format": "date",
+            "title": "Session"
+          },
+          "signal_session": {
+            "type": "string",
+            "format": "date",
+            "title": "Signal Session"
+          },
+          "signal_close": {
+            "type": "number",
+            "title": "Signal Close"
+          },
+          "signal_average": {
+            "type": "number",
+            "title": "Signal Average"
+          },
+          "opening_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Low"
+          },
+          "stop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "hit",
+              "held",
+              "not_set"
+            ],
+            "title": "Outcome"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "session",
+          "signal_session",
+          "signal_close",
+          "signal_average",
+          "opening_low",
+          "stop",
+          "outcome"
+        ],
+        "title": "FollowedSession"
       },
       "FunnelPresence": {
         "properties": {
@@ -3007,6 +3757,642 @@
         "title": "JobProgress",
         "description": "A message of `WS /ws/jobs/{id}` (also `GET /jobs/{id}`)."
       },
+      "LabBin": {
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "from": {
+            "type": "number",
+            "title": "From"
+          },
+          "to": {
+            "type": "number",
+            "title": "To"
+          },
+          "candidates": {
+            "type": "integer",
+            "title": "Candidates"
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades"
+          },
+          "win_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Rate"
+          },
+          "expectancy_r": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectancy R"
+          },
+          "expectancy_se": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectancy Se"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rank",
+          "from",
+          "to",
+          "candidates",
+          "trades",
+          "win_rate",
+          "expectancy_r",
+          "expectancy_se"
+        ],
+        "title": "LabBin"
+      },
+      "LabCandidate": {
+        "properties": {
+          "instrument_id": {
+            "type": "string",
+            "title": "Instrument Id"
+          },
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "session": {
+            "type": "string",
+            "format": "date",
+            "title": "Session"
+          },
+          "sa_d1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sa D1"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "trade",
+              "rejected",
+              "no_breakout"
+            ],
+            "title": "Status"
+          },
+          "r_net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R Net"
+          },
+          "marks": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "hr03",
+                "hr04",
+                "at_stop",
+                "flagged"
+              ]
+            },
+            "type": "array",
+            "title": "Marks"
+          },
+          "counted": {
+            "type": "boolean",
+            "title": "Counted"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "instrument_id",
+          "ticker",
+          "session",
+          "sa_d1",
+          "status",
+          "r_net",
+          "marks",
+          "counted"
+        ],
+        "title": "LabCandidate"
+      },
+      "LabCandidateList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LabCandidate"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "LabCandidateList"
+      },
+      "LabColumn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "group": {
+            "type": "string",
+            "title": "Group"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "known_at": {
+            "type": "string",
+            "enum": [
+              "D-1",
+              "open",
+              "entry",
+              "after"
+            ],
+            "title": "Known At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "group",
+          "unit",
+          "text",
+          "known_at"
+        ],
+        "title": "LabColumn"
+      },
+      "LabCorrelations": {
+        "properties": {
+          "method": {
+            "type": "string",
+            "const": "spearman",
+            "title": "Method"
+          },
+          "candidates": {
+            "type": "integer",
+            "title": "Candidates",
+            "description": "Lignes où toutes les mesures sont connues."
+          },
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keys"
+          },
+          "matrix": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Matrix"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "method",
+          "candidates",
+          "keys",
+          "matrix"
+        ],
+        "title": "LabCorrelations"
+      },
+      "LabDataset": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "period": {
+            "$ref": "#/components/schemas/DateRange"
+          },
+          "rows": {
+            "type": "integer",
+            "title": "Rows"
+          },
+          "pivots": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Pivots"
+          },
+          "reviewed_sessions": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Reviewed Sessions",
+            "description": "Séances à étiqueter, tirées par le moteur (`noam lab sessions`)."
+          },
+          "dictionary": {
+            "items": {
+              "$ref": "#/components/schemas/LabColumn"
+            },
+            "type": "array",
+            "title": "Dictionary"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "period",
+          "rows",
+          "pivots",
+          "reviewed_sessions",
+          "dictionary"
+        ],
+        "title": "LabDataset"
+      },
+      "LabDay": {
+        "properties": {
+          "instrument_id": {
+            "type": "string",
+            "title": "Instrument Id"
+          },
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "session": {
+            "type": "string",
+            "format": "date",
+            "title": "Session"
+          },
+          "sa_d1": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sa D1"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "trade",
+              "rejected",
+              "no_breakout"
+            ],
+            "title": "Status"
+          },
+          "pivot": {
+            "$ref": "#/components/schemas/LabPivot"
+          },
+          "opening_range": {
+            "$ref": "#/components/schemas/LabOpeningRange"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          },
+          "intraday_tf": {
+            "type": "string",
+            "const": "5m",
+            "title": "Intraday Tf"
+          },
+          "intraday": {
+            "items": {
+              "$ref": "#/components/schemas/Bar"
+            },
+            "type": "array",
+            "title": "Intraday"
+          },
+          "signals": {
+            "items": {
+              "$ref": "#/components/schemas/LabDaySignal"
+            },
+            "type": "array",
+            "title": "Signals"
+          },
+          "replay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TradeReplay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "instrument_id",
+          "ticker",
+          "session",
+          "sa_d1",
+          "status",
+          "pivot",
+          "opening_range",
+          "threshold",
+          "intraday_tf",
+          "intraday",
+          "signals",
+          "replay"
+        ],
+        "title": "LabDay"
+      },
+      "LabDaySignal": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "price": {
+            "type": "number",
+            "title": "Price"
+          },
+          "entered": {
+            "type": "boolean",
+            "title": "Entered"
+          },
+          "filters": {
+            "items": {
+              "$ref": "#/components/schemas/RuleCheck"
+            },
+            "type": "array",
+            "title": "Filters"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "time",
+          "price",
+          "entered",
+          "filters"
+        ],
+        "title": "LabDaySignal"
+      },
+      "LabMeasure": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "sa": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sa"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "set_aside": {
+            "$ref": "#/components/schemas/LabSetAside"
+          },
+          "flagged": {
+            "type": "integer",
+            "title": "Flagged"
+          },
+          "bins": {
+            "items": {
+              "$ref": "#/components/schemas/LabBin"
+            },
+            "type": "array",
+            "title": "Bins"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "year",
+          "sa",
+          "missing",
+          "set_aside",
+          "flagged",
+          "bins"
+        ],
+        "title": "LabMeasure"
+      },
+      "LabMonth": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month",
+            "description": "`AAAA-MM`."
+          },
+          "sessions_by_size": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Sessions By Size"
+          },
+          "blocked": {
+            "type": "integer",
+            "title": "Blocked"
+          },
+          "trades": {
+            "type": "integer",
+            "title": "Trades"
+          },
+          "set_aside": {
+            "type": "integer",
+            "title": "Set Aside"
+          },
+          "expectancy_r": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectancy R"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "month",
+          "sessions_by_size",
+          "blocked",
+          "trades",
+          "set_aside",
+          "expectancy_r"
+        ],
+        "title": "LabMonth"
+      },
+      "LabMonthList": {
+        "properties": {
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/LabMonth"
+            },
+            "type": "array",
+            "title": "Months"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "months"
+        ],
+        "title": "LabMonthList"
+      },
+      "LabOpeningRange": {
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "minutes",
+          "high",
+          "low"
+        ],
+        "title": "LabOpeningRange"
+      },
+      "LabPivot": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "price"
+        ],
+        "title": "LabPivot"
+      },
+      "LabSetAside": {
+        "properties": {
+          "hard_rules": {
+            "type": "integer",
+            "title": "Hard Rules"
+          },
+          "at_stop": {
+            "type": "integer",
+            "title": "At Stop"
+          },
+          "flagged": {
+            "type": "integer",
+            "title": "Flagged"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hard_rules",
+          "at_stop",
+          "flagged"
+        ],
+        "title": "LabSetAside",
+        "description": "Trades left out of the results, each counted once, in this order."
+      },
       "LaunchedRun": {
         "properties": {
           "run_id": {
@@ -3566,6 +4952,252 @@
           "expectancy_r"
         ],
         "title": "RegimeStats"
+      },
+      "ReplayEvent": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "qty": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Qty"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "stop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop"
+          },
+          "tranches": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Tranches"
+          },
+          "remaining": {
+            "type": "integer",
+            "title": "Remaining"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "time",
+          "kind",
+          "qty",
+          "price",
+          "stop",
+          "tranches",
+          "remaining"
+        ],
+        "title": "ReplayEvent"
+      },
+      "ReviewBar": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "title": "Time",
+            "description": "Séance `YYYY-MM-DD` (1d) ou ouverture de la barre en UTC."
+          },
+          "open": {
+            "type": "number",
+            "title": "Open"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "volume": {
+            "type": "integer",
+            "title": "Volume"
+          },
+          "corrected": {
+            "type": "boolean",
+            "title": "Corrected",
+            "description": "Barre touchée par une correction D63.",
+            "default": false
+          },
+          "ma10": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma10"
+          },
+          "ma20": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma20"
+          },
+          "ma50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma50"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "time",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "ma10",
+          "ma20",
+          "ma50"
+        ],
+        "title": "ReviewBar"
+      },
+      "ReviewChart": {
+        "properties": {
+          "instrument_id": {
+            "type": "string",
+            "title": "Instrument Id"
+          },
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "session": {
+            "type": "string",
+            "format": "date",
+            "title": "Session"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewBar"
+            },
+            "type": "array",
+            "title": "Daily"
+          },
+          "pivot": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pivot"
+          },
+          "measures": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Measures"
+          },
+          "verdicts": {
+            "items": {
+              "$ref": "#/components/schemas/BaseVerdict"
+            },
+            "type": "array",
+            "title": "Verdicts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "instrument_id",
+          "ticker",
+          "session",
+          "daily",
+          "pivot",
+          "measures",
+          "verdicts"
+        ],
+        "title": "ReviewChart",
+        "description": "A chart to label: no bar of `session` or later, no result."
+      },
+      "ReviewCharts": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "format": "date",
+            "title": "Session"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewChart"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "session",
+          "items"
+        ],
+        "title": "ReviewCharts"
       },
       "RuleCheck": {
         "properties": {
@@ -4709,6 +6341,66 @@
         ],
         "title": "SplitEvent"
       },
+      "StopOrder": {
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "From"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To"
+          },
+          "price": {
+            "type": "number",
+            "title": "Price"
+          },
+          "qty": {
+            "type": "integer",
+            "title": "Qty"
+          },
+          "tranches": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Tranches"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "managed_by": {
+            "type": "string",
+            "enum": [
+              "broker",
+              "software"
+            ],
+            "title": "Managed By"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "price",
+          "qty",
+          "tranches",
+          "kind",
+          "managed_by"
+        ],
+        "title": "StopOrder"
+      },
       "StrategyCheck": {
         "properties": {
           "ok": {
@@ -5311,6 +7003,91 @@
           "items"
         ],
         "title": "TradeList"
+      },
+      "TradeReplay": {
+        "properties": {
+          "trade": {
+            "$ref": "#/components/schemas/Trade"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "long",
+              "short"
+            ],
+            "title": "Direction"
+          },
+          "r_price": {
+            "type": "number",
+            "title": "R Price"
+          },
+          "average": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AverageRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/AverageBar"
+            },
+            "type": "array",
+            "title": "Daily"
+          },
+          "intraday_tf": {
+            "type": "string",
+            "const": "5m",
+            "title": "Intraday Tf"
+          },
+          "intraday": {
+            "items": {
+              "$ref": "#/components/schemas/Bar"
+            },
+            "type": "array",
+            "title": "Intraday"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ReplayEvent"
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/StopOrder"
+            },
+            "type": "array",
+            "title": "Stops"
+          },
+          "follow": {
+            "items": {
+              "$ref": "#/components/schemas/FollowedSession"
+            },
+            "type": "array",
+            "title": "Follow"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trade",
+          "direction",
+          "r_price",
+          "average",
+          "daily",
+          "intraday_tf",
+          "intraday",
+          "events",
+          "stops",
+          "follow"
+        ],
+        "title": "TradeReplay",
+        "description": "A trade bar by bar (ADR 0103); prices at the scale of the entry session."
       },
       "UnderwaterSpan": {
         "properties": {

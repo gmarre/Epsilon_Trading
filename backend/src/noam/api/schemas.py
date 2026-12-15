@@ -818,3 +818,214 @@ class SetupLabelIn(Model):
     symbol: str = Field(min_length=1, max_length=16)
     answer: SetupAnswer
     rules_shown: bool
+
+
+# views of the dataset: the training only (D62), read by `noam.lab`
+
+LabStatus = Literal["trade", "rejected", "no_breakout"]
+LabSignal = Literal["ent", "sig"]
+LabMark = Literal["hr03", "hr04", "at_stop", "flagged"]
+
+
+class LabColumn(Model):
+    name: str
+    group: str
+    unit: str
+    text: str
+    known_at: Literal["D-1", "open", "entry", "after"]
+
+
+class LabDataset(Model):
+    version: str
+    period: DateRange
+    rows: int
+    pivots: list[str]
+    reviewed_sessions: list[date] = Field(
+        description="Séances à étiqueter, tirées par le moteur (`noam lab sessions`)."
+    )
+    dictionary: list[LabColumn]
+
+
+class LabSetAside(Model):
+    """Trades left out of the results, each counted once, in this order."""
+
+    hard_rules: int
+    at_stop: int
+    flagged: int
+
+
+class LabBin(Model):
+    rank: int
+    from_: float = Field(alias="from")
+    to: float
+    candidates: int
+    trades: int
+    win_rate: float | None
+    expectancy_r: float | None
+    expectancy_se: float | None
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, serialize_by_alias=True)
+
+
+class LabMeasure(Model):
+    key: str
+    year: int | None
+    sa: float | None
+    missing: int
+    set_aside: LabSetAside
+    flagged: int
+    bins: list[LabBin]
+
+
+class LabCorrelations(Model):
+    method: Literal["spearman"]
+    candidates: int = Field(description="Lignes où toutes les mesures sont connues.")
+    keys: list[str]
+    matrix: list[list[float | None]]
+
+
+class LabMonth(Model):
+    month: str = Field(description="`AAAA-MM`.")
+    sessions_by_size: dict[str, int]
+    blocked: int
+    trades: int
+    set_aside: int
+    expectancy_r: float | None
+
+
+class LabMonthList(Model):
+    months: list[LabMonth]
+
+
+class LabCandidate(Model):
+    instrument_id: str
+    ticker: str
+    session: date
+    sa_d1: float | None
+    status: LabStatus
+    r_net: float | None
+    marks: list[LabMark]
+    counted: bool
+
+
+class LabCandidateList(Model):
+    items: list[LabCandidate]
+
+
+class LabPivot(Model):
+    key: str
+    price: float | None
+
+
+class LabOpeningRange(Model):
+    minutes: int
+    high: float
+    low: float
+
+
+class LabDaySignal(Model):
+    time: datetime
+    price: float
+    entered: bool
+    filters: list[RuleCheck]
+
+
+class AverageRef(Model):
+    key: str
+    label: str
+
+
+class AverageBar(Bar):
+    average: float | None
+
+
+class ReplayEvent(Model):
+    time: datetime
+    kind: str
+    qty: int | None
+    price: float | None
+    stop: float | None
+    tranches: list[int]
+    remaining: int
+
+
+class StopOrder(Model):
+    from_: datetime = Field(alias="from")
+    to: datetime | None
+    price: float
+    qty: int
+    tranches: list[int]
+    kind: str
+    managed_by: Literal["broker", "software"]
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, serialize_by_alias=True)
+
+
+class FollowedSession(Model):
+    session: date
+    signal_session: date
+    signal_close: float
+    signal_average: float
+    opening_low: float | None
+    stop: float | None
+    outcome: Literal["hit", "held", "not_set"]
+
+
+class TradeReplay(Model):
+    """A trade bar by bar (ADR 0103); prices at the scale of the entry session."""
+
+    trade: Trade
+    direction: Literal["long", "short"]
+    r_price: float
+    average: AverageRef | None
+    daily: list[AverageBar]
+    intraday_tf: Literal["5m"]
+    intraday: list[Bar]
+    events: list[ReplayEvent]
+    stops: list[StopOrder]
+    follow: list[FollowedSession]
+
+
+class LabDay(Model):
+    instrument_id: str
+    ticker: str
+    session: date
+    sa_d1: float | None
+    status: LabStatus
+    pivot: LabPivot
+    opening_range: LabOpeningRange
+    threshold: float | None
+    intraday_tf: Literal["5m"]
+    intraday: list[Bar]
+    signals: list[LabDaySignal]
+    replay: TradeReplay | None
+
+
+class ReviewBar(Bar):
+    ma10: float | None
+    ma20: float | None
+    ma50: float | None
+
+
+class BaseVerdict(Model):
+    key: str
+    label: str
+    verdict: Verdict
+    checks: list[RuleCheck]
+
+
+class ReviewChart(Model):
+    """A chart to label: no bar of `session` or later, no result."""
+
+    instrument_id: str
+    ticker: str
+    session: date
+    daily: list[ReviewBar]
+    pivot: float | None
+    measures: dict[str, bool | float | None]
+    verdicts: list[BaseVerdict]
+
+
+class ReviewCharts(Model):
+    session: date
+    items: list[ReviewChart]

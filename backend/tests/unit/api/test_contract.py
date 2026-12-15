@@ -40,6 +40,8 @@ CASES: list[tuple[str, type[BaseModel]]] = [
     ("instruments/*.json", s.InstrumentDetail),
     ("instruments/*.bars_*.json", s.BarSeries),
     ("data/status.json", s.DataStatus),
+    ("lab/days/*.json", s.LabDay),
+    ("lab/review/*.json", s.ReviewCharts),
 ]
 
 
