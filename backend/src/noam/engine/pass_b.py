@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Callable, Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date
@@ -64,6 +64,8 @@ from noam.strategy.validate import Loaded
 Log = Callable[[str], None]
 FACTOR = "adj_factor"
 MINUTE_COLUMNS = ("ticker", "ts", "open", "high", "low", "close", "volume", "is_close_bar")
+# signals of a session from its candidates (`signal_inputs`) and its minute bars
+SignalSource = Callable[[pl.DataFrame, pl.DataFrame], pl.DataFrame]
 ACTIONABLE, GHOST = "actionable", "ghost"
 
 
@@ -272,9 +274,15 @@ def run_pass_b(
     log: Log = print,
     instruments: Collection[str] | None = None,
     out: Path | None = None,
+    source: SignalSource | None = None,
+    manifest_extra: Mapping[str, object] | None = None,
 ) -> PassB:
     """Pass B over the period. `instruments`: only these candidates (equivalence test of the
-    reference mode, P1-12), written to `out` instead of the folder of the strategy."""
+    reference mode, P1-12), written to `out` instead of the folder of the strategy. `source`:
+    the signals of a session in place of the triggers of the strategy (random entry, D67),
+    also written to `out`; `manifest_extra` completes its manifest."""
+    if source is not None and out is None:
+        raise ValueError("une source de signaux s'écrit dans son propre dossier (out)")
     assert loaded.strategy is not None
     management = management_of(loaded)
     reviews = earnings_reviews(data_root, management, calendar)  # fails early without events
@@ -351,11 +359,15 @@ def run_pass_b(
                 exempt_after_gap_minutes=quality.exempt_after_gap_minutes,
             )
             if day_cands is not None:
-                sig = session_signals(
-                    day_cands.select(keep),
-                    state,
-                    entry,
-                    session_minutes=calendar.session_minutes(day),
+                sig = (
+                    source(day_cands.select(keep), state)
+                    if source is not None
+                    else session_signals(
+                        day_cands.select(keep),
+                        state,
+                        entry,
+                        session_minutes=calendar.session_minutes(day),
+                    )
                 )
                 split = time.perf_counter()
                 compute_s += split - now
@@ -423,6 +435,7 @@ def run_pass_b(
         },
         "layouts": list(management.layouts),
         "timing_s": {k: round(v, 1) for k, v in timing.items()},
+        **(manifest_extra or {}),
     }
     (out / "manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
