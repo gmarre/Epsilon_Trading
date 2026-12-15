@@ -8,6 +8,10 @@ initial capital gives its own output folder
 taken or refused with its motive), `equity.parquet` (one row per session), `ladder.parquet`
 (changes of defensive level and MM-009 permissions), `shadows.parquet` (shadow trades, D76),
 `stats.md` (counts only, D66) and `manifest.json`.
+
+Profiles (D77): when `risk.drawdown_ladder.role` is `companion`, the reference portfolio runs at
+constant risk (ladder off) and the defensive profile (ladder and shadow trades) is simulated on the
+same inputs, written to `defensive/` and reported next to it in `stats.md` (EXE-008).
 """
 
 from __future__ import annotations
@@ -15,7 +19,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -86,6 +90,31 @@ def portfolio_dir(data_root: Path, loaded: Loaded, start: date, end: date, capit
     return data_root / "runs" / "portfolio" / loaded.strategy.meta.id / name
 
 
+CONSTANT = "constant_risk"
+DEFENSIVE = "defensive"
+PROFILE_FR = {CONSTANT: "risque constant", DEFENSIVE: "défensif (paliers DD)"}
+
+
+@dataclass(frozen=True)
+class Profile:
+    name: str  # CONSTANT or DEFENSIVE
+    strategy: s.Strategy
+
+
+def profiles(strategy: s.Strategy) -> list[Profile]:
+    """The reference profile first, then the companion profile if any (D77)."""
+    ladder = strategy.risk.drawdown_ladder
+    if not ladder.enabled:
+        return [Profile(CONSTANT, strategy)]
+    if ladder.role == "reference":
+        return [Profile(DEFENSIVE, strategy)]
+    off = ladder.model_copy(update={"enabled": False})
+    constant = strategy.model_copy(
+        update={"risk": strategy.risk.model_copy(update={"drawdown_ladder": off})}
+    )
+    return [Profile(CONSTANT, constant), Profile(DEFENSIVE, strategy)]
+
+
 @dataclass(frozen=True)
 class PassC:
     result: Result
@@ -94,6 +123,8 @@ class PassC:
     equity: pl.DataFrame
     out: Path
     seconds: float
+    profile: str = CONSTANT
+    companion: PassC | None = None
 
 
 def config_of(strategy: s.Strategy, capital: float) -> Config:
@@ -328,28 +359,63 @@ def run_pass_c(
             "lancer `noam signals` d'abord"
         )
     began = time.perf_counter()
-    config = config_of(strategy, capital)
-    inputs = build_inputs(folder, data_root, strategy, config, calendar, start, end)
-    result = simulate(inputs, config, calendar)
-    seconds = time.perf_counter() - began
-    trades = _frame(result.trades)
-    fills = _frame(result.fills)
-    decisions = _frame(result.decisions)
-    equity = _frame(result.equity)
-    ladder = _frame(result.ladder_changes)
-    shadows = _frame(result.shadows)
+    plan = profiles(strategy)
+    inputs = build_inputs(
+        folder, data_root, strategy, config_of(plan[0].strategy, capital), calendar, start, end
+    )
     out = portfolio_dir(data_root, loaded, start, end, capital)
-    out.mkdir(parents=True, exist_ok=True)
-    trades.write_parquet(out / "trades.parquet")
-    fills.write_parquet(out / "fills.parquet")
-    decisions.write_parquet(out / "decisions.parquet")
-    equity.write_parquet(out / "equity.parquet")
-    ladder.write_parquet(out / "ladder.parquet")
-    shadows.write_parquet(out / "shadows.parquet")
-    text = stats_report(
-        trades, decisions, fills, start, end, capital, seconds, equity, ladder, shadows
+    runs: list[tuple[Profile, Result, dict[str, pl.DataFrame], float]] = []
+    for profile in plan:
+        t0 = time.perf_counter()
+        result = simulate(inputs, config_of(profile.strategy, capital), calendar)
+        frames = {
+            "trades": _frame(result.trades),
+            "fills": _frame(result.fills),
+            "decisions": _frame(result.decisions),
+            "equity": _frame(result.equity),
+            "ladder": _frame(result.ladder_changes),
+            "shadows": _frame(result.shadows),
+        }
+        runs.append((profile, result, frames, time.perf_counter() - t0))
+    seconds = time.perf_counter() - began
+    reports: list[str] = []
+    for i, (profile, _, frames, spent) in enumerate(runs):
+        folder_out = out if i == 0 else out / profile.name
+        folder_out.mkdir(parents=True, exist_ok=True)
+        for name, frame in frames.items():
+            frame.write_parquet(folder_out / f"{name}.parquet")
+        reports.append(
+            stats_report(
+                frames["trades"],
+                frames["decisions"],
+                frames["fills"],
+                start,
+                end,
+                capital,
+                spent,
+                frames["equity"] if profile.name == DEFENSIVE else None,
+                frames["ladder"],
+                frames["shadows"],
+                profile=profile.name,
+                reference=i == 0,
+            )
+        )
+    text = "\n\n".join(
+        [comparison_lines(runs[0][2], runs[1][2], start, end), *reports]
+        if len(runs) > 1
+        else reports
     )
     (out / "stats.md").write_text(text + "\n", encoding="utf-8", newline="\n")
+
+    def rows(frames: dict[str, pl.DataFrame]) -> dict[str, int]:
+        return {
+            "trades": frames["trades"].height,
+            "fills": frames["fills"].height,
+            "decisions": frames["decisions"].height,
+            "sessions": frames["equity"].height,
+            "shadows": frames["shadows"].height,
+        }
+
     manifest = {
         "kind": "portfolio",
         "strategy": {
@@ -366,21 +432,25 @@ def run_pass_c(
         "hard_rules_version": load_hard_rules().version,
         "macro_calendar": inputs.macro is not None,
         "git_commit": git_commit(),
-        "rows": {
-            "candidates": len(inputs.candidates),
-            "trades": trades.height,
-            "fills": fills.height,
-            "decisions": decisions.height,
-            "sessions": equity.height,
-            "shadows": shadows.height,
+        "profiles": {
+            "reference": runs[0][0].name,
+            "companion": runs[1][0].name if len(runs) > 1 else None,
         },
+        "rows": {"candidates": len(inputs.candidates), **rows(runs[0][2])},
+        "companion_rows": rows(runs[1][2]) if len(runs) > 1 else None,
         "timing_s": {"portfolio": round(seconds, 1)},
     }
     (out / "manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
     )
     log(f"Passe C ({capital:g} USD) : {human_duration(seconds)}, sorties dans {out}")
-    return PassC(result, trades, decisions, equity, out, seconds)
+    done = [
+        PassC(result, f["trades"], f["decisions"], f["equity"], out, spent, profile.name)
+        for profile, result, f, spent in runs
+    ]
+    if len(done) > 1:
+        return replace(done[0], companion=replace(done[1], out=out / DEFENSIVE))
+    return done[0]
 
 
 def _frame(rows: list[dict[str, Any]]) -> pl.DataFrame:
@@ -457,6 +527,54 @@ def _ladder_lines(
     return lines
 
 
+def comparison_lines(
+    reference: dict[str, pl.DataFrame],
+    companion: dict[str, pl.DataFrame],
+    start: date,
+    end: date,
+) -> str:
+    """Side-by-side counts of the reference and companion profiles (D77), no gains."""
+    n_months = months_in(start, end)
+
+    def row(name: str, role: str, frames: dict[str, pl.DataFrame]) -> dict[str, Any]:
+        trades, ladder, equity = frames["trades"], frames["ladder"], frames["equity"]
+        changes = (
+            ladder.filter(pl.col("change").is_not_null()).height
+            if ladder.height and "change" in ladder.columns
+            else 0
+        )
+        deep = (
+            equity.filter(pl.col("level") == "DD4").height
+            if equity.height and "level" in equity.columns
+            else 0
+        )
+        return {
+            "profil": PROFILE_FR.get(name, name),
+            "rôle": role,
+            "trades": trades.height,
+            "par mois": round(trades.height / n_months, 2),
+            "à blanc": frames["shadows"].height,
+            "changements de palier": changes,
+            "séances en DD4": deep,
+        }
+
+    table = pl.DataFrame(
+        [
+            row(CONSTANT, "référence (verdict)", reference),
+            row(DEFENSIVE, "comparaison", companion),
+        ]
+    )
+    return "\n".join(
+        [
+            "# Comparaison des profils (D77, EXE-008)",
+            "",
+            "Le verdict porte sur le profil de référence ; le profil défensif est rapporté à côté.",
+            "",
+            _table(table),
+        ]
+    )
+
+
 def months_in(start: date, end: date) -> int:
     return (end.year - start.year) * 12 + end.month - start.month + 1
 
@@ -495,14 +613,21 @@ def stats_report(
     equity: pl.DataFrame | None = None,
     ladder: pl.DataFrame | None = None,
     shadows: pl.DataFrame | None = None,
+    *,
+    profile: str | None = None,
+    reference: bool = True,
 ) -> str:
     """Counts of pass C, without any result in R or in dollars (D66)."""
     n_months = months_in(start, end)
     monthly = monthly_counts(trades, start, end)
     grid = monthly.pivot(on="mois", index="année", values="trades").fill_null(0)
     grid = grid.with_columns(pl.sum_horizontal(pl.exclude("année")).alias("total"))
+    title = f"# Passe C : portefeuille ({capital:,.0f} USD)".replace(",", " ")
+    if profile is not None:
+        role = "profil de référence" if reference else "profil de comparaison (D77, EXE-008)"
+        title += f", {PROFILE_FR.get(profile, profile)} : {role}"
     lines = [
-        f"# Passe C : portefeuille ({capital:,.0f} USD)".replace(",", " "),
+        title,
         "",
         "Comptes seulement : aucun résultat en R ni en dollars (D66, D70).",
         "",

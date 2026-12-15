@@ -238,3 +238,8 @@ def run_portfolio_command(
                 f"  {capital:g} USD : {decisions.height} signaux exécutés en passe B, "
                 f"{done.trades.height} trades, {refused} refus (détail : stats.md)"
             )
+            if done.companion is not None:
+                log.info(
+                    f"  profil défensif (comparaison, D77) : {done.companion.trades.height} "
+                    f"trades, sorties dans {done.companion.out}"
+                )

@@ -486,6 +486,10 @@ class DrawdownLadder(Model):
     # MM-004 (D76): a signal refused only by the budget or the cost gate of the current level
     # is followed without capital (three stops) and its r feeds the counters
     shadow_trades: bool = False
+    # D77: `reference` = the ladder sizes the reference portfolio; `companion` = the
+    # reference portfolio runs at constant risk (ladder off) and the ladder profile is
+    # simulated alongside, reported for comparison only (EXE-008)
+    role: Literal["reference", "companion"] = "reference"
 
     @model_validator(mode="after")
     def _complete_when_enabled(self) -> Self:
