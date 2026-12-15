@@ -137,10 +137,11 @@ def signal_paths(
     plan: ManagementPlan, day: date, row: Mapping[str, Any], factor: float, open_ts: datetime
 ) -> list[Path]:
     """One started path per layout for a filled signal (`fill_price`, `stop`, `minute`,
-    `instrument_id`, `flagged` and the DVOL20 of D-1 in `row`); `factor`: F(J1)."""
+    `instrument_id`, `flagged` and the DVOL20 of D-1 in `row`); `factor`: F(J1). A `layouts`
+    value in `row` keeps these layouts only (`noam.lab`: the size is known at the signal)."""
     signal_id = signal_key(day, row["instrument_id"], int(row["minute"]))
     out: list[Path] = []
-    for layout in plan.layouts:
+    for layout in row.get("layouts") or plan.layouts:
         sig = Signal(
             path_id=f"{signal_id}:{layout}",
             session=day,

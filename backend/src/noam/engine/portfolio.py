@@ -558,45 +558,23 @@ class Portfolio:
         exceptional: bool,
         unknown: bool,
     ) -> None:
-        entry = path.entry_price
-        stops = list(path.tranche_stops)
-        quantities = list(plan.quantities)
-        if len(stops) != len(quantities):
-            raise ValueError(f"{path.path_id} : {len(stops)} stops pour {len(quantities)} tranches")
-        risk = sum(q * max(0.0, entry - st) for q, st in zip(quantities, stops, strict=True))
-        paid = entry_paid(path, self.cfg.min_usd, self.cfg.cost_multiplier)
-        trade = Trade(
-            trade_id=len(self.trades) + 1,
-            candidate=c,
-            path=path,
-            entry=entry,
-            paid=paid,
-            quantities=quantities,
-            stops=stops,
-            qty0=plan.qty,
-            r_money=risk + plan.costs,
-            est_costs=plan.costs,
-            planned_risk=plan.risk,
-            level=str(record["level"]),
-            rate_pct=float(record["rate_pct"]),
-            sa=record.get("sa"),
-            risk_pct=float(record["risk_pct"]),
-            budget=float(record["budget"]),
-            equity=float(record["equity"]),
-            binding=plan.binding,
+        trade = new_trade(
+            len(self.trades) + 1,
+            c,
+            path,
+            plan,
+            self.cfg,
+            record,
             exceptional=exceptional,
-            earnings_unknown=unknown,
-            last_price=entry,
+            unknown=unknown,
         )
+        entry, paid, fee = trade.entry, trade.paid, trade.commissions
         self.trades.append(trade)
         self.open[c.instrument_id] = trade
         self.new_today += 1
         if exceptional:
             self.exceptional.consume()
-        fee = self.cfg.commission.order(plan.qty, paid, sell=False)
         self.cash -= plan.qty * paid + fee
-        trade.commissions += fee
-        trade.orders += 1
         self._fill(trade, c.ts, c.session, ENTRY, plan.qty, 1.0, entry, paid, c.next_volume, fee)
         for event in self.inputs.events.get(path.path_id, ()):
             if event.kind == ENTRY:
@@ -646,50 +624,27 @@ class Portfolio:
     # --- trade events ----------------------------------------------------------------------
 
     def _event(self, trade: Trade, e: PathEvent) -> None:
-        if trade.exit_type is not None:
+        sale = apply_event(trade, e, self.cfg)
+        if sale is None:
             return
-        if e.kind == STOP_MOVE:
-            if e.stop is not None and 1 <= e.tranche <= len(trade.stops):
-                trade.stops[e.tranche - 1] = max(trade.stops[e.tranche - 1], e.stop)
-            return
-        if e.kind not in SELL_KINDS or e.price is None:
-            return
-        held = trade.quantities
-        if e.tranche > 0:
-            hit = e.tranches or (e.tranche,)
-            sold = [q if k + 1 in hit else 0 for k, q in enumerate(held)]
-        elif e.pct is None or e.pct >= 100.0 - EPS:
-            sold = list(held)
-        else:
-            n = sz.sale_quantity(e.pct, trade.qty)
-            sold = list(sz.distribute(n, held))
-        qty = sum(sold)
-        trade.last_price = e.price
-        if qty == 0:
-            return
-        bps = trade.path.slippage_bps * self.cfg.cost_multiplier
-        exec_price = sell_price(e.price, e.scale, bps, self.cfg.min_usd)
-        trade.quantities = [h - x for h, x in zip(held, sold, strict=True)]
-        trade.proceeds += qty * exec_price
-        trade.slippage += qty * (e.price - exec_price)
-        trade.orders += 1
         if trade.shadow:
             if trade.qty == 0:
                 self._close_shadow(trade, e)
             return
-        # quantities at the scale of J1: real shares = qty x scale, value = qty x exec_price
-        fee = self.cfg.commission.order(qty * e.scale, exec_price / e.scale, sell=True)
-        trade.commissions += fee
-        self.cash += qty * exec_price - fee
-        over = (
-            self.cfg.participation_pct is not None
-            and e.volume is not None
-            and qty * e.scale > e.volume * self.cfg.participation_pct / 100.0 + EPS
-        )
-        if over:
-            trade.over_participation += 1
+        self.cash += sale.qty * sale.exec_price - sale.fee
+        assert e.price is not None
         self._fill(
-            trade, e.ts, e.session, e.kind, qty, e.scale, e.price, exec_price, e.volume, fee, over
+            trade,
+            e.ts,
+            e.session,
+            e.kind,
+            sale.qty,
+            e.scale,
+            e.price,
+            sale.exec_price,
+            e.volume,
+            sale.fee,
+            sale.over_participation,
         )
         if trade.qty == 0:
             self._close_trade(trade, e)
@@ -725,11 +680,7 @@ class Portfolio:
         )
 
     def _close_trade(self, trade: Trade, e: PathEvent) -> None:
-        trade.exit_ts = e.ts
-        trade.exit_session = e.session
-        trade.exit_type = e.kind
-        trade.net = trade.proceeds - trade.qty0 * trade.paid - trade.commissions
-        trade.r = trade.net / trade.r_money if trade.r_money > 0 else None
+        settle(trade, e)
         del self.open[trade.candidate.instrument_id]
         r = trade.r if trade.r is not None else 0.0
         before = self.ladder.level if self.ladder is not None else 0
@@ -757,11 +708,7 @@ class Portfolio:
             )
 
     def _close_shadow(self, trade: Trade, e: PathEvent) -> None:
-        trade.exit_ts = e.ts
-        trade.exit_session = e.session
-        trade.exit_type = e.kind
-        trade.net = trade.proceeds - trade.qty0 * trade.paid
-        trade.r = trade.net / trade.r_money if trade.r_money > 0 else None
+        settle(trade, e)  # a shadow trade has no commission
         del self.shadow_open[trade.candidate.instrument_id]
         assert self.ladder is not None
         change = self.ladder.close_trade(trade.r if trade.r is not None else 0.0)
@@ -798,6 +745,118 @@ class Portfolio:
                 "drawdown_pct": 100.0 * (1.0 - equity / self.peak) if self.peak > 0 else 0.0,
             }
         )
+
+
+# --- one trade, without any portfolio state (also run alone by `noam.lab`) -------------------
+
+
+@dataclass(frozen=True)
+class Sale:
+    qty: int  # shares at the scale of J1
+    exec_price: float  # slippage included, at the scale of J1
+    fee: float  # commission (0 for a shadow trade)
+    over_participation: bool
+
+
+def new_trade(
+    trade_id: int,
+    c: Candidate,
+    path: PathInfo,
+    plan: sz.Plan,
+    cfg: Config,
+    record: Mapping[str, Any],
+    *,
+    exceptional: bool = False,
+    unknown: bool = False,
+) -> Trade:
+    """A trade at its fill, entry commission included; R_monétaire is frozen here (D75).
+    `record`: level, rate_pct, sa, risk_pct, budget and equity of the decision."""
+    entry = path.entry_price
+    stops = list(path.tranche_stops)
+    quantities = list(plan.quantities)
+    if len(stops) != len(quantities):
+        raise ValueError(f"{path.path_id} : {len(stops)} stops pour {len(quantities)} tranches")
+    risk = sum(q * max(0.0, entry - st) for q, st in zip(quantities, stops, strict=True))
+    paid = entry_paid(path, cfg.min_usd, cfg.cost_multiplier)
+    return Trade(
+        trade_id=trade_id,
+        candidate=c,
+        path=path,
+        entry=entry,
+        paid=paid,
+        quantities=quantities,
+        stops=stops,
+        qty0=plan.qty,
+        r_money=risk + plan.costs,
+        est_costs=plan.costs,
+        planned_risk=plan.risk,
+        level=str(record["level"]),
+        rate_pct=float(record["rate_pct"]),
+        sa=record.get("sa"),
+        risk_pct=float(record["risk_pct"]),
+        budget=float(record["budget"]),
+        equity=float(record["equity"]),
+        binding=plan.binding,
+        exceptional=exceptional,
+        earnings_unknown=unknown,
+        last_price=entry,
+        commissions=cfg.commission.order(plan.qty, paid, sell=False),
+        orders=1,
+    )
+
+
+def apply_event(trade: Trade, e: PathEvent, cfg: Config) -> Sale | None:
+    """Apply an event of its path to a trade: a stop move, or a sale (returned) with its
+    quantity, its price after slippage and its commission."""
+    if trade.exit_type is not None:
+        return None
+    if e.kind == STOP_MOVE:
+        if e.stop is not None and 1 <= e.tranche <= len(trade.stops):
+            trade.stops[e.tranche - 1] = max(trade.stops[e.tranche - 1], e.stop)
+        return None
+    if e.kind not in SELL_KINDS or e.price is None:
+        return None
+    held = trade.quantities
+    if e.tranche > 0:
+        hit = e.tranches or (e.tranche,)
+        sold = [q if k + 1 in hit else 0 for k, q in enumerate(held)]
+    elif e.pct is None or e.pct >= 100.0 - EPS:
+        sold = list(held)
+    else:
+        n = sz.sale_quantity(e.pct, trade.qty)
+        sold = list(sz.distribute(n, held))
+    qty = sum(sold)
+    trade.last_price = e.price
+    if qty == 0:
+        return None
+    bps = trade.path.slippage_bps * cfg.cost_multiplier
+    exec_price = sell_price(e.price, e.scale, bps, cfg.min_usd)
+    trade.quantities = [h - x for h, x in zip(held, sold, strict=True)]
+    trade.proceeds += qty * exec_price
+    trade.slippage += qty * (e.price - exec_price)
+    trade.orders += 1
+    if trade.shadow:
+        return Sale(qty, exec_price, 0.0, False)
+    # quantities at the scale of J1: real shares = qty x scale, value = qty x exec_price
+    fee = cfg.commission.order(qty * e.scale, exec_price / e.scale, sell=True)
+    trade.commissions += fee
+    over = (
+        cfg.participation_pct is not None
+        and e.volume is not None
+        and qty * e.scale > e.volume * cfg.participation_pct / 100.0 + EPS
+    )
+    if over:
+        trade.over_participation += 1
+    return Sale(qty, exec_price, fee, over)
+
+
+def settle(trade: Trade, e: PathEvent) -> None:
+    """Close a trade on its last sale: net result and r = net / R_monétaire (MM-008)."""
+    trade.exit_ts = e.ts
+    trade.exit_session = e.session
+    trade.exit_type = e.kind
+    trade.net = trade.proceeds - trade.qty0 * trade.paid - trade.commissions
+    trade.r = trade.net / trade.r_money if trade.r_money > 0 else None
 
 
 def entry_paid(path: PathInfo, min_usd: float, multiplier: float) -> float:
