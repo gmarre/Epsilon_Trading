@@ -58,11 +58,23 @@ class LaunchPage extends ConsumerWidget {
   }
 }
 
-/// Reference capital of the verdict (D76: about 25 000 €, the owner's account profile).
+/// Reference capital of the verdict (D76: about 25 000 €), when the file does not give one.
 const referenceCapitalUsd = 28000;
 
-/// Commissions of the owner's IBKR plan (D76), shown with the cost profile.
-const ibkrFixedLabel = 'IBKR Fixed : 0,005 \$/action, min. 1 \$, max. 1 %';
+/// The commissions of `execution.commission`, in French: IBKR Fixed (D76) or per order (D21).
+String commissionLabel(Json? commission) {
+  num? n(String key) => commission?[key] as num?;
+  String usd(num v) => '${Fr.compact(v)}${Fr.nbsp}\$';
+  return switch (commission?['model']) {
+    'ibkr_fixed' => [
+      'IBKR Fixed : ${usd(n('per_share_usd') ?? 0.005)}/action',
+      'min. ${usd(n('min_usd') ?? 1)}',
+      if (n('max_pct_of_value') case final max?) 'max. ${Fr.compact(max)}${Fr.nbsp}%',
+    ].join(', '),
+    'per_order' => '${usd(n('usd') ?? 0)}/ordre',
+    _ => 'commission non décrite',
+  };
+}
 
 /// Key of the EUR/USD rate typed by the user, for display only (D19).
 const eurUsdRateKey = 'fx.eur_usd';
@@ -107,12 +119,13 @@ class _LaunchFormState extends ConsumerState<_LaunchForm> {
     super.dispose();
   }
 
-  /// The reference capital (D76) and the periods of the strategy file (`research`).
+  /// Takes the capital and periods of the strategy file (`research`); 28 000 USD (D76)
+  /// when the file gives no capital.
   void _applyDefaults(StrategyDetail detail) {
     if (_defaultsOf == detail.summary.id) return;
     _defaultsOf = detail.summary.id;
     final research = detail.document['research'] as Json? ?? const {};
-    _capital.text = Fr.compact(referenceCapitalUsd);
+    _capital.text = Fr.compact(research['initial_capital_usd'] as num? ?? referenceCapitalUsd);
     final periods = research['periods'] as Json? ?? const {};
     DateTime? d(String period, String bound) =>
         DateInput.parse('${(periods[period] as Json?)?[bound]}');
@@ -132,6 +145,19 @@ class _LaunchFormState extends ConsumerState<_LaunchForm> {
   }
 
   double? get _capitalValue => _positive(_capital.text);
+
+  /// The cost profile of the file: commissions, the fees on sales, the slippage.
+  static String _costsText(StrategyDetail detail) {
+    final execution = detail.document['execution'] as Json? ?? const {};
+    final commission = execution['commission'] as Json?;
+    final slippage = (execution['slippage'] as Json?)?['model'];
+    return [
+      commissionLabel(commission),
+      if (commission?['model'] == 'ibkr_fixed') ', plus frais SEC et FINRA sur les ventes',
+      if (slippage == 'liquidity_tiers') ' ; slippage selon la liquidité',
+      if (slippage == 'fixed_bps') ' ; slippage fixe',
+    ].join();
+  }
 
   /// Dollars for one euro, as typed; null when empty or invalid.
   double? get _rateValue => _positive(_rate.text);
@@ -328,10 +354,8 @@ class _LaunchFormState extends ConsumerState<_LaunchForm> {
                           DropdownMenuItem(value: 3.0, child: Text('Stress ×3')),
                         ],
                         onChanged: running ? null : (v) => setState(() => _costs = v!),
-                        decoration: const InputDecoration(
-                          helperText:
-                              '$ibkrFixedLabel, plus frais SEC et FINRA sur les ventes ; '
-                              'slippage selon la liquidité (D76)',
+                        decoration: InputDecoration(
+                          helperText: _costsText(detail),
                           helperMaxLines: 3,
                         ),
                       ),

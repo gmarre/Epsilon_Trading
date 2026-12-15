@@ -139,10 +139,23 @@ void main() {
     expect(settings.read(eurUsdRateKey), '1,12');
   });
 
-  testWidgets('costs: the IBKR Fixed commissions of D76', (tester) async {
+  testWidgets('costs: the commissions of the strategy file, IBKR Fixed (D76)', (tester) async {
     await _pumpLaunch(tester);
-    expect(find.textContaining(ibkrFixedLabel), findsOneWidget);
-    expect(find.textContaining('1,5'), findsNothing);
+    expect(
+      find.textContaining(
+        'IBKR Fixed : 0,005${Fr.nbsp}\$/action, min. 1${Fr.nbsp}\$, max. 1${Fr.nbsp}%, plus frais '
+        'SEC et FINRA sur les ventes ; slippage selon la liquidité',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  test('commission labels: IBKR Fixed and per order', () {
+    expect(commissionLabel({'model': 'per_order', 'usd': 1.5}), '1,5${Fr.nbsp}\$/ordre');
+    expect(
+      commissionLabel({'model': 'ibkr_fixed', 'per_share_usd': 0.005, 'max_pct_of_value': null}),
+      'IBKR Fixed : 0,005${Fr.nbsp}\$/action, min. 1${Fr.nbsp}\$',
+    );
   });
 
   testWidgets('« Relancer avec coûts ×2 » preselects the stress costs', (tester) async {
