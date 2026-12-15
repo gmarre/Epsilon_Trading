@@ -153,6 +153,11 @@ class RegimeSituationalAwareness(Model):
         default_factory=dict[str, float | int | str | bool | list[str]]
     )
     block_entries_if_unknown: bool = True
+    # watchlist of the session note: the ACTIONNABLE list, or every candidate of the scans
+    # (those run at the open and `watchlist: false` excluded in both cases, D81)
+    note_watchlist: Literal["actionable", "scans"] = "actionable"
+    # empty watchlist: note unknown (entries blocked), or its two shares at 0.5 (D81)
+    empty_watchlist: Literal["unknown", "neutral"] = "unknown"
 
 
 def _regime_tag(value: Any) -> str | None:

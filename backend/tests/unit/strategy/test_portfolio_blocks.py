@@ -151,6 +151,11 @@ def test_the_note_counts_members_without_trade_as_not_up() -> None:
     assert (row["top_size"], row["top_up"]) == (2, 0.5)
     [empty] = note_rows(date(2024, 3, 4), _state(), members.head(0), [1], 2, 0.3)
     assert empty["wl_up"] is None and empty["top_up"] is None
+    # D81: an empty watchlist is neutral; a watchlist without any price stays unknown
+    [neutral] = note_rows(date(2024, 3, 4), _state(), members.head(0), [1], 2, 0.3, 0.5)
+    assert (neutral["wl_size"], neutral["wl_up"], neutral["top_up"]) == (0, 0.5, 0.5)
+    [silent] = note_rows(date(2024, 3, 4), _state(), members.tail(1), [1], 2, 0.3, 0.5)
+    assert silent["wl_up"] is None and silent["top_up"] is None
 
 
 RATES = {"START": 1, "DD1": 0.5, "DD2": 0.25, "DD3": 0.125, "DD4": 0.0625}

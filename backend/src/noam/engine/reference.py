@@ -47,9 +47,9 @@ from noam.engine.pass_b import (
     FACTOR,
     candidates_of,
     management_of,
+    note_watchlist,
     sessions_minutes,
     signal_inputs,
-    watchlist_members,
 )
 from noam.engine.pass_c import (
     Profile,
@@ -82,9 +82,7 @@ from noam.engine.portfolio import (
 from noam.engine.session_note import (
     mark_rows,
     note_rows,
-    open_scan_ids,
     spy_gaps,
-    watchlist_expr,
 )
 from noam.engine.signals import FILLED, NOT_FILLED, EntryPlan, session_signals
 from noam.features.intraday import session_state
@@ -232,7 +230,7 @@ def run_reference(
         else None
     )
     gaps = spy_gaps(data_root, sessions) if top_n is not None else {}
-    in_watchlist = watchlist_expr(open_scan_ids(strategy))
+    watchlist = note_watchlist(data_root, calendar, pass_a.result.log, plan, strategy, cands)
     quality = load_quality().minute_bad_ticks
     note: dict[tuple[date, int], NoteRow] = {}
     sessions_file = pass_a.out / "sessions.parquet"
@@ -273,7 +271,7 @@ def run_reference(
         extra = before.get_column("instrument_id").to_list() if before is not None else []
         for a in accounts:
             wanted |= a.book.held_tickers(day, extra)
-        return sorted(wanted)
+        return sorted(wanted | watchlist.tickers(day))
 
     order = 0
     states = 0
@@ -282,11 +280,7 @@ def run_reference(
         open_ts = calendar.session_open(day)
         n_minutes = calendar.session_minutes(day)
         day_cands = by_day.get(day)
-        opens = (
-            day_cands.select("ticker", "official_open")
-            if day_cands is not None
-            else pl.DataFrame(schema={"ticker": pl.String, "official_open": pl.Float64})
-        )
+        opens = watchlist.opens(day, day_cands)
         full = (
             session_state(
                 minute,
@@ -314,7 +308,7 @@ def run_reference(
             for f in list(a.followed.values()):
                 a.emit(f)
         members = (
-            watchlist_members(day_cands, in_watchlist)
+            watchlist.members(day, day_cands)
             if day_cands is not None and top_n is not None
             else None
         )
@@ -366,7 +360,15 @@ def run_reference(
                 )
                 frame = priority_sort(frame, strategy.risk.priority)
                 if members is not None:
-                    for r in note_rows(day, state_k, members, [k], top_n or 0, gaps.get(day)):
+                    for r in note_rows(
+                        day,
+                        state_k,
+                        members,
+                        [k],
+                        top_n or 0,
+                        gaps.get(day),
+                        watchlist.empty_share,
+                    ):
                         note[(day, k)] = NoteRow(
                             spy_gap_pct=r["spy_gap_pct"],
                             wl_size=int(r["wl_size"]),

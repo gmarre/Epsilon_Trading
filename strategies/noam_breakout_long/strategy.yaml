@@ -1,16 +1,16 @@
 # NOAM — breakout momentum long (SPEC v1.1, correspondance dans docs/NOAM_RULES.md).
-# Version 0.7.0, fidèle au plan de trading de Noam (docs/reference/sources/Plan_de_Trading_Noam.md,
-# D79, D80, ADR 0030) : tous les critères techniques du plan sont obligatoires, base étroite (≤ 15 %),
-# scans en top 5 %, scan momentum, titres repérés en séance hors watchlist, VWAP facultatif, stop
-# suiveur MM10. Critères du verdict en P1-17. Seules universe, regime et funnel sont lues par la passe A.
+# Version 0.7.1, fidèle au plan de trading de Noam (document privé, hors du dépôt ; D79, D80, D81,
+# ADR 0030 et 0031). Deux phases jugées séparément : l'impulsion (les 20 séances avant la base :
+# bougies, volume, structure) puis la base (étroite, contraction, volume en baisse).
+# Seules universe, regime et funnel sont lues par la passe A.
 # Variante V2 (0.6.0, premier verdict, D78), profil V0 et variantes V1, V3 dans strategies/_drafts/
 
 meta:
   schema_version: 1
   id: noam_breakout_long
-  family: noam_breakout_long         # D72 : V0 à V3 et 0.7.0 dans la même famille, un seul compteur d'essais
+  family: noam_breakout_long         # D72 : V0 à V3 et 0.7.x dans la même famille, un seul compteur d'essais
   name: "NOAM — Breakout momentum long"
-  version: 0.7.0
+  version: 0.7.1
   status: draft
   direction: long
   scope: multi
@@ -19,7 +19,7 @@ meta:
     Les actions américaines en forte tendance haussière et en tête du momentum, qui forment
     une base étroite après une impulsion, prolongent leur hausse quand elles cassent le haut
     de la base en séance avec du volume ; un stop serré sous le plus bas du jour borne la perte.
-  sources: ["docs/reference/sources/Plan_de_Trading_Noam.md", "docs/NOAM_RULES.md", "docs/reference/Specification_Trading_Automatise_v1_1.md"]
+  sources: ["plan de trading de Noam (document privé)", "docs/NOAM_RULES.md", "docs/reference/Specification_Trading_Automatise_v1_1.md"]
 
 universe:                            # MAR-001 (univers de référence) et MAR-002 (achat)
   type: us_equities
@@ -38,6 +38,8 @@ regime:                              # SPEC section 14 ; partie daily à D−1 e
     participation_min: 2             # moins de 2 proxys SPY, QQQ, IWM au-dessus de leur SMA20
     extension_max: 5                 # (SPY.C − SMA50) / ATR14 >= 5 : défavorable (D42)
   block_entries_if_unknown: true     # VIX absent ou périmé : bloquant
+  note_watchlist: scans              # D81 : note de séance sur les candidats des scans (Weekly et Power)
+  empty_watchlist: neutral           # D81 : watchlist vide, parts en hausse à 0,5
 
 funnel:
   stages:
@@ -46,13 +48,13 @@ funnel:
       cadence: weekly                # scans Weekly : après la dernière séance de la semaine
       branches:
         - id: sc_w01                   # SC-W01 1M top 5 % (plan), ET le socle SCN-001
-          when: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND rank_pct(PERF21) >= 95 AND rank_pct(MOM) >= 90"
+          when: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND rank_pct(PERF21) >= 95"
           valid_sessions: 5
         - id: sc_w02                   # SC-W02 3M top 5 % (plan), ET le socle SCN-001
-          when: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND rank_pct(PERF63) >= 95 AND rank_pct(MOM) >= 90"
+          when: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND rank_pct(PERF63) >= 95"
           valid_sessions: 5
         - id: sc_w03                   # SC-W03 6M top 5 % (plan), ET le socle SCN-001
-          when: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND rank_pct(PERF126) >= 95 AND rank_pct(MOM) >= 90"
+          when: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND rank_pct(PERF126) >= 95"
           valid_sessions: 5
         - id: sc_w04                   # SC-W04 MOM 1-3-6 top 10 %, ET le socle SCN-001
           when: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND rank_pct(MOM) >= 90"
@@ -86,16 +88,12 @@ funnel:
         keep_while: "C > 1 AND ADR20 > 4 AND C > AVGC20 > AVGC50 > AVGC200 AND AVGV90 > 500000 AND rank_pct(MOM) >= 80"
         check: weekly
         max_sessions_without_detection: 20
-    - id: tendance                   # critères 🔒 du plan, tous obligatoires (D79)
+    - id: tendance                   # critères obligatoires du plan (D79)
       kind: filter
       all:
-        - { id: TEC-001, label: "Structure HH/HL", when: "rising_pivots(2, 2, 60)" }
         - { id: TEC-002, label: "Prix > MM", when: "C > AVGC20 AND C > AVGC50 AND C > AVGC200" }
         - { id: TEC-003, label: "Alignement", when: "AVGC20 > AVGC50 AND AVGC50 > AVGC200" }
         - { id: TEC-003-PENTE, label: "MM orientées à la hausse", when: "slope(AVGC20, 5) > 0 AND slope(AVGC50, 5) > 0 AND slope(AVGC200, 5) > 0" }
-        # marubozu (corps ≥ 80 % de l'amplitude), impulsion (corps ≥ 1 ATR14) ou avalement du corps
-        # d'une bougie baissière, au moins une fois sur 5 séances
-        - { id: TEC-006, label: "Bougie haussière", when: "count(C > O AND (C - O >= 0.8 * (H - L) OR C - O >= ATR14 OR (C1 < O1 AND O <= C1 AND C >= O1)), 5) >= 1" }
     - id: momentum
       kind: filter
       all:
@@ -106,13 +104,26 @@ funnel:
         - { id: MOM-004, label: "Extension", when: "EXT50 < 5" }
         - { id: TEC-004, label: "RSI", when: "RSI14 >= 50" }
         - { id: TEC-005, label: "Pas de divergence", when: "NOT bear_div(2, 2, 3, 10)" }
-    - id: base                       # base étroite de V0, contraction et assèchement obligatoires (D79)
+    - id: base                       # CON-001 de V0 : 5 à 20 séances, amplitude ≤ 15 %
       kind: filter
       all:
         - { id: CON-001, label: "Base", when: "base_len(5, 20, 15, 20, 15) >= 5" }
-        - { id: CON-002, label: "Contraction", when: "sma(H - L, 5) <= 0.75 * ref(sma(H - L, 20), 5) AND sma(abs(C - O), 5) <= 0.75 * ref(sma(abs(C - O), 20), 5)" }
-        - { id: CON-003, label: "Assèchement du volume", when: "sma(V, 5) <= 0.70 * ref(sma(V, 20), 5)" }
+    - id: impulsion                  # phase 1 (D81) : les 20 séances qui précèdent la base
+      kind: filter
+      all:
+        # pivots confirmés à la veille de la base, sur 60 séances (structure_window de la SPEC)
+        # TODO(RULE?): les pivots doivent-ils tous tomber dans les 20 séances de l'impulsion ?
+        - { id: TEC-001, label: "Structure HH/HL", when: "base_before(rising_pivots(2, 2, 60), 5, 20, 15, 20, 15)" }
+        # marubozu (corps ≥ 80 % de l'amplitude), impulsion (corps ≥ 1 ATR14) ou avalement (le corps
+        # haussier recouvre celui de la bougie baissière précédente, D81), au moins une fois
+        - { id: TEC-006, label: "Bougie haussière", when: "base_before(count(C > O AND (C - O >= 0.8 * (H - L) OR C - O >= ATR14 OR (C1 < O1 AND O <= C1 AND C >= O1)), 20), 5, 20, 15, 20, 15) >= 1" }
         - { id: TEC-007, label: "Participation", when: "base_updown(5, 20, 15, 20, 15) >= 1.2" }
+    - id: consolidation              # phase 2 (D81) : moyennes de toute la base / moyennes de l'impulsion
+      kind: filter
+      all:
+        # TODO(RULE?): moyenne sur toute la base (retenue) ou sur ses 5 dernières séances (SPEC CON-002, CON-003) ?
+        - { id: CON-002, label: "Contraction", when: "base_mean(H - L, 5, 20, 15, 20, 15) <= 0.75 * base_before(sma(H - L, 20), 5, 20, 15, 20, 15) AND base_mean(abs(C - O), 5, 20, 15, 20, 15) <= 0.75 * base_before(sma(abs(C - O), 20), 5, 20, 15, 20, 15)" }
+        - { id: CON-003, label: "Assèchement du volume", when: "base_mean(V, 5, 20, 15, 20, 15) <= 0.70 * base_before(sma(V, 20), 5, 20, 15, 20, 15)" }
     - id: classement                 # FON-009, D12 : QG_SCORE inconnu (= 50 pour tous en V1), donc omis
       kind: rank
       by: ["-MOM_RATING", "instrument_id"]
@@ -176,7 +187,8 @@ management:                          # TG-002 à TG-005 (D71, D73), D79, D80
     # TG-002 (D73) : à 1R, les stops encore actifs des tranches 1 et 2 par construction au BE ;
     # le stop final reste jusqu'à 2R. Stop unique : rien à 1R. J1 à J3 seulement (D71).
     - { type: move_stops_to_be, at_R: 1, tranches: [1, 2], select: by_design, layouts: [tranches], to_day: 3 }
-    - { type: move_stops_to_be, at_R: 2, to_day: 3 }
+    # 2R : tous les stops au BE, aussi après J3 pour un trade pas encore free (D81)
+    - { type: move_stops_to_be, at_R: 2 }
     # TG-003 : 30 % du restant une seule fois à E + 3R (limite posée, dépassée d'un tick, D71)
     - { type: partial_at_R, at_R: 3, pct_of_remaining: 30, once: true, through_ticks: 1 }
     # TG-004 : réexamen J4 sur la clôture de 09:34, actions à l'Open de 09:35 (D71) ;
@@ -188,9 +200,6 @@ management:                          # TG-002 à TG-005 (D71, D73), D79, D80
         - { when: "NOT STOPPED AND GAIN_R < 3", partial_pct: 30, stops_to_be: true }
         # D79 : partiellement stoppé et perdant : stops restants au plus bas de J4 connu au
         # réexamen − 1 tick, jamais abaissés
-        # TODO(RULE?): ce trade, comme un trade jamais stoppé déjà >= 3R à J4 sans 2R avant,
-        # ne repasse plus au BE (les règles 1R et 2R s'arrêtent à J3) : le suivi MM10, réservé
-        # aux trades free, ne s'active alors jamais
         - { when: "STOPPED AND GAIN_R < 0", stops_to_day_low: true, buffer_ticks: 1 }
         - { when: "STOPPED AND GAIN_R >= 0", stops_to_be: true }
     # TG-005 : paliers EXT50 = 8, 9, 10, 11 à partir de J4 (DEC 01 : AVGC50 et ATR14 de D−1)

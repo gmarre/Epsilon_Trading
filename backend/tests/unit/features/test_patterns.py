@@ -280,3 +280,58 @@ def test_a_bullish_candle_of_the_last_five_sessions(
     assert out["x"][20] is expected
     assert out["x"][24] is expected  # still in the window of five sessions
     assert out["x"][25] is False
+
+
+# --- D81: values of the base and of the sessions before it --------------------------------
+
+BASE = "5, 20, 15, 20, 10"
+BULL = "C > O AND C - O >= 0.8 * (H - L)"
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3, 4])
+def test_phases_around_the_base_match_a_plain_loop(seed: int) -> None:
+    df = _walk(seed)
+    out = evaluate(
+        df,
+        {
+            "len": compile_expression(f"base_len({BASE})"),
+            "range": compile_expression(
+                f"base_mean(H - L, {BASE}) / base_before(sma(H - L, 20), {BASE})"
+            ),
+            "volume": compile_expression(f"base_mean(V, {BASE}) / base_before(sma(V, 20), {BASE})"),
+            "bull": compile_expression(f"base_before(count({BULL}, 20), {BASE})"),
+            "pivots": compile_expression(f"base_before(rising_pivots(2, 2, 60), {BASE})"),
+            "plain": compile_expression("rising_pivots(2, 2, 60)"),
+        },
+    )
+    h, low, c, o, v = (_column(df, k) for k in ("high", "low", "close", "open", "volume"))
+    plain = out["plain"].to_list()
+    found = 0
+    for t in range(out.height):
+        row = out.row(t, named=True)
+        length = int(row["len"])
+        if length == 0:
+            assert all(row[k] is None for k in ("range", "volume", "bull", "pivots"))
+            continue
+        found += 1
+        base, before = range(t - length + 1, t + 1), range(t - length - 19, t - length + 1)
+        width = [x - y for x, y in zip(h, low, strict=True)]
+
+        def ratio(
+            x: list[float], base: range = base, before: range = before, n: int = length
+        ) -> float:
+            return (sum(x[i] for i in base) / n) / (sum(x[i] for i in before) / 20)
+
+        assert row["range"] == pytest.approx(ratio(width))
+        assert row["volume"] == pytest.approx(ratio(v))
+        bulls = sum(c[i] > o[i] and c[i] - o[i] >= 0.8 * width[i] for i in before)
+        assert row["bull"] == bulls
+        assert row["pivots"] == plain[t - length]  # nothing of the base is read
+    assert found > 5
+
+
+def test_a_phase_refuses_a_price_compared_with_a_constant() -> None:
+    with pytest.raises(ExpressionError, match="split"):
+        compile_expression(f"base_before(C > 5, {BASE})")
+    with pytest.raises(ExpressionError, match="argument"):
+        compile_expression("base_mean(V, 5, 20)")

@@ -239,15 +239,80 @@ def signal_inputs(plan: FunnelPlan) -> list[str]:
     ]
 
 
+@dataclass(frozen=True)
+class NoteWatchlist:
+    """Watchlist of the session note (SA). `scans`: the candidates of the scans on the
+    sessions with an ACTIONNABLE, by session; None: the ACTIONNABLE rows themselves."""
+
+    in_watchlist: pl.Expr
+    scans: Mapping[date, pl.DataFrame] | None
+    empty_share: float | None
+
+    def members(self, day: date, day_cands: pl.DataFrame) -> pl.DataFrame:
+        if self.scans is None:
+            return watchlist_members(day_cands, self.in_watchlist)
+        rows = self.scans.get(day)
+        return _member_columns(day_cands.head(0) if rows is None else rows)
+
+    def opens(self, day: date, day_cands: pl.DataFrame | None) -> pl.DataFrame:
+        """Official opens of the candidates and of the members (bad-tick filter)."""
+        frames = [
+            f.select("ticker", "official_open")
+            for f in (day_cands, self.scans.get(day) if self.scans is not None else None)
+            if f is not None
+        ]
+        if not frames:
+            return pl.DataFrame(schema={"ticker": pl.String, "official_open": pl.Float64})
+        return pl.concat(frames).unique(subset="ticker", keep="first", maintain_order=True)
+
+    def tickers(self, day: date) -> set[str]:
+        rows = None if self.scans is None else self.scans.get(day)
+        return set() if rows is None else {str(t) for t in rows.get_column("ticker").to_list()}
+
+
+def note_watchlist(
+    data_root: Path,
+    calendar: TradingCalendar,
+    funnel_log: pl.DataFrame,
+    plan: FunnelPlan,
+    strategy: s.Strategy,
+    cands: pl.DataFrame,
+) -> NoteWatchlist:
+    in_watchlist = watchlist_expr(open_scan_ids(strategy))
+    regime = strategy.regime
+    if not isinstance(regime, s.RegimeSituationalAwareness) or not regime.enabled:
+        return NoteWatchlist(in_watchlist, None, None)
+    empty = 0.5 if regime.empty_watchlist == "neutral" else None
+    if regime.note_watchlist == "actionable":
+        return NoteWatchlist(in_watchlist, None, empty)
+    sessions = cands.filter(pl.col("kind") == ACTIONABLE).get_column("session").unique()
+    rows = funnel_log.filter(pl.col("session").is_in(sessions.implode()) & in_watchlist)
+    rows = to_session_scale(
+        rows.join(
+            daily_context(data_root, calendar, rows), on=["session", "instrument_id"], how="left"
+        ),
+        plan,
+    ).filter(pl.col("ticker").is_not_null())
+    by_day = {
+        k[0]: v
+        for k, v in rows.partition_by("session", as_dict=True, maintain_order=True).items()  # pyright: ignore[reportUnknownVariableType]
+    }
+    return NoteWatchlist(in_watchlist, by_day, empty)
+
+
 def watchlist_members(day_cands: pl.DataFrame, in_watchlist: pl.Expr) -> pl.DataFrame:
-    """Members of the SA watchlist of a session (`note_rows`)."""
+    """ACTIONNABLE rows of the SA watchlist of a session (`note_rows`)."""
+    return _member_columns(day_cands.filter((pl.col("kind") == ACTIONABLE) & in_watchlist))
+
+
+def _member_columns(rows: pl.DataFrame) -> pl.DataFrame:
     rvol_base = f"D1.{RVOL_BASE}"
-    return day_cands.filter((pl.col("kind") == ACTIONABLE) & in_watchlist).select(
+    return rows.select(
         "ticker",
         "instrument_id",
         pl.col("d1_close").alias("prev_close"),
         pl.col(rvol_base).alias("rvol_base")
-        if rvol_base in day_cands.columns
+        if rvol_base in rows.columns
         else pl.lit(None, pl.Float64).alias("rvol_base"),
     )
 
@@ -324,7 +389,7 @@ def run_pass_b(
         else None
     )
     gaps = spy_gaps(data_root, sessions) if top_n is not None else {}
-    in_watchlist = watchlist_expr(open_scan_ids(loaded.strategy))
+    watchlist = note_watchlist(data_root, calendar, pass_a.result.log, plan, loaded.strategy, cands)
     notes: list[dict[str, object]] = []
     marks: list[dict[str, object]] = []
 
@@ -332,7 +397,7 @@ def run_pass_b(
         # candidates of the day, open paths, and the candidates of the session before (their
         # fills open paths before this session is read)
         held = book.held_tickers(day, cand_ids.get(previous[day], []))
-        return sorted(set(cand_tickers.get(day, [])) | held)
+        return sorted(set(cand_tickers.get(day, [])) | held | watchlist.tickers(day))
 
     keep = signal_inputs(plan)
     parts: list[pl.DataFrame] = []
@@ -346,11 +411,7 @@ def run_pass_b(
         minutes: list[int] = []
         if minute is not None:
             day_cands = by_day.get((day,))
-            opens = (
-                day_cands.select("ticker", "official_open")
-                if day_cands is not None
-                else pl.DataFrame(schema={"ticker": pl.String, "official_open": pl.Float64})
-            )
+            opens = watchlist.opens(day, day_cands)
             state = session_state(
                 minute,
                 calendar.session_open(day),
@@ -377,8 +438,16 @@ def run_pass_b(
                     book.open_paths(day, sig)
                     minutes = _decision_minutes(sig)
                     if minutes and top_n is not None:
-                        members = watchlist_members(day_cands, in_watchlist)
-                        notes += note_rows(day, state, members, minutes, top_n, gaps.get(day))
+                        members = watchlist.members(day, day_cands)
+                        notes += note_rows(
+                            day,
+                            state,
+                            members,
+                            minutes,
+                            top_n,
+                            gaps.get(day),
+                            watchlist.empty_share,
+                        )
         held = book.holdings(day, ACTIONABLE)
         if held.height:
             marks += mark_rows(day, state, held, minutes)

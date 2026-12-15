@@ -103,10 +103,13 @@ _PARAM = re.compile(r"(ATR|ADR|RSI|NR)(\d+)")
 
 TIME_SERIES = {"sma", "ema", "ref", "max", "min", "slope", "count"}
 BASE_FUNCS = {"base_high", "base_low", "base_len", "base_impulse", "base_updown"}
+# value of an expression over the base, or at the last session before it (D81)
+BASE_VALUE_FUNCS = {"base_mean", "base_before"}
 HORIZONTAL = {"least", "greatest"}  # smallest or largest of values of the same session
 FUNCTIONS = (
     TIME_SERIES
     | BASE_FUNCS
+    | BASE_VALUE_FUNCS
     | HORIZONTAL
     | {"rank_pct", "bear_div", "rising_pivots", "known", "abs"}
 )
@@ -414,6 +417,8 @@ class _Compiler:
             return self.rank(node)
         if func in BASE_FUNCS:
             return self.base(node)
+        if func in BASE_VALUE_FUNCS:
+            return self.base_value(node)
         if func == "rising_pivots":
             self.arity(node, 3, 3)
             left, right, window = (int(self.literal(node, i)) for i in range(3))
@@ -517,29 +522,56 @@ class _Compiler:
         return Value(expr, "bool", at_t=value.at_t)
 
     def base(self, node: Call) -> Value:
-        self.arity(node, 3, 5)
-        min_len = int(self.literal(node, 0))
-        max_len = int(self.literal(node, 1))
-        if max_len < min_len:
-            raise self.fail(f"« {node.func}( » : longueur maximale < longueur minimale.", node)
-        max_range = self.max_range(node)
-        window = int(self.literal(node, 3)) if len(node.args) > 3 else int(BASE_DEFAULTS[0])
-        impulse = (
-            self.literal(node, 4, integer=False, minimum=-100)
-            if len(node.args) > 4
-            else BASE_DEFAULTS[1]
-        )
         what = node.func.removeprefix("base_")
-        expr = lib.base(what, min_len, max_len, max_range, window, impulse)
+        expr = lib.base(what, *self.base_window(node, 0))
         scale = _scale({lib.FACTOR: -1}) if what in ("high", "low") else ()
         return Value(expr, "num", scale)
 
-    def max_range(self, node: Call) -> float | pl.Expr:
-        """Third argument of base_*: a number, or a dimensionless expression of the evaluated
+    def base_value(self, node: Call) -> Value:
+        """base_mean(x, ...): mean of x over the sessions of the base. base_before(x, ...): x at
+        the last session before the base, so computed on the sessions before it only."""
+        window = self.base_window(node, 1)
+        value = self.compile(node.args[0])
+        if value.at_t:
+            raise self.fail(
+                f"« {node.func}( » sur une valeur ramenée à l'échelle du jour (prix comparé à "
+                "une constante, par exemple) : les séances antérieures à un split seraient "
+                "mélangées.",
+                node.args[0],
+            )
+        if node.func == "base_before":
+            return Value(
+                lib.base_value(lambda n: lib.ref(value.expr, n), *window), value.kind, value.scale
+            )
+        number = self.number(value)
+        return Value(
+            lib.base_value(lambda n: lib.sma(number.expr, n), *window), "num", number.scale
+        )
+
+    def base_window(self, node: Call, at: int) -> tuple[int, int, float | pl.Expr, int, float]:
+        """Definition of the base, from argument `at`: min_len, max_len, max_range_pct and
+        optionally impulse_window, impulse_min_pct."""
+        self.arity(node, at + 3, at + 5)
+        min_len = int(self.literal(node, at))
+        max_len = int(self.literal(node, at + 1))
+        if max_len < min_len:
+            raise self.fail(f"« {node.func}( » : longueur maximale < longueur minimale.", node)
+        max_range = self.max_range(node, at + 2)
+        more = len(node.args) - at
+        window = int(self.literal(node, at + 3)) if more > 3 else int(BASE_DEFAULTS[0])
+        impulse = (
+            self.literal(node, at + 4, integer=False, minimum=-100)
+            if more > 4
+            else BASE_DEFAULTS[1]
+        )
+        return min_len, max_len, max_range, window, impulse
+
+    def max_range(self, node: Call, at: int) -> float | pl.Expr:
+        """max_range_pct of base_*: a number, or a dimensionless expression of the evaluated
         session (`least(4 * ADR20, 35)`), in percent."""
-        arg = node.args[2]
+        arg = node.args[at]
         if isinstance(arg, Number):
-            return self.literal(node, 2, integer=False, minimum=0)
+            return self.literal(node, at, integer=False, minimum=0)
         value = self.compile(arg)
         if value.kind != "num" or value.scale or value.at_t:
             raise self.fail(

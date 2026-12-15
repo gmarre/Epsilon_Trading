@@ -13,6 +13,8 @@ A window that is not full, or that contains a missing value, gives null (UNKNOWN
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import polars as pl
 
 GROUP = "instrument_id"
@@ -155,31 +157,48 @@ def base(
     No admissible base: len is 0, the others are null. A window whose admissibility is
     unknown (missing history) is skipped.
     """
-    result: pl.Expr | None = None
-    for length in range(min_len, max_len + 1):  # longest last: it overrides the shorter
-        ok, top, bottom, impulse = _base_window(
+
+    def value(length: int) -> pl.Expr:
+        _, top, bottom, impulse = _base_window(
             length, max_range_pct, impulse_window, impulse_min_pct
         )
-        if what == "high":
-            value = top
-        elif what == "low":
-            value = bottom
-        elif what == "len":
-            value = pl.lit(length, dtype=pl.Float64)
-        elif what == "impulse":
-            value = impulse
-        elif what == "updown":
-            value = _updown(length, updown_window)
-        else:
-            raise ValueError(f"unknown base output: {what}")
+        match what:
+            case "high":
+                return top
+            case "low":
+                return bottom
+            case "len":
+                return pl.lit(length, dtype=pl.Float64)
+            case "impulse":
+                return impulse
+            case "updown":
+                return _updown(length, updown_window)
+            case _:
+                raise ValueError(f"unknown base output: {what}")
+
+    result = base_value(value, min_len, max_len, max_range_pct, impulse_window, impulse_min_pct)
+    return result.fill_null(0.0) if what == "len" else result
+
+
+def base_value(
+    of: Callable[[int], pl.Expr],
+    min_len: int,
+    max_len: int,
+    max_range_pct: float | pl.Expr,
+    impulse_window: int,
+    impulse_min_pct: float,
+) -> pl.Expr:
+    """`of(length)` for the longest admissible base (`base`); null without a base."""
+    result: pl.Expr | None = None
+    for length in range(min_len, max_len + 1):  # longest last: it overrides the shorter
+        ok, _, _, _ = _base_window(length, max_range_pct, impulse_window, impulse_min_pct)
+        value = of(length)
         result = (
             pl.when(ok).then(value).otherwise(result)
             if result is not None
             else pl.when(ok).then(value)
         )
     assert result is not None
-    if what == "len":
-        return result.fill_null(0.0)
     return result
 
 

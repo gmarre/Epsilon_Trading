@@ -163,7 +163,10 @@ def loose(tmp_path_factory: pytest.TempPathFactory) -> Path:
                 branch["when"] = "C > 0"
             stage["retention"]["keep_while"] = "C > 0"
         elif stage["kind"] == "filter":
-            stage["all"] = [{"id": f"{stage['id']}.ok", "when": "C > 0"}]
+            # one stage refuses some stocks: the watchlist of the scans is wider than the
+            # ACTIONNABLE list (D81)
+            when = "RSI14 >= 45" if stage["id"] == "momentum" else "C > 0"
+            stage["all"] = [{"id": f"{stage['id']}.ok", "when": when}]
     doc["funnel"]["levels"]["pivot"] = "MAXH5"
     doc["entry"]["filters"] = []  # every signal accepted: fills for the paths (P1-10)
     folder = tmp_path_factory.mktemp("strategies") / "noam_breakout_long"
@@ -225,6 +228,17 @@ def test_pass_b_end_to_end_on_minute_bars(cli: Cli, settings: Path, loose: Path)
         .equals(decisions.sort("session", "minute").cast({"minute": pl.Int32}))
     )
     assert (note.get_column("wl_size") >= note.get_column("wl_priced")).all()
+    # D81: the members are the candidates of the scans, not only the ACTIONNABLE ones
+    log = pl.read_parquet(Path(manifest["funnel_run"]) / "funnel_log.parquet")
+    scans = log.filter(
+        pl.col("labels").list.eval(~pl.element().is_in(["gap", "live_rvol"])).list.any()
+    )
+    sizes = scans.group_by("session").agg(
+        pl.len().alias("scans"), pl.col("actionable").sum().alias("act")
+    )
+    per = note.join(sizes, on="session", how="left")
+    assert (per.get_column("wl_size") == per.get_column("scans")).all()
+    assert (per.get_column("scans") > per.get_column("act")).any()
     assert marks.filter(pl.col("minute").is_null()).height > 0  # closes (daily equity)
     assert manifest["rows"]["marks"] == marks.height
     # replay: the same run gives the same signals

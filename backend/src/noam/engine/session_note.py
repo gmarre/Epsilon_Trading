@@ -122,9 +122,11 @@ def note_rows(
     minutes: Sequence[int],
     top_n: int,
     spy_gap_pct: float | None,
+    empty_share: float | None = None,
 ) -> list[dict[str, Any]]:
     """One row per decision minute. `members`: ticker, instrument_id, prev_close (raw at
-    the scale of D), rvol_base (AVGV_RTH50 of D-1 at the scale of D)."""
+    the scale of D), rvol_base (AVGV_RTH50 of D-1 at the scale of D). `empty_share`: share of
+    the watchlist and of the Top10 up when the watchlist has no member (None: unknown)."""
     rows: list[dict[str, Any]] = []
     size = members.height
     for m in sorted(set(minutes)):
@@ -134,9 +136,9 @@ def note_rows(
             "spy_gap_pct": spy_gap_pct,
             "wl_size": size,
             "wl_priced": 0,
-            "wl_up": None,
+            "wl_up": None if size else empty_share,
             "top_size": 0,
-            "top_up": None,
+            "top_up": None if size else empty_share,
         }
         if size and state is not None and state.height:
             prices = last_prices(state, m)

@@ -32,7 +32,7 @@ from noam.features.evaluate import evaluate
 from noam.features.expr import compile_expression
 from noam.features.store import vix_frame
 from noam.settings import REPO_ROOT
-from noam.strategy.schema import FilterStage, Strategy
+from noam.strategy.schema import FilterStage, RegimeSituationalAwareness, Strategy, UnionStage
 from noam.strategy.validate import load_strategy
 
 CAL = xnys()
@@ -189,10 +189,20 @@ def test_the_plan_version_has_every_mandatory_criterion() -> None:
     stages = {st.id: st for st in strategy.funnel.stages}
     ids = [cid for st in stages.values() if isinstance(st, FilterStage) for cid, _ in st.criteria()]
     assert ids == [
-        *("TEC-001", "TEC-002", "TEC-003", "TEC-003-PENTE", "TEC-006"),
+        *("TEC-002", "TEC-003", "TEC-003-PENTE"),
         *("MOM-001", "MOM-001-MM50", "MOM-002", "MOM-003", "MOM-004", "TEC-004", "TEC-005"),
-        *("CON-001", "CON-002", "CON-003", "TEC-007"),
+        "CON-001",
+        *("TEC-001", "TEC-006", "TEC-007"),  # impulse: the sessions before the base (D81)
+        *("CON-002", "CON-003"),  # the base
     ]
+    branches = {
+        b.id: b.when for st in stages.values() if isinstance(st, UnionStage) for b in st.branches
+    }
+    for scan in ("sc_w01", "sc_w02", "sc_w03"):
+        assert ">= 95" in branches[scan] and "MOM" not in branches[scan]
+    regime = strategy.regime
+    assert isinstance(regime, RegimeSituationalAwareness)
+    assert (regime.note_watchlist, regime.empty_watchlist) == ("scans", "neutral")
     assert off_watchlist_ids(strategy) == {"live_rvol"}
     assert open_scan_ids(strategy) == {"gap", "live_rvol"}
     assert [fid for fid, _ in strategy.entry.named_filters()] == ["ENT-002", "ENT-003"]

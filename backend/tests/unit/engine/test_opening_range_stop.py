@@ -215,6 +215,24 @@ def test_price_already_under_the_low_sells_at_once() -> None:
     assert sells(path)[1:] == [("review_exit", 0, 100.0, 98.5)]
 
 
+# --- D81: 2R moves every stop to BE after J3 too -------------------------------------------
+
+
+def test_2r_after_j3_frees_a_trade_that_was_stopped() -> None:
+    # losing at J4, then 2R on J5: BE, then the close of J5 under the SMA10 arms J6
+    j1: list[Row] = [(5, 100, 100, 100, 100), (6, 100, 100, 98.9, 99.2)]
+    j5: list[Row] = [(0, 104, 104, 104, 104), (30, 104, 106, 104, 105)]
+    days = [
+        (day(1, close=99.2), bars(1, j1)),
+        *[(day(n, close=99), bars(n, flat(range(0, 8), 99.0))) for n in (2, 3, 4)],
+        (day(5, close=105, at_close=UNDER), bars(5, j5)),
+        (day(6, close=103), bars(6, [*opening(103.5, 104), (5, 104, 104, 103, 103)])),
+    ]
+    path = run(plan_version(), signal(), "tranches", days)
+    assert [(e.day, e.stop) for e in path.events if e.detail == "stop_be"] == [(5, 100)] * 2
+    assert sells(path)[-1] == ("stop_opening_range", 0, 100.0, 103.49)
+
+
 # --- schema -------------------------------------------------------------------------------
 
 

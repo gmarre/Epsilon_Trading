@@ -22,7 +22,7 @@ import yaml
 from pydantic import ValidationError
 
 from noam.features.expr import ExpressionError, compile_expression
-from noam.features.expr.compiler import Kind, Space
+from noam.features.expr.compiler import BASE_VALUE_FUNCS, Kind, Space
 from noam.features.expr.syntax import Binary, Call, Compare, Name, Node, Number, Unary, parse
 from noam.strategy.blocks.management import ConditionError, check_condition
 from noam.strategy.blocks.orders import BandError, check_band
@@ -478,10 +478,14 @@ def lookback(node: Node) -> int:
         case Call(func=func, args=args):
             nums = [int(a.value) for a in args if isinstance(a, Number)]
             inner = max((lookback(a) for a in args), default=0)
-            if func.startswith("base_") and len(args) >= 2 and isinstance(args[1], Number):
-                window = args[3] if len(args) >= 4 else None
-                impulse = int(window.value) if isinstance(window, Number) else 20
-                return max(int(args[1].value) + impulse + 20, inner)
+            if func.startswith("base_"):
+                of = 1 if func in BASE_VALUE_FUNCS else 0  # the value comes first
+                longest = args[of + 1] if len(args) > of + 1 else None
+                if isinstance(longest, Number):
+                    window = args[of + 3] if len(args) > of + 3 else None
+                    impulse = int(window.value) if isinstance(window, Number) else 20
+                    before = int(longest.value)
+                    return max(before + impulse + 20, before + inner)
             if func in ("least", "greatest"):
                 return inner
             if func == "bear_div" and len(nums) >= 4:
