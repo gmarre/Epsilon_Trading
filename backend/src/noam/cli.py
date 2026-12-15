@@ -13,6 +13,7 @@ from noam import __version__
 from noam.cli_support import FrenchCommand, new_app, use_utf8_output
 from noam.data.cli import data_app
 from noam.features.cli import features_app
+from noam.lab.cli import lab_app
 from noam.strategy.cli import strategy_app
 
 app = new_app(
@@ -28,6 +29,7 @@ app.add_typer(data_app, name="data")
 app.add_typer(features_app, name="features")
 app.add_typer(strategy_app, name="strategy")
 app.add_typer(runs_app, name="runs")
+app.add_typer(lab_app, name="lab")
 
 
 def _version_callback(value: bool) -> None:

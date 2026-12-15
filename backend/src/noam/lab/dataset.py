@@ -1,0 +1,403 @@
+"""`noam lab dataset`: the dataset of the breakout candidates (D83 phase 1, ADR 0032).
+
+One row per candidate and session D of the train period: every stock that passes the universe,
+the trend and the momentum stages of the strategy at the close of D-1. No scan nor base is
+required: the union stage of the file carries a branch that lets every tradable stock through.
+
+Columns (`lab.columns`): identity, measures known at D-1 (`lab.measures`, `lab.market`), then,
+per pivot (each level of the strategy), the first signal of D and the first filled signal that
+passes the entry filters, each with its simulated trade (`lab.trades`, `lab.simulation`).
+
+Outputs (`DATA_ROOT/dataset/`, regenerable): `<name>.parquet`, `<name>_colonnes.md` and
+`<name>_colonnes.json` (dictionary), `<name>_rapport.md` (counts only: no result is read) and
+`<name>_manifest.json`.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import asdict, dataclass
+from datetime import date
+from pathlib import Path
+
+import polars as pl
+
+from noam.core.calendar import TradingCalendar
+from noam.data.base.quality import data_quality_version
+from noam.data.ingest.runlog import human_duration
+from noam.data.memory import describe_peak_memory
+from noam.engine.funnel import FunnelPlan, regime_sessions, run_funnel
+from noam.engine.pass_a import git_commit, strategy_store
+from noam.engine.pass_b import ACTIONABLE, daily_context, note_watchlist, to_session_scale
+from noam.engine.pass_c import account_context, config_of
+from noam.engine.session_note import open_scan_ids, spy_gaps, watchlist_expr
+from noam.engine.signals import FILLED, EntryPlan
+from noam.features import library as lib
+from noam.features.evaluate import evaluate
+from noam.features.expr.compiler import compile_expression
+from noam.features.store import BUCKETS, FeatureStore
+from noam.lab.columns import (
+    BASE_LEN,
+    ENTERED,
+    FIRST,
+    IDENTITY,
+    SESSION,
+    Column,
+    dictionary_text,
+    pivot_columns,
+)
+from noam.lab.market import MARKET_COLUMNS, closing_note, market_frame
+from noam.lab.measures import language_programs, measure_columns, with_daily_measures
+from noam.lab.simulation import Simulation
+from noam.lab.trades import LabError, pivot_entries
+from noam.research.periods import PeriodUse
+from noam.strategy import schema as s
+from noam.strategy.blocks.regime import sa_params
+from noam.strategy.hard_rules import load_hard_rules
+from noam.strategy.validate import Loaded
+
+Log = Callable[[str], None]
+DATASET_VERSION = "1"
+MEMBER_PROGRAMS = {"up": "C > C1", "rvol": "100 * V_RTH / ref(AVGV_RTH50, 1)"}
+
+
+@dataclass(frozen=True)
+class Dataset:
+    rows: pl.DataFrame
+    out: Path
+    report: str
+
+
+def check_train_only(use: PeriodUse) -> None:
+    """The dataset holds trade results: the train period only (D62, D83)."""
+    if use.touched != ("train",):
+        raise LabError(
+            "le jeu de données du laboratoire se calcule sur l'entraînement seulement "
+            f"(périodes touchées : {', '.join(use.touched) or 'aucune'})"
+        )
+
+
+# --- selection and measures at D-1 ----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Selection:
+    rows: pl.DataFrame  # candidates of each session D, with d1 and scans
+    watchlist: pl.DataFrame  # funnel log of the members of the watchlist of the session note
+    regime: pl.DataFrame  # `regime_sessions` of the sessions with a candidate
+
+
+def select_rows(
+    store: FeatureStore,
+    strategy: s.Strategy,
+    plan: FunnelPlan,
+    calendar: TradingCalendar,
+    start: date,
+    end: date,
+) -> Selection:
+    """Pass A from the session before `start` (its watchlist gives the note of the first D-1),
+    then the rows that pass every stage."""
+    first = start if calendar.is_session(start) else calendar.next_session(start)
+    columns = ["session", "instrument_id", "ticker", lib.IN_UNIVERSE, *plan.programs]
+    results = store.results(columns).filter(pl.col("session") <= end).collect()
+    refs = store.references()
+    log = run_funnel(
+        results, refs, calendar, plan, start=calendar.previous_session(first), end=end
+    ).log
+    off = open_scan_ids(strategy)
+    scans = pl.col("labels").list.eval(pl.element().filter(~pl.element().is_in(sorted(off))))
+    rows = (
+        log.filter(
+            pl.col("selected") & (pl.col("session") >= first) & pl.col("ticker").is_not_null()
+        )
+        .with_columns(
+            scans.list.join(",").alias("scans"),
+            pl.col("session")
+            .map_elements(calendar.previous_session, return_dtype=pl.Date)
+            .alias("d1"),
+            pl.lit(ACTIONABLE).alias("kind"),
+        )
+        .sort("session", "instrument_id")
+    )
+    if rows.height == 0:
+        raise LabError("aucun candidat sur la période")
+    days = rows.get_column("session").unique().sort().to_list()
+    return Selection(
+        rows,
+        log.filter(watchlist_expr(off)),
+        regime_sessions(plan.regime, refs, calendar, days),
+    )
+
+
+@dataclass(frozen=True)
+class DailyPart:
+    measures: pl.DataFrame  # d1, instrument_id, one column per measure
+    members: pl.DataFrame  # session, instrument_id, up, rvol of the watchlist at the close
+    breadth: dict[date, float | None]  # session -> share of the universe above its SMA50
+
+
+def daily_part(
+    store: FeatureStore, keys: pl.DataFrame, watchlist: pl.DataFrame, end: date
+) -> DailyPart:
+    """Measures of `keys` (d1, instrument_id), closing values of `watchlist` (session,
+    instrument_id) and breadth. The rows after `end` are dropped before any computation."""
+    refs = store.references()
+    language = language_programs()
+    programs = {k: compile_expression(t, "daily") for k, t in MEMBER_PROGRAMS.items()}
+    names = [c.name for c in measure_columns()]
+    measures: list[pl.DataFrame] = []
+    members: list[pl.DataFrame] = []
+    above: list[pl.DataFrame] = []
+    over_sma50 = (pl.col(lib.CLOSE) > lib.sma(pl.col(lib.CLOSE), 50)).over(lib.GROUP)
+    for bucket in range(BUCKETS):
+        rows = pl.read_parquet(store.path("buckets", bucket)).filter(pl.col("session") <= end)
+        rows = rows.sort(lib.GROUP, lib.SESSION)
+        above.append(
+            rows.select("session", lib.IN_UNIVERSE, over_sma50.alias("above"))
+            .filter(pl.col(lib.IN_UNIVERSE))
+            .group_by("session")
+            .agg(pl.col("above").sum().alias("n"), pl.col("above").count().alias("known"))
+        )
+        part = rows.join(keys.select(lib.GROUP).unique(), on=lib.GROUP, how="semi")
+        if part.height:
+            pct = pl.read_parquet(store.path("pct", bucket))
+            part = part.join(pct, on=["session", "instrument_id"], how="left")
+            part = with_daily_measures(evaluate(part.sort(lib.GROUP, lib.SESSION), language, refs))
+            measures.append(
+                part.select(pl.col("session").alias("d1"), "instrument_id", *names).join(
+                    keys, on=["d1", "instrument_id"], how="semi"
+                )
+            )
+        part = rows.join(watchlist.select(lib.GROUP).unique(), on=lib.GROUP, how="semi")
+        if part.height:
+            members.append(
+                evaluate(part, programs, refs)
+                .select("session", "instrument_id", *MEMBER_PROGRAMS)
+                .join(watchlist, on=["session", "instrument_id"], how="semi")
+            )
+    counts = pl.concat(above).group_by("session").agg(pl.col("n").sum(), pl.col("known").sum())
+    return DailyPart(
+        pl.concat(measures),
+        pl.concat(members) if members else _no_member(),
+        {d: (n / k if k else None) for d, n, k in counts.iter_rows()},
+    )
+
+
+def _no_member() -> pl.DataFrame:
+    return pl.DataFrame(
+        schema={
+            "session": pl.Date,
+            "instrument_id": pl.String,
+            "up": pl.Boolean,
+            "rvol": pl.Float64,
+        }
+    )
+
+
+# --- the build ------------------------------------------------------------------------------
+
+
+def build_dataset(
+    data_root: Path,
+    loaded: Loaded,
+    plan: FunnelPlan,
+    entry: EntryPlan,
+    calendar: TradingCalendar,
+    start: date,
+    end: date,
+    use: PeriodUse,
+    *,
+    name: str,
+    log: Log = print,
+) -> Dataset:
+    check_train_only(use)
+    assert loaded.strategy is not None
+    strategy = loaded.strategy
+    regime = strategy.regime
+    if not isinstance(regime, s.RegimeSituationalAwareness) or not regime.enabled:
+        raise LabError("jeu de données : le régime noam_situational_awareness est attendu")
+    params = sa_params(regime.params)
+    entries = pivot_entries(entry)
+    began = time.perf_counter()
+
+    def lap(step: str) -> None:
+        spent = human_duration(time.perf_counter() - began)
+        log(f"{step} ({spent} depuis le début ; {describe_peak_memory()})")
+
+    store = strategy_store(data_root, plan)
+    store.build(calendar, log=log)
+    picked = select_rows(store, strategy, plan, calendar, start, end)
+    rows = picked.rows
+    lap(f"Sélection : {rows.height} lignes")
+
+    watchlist = picked.watchlist.select("session", "instrument_id")
+    daily = daily_part(store, rows.select("d1", "instrument_id"), watchlist, end)
+    gaps = spy_gaps(data_root, rows.get_column("d1").unique().sort().to_list())
+    empty = 0.5 if regime.empty_watchlist == "neutral" else None
+    notes = closing_note(daily.members, gaps, params, empty)
+    market = market_frame(picked.regime, notes, daily.breadth, params, calendar)
+    lap("Mesures à D-1 calculées")
+
+    context = daily_context(data_root, calendar, rows)
+    cands = to_session_scale(rows.join(context, on=["session", "instrument_id"], how="left"), plan)
+    config = config_of(strategy, strategy.research.initial_capital_usd)
+    # HR-03 sessions and HR-04 index; the regime comes from `market`, not from a funnel run
+    _, macro, earnings, _ = account_context(
+        data_root, data_root / "dataset" / "-", config, calendar, start, end
+    )
+    results = Simulation(
+        data_root,
+        loaded,
+        entries,
+        calendar,
+        start,
+        end,
+        params,
+        market,
+        note_watchlist(data_root, calendar, picked.watchlist, plan, strategy, cands),
+        earnings,
+    ).run(cands, log)
+    lap("Signaux et trades simulés")
+
+    hr03 = pl.lit(None, pl.Boolean) if macro is None else pl.col("session").is_in(sorted(macro))
+    columns = dataset_columns(list(entries))
+    table = (
+        cands.with_columns(hr03.alias("hr03"))
+        .join(daily.measures, on=["d1", "instrument_id"], how="left")
+        .join(market, on="session", how="left")
+        .join(results, on=["session", "instrument_id"], how="left")
+        .with_columns(
+            *[pl.col(f"{p}_signals").fill_null(0) for p in entries],
+            pl.col("ctx_base_len").cast(pl.Int32).alias(BASE_LEN.name),
+        )
+        .select([c.name for c in columns])
+        .sort("session", "instrument_id")
+    )
+    report = report_text(table, list(entries), loaded, start, end)
+    manifest = {
+        "kind": "dataset",
+        "version": DATASET_VERSION,
+        "strategy": {
+            "id": strategy.meta.id,
+            "family": strategy.meta.family,
+            "version": strategy.meta.version,
+            "content_hash": loaded.content_hash,
+        },
+        "period": {"from": start.isoformat(), "to": end.isoformat()},
+        "periods_touched": list(use.touched),
+        "pivots": list(entries),
+        "feature_store": store.key,
+        "data_quality_version": data_quality_version(),
+        "hard_rules_version": load_hard_rules().version,
+        "git_commit": git_commit(),
+        "rows": table.height,
+        "columns": table.width,
+    }
+    out = data_root / "dataset"
+    out.mkdir(parents=True, exist_ok=True)
+    table.write_parquet(out / f"{name}.parquet")
+    for file, text in {
+        "colonnes.md": dictionary_text(columns, name),
+        "colonnes.json": json.dumps([asdict(c) for c in columns], indent=1, ensure_ascii=False),
+        "rapport.md": report,
+        "manifest.json": json.dumps(manifest, indent=2, ensure_ascii=False),
+    }.items():
+        (out / f"{name}_{file}").write_text(text + "\n", encoding="utf-8", newline="\n")
+    lap("Fichiers écrits")
+    return Dataset(table, out, report)
+
+
+def dataset_columns(pivots: Sequence[str]) -> list[Column]:
+    """Every column of the file, in order."""
+    out = [*IDENTITY, *measure_columns(), BASE_LEN, *MARKET_COLUMNS, *SESSION]
+    for pivot in pivots:
+        out += pivot_columns(pivot)
+    return out
+
+
+# --- report: counts only --------------------------------------------------------------------
+
+
+def counts_by(table: pl.DataFrame, key: str, pivots: Sequence[str]) -> pl.DataFrame:
+    """Rows and sessions, then per pivot: rows with a signal, trades simulated on the first
+    signal, trades simulated on the first signal that passes the filters."""
+    aggs = [pl.len().alias("lignes"), pl.col("session").n_unique().alias("séances")]
+    for p in pivots:
+        aggs += [
+            (pl.col(f"{p}_signals") > 0).sum().alias(f"{p} : signal"),
+            pl.col(f"{p}_{FIRST}_exit_type").is_not_null().sum().alias(f"{p} : simulé"),
+            pl.col(f"{p}_{ENTERED}_exit_type").is_not_null().sum().alias(f"{p} : entrée"),
+        ]
+    return table.group_by(key).agg(aggs).sort(key, nulls_last=True)
+
+
+def _markdown(frame: pl.DataFrame) -> list[str]:
+    lines = ["| " + " | ".join(frame.columns) + " |", "|" + "---|" * frame.width]
+    for row in frame.iter_rows():
+        lines.append("| " + " | ".join("inconnu" if v is None else str(v) for v in row) + " |")
+    return lines
+
+
+def report_text(
+    table: pl.DataFrame, pivots: Sequence[str], loaded: Loaded, start: date, end: date
+) -> str:
+    assert loaded.strategy is not None
+    meta = loaded.strategy.meta
+    keyed = table.with_columns(
+        pl.col("session").dt.year().cast(pl.String).alias("année"),
+        pl.lit("total").alias("total"),
+        pl.col("sa_d1").alias("SA"),
+    )
+    total = counts_by(keyed, "total", pivots).rename({"total": "année"})
+    per_day = table.group_by("session").len().get_column("len")
+    lines = [
+        "# Jeu de données des candidats : comptes",
+        "",
+        f"{meta.id} v{meta.version} (hash {loaded.content_hash[:12]}), {start} → {end}. "
+        "Comptes seulement : aucun résultat de trade n'est lu ici.",
+        "",
+        f"{table.height} lignes, {table.get_column('instrument_id').n_unique()} titres, "
+        f"{per_day.len()} séances ; titres par séance : médiane {per_day.median():g}, "
+        f"min {per_day.min()}, max {per_day.max()}.",
+        "",
+        "« signal » : lignes avec au moins un signal ; « simulé » : trade simulé sur le premier "
+        "signal, filtres ignorés ; « entrée » : trade simulé sur le premier signal exécuté qui "
+        "passe ENT-002 et ENT-003.",
+        "",
+        "## Par année",
+        "",
+        *_markdown(pl.concat([counts_by(keyed, "année", pivots), total])),
+        "",
+        "## Par niveau de SA connu à D-1",
+        "",
+        *_markdown(counts_by(keyed, "SA", pivots)),
+        "",
+        "## Premier signal de la séance",
+        "",
+        "| pivot | pivot connu | signaux | ENT-002 vrai | ENT-003 vrai | les deux | exécutés |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for p in pivots:
+        seen = table.filter(pl.col(f"{p}_signals") > 0)
+        rvol, near = (
+            pl.col(f"{p}_{FIRST}_ent002") == "TRUE",
+            pl.col(f"{p}_{FIRST}_ent003") == "TRUE",
+        )
+        filled = pl.col(f"{p}_{FIRST}_outcome") == FILLED
+        counts = [seen.filter(e).height for e in (rvol, near, rvol & near, filled)]
+        cells = [p, table.get_column(p).count(), seen.height, *counts]
+        lines.append("| " + " | ".join(str(c) for c in cells) + " |")
+    lines += ["", "## Mesures inconnues", ""]
+    missing = sorted(
+        (
+            (table.get_column(c.name).null_count(), c.name)
+            for c in [*measure_columns(), *MARKET_COLUMNS]
+        ),
+        key=lambda x: (-x[0], x[1]),
+    )
+    lines += [
+        f"- `{column}` : {n} lignes ({100 * n / table.height:.1f} %)" for n, column in missing if n
+    ] or ["Aucune."]
+    return "\n".join(lines)

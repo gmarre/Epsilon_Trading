@@ -1,0 +1,59 @@
+"""`noam lab`: the breakout laboratory (D83)."""
+
+from __future__ import annotations
+
+import typer
+
+from noam.cli_support import FrenchCommand, fail, new_app
+
+lab_app = new_app("Laboratoire breakout : jeu de données des candidats (D83).")
+
+
+@lab_app.callback()
+def _root() -> None:  # pyright: ignore[reportUnusedFunction]
+    """Laboratoire breakout : jeu de données des candidats (D83)."""
+
+
+@lab_app.command(cls=FrenchCommand)
+def dataset(
+    strategy: str = typer.Option(
+        "breakout_lab", "--strategy", help="Identifiant (strategies/<id>) ou dossier."
+    ),
+    start: str = typer.Option("2018-01-01", "--from", help="Première séance (AAAA-MM-JJ)."),
+    end: str = typer.Option("2022-12-31", "--to", help="Dernière séance (AAAA-MM-JJ)."),
+    name: str = typer.Option("candidates_v1", "--name", help="Nom des fichiers de sortie."),
+) -> None:
+    """Mesures à D-1, signaux et trades simulés des candidats (entraînement seulement)."""
+    from noam.core.calendar import xnys
+    from noam.core.clock import SystemClock
+    from noam.data.ingest.runlog import run_logger
+    from noam.engine.cli import _prepare  # pyright: ignore[reportPrivateUsage]
+    from noam.engine.path_book import EarningsMissing
+    from noam.engine.signals import EntryError, compile_entry
+    from noam.lab.dataset import build_dataset, check_train_only
+    from noam.lab.trades import LabError
+
+    p = _prepare(strategy, start, end, unlock_validation=False)
+    try:
+        check_train_only(p.use)
+        entry = compile_entry(p.strategy, p.plan)
+        with run_logger("lab-dataset", p.data_root / "logs", SystemClock()) as log:
+            log.info(
+                f"Jeu de données : {p.strategy.meta.id} v{p.strategy.meta.version} "
+                f"(hash {p.loaded.content_hash[:12]}), {p.start} → {p.end}"
+            )
+            done = build_dataset(
+                p.data_root,
+                p.loaded,
+                p.plan,
+                entry,
+                xnys(),
+                p.start,
+                p.end,
+                p.use,
+                name=name,
+                log=log.info,
+            )
+            log.info(f"{done.rows.height} lignes, {done.rows.width} colonnes dans {done.out}")
+    except (LabError, EntryError, EarningsMissing) as exc:
+        fail(str(exc))
