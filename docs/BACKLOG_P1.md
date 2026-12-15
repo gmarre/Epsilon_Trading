@@ -86,7 +86,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - **Fait (2026-12-13)** :
   - `strategy/schema.py` (dix sections, JSON Schema via `noam strategy schema`), `strategy/validate.py` (chargeur et contrôles du §5), `strategy/hard_rules.py` (chargement de `config/hard_rules.yaml`, table du sens de durcissement de chaque paramètre), `strategy/registry.py` (types de blocs par famille, implémentations enregistrées par P1-08 à P1-11), `research/periods.py` (D62) ;
   - `noam strategy validate` passe sur `_template` et sur la fiche short QQQ ; 41 tests, dont une vingtaine de fixtures invalides avec l'emplacement et le message attendus.
-- Reste ailleurs : contrôle « `meta.version` a changé » (P1-13, registre des runs) ; VIX dans le magasin de features (P1-08).
+- Reste ailleurs : VIX dans le magasin de features (P1-08). Le contrôle « `meta.version` a changé » est fait avec P1-13.
 
 ### P1-08 Passe A — entonnoir 🟡
 - Exécution des sections `universe`, `regime` (D−1) et `funnel` sur une période ; cadences daily et weekly ; `valid_sessions` ; niveaux figés (`pivot`, ADR, ATR…).
@@ -218,11 +218,35 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
       - 312 trades à blanc.
     - En DD4, le budget de 28 000 $ (17,50 $ × SA) ne passe jamais le contrôle des coûts d'un montage à trois stops.
     - Condition de D64 (plus de 100 trades sur l'entraînement à 28 000 $) : non remplie avec les paliers (8), remplie en risque constant (236).
+  - **D77 (2026-12-15, ADR 0026)** : le verdict D64 porte sur le profil « risque constant » (START 1 % × SA, paliers désactivés), profil de référence de P1-17. Le profil défensif (paliers DD1–DD4, trades à blanc) est calculé à chaque run et rapporté à côté (`defensive/`, comparaison EXE-008). Règles de paliers inchangées avant le verdict. YAML en 0.6.0 (`risk.drawdown_ladder.role: companion`).
+  - Correction (ADR 0027) : la note de séance et les marques sont lues à la minute du fill (signal + 1), et non plus à la minute du signal. Comptes sur l'entraînement après correction, sans gain :
+
+    | Capital | Référence (risque constant) | Défensif (comparaison) | Trades à blanc |
+    |---|---|---|---|
+    | 28 000 $ | 236 (3,93 / mois) | 9 (0,15 / mois) | 312 |
+    | 10 000 $ | 155 | 1 | 319 |
+    | 50 000 $ | 236 | 46 | 282 |
+
+    - À 28 000 $, profil défensif : 12 changements de palier ; séances par palier START 10, DD1 9, DD2 16, DD3 53, DD4 1 171 (93 %).
+    - Passe B 0.6.0 sur 2018–2022 : 32 min 41 s ; 24 327 signaux ACTIONNABLES, 2 137 exécutés, 905 marqués D63 ; 4 236 fantômes exécutés.
 - Reste : stress des coûts de sortie (×2, ×3) ; passe C short ; profil V0 (D70) à mesurer.
 
 ### P1-12 Mode de référence et équivalence 🟢
 - Boucle événementielle minute par minute utilisant les mêmes blocs (préfigure le runtime live).
 - **Acceptation** : sur 3 mois et 20 titres, mêmes trades et même equity qu'avec les passes B + C.
+- **Fait (2026-12-15, ADR 0027)** :
+  - `engine/reference.py` (boucle minute par minute, état intraday recalculé sur les barres connues, fill à l'Open de la barre suivante, mêmes blocs découpés pas à pas), `engine/equivalence.py`, commande `noam reference --strategy --from --to --capital --tickers 20`.
+  - Minute de décision = minute du fill dans les deux modes (correction du moteur rapide).
+  - Équivalence : trades (à 1e-6 USD), equity quotidienne et décisions comparés pour chaque profil (D77). Comptes seulement, aucun gain :
+
+    | Échantillon | Candidats | Décisions par profil | Trades (référence / défensif) | Verdict | B + C | Référence |
+    |---|---|---|---|---|---|---|
+    | Synthétique (test unitaire) | — | 82 | 4 / 4 | équivalents | — | — |
+    | T1 2021, 20 titres les plus souvent ACTIONNABLES | 438 | 11 | 2 / 2 | équivalents | 2 min 40 s | 5 min 10 s |
+    | T1 2022, 20 titres les plus exécutés | 330 | 285 | 18 / 7 | équivalents | 3 min 21 s | 6 min 18 s |
+
+  - Les fixtures de chemins rejouent chaque chemin barre par barre et vérifient qu'il donne les mêmes événements qu'en bloc.
+- Reste : test d'équivalence `@pytest.mark.data` sur DATA_ROOT (facultatif).
 
 ## Recherche
 
@@ -238,6 +262,15 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
     - appeler `Registry.finish(..., "succeeded", headline=...)` ;
     - `noam backtest` et `noam runs` sur ce registre.
   - Seul un run `succeeded` avec des résultats chiffrés qui touche le test compte comme essai. Un run `partial` (passes A et B) ne compte jamais.
+- **Fait (2026-12-15, ADR 0028)** :
+  - `research/backtest.py` (`run_backtest`, moteurs `fast` et `reference`, passe B réutilisée si même commit propre et même version des données), `research/metrics.py` (fonctions pures), `research/cli.py` ; commandes `noam backtest --strategy --from --to --capital --engine --seed --unlock-validation` et `noam runs list`.
+  - Dossier de run : Parquet du profil de référence, profil défensif dans `defensive/`, `metrics.json`, `equity.json`, `trades.json`, `metrics_defensive.json`, `report.html` (trades marqués D63 compris).
+  - Registre : refus d'un run quand la même `meta.version` a déjà servi avec un autre contenu (STRATEGY_TEMPLATE §5.7). Modification de `research/registry.py` signalée au propriétaire.
+  - La passe C écrit `fill_price` (Open brut de la minute du fill) : le coût par trade compte le glissement d'entrée.
+  - Le worker de l'API appelle le même calcul : les runs finissent `succeeded`.
+  - Tests (données synthétiques) : run complet, rejeu à l'octet près (`metrics.json`, `trades.json`, `equity.json`, `report.html`, `trades.parquet`), essai compté sur le test, validation refusée sans le drapeau puis journalisée, refus d'une version réutilisée.
+  - La CLI n'affiche que des comptes ; aucun backtest réel n'a été lu en gains (D66, jusqu'à P1-17).
+- Reste : stress des coûts (multiplicateur ≠ 1 refusé pour l'instant, P2).
 
 ## API et application
 
@@ -259,7 +292,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
   - D72 : famille déclarée (`meta.family`), compteur d'essais par famille, `POST /strategies` pour une nouvelle famille avec son README ;
   - vues Marché, Titre (barres 1 j, 5 min, 1 min), Données, Sensibilité et `GET /runs/compare`, en lecture seule (ADR 0020) ; l'app ne lève plus « pas encore servi ».
   - Vérifié sur DATA_ROOT : run partiel 2022-03 (passes A et B) lancé par `HttpNoamApi` ; statut `partial`, progression par phase (construction du magasin de features comprise), non compté comme essai ; vue Marché servie sur cette sortie.
-- Reste : un run complet (passe C, P1-11) par l'API.
+- Fait ensuite (P1-13) : le worker joue les passes A, B et C (`backtest_runner`) ; un run de l'API finit `succeeded` et compte comme essai s'il touche le test. Vérifié par les tests d'API ; pas encore lancé par l'app sur DATA_ROOT.
 
 ### P1-15 Squelette Flutter 🟢
 - Guide d'installation Windows (`docs/SETUP_FLUTTER.md` : SDK, Chrome, `flutter doctor`), projet `app/`, Riverpod, go_router, thème, mise en page responsive, client généré depuis l'OpenAPI.

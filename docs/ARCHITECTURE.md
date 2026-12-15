@@ -127,7 +127,8 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
 
 - Barres 1 min sur toute la détention (P1-10, ADR 0021) : une seule boucle de séances lit les candidats et les titres détenus ; dans une séance, un chemin saute à la prochaine barre où un stop, un niveau ou une revue peut agir.
 - Option `path_resolution: daily_with_minute_fallback` (reportée) : pour les jours suivants, barres daily, avec repli sur la minute uniquement quand une même journée touche plusieurs niveaux (ambiguïté). Elle n'économise rien tant que la partition minute de chaque séance est lue pour les candidats.
-- Un **mode de référence** événementiel (boucle minute par minute, identique au runtime live) sert à valider la passe B + C sur un échantillon : un test d'équivalence compare les deux.
+- Un **mode de référence** événementiel (boucle minute par minute, identique au runtime live) sert à valider la passe B + C sur un échantillon : un test d'équivalence compare les deux (`noam reference`, ADR 0027). Il réutilise les mêmes blocs, découpés pas à pas (chemins, carnet de chemins, portefeuille).
+- **Minute de décision** : une entrée se décide à la minute du fill (minute du signal + 1, Open de la barre suivante). La note de séance et les marques sont lues à cette minute, dans les deux modes (ADR 0027).
 
 ### 4.3 Modèle d'exécution simulé
 
@@ -146,10 +147,12 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
 
 ## 6. Recherche et registre des runs
 
-- Un **run** = (stratégie figée, période, profil de coûts, graine) → dossier `runs/<run_id>/` :
-  `manifest.json` (hash stratégie, commit git, version des données, paramètres), `funnel_log.parquet`, `trade_paths.parquet`, `trades.parquet`, `fills.parquet`, `equity.parquet`, `decisions.parquet`, `metrics.json`, `report.html`.
+- Un **run** = (stratégie figée, période, profil de coûts, graine) → dossier `runs/<run_id>/` (`noam backtest`, ADR 0028) :
+  `manifest.json` (hash stratégie, commit git, version des données, paramètres), les Parquet du profil de référence (`trades`, `fills`, `decisions`, `equity`, `ladder`, `shadows`) et le profil défensif dans `defensive/` (D77), `metrics.json`, `equity.json`, `trades.json`, `metrics_defensive.json`, `report.html`. Les sorties de l'entonnoir et des chemins restent dans les dossiers des passes A et B, réutilisés d'un run à l'autre (même commit propre, même version des données).
+- Deux runs identiques donnent les mêmes fichiers à l'octet près ; l'identifiant du run et les horodatages ne vivent que dans le manifeste.
+- Une `meta.version` correspond à un seul contenu : un run est refusé si la même version a déjà servi avec un autre hash (STRATEGY_TEMPLATE §5.7).
 - La table `runs` (SQLite) indexe les runs pour l'API et la comparaison.
-- **Métriques** : espérance en R (monétaire), taux de réussite, gain et perte moyens en R, profit factor, CAGR, drawdown max (valeur par part, flux externes corrigés), Sharpe, Sortino, exposition, trades par mois, durée moyenne, coût par trade, non-exécutions ; comparaison SPY ; découpage par année et par régime de marché ; statistiques de l'entonnoir.
+- **Métriques** (`research/metrics.py`, fonctions pures, sur le profil de référence) : espérance en R (monétaire), taux de réussite, gain et perte moyens en R, profit factor, CAGR, drawdown max (valeur par part, flux externes corrigés), plus longue période sous l'eau, Sharpe, Sortino, exposition, trades par mois, durée moyenne, coût par trade (glissement d'entrée compris), non-exécutions ; comparaison SPY ; découpage par année et par régime de marché ; statistiques de l'entonnoir.
 - **Périodes** (D62, remplace D23) : déclarées dans la stratégie (`research.periods`), modifiables dans l'interface, sans chevauchement. Défauts : échauffement 252 séances, entraînement 2018–2022 (runs libres), test 2023–2024 (chaque run incrémente le compteur d'essais de la famille), validation 2025–2026 (verrouillée : refusée sans `--unlock-validation`, chaque déverrouillage journalisé). Contrôle : `noam.research.periods.check_run_period`.
 - **Compteur d'essais** : chaque run incrémente le compteur de la *famille* de stratégie (hash de la stratégie sans les valeurs de paramètres). Affiché à côté des métriques.
 - **P2** : walk-forward, sensibilité des paramètres (± X %), Monte Carlo (ordre des trades, bruit d'exécution, perturbation des paramètres), coûts ×2 et ×3.
@@ -167,7 +170,7 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
   - `GET /health`.
 - **Vues en lecture seule** sur les sorties du moteur (ADR 0020) : `GET /market/sessions` et `/market/sessions/{date}`, `GET /strategies/{id}/sensitivity`, `GET /instruments?q=`, `GET /instruments/{id}` et `/bars?tf=&prices=&from=`, `GET /data/status`, `POST /data/verify`, `GET /runs/compare?ids=`.
 - Les règles (hard rules, verrou D62, compteur d'essais) passent par le registre partagé `noam/research/registry.py`, pour la CLI comme pour l'API.
-- Un run sans passe C est `partial` : aucune métrique de gain, jamais un essai.
+- Le worker joue le même calcul que `noam backtest` (passes A, B et C) : le run finit `succeeded` avec son résumé. Un run qui s'arrête sans passe C reste `partial` : aucune métrique de gain, jamais un essai.
 - Sécurité P1 : écoute sur `127.0.0.1` uniquement. P3 : authentification (jeton) et accès via VPN.
 
 ## 8. Application Flutter

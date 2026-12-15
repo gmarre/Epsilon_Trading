@@ -397,6 +397,6 @@ Un étage marqué `at: open` est évalué à 09:30 sur la ligne de D−1. Il peu
 4. Les niveaux cités par les déclencheurs et les stops existent dans `funnel.levels` ; une règle `after` cite une règle précédente ; les chemins `tunable` existent.
 5. `account_rules` n'assouplit aucune hard rule (`config/hard_rules.yaml`, lui-même validé).
 6. Les périodes `research` (entraînement, test, validation) ne se chevauchent pas ; l'échauffement couvre la plus longue fenêtre utilisée.
-7. `meta.version` a changé si le contenu a changé depuis le dernier run enregistré (comparaison des hashes) : contrôle branché avec le registre des runs (P1-13) ; le hash du contenu est déjà calculé par le validateur.
+7. `meta.version` a changé si le contenu a changé (comparaison des hashes) : le registre des runs refuse un run quand un run de la même stratégie et de la même version a été fait avec un autre contenu (P1-13, ADR 0028). Le hash du contenu est calculé par le validateur.
 
 Erreurs et avertissements donnent l'emplacement (`funnel.stages[1].all[0]`) et un message en français ; le code de sortie est 1 s'il y a au moins une erreur.
