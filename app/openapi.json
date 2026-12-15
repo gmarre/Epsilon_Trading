@@ -221,6 +221,7 @@
           "runs"
         ],
         "summary": "Get Run Trades",
+        "description": "Trades of a profile, in the order of entry; those of the defensive profile include\nthe shadow trades (D76), marked `shadow`.",
         "operationId": "get_run_trades",
         "parameters": [
           {
@@ -231,6 +232,28 @@
               "type": "string",
               "title": "Run Id"
             }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "constant_risk",
+                    "defensive"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Profil du run (D77) ; par défaut, le profil de référence, celui du verdict.",
+              "title": "Profile"
+            },
+            "description": "Profil du run (D77) ; par défaut, le profil de référence, celui du verdict."
           }
         ],
         "responses": {
@@ -273,6 +296,7 @@
           "runs"
         ],
         "summary": "Get Run Equity",
+        "description": "Equity of a profile, one point per session; the drawdown level is given for the\ndefensive profile only (D77).",
         "operationId": "get_run_equity",
         "parameters": [
           {
@@ -283,6 +307,28 @@
               "type": "string",
               "title": "Run Id"
             }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "constant_risk",
+                    "defensive"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Profil du run (D77) ; par défaut, le profil de référence, celui du verdict.",
+              "title": "Profile"
+            },
+            "description": "Profil du run (D77) ; par défaut, le profil de référence, celui du verdict."
           }
         ],
         "responses": {
@@ -1593,6 +1639,45 @@
           "cagr"
         ],
         "title": "Benchmark"
+      },
+      "CompanionProfile": {
+        "properties": {
+          "profile": {
+            "type": "string",
+            "enum": [
+              "constant_risk",
+              "defensive"
+            ],
+            "title": "Profile"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/RunMetrics"
+          },
+          "by_year": {
+            "items": {
+              "$ref": "#/components/schemas/YearStats"
+            },
+            "type": "array",
+            "title": "By Year"
+          },
+          "by_regime": {
+            "items": {
+              "$ref": "#/components/schemas/RegimeStats"
+            },
+            "type": "array",
+            "title": "By Regime"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profile",
+          "metrics",
+          "by_year",
+          "by_regime"
+        ],
+        "title": "CompanionProfile",
+        "description": "Defensive profile computed alongside the reference one (D77): comparison only."
       },
       "CriterionSensitivity": {
         "properties": {
@@ -3498,6 +3583,21 @@
             ],
             "title": "Job Id"
           },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "constant_risk",
+                  "defensive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
           "metrics": {
             "anyOf": [
               {
@@ -3521,6 +3621,16 @@
             },
             "type": "array",
             "title": "By Regime"
+          },
+          "companion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompanionProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "notes": {
             "items": {
@@ -4438,8 +4548,16 @@
             "title": "Exit Time"
           },
           "exit_price": {
-            "type": "number",
-            "title": "Exit Price"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Price",
+            "description": "null pour un trade à blanc (aucune vente)."
           },
           "exit_reason": {
             "type": "string",
@@ -4469,6 +4587,17 @@
             "type": "boolean",
             "title": "Shadow",
             "default": false
+          },
+          "fill_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fill Price"
           }
         },
         "additionalProperties": false,

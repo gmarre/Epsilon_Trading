@@ -421,6 +421,131 @@ def test_compare_lists_the_runs_without_figures_apart(client: TestClient) -> Non
     assert body["differences"] == []
 
 
+D1, D2 = date(2018, 1, 2), date(2018, 1, 3)
+
+
+def _trade_row(minute: int, level: str, **kw: Any) -> dict[str, Any]:
+    """A row of `trades.parquet` of pass C (the columns the API reads)."""
+    row: dict[str, Any] = {
+        "signal_id": f"{D1}:tkr:AAA:{minute}",
+        "session": D1,
+        "instrument_id": "tkr:AAA",
+        "ticker": "AAA",
+        "entry_ts": datetime(2018, 1, 2, 14, 30 + minute, tzinfo=UTC),
+        "qty": 10,
+        "fill_price": 99.95,
+        "entry_price": 100.0,
+        "initial_stop": 97.0,
+        "level": level,
+        "sa": 1.5,
+        "exit_ts": datetime(2018, 1, 3, 15, 0, tzinfo=UTC),
+        "exit_session": D2,
+        "exit_type": "stop",
+        "commissions": 2.0,
+        "slippage": 0.1,
+        "proceeds": 1060.0,
+        "net": 58.0,
+        "r": 1.8,
+    }
+    return row | kw
+
+
+def _write_run(folder: Path, capital: float, *, companion: bool) -> Outcome:
+    """The files of a complete run (`noam.research.backtest`), reference and companion."""
+    import polars as pl
+
+    from noam.research import metrics as mx
+    from noam.research.backtest import trade_items, write_json
+
+    def equity(levels: tuple[str, str], values: tuple[float, float]) -> pl.DataFrame:
+        return pl.DataFrame(
+            {"session": [D1, D2], "equity": values, "gross": [0.0, 0.0], "level": levels}
+        )
+
+    keys = ("metrics", "by_year", "by_regime")
+    reference = pl.DataFrame([_trade_row(5, "START"), _trade_row(9, "START", r=-1.0, net=-32.0)])
+    curve = equity(("START", "START") if companion else ("START", "DD1"), (28_058.0, 28_026.0))
+    main = mx.compute(reference, curve, capital, D1, D2, non_executions=1)
+    reference.write_parquet(folder / "trades.parquet")
+    curve.write_parquet(folder / "equity.parquet")
+    write_json(folder / "metrics.json", {k: main[k] for k in keys})
+    write_json(folder / "equity.json", {"points": main["points"]})
+    write_json(folder / "trades.json", {"items": trade_items(reference, {}, "orb")})
+    if companion:
+        other = folder / "defensive"
+        other.mkdir()
+        trades = reference.head(1)
+        curve = equity(("DD1", "DD4"), (28_058.0, 27_000.0))
+        trades.write_parquet(other / "trades.parquet")
+        curve.write_parquet(other / "equity.parquet")
+        shadow = _trade_row(2, "DD4", shadow_id=1, r=-0.05)
+        for unknown in ("qty", "proceeds", "net", "fill_price"):  # not in shadows.parquet
+            del shadow[unknown]
+        pl.DataFrame([shadow]).write_parquet(other / "shadows.parquet")
+        figures = mx.compute(trades, curve, capital, D1, D2, non_executions=1)
+        write_json(folder / "metrics_defensive.json", {k: figures[k] for k in keys})
+    return Outcome(status="succeeded", outputs={}, headline=main["headline"])
+
+
+def _complete(companion: bool) -> Any:
+    def run(prepared: PreparedRun, record: RunRecord, progress: Progress) -> Outcome:
+        return _write_run(record.folder, record.capital, companion=companion)
+
+    return run
+
+
+def test_a_complete_run_gives_its_two_profiles(client: TestClient) -> None:
+    """D77: the reference profile (constant risk) by default, the defensive one on demand."""
+    run_id = client.post("/runs", json=_body(capital=28000.0)).json()["run_id"]
+    _worker(client, _complete(companion=True)).run_once()
+    run = client.get(f"/runs/{run_id}").json()
+    assert (run["status"], run["profile"]) == ("succeeded", "constant_risk")
+    assert run["metrics"]["trades"] == run["headline"]["trades"] == 2
+    assert run["companion"]["profile"] == "defensive"
+    assert run["companion"]["metrics"]["trades"] == 1
+
+    trades = client.get(f"/runs/{run_id}/trades").json()["items"]
+    assert [t["result_r"] for t in trades] == [1.8, -1.0]
+    assert [t["fill_price"] for t in trades] == [99.95, 99.95]
+    assert not any(t["shadow"] for t in trades)
+    points = client.get(f"/runs/{run_id}/equity").json()["points"]
+    assert [p["level"] for p in points] == [None, None]  # constant risk: no ladder
+    assert client.get(f"/runs/{run_id}/equity?profile=constant_risk").json()["points"] == points
+
+    shadow, real = client.get(f"/runs/{run_id}/trades?profile=defensive").json()["items"]
+    assert (shadow["shadow"], shadow["shares"], shadow["pnl"]) == (True, 0, 0.0)
+    assert (shadow["exit_price"], shadow["fill_price"]) == (None, None)
+    assert shadow["result_r"] == -0.05
+    assert shadow["setup"] == real["setup"] == "opening_range_breakout"
+    assert (real["shadow"], real["exit_price"]) == (False, 106.0)
+    points = client.get(f"/runs/{run_id}/equity?profile=defensive").json()["points"]
+    assert [p["level"] for p in points] == ["DD1", "DD4"]
+    assert points[1]["drawdown"] == pytest.approx(27_000 / 28_058 - 1)
+    assert min(p["drawdown"] for p in points) == run["companion"]["metrics"]["max_drawdown"]
+
+    compared = client.get("/runs/compare", params={"ids": run_id}).json()["items"]
+    assert compared[0]["companion"] == run["companion"]
+
+
+def test_a_run_whose_ladder_sizes_the_portfolio_has_one_profile(
+    client: TestClient, config: ApiConfig
+) -> None:
+    """`role: reference`: the defensive profile is the reference one, with its levels."""
+    file = config.strategies_root / NOAM / "strategy.yaml"
+    text = file.read_text(encoding="utf-8")
+    file.write_text(text.replace("role: companion", "role: reference"), encoding="utf-8")
+    run_id = client.post("/runs", json=_body()).json()["run_id"]
+    _worker(client, _complete(companion=False)).run_once()
+    run = client.get(f"/runs/{run_id}").json()
+    assert (run["profile"], run["companion"]) == ("defensive", None)
+    points = client.get(f"/runs/{run_id}/equity").json()["points"]
+    assert [p["level"] for p in points] == ["START", "DD1"]
+    for resource in ("equity", "trades"):
+        missing = client.get(f"/runs/{run_id}/{resource}?profile=constant_risk")
+        assert missing.status_code == 404
+        assert "constant_risk" in missing.json()["detail"]
+
+
 def test_compare_names_the_settings_that_differ(tmp_path: Path) -> None:
     from types import SimpleNamespace
 

@@ -18,6 +18,7 @@ PeriodName = Literal["train", "test", "validation"]
 EngineMode = Literal["fast", "reference"]
 PhaseState = Literal["waiting", "running", "done"]
 DrawdownLevel = Literal["START", "DD1", "DD2", "DD3", "DD4"]
+ProfileName = Literal["constant_risk", "defensive"]
 
 
 class Model(BaseModel):
@@ -122,10 +123,23 @@ class RegimeStats(Model):
     expectancy_r: float | None
 
 
+class CompanionProfile(Model):
+    """Defensive profile computed alongside the reference one (D77): comparison only."""
+
+    profile: ProfileName
+    metrics: RunMetrics
+    by_year: list[YearStats]
+    by_regime: list[RegimeStats]
+
+
 class RunDetail(RunSummary):
+    # D77: `metrics`, `by_year`, `by_regime` and the headline are those of this profile, the
+    # only one the verdict reads; None without figures.
+    profile: ProfileName | None = None
     metrics: RunMetrics | None = None
     by_year: list[YearStats] = Field(default_factory=lambda: list[YearStats]())
     by_regime: list[RegimeStats] = Field(default_factory=lambda: list[RegimeStats]())
+    companion: CompanionProfile | None = None
     notes: list[str] = Field(default_factory=lambda: list[str]())
 
 
@@ -263,7 +277,7 @@ class Trade(Model):
     entry_price: float
     initial_stop: float
     exit_time: datetime
-    exit_price: float
+    exit_price: float | None = Field(description="null pour un trade à blanc (aucune vente).")
     exit_reason: str
     holding_sessions: int
     shares: int
@@ -273,6 +287,9 @@ class Trade(Model):
     # D76: a signal refused only for the budget of the drawdown level (or the cost check)
     # is followed without capital (shares 0, pnl 0); its r counts for the levels (MM-004).
     shadow: bool = False
+    # Raw Open of the fill minute (ADR 0027): `entry_price` - `fill_price` is the slippage of
+    # the entry. None when the run does not have it.
+    fill_price: float | None = None
 
 
 class TradeList(Model):
@@ -284,7 +301,7 @@ class EquityPoint(Model):
     equity: float
     drawdown: float
     benchmark: float
-    # Drawdown level (MM-004) at the session close; None when the ladder is disabled.
+    # Drawdown level (MM-004) at the session close, defensive profile only (D77).
     level: DrawdownLevel | None = None
 
 
