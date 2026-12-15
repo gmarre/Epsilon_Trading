@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' show FlutterError;
 
+import 'lab/fixture_lab_api.dart';
 import 'models.dart';
 import 'noam_api.dart';
 import 'simulated_job.dart';
@@ -34,6 +35,9 @@ class FixtureNoamApi implements NoamApi {
 
   @override
   bool get isIllustrative => true;
+
+  @override
+  late final FixtureLabApi lab = FixtureLabApi(_get);
 
   @override
   Future<List<RunSummary>> listRuns() async {

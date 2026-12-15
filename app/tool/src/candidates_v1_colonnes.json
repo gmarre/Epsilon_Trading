@@ -1,0 +1,1535 @@
+[
+ {
+  "name": "session",
+  "group": "identité",
+  "unit": "date",
+  "text": "Séance D, celle où l'entrée est possible",
+  "known_at": "D-1"
+ },
+ {
+  "name": "d1",
+  "group": "identité",
+  "unit": "date",
+  "text": "Séance D-1 : les mesures sont prises à sa clôture",
+  "known_at": "D-1"
+ },
+ {
+  "name": "instrument_id",
+  "group": "identité",
+  "unit": "texte",
+  "text": "Identifiant permanent du titre (ADR 0008)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "ticker",
+  "group": "identité",
+  "unit": "texte",
+  "text": "Symbole à D",
+  "known_at": "D-1"
+ },
+ {
+  "name": "scans",
+  "group": "identité",
+  "unit": "liste",
+  "text": "Scans Weekly et Power qui retiennent le titre pour D (information, jamais une condition)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp3_rise_adr",
+  "group": "impulsion",
+  "unit": "ADR",
+  "text": "Hausse de la dernière jambe creux pivot → sommet pivot (échelle 3 : pivots au-delà des 3 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp3_days",
+  "group": "impulsion",
+  "unit": "séances",
+  "text": "Durée de la jambe, du creux au sommet (échelle 3 : pivots au-delà des 3 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp3_age",
+  "group": "impulsion",
+  "unit": "séances",
+  "text": "Séances écoulées depuis le sommet de la jambe, D-1 compris (échelle 3 : pivots au-delà des 3 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp3_top_dist_adr",
+  "group": "impulsion",
+  "unit": "ADR",
+  "text": "Distance de la clôture au sommet de la jambe ; négative si la clôture est au-dessus (échelle 3 : pivots au-delà des 3 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp5_rise_adr",
+  "group": "impulsion",
+  "unit": "ADR",
+  "text": "Hausse de la dernière jambe creux pivot → sommet pivot (échelle 5 : pivots au-delà des 5 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp5_days",
+  "group": "impulsion",
+  "unit": "séances",
+  "text": "Durée de la jambe, du creux au sommet (échelle 5 : pivots au-delà des 5 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp5_age",
+  "group": "impulsion",
+  "unit": "séances",
+  "text": "Séances écoulées depuis le sommet de la jambe, D-1 compris (échelle 5 : pivots au-delà des 5 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp5_top_dist_adr",
+  "group": "impulsion",
+  "unit": "ADR",
+  "text": "Distance de la clôture au sommet de la jambe ; négative si la clôture est au-dessus (échelle 5 : pivots au-delà des 5 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp10_rise_adr",
+  "group": "impulsion",
+  "unit": "ADR",
+  "text": "Hausse de la dernière jambe creux pivot → sommet pivot (échelle 10 : pivots au-delà des 10 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp10_days",
+  "group": "impulsion",
+  "unit": "séances",
+  "text": "Durée de la jambe, du creux au sommet (échelle 10 : pivots au-delà des 10 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp10_age",
+  "group": "impulsion",
+  "unit": "séances",
+  "text": "Séances écoulées depuis le sommet de la jambe, D-1 compris (échelle 10 : pivots au-delà des 10 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp10_top_dist_adr",
+  "group": "impulsion",
+  "unit": "ADR",
+  "text": "Distance de la clôture au sommet de la jambe ; négative si la clôture est au-dessus (échelle 10 : pivots au-delà des 10 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp15_rise_adr",
+  "group": "impulsion",
+  "unit": "ADR",
+  "text": "Hausse de la dernière jambe creux pivot → sommet pivot (échelle 15 : pivots au-delà des 15 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp15_days",
+  "group": "impulsion",
+  "unit": "séances",
+  "text": "Durée de la jambe, du creux au sommet (échelle 15 : pivots au-delà des 15 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp15_age",
+  "group": "impulsion",
+  "unit": "séances",
+  "text": "Séances écoulées depuis le sommet de la jambe, D-1 compris (échelle 15 : pivots au-delà des 15 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp15_top_dist_adr",
+  "group": "impulsion",
+  "unit": "ADR",
+  "text": "Distance de la clôture au sommet de la jambe ; négative si la clôture est au-dessus (échelle 15 : pivots au-delà des 15 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp20_rise_adr",
+  "group": "impulsion",
+  "unit": "ADR",
+  "text": "Hausse de la dernière jambe creux pivot → sommet pivot (échelle 20 : pivots au-delà des 20 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp20_days",
+  "group": "impulsion",
+  "unit": "séances",
+  "text": "Durée de la jambe, du creux au sommet (échelle 20 : pivots au-delà des 20 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp20_age",
+  "group": "impulsion",
+  "unit": "séances",
+  "text": "Séances écoulées depuis le sommet de la jambe, D-1 compris (échelle 20 : pivots au-delà des 20 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "imp20_top_dist_adr",
+  "group": "impulsion",
+  "unit": "ADR",
+  "text": "Distance de la clôture au sommet de la jambe ; négative si la clôture est au-dessus (échelle 20 : pivots au-delà des 20 séances qui précèdent, confirmés en 2 séances)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "chan3_slope_adr",
+  "group": "canal",
+  "unit": "ADR par séance",
+  "text": "Pente de la droite de régression des 3 dernières clôtures",
+  "known_at": "D-1"
+ },
+ {
+  "name": "chan3_width_adr",
+  "group": "canal",
+  "unit": "ADR",
+  "text": "Écart-type des résidus autour de cette droite, 3 dernières clôtures",
+  "known_at": "D-1"
+ },
+ {
+  "name": "chan5_slope_adr",
+  "group": "canal",
+  "unit": "ADR par séance",
+  "text": "Pente de la droite de régression des 5 dernières clôtures",
+  "known_at": "D-1"
+ },
+ {
+  "name": "chan5_width_adr",
+  "group": "canal",
+  "unit": "ADR",
+  "text": "Écart-type des résidus autour de cette droite, 5 dernières clôtures",
+  "known_at": "D-1"
+ },
+ {
+  "name": "chan10_slope_adr",
+  "group": "canal",
+  "unit": "ADR par séance",
+  "text": "Pente de la droite de régression des 10 dernières clôtures",
+  "known_at": "D-1"
+ },
+ {
+  "name": "chan10_width_adr",
+  "group": "canal",
+  "unit": "ADR",
+  "text": "Écart-type des résidus autour de cette droite, 10 dernières clôtures",
+  "known_at": "D-1"
+ },
+ {
+  "name": "chan15_slope_adr",
+  "group": "canal",
+  "unit": "ADR par séance",
+  "text": "Pente de la droite de régression des 15 dernières clôtures",
+  "known_at": "D-1"
+ },
+ {
+  "name": "chan15_width_adr",
+  "group": "canal",
+  "unit": "ADR",
+  "text": "Écart-type des résidus autour de cette droite, 15 dernières clôtures",
+  "known_at": "D-1"
+ },
+ {
+  "name": "chan20_slope_adr",
+  "group": "canal",
+  "unit": "ADR par séance",
+  "text": "Pente de la droite de régression des 20 dernières clôtures",
+  "known_at": "D-1"
+ },
+ {
+  "name": "chan20_width_adr",
+  "group": "canal",
+  "unit": "ADR",
+  "text": "Écart-type des résidus autour de cette droite, 20 dernières clôtures",
+  "known_at": "D-1"
+ },
+ {
+  "name": "range3_to_imp",
+  "group": "resserrement",
+  "unit": "rapport",
+  "text": "Amplitude moyenne (100 x (H/L - 1)) des 3 dernières séances / celle des séances de la jambe d'échelle 10",
+  "known_at": "D-1"
+ },
+ {
+  "name": "body3_to_imp",
+  "group": "resserrement",
+  "unit": "rapport",
+  "text": "Corps moyen (100 x |C/O - 1|) des 3 dernières séances / celui des séances de la jambe d'échelle 10",
+  "known_at": "D-1"
+ },
+ {
+  "name": "range5_to_imp",
+  "group": "resserrement",
+  "unit": "rapport",
+  "text": "Amplitude moyenne (100 x (H/L - 1)) des 5 dernières séances / celle des séances de la jambe d'échelle 10",
+  "known_at": "D-1"
+ },
+ {
+  "name": "body5_to_imp",
+  "group": "resserrement",
+  "unit": "rapport",
+  "text": "Corps moyen (100 x |C/O - 1|) des 5 dernières séances / celui des séances de la jambe d'échelle 10",
+  "known_at": "D-1"
+ },
+ {
+  "name": "range10_to_imp",
+  "group": "resserrement",
+  "unit": "rapport",
+  "text": "Amplitude moyenne (100 x (H/L - 1)) des 10 dernières séances / celle des séances de la jambe d'échelle 10",
+  "known_at": "D-1"
+ },
+ {
+  "name": "body10_to_imp",
+  "group": "resserrement",
+  "unit": "rapport",
+  "text": "Corps moyen (100 x |C/O - 1|) des 10 dernières séances / celui des séances de la jambe d'échelle 10",
+  "known_at": "D-1"
+ },
+ {
+  "name": "range15_to_imp",
+  "group": "resserrement",
+  "unit": "rapport",
+  "text": "Amplitude moyenne (100 x (H/L - 1)) des 15 dernières séances / celle des séances de la jambe d'échelle 10",
+  "known_at": "D-1"
+ },
+ {
+  "name": "body15_to_imp",
+  "group": "resserrement",
+  "unit": "rapport",
+  "text": "Corps moyen (100 x |C/O - 1|) des 15 dernières séances / celui des séances de la jambe d'échelle 10",
+  "known_at": "D-1"
+ },
+ {
+  "name": "range20_to_imp",
+  "group": "resserrement",
+  "unit": "rapport",
+  "text": "Amplitude moyenne (100 x (H/L - 1)) des 20 dernières séances / celle des séances de la jambe d'échelle 10",
+  "known_at": "D-1"
+ },
+ {
+  "name": "body20_to_imp",
+  "group": "resserrement",
+  "unit": "rapport",
+  "text": "Corps moyen (100 x |C/O - 1|) des 20 dernières séances / celui des séances de la jambe d'échelle 10",
+  "known_at": "D-1"
+ },
+ {
+  "name": "nr4",
+  "group": "resserrement",
+  "unit": "vrai/faux",
+  "text": "NR4 strict : amplitude H - L de D-1 sous celle des 3 séances précédentes",
+  "known_at": "D-1"
+ },
+ {
+  "name": "nr7",
+  "group": "resserrement",
+  "unit": "vrai/faux",
+  "text": "NR7 strict : amplitude H - L de D-1 sous celle des 6 séances précédentes",
+  "known_at": "D-1"
+ },
+ {
+  "name": "inside_bar",
+  "group": "resserrement",
+  "unit": "vrai/faux",
+  "text": "Bougie de D-1 incluse dans la précédente : H ≤ H de D-2 et L ≥ L de D-2",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vol3_slope",
+  "group": "volume",
+  "unit": "part par séance",
+  "text": "Pente de la régression du volume sur 3 séances / volume moyen de ces séances",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vol3_to_imp",
+  "group": "volume",
+  "unit": "rapport",
+  "text": "Volume moyen des 3 dernières séances / celui des séances de la jambe d'échelle 10",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vol3_to_avg50",
+  "group": "volume",
+  "unit": "rapport",
+  "text": "Volume moyen des 3 dernières séances / AVGV50",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vol5_slope",
+  "group": "volume",
+  "unit": "part par séance",
+  "text": "Pente de la régression du volume sur 5 séances / volume moyen de ces séances",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vol5_to_imp",
+  "group": "volume",
+  "unit": "rapport",
+  "text": "Volume moyen des 5 dernières séances / celui des séances de la jambe d'échelle 10",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vol5_to_avg50",
+  "group": "volume",
+  "unit": "rapport",
+  "text": "Volume moyen des 5 dernières séances / AVGV50",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vol10_slope",
+  "group": "volume",
+  "unit": "part par séance",
+  "text": "Pente de la régression du volume sur 10 séances / volume moyen de ces séances",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vol10_to_imp",
+  "group": "volume",
+  "unit": "rapport",
+  "text": "Volume moyen des 10 dernières séances / celui des séances de la jambe d'échelle 10",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vol10_to_avg50",
+  "group": "volume",
+  "unit": "rapport",
+  "text": "Volume moyen des 10 dernières séances / AVGV50",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vol15_slope",
+  "group": "volume",
+  "unit": "part par séance",
+  "text": "Pente de la régression du volume sur 15 séances / volume moyen de ces séances",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vol15_to_imp",
+  "group": "volume",
+  "unit": "rapport",
+  "text": "Volume moyen des 15 dernières séances / celui des séances de la jambe d'échelle 10",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vol15_to_avg50",
+  "group": "volume",
+  "unit": "rapport",
+  "text": "Volume moyen des 15 dernières séances / AVGV50",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vol20_slope",
+  "group": "volume",
+  "unit": "part par séance",
+  "text": "Pente de la régression du volume sur 20 séances / volume moyen de ces séances",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vol20_to_imp",
+  "group": "volume",
+  "unit": "rapport",
+  "text": "Volume moyen des 20 dernières séances / celui des séances de la jambe d'échelle 10",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vol20_to_avg50",
+  "group": "volume",
+  "unit": "rapport",
+  "text": "Volume moyen des 20 dernières séances / AVGV50",
+  "known_at": "D-1"
+ },
+ {
+  "name": "high3_dist_adr",
+  "group": "position",
+  "unit": "ADR",
+  "text": "Distance de la clôture au plus haut des 3 dernières séances",
+  "known_at": "D-1"
+ },
+ {
+  "name": "high5_dist_adr",
+  "group": "position",
+  "unit": "ADR",
+  "text": "Distance de la clôture au plus haut des 5 dernières séances",
+  "known_at": "D-1"
+ },
+ {
+  "name": "high20_dist_adr",
+  "group": "position",
+  "unit": "ADR",
+  "text": "Distance de la clôture au plus haut des 20 dernières séances",
+  "known_at": "D-1"
+ },
+ {
+  "name": "sma10_dist_adr",
+  "group": "position",
+  "unit": "ADR",
+  "text": "Distance de la clôture à sa SMA10 ; positive si la clôture est au-dessus",
+  "known_at": "D-1"
+ },
+ {
+  "name": "sma20_dist_adr",
+  "group": "position",
+  "unit": "ADR",
+  "text": "Distance de la clôture à sa SMA20 ; positive si la clôture est au-dessus",
+  "known_at": "D-1"
+ },
+ {
+  "name": "sma50_dist_adr",
+  "group": "position",
+  "unit": "ADR",
+  "text": "Distance de la clôture à sa SMA50 ; positive si la clôture est au-dessus",
+  "known_at": "D-1"
+ },
+ {
+  "name": "rs25",
+  "group": "contexte",
+  "unit": "%",
+  "text": "RS25 : surperformance sur le SPY en 25 séances",
+  "known_at": "D-1"
+ },
+ {
+  "name": "ext50",
+  "group": "contexte",
+  "unit": "ATR14",
+  "text": "EXT50 : extension au-dessus de la SMA50 (DEC 01)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "adr20",
+  "group": "contexte",
+  "unit": "%",
+  "text": "ADR20 : amplitude quotidienne moyenne sur 20 séances",
+  "known_at": "D-1"
+ },
+ {
+  "name": "mom_rating",
+  "group": "contexte",
+  "unit": "percentile",
+  "text": "Rating de momentum 1-3-6 mois (MOM-002)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "base_len",
+  "group": "position",
+  "unit": "séances",
+  "text": "Durée de la base CON-001 de la V2 ; 0 sans base",
+  "known_at": "D-1"
+ },
+ {
+  "name": "vix_close",
+  "group": "marché",
+  "unit": "points",
+  "text": "Clôture du VIX à D-1",
+  "known_at": "D-1"
+ },
+ {
+  "name": "proxies_up",
+  "group": "marché",
+  "unit": "0 à 3",
+  "text": "Proxys (SPY, QQQ, IWM) au-dessus de leur SMA20",
+  "known_at": "D-1"
+ },
+ {
+  "name": "spy_extension",
+  "group": "marché",
+  "unit": "ATR14",
+  "text": "Extension du SPY : (C - SMA50) / ATR14 (D42)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "sa_vix",
+  "group": "marché",
+  "unit": "vrai/faux",
+  "text": "Condition SA défavorable : VIX au-dessus de 20",
+  "known_at": "D-1"
+ },
+ {
+  "name": "sa_participation",
+  "group": "marché",
+  "unit": "vrai/faux",
+  "text": "Condition SA défavorable : moins de 2 proxys au-dessus de leur SMA20",
+  "known_at": "D-1"
+ },
+ {
+  "name": "sa_extension",
+  "group": "marché",
+  "unit": "vrai/faux",
+  "text": "Condition SA défavorable : SPY étendu de 5 ATR ou +",
+  "known_at": "D-1"
+ },
+ {
+  "name": "note_d1",
+  "group": "marché",
+  "unit": "points",
+  "text": "Note de la séance D-1 à sa clôture (watchlist des scans, Holdings neutre)",
+  "known_at": "D-1"
+ },
+ {
+  "name": "sa_note",
+  "group": "marché",
+  "unit": "vrai/faux",
+  "text": "Condition SA défavorable : note_d1 sous 1,5",
+  "known_at": "D-1"
+ },
+ {
+  "name": "sa_unfavourable",
+  "group": "marché",
+  "unit": "0 à 4",
+  "text": "Nombre de conditions SA défavorables",
+  "known_at": "D-1"
+ },
+ {
+  "name": "sa_d1",
+  "group": "marché",
+  "unit": "multiplicateur",
+  "text": "SA connu à D-1 : 0,25, 0,5, 1 ou 1,5 ; inconnu si une entrée manque",
+  "known_at": "D-1"
+ },
+ {
+  "name": "breadth50",
+  "group": "marché",
+  "unit": "part",
+  "text": "Largeur du marché : part des titres de l'univers au-dessus de leur SMA50",
+  "known_at": "D-1"
+ },
+ {
+  "name": "hr03",
+  "group": "séance D",
+  "unit": "vrai/faux",
+  "text": "HR-03 : veille d'un événement macro, entrée refusée",
+  "known_at": "D-1"
+ },
+ {
+  "name": "gap_pct",
+  "group": "séance D",
+  "unit": "%",
+  "text": "Gap de D : ouverture officielle / clôture de D-1 - 1",
+  "known_at": "open"
+ },
+ {
+  "name": "pivot3",
+  "group": "pivot pivot3",
+  "unit": "USD",
+  "text": "Pivot, à l'échelle de D : plus haut des 3 dernières séances",
+  "known_at": "D-1"
+ },
+ {
+  "name": "pivot3_signals",
+  "group": "pivot pivot3",
+  "unit": "nombre",
+  "text": "Nombre de signaux dans la séance D",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot3_sig_minute",
+  "group": "pivot pivot3",
+  "unit": "minutes",
+  "text": "Minute du signal depuis 09:30 (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_sig_threshold",
+  "group": "pivot pivot3",
+  "unit": "USD",
+  "text": "Seuil franchi : max(High de 09:30-09:35, pivot) + 1 tick (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_sig_stop",
+  "group": "pivot pivot3",
+  "unit": "USD",
+  "text": "Stop initial : plus bas du jour connu au signal - 1 tick (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_sig_stop_atr",
+  "group": "pivot pivot3",
+  "unit": "ATR14",
+  "text": "Distance seuil - stop (ENT-003 : au plus 0,60) (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_sig_rvol",
+  "group": "pivot pivot3",
+  "unit": "%",
+  "text": "RVOL cumulé au signal (D37) (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_sig_ent002",
+  "group": "pivot pivot3",
+  "unit": "statut",
+  "text": "Filtre RVOL ENT-002 : TRUE, FALSE ou UNKNOWN (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_sig_ent002_note",
+  "group": "pivot pivot3",
+  "unit": "motif",
+  "text": "`cap_unknown` si ENT-002 est FAUX avec une capitalisation inconnue (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_sig_ent003",
+  "group": "pivot pivot3",
+  "unit": "statut",
+  "text": "Filtre de distance ENT-003 : TRUE, FALSE ou UNKNOWN (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_sig_outcome",
+  "group": "pivot pivot3",
+  "unit": "statut",
+  "text": "Ordre sans les filtres (EXE-003) : filled, not_filled ou no_order (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_sig_fill",
+  "group": "pivot pivot3",
+  "unit": "USD",
+  "text": "Open de la minute suivante, si l'ordre est exécuté (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_sig_note",
+  "group": "pivot pivot3",
+  "unit": "points",
+  "text": "Note de séance à l'exécution (Holdings neutre) (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_sig_sa",
+  "group": "pivot pivot3",
+  "unit": "multiplicateur",
+  "text": "SA à l'exécution (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_sig_hr04",
+  "group": "pivot pivot3",
+  "unit": "vrai/faux",
+  "text": "HR-04 : annonce de résultats proche, l'entrée serait refusée (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_sig_cost_to_risk",
+  "group": "pivot pivot3",
+  "unit": "rapport",
+  "text": "Commissions prévues / risque planifié (EXE-004 refuse au-delà de 0,20) (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_sig_flagged",
+  "group": "pivot pivot3",
+  "unit": "vrai/faux",
+  "text": "Seuil, entrée, stop ou sortie sur une barre corrigée ou exemptée (D63) (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot3_sig_r_net",
+  "group": "pivot pivot3",
+  "unit": "R",
+  "text": "Résultat net du trade simulé, commissions IBKR Fixed et slippage compris (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot3_sig_mfe_r",
+  "group": "pivot pivot3",
+  "unit": "R",
+  "text": "Meilleur moment du trade (MFE) (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot3_sig_mae_r",
+  "group": "pivot pivot3",
+  "unit": "R",
+  "text": "Pire moment du trade (MAE) (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot3_sig_exit_type",
+  "group": "pivot pivot3",
+  "unit": "type",
+  "text": "Type de la dernière sortie (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot3_sig_exit_session",
+  "group": "pivot pivot3",
+  "unit": "date",
+  "text": "Séance de la dernière sortie (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot3_sig_days",
+  "group": "pivot pivot3",
+  "unit": "séances",
+  "text": "Durée du trade, séance d'entrée comprise (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot3_ent_minute",
+  "group": "pivot pivot3",
+  "unit": "minutes",
+  "text": "Minute du signal depuis 09:30 (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_ent_threshold",
+  "group": "pivot pivot3",
+  "unit": "USD",
+  "text": "Seuil franchi : max(High de 09:30-09:35, pivot) + 1 tick (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_ent_stop",
+  "group": "pivot pivot3",
+  "unit": "USD",
+  "text": "Stop initial : plus bas du jour connu au signal - 1 tick (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_ent_stop_atr",
+  "group": "pivot pivot3",
+  "unit": "ATR14",
+  "text": "Distance seuil - stop (ENT-003 : au plus 0,60) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_ent_rvol",
+  "group": "pivot pivot3",
+  "unit": "%",
+  "text": "RVOL cumulé au signal (D37) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_ent_ent002",
+  "group": "pivot pivot3",
+  "unit": "statut",
+  "text": "Filtre RVOL ENT-002 : TRUE, FALSE ou UNKNOWN (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_ent_ent002_note",
+  "group": "pivot pivot3",
+  "unit": "motif",
+  "text": "`cap_unknown` si ENT-002 est FAUX avec une capitalisation inconnue (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_ent_ent003",
+  "group": "pivot pivot3",
+  "unit": "statut",
+  "text": "Filtre de distance ENT-003 : TRUE, FALSE ou UNKNOWN (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_ent_outcome",
+  "group": "pivot pivot3",
+  "unit": "statut",
+  "text": "Ordre sans les filtres (EXE-003) : filled, not_filled ou no_order (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_ent_fill",
+  "group": "pivot pivot3",
+  "unit": "USD",
+  "text": "Open de la minute suivante, si l'ordre est exécuté (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_ent_note",
+  "group": "pivot pivot3",
+  "unit": "points",
+  "text": "Note de séance à l'exécution (Holdings neutre) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_ent_sa",
+  "group": "pivot pivot3",
+  "unit": "multiplicateur",
+  "text": "SA à l'exécution (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_ent_hr04",
+  "group": "pivot pivot3",
+  "unit": "vrai/faux",
+  "text": "HR-04 : annonce de résultats proche, l'entrée serait refusée (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_ent_cost_to_risk",
+  "group": "pivot pivot3",
+  "unit": "rapport",
+  "text": "Commissions prévues / risque planifié (EXE-004 refuse au-delà de 0,20) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot3_ent_flagged",
+  "group": "pivot pivot3",
+  "unit": "vrai/faux",
+  "text": "Seuil, entrée, stop ou sortie sur une barre corrigée ou exemptée (D63) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot3_ent_r_net",
+  "group": "pivot pivot3",
+  "unit": "R",
+  "text": "Résultat net du trade simulé, commissions IBKR Fixed et slippage compris (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot3_ent_mfe_r",
+  "group": "pivot pivot3",
+  "unit": "R",
+  "text": "Meilleur moment du trade (MFE) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot3_ent_mae_r",
+  "group": "pivot pivot3",
+  "unit": "R",
+  "text": "Pire moment du trade (MAE) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot3_ent_exit_type",
+  "group": "pivot pivot3",
+  "unit": "type",
+  "text": "Type de la dernière sortie (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot3_ent_exit_session",
+  "group": "pivot pivot3",
+  "unit": "date",
+  "text": "Séance de la dernière sortie (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot3_ent_days",
+  "group": "pivot pivot3",
+  "unit": "séances",
+  "text": "Durée du trade, séance d'entrée comprise (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot5",
+  "group": "pivot pivot5",
+  "unit": "USD",
+  "text": "Pivot, à l'échelle de D : plus haut des 5 dernières séances",
+  "known_at": "D-1"
+ },
+ {
+  "name": "pivot5_signals",
+  "group": "pivot pivot5",
+  "unit": "nombre",
+  "text": "Nombre de signaux dans la séance D",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot5_sig_minute",
+  "group": "pivot pivot5",
+  "unit": "minutes",
+  "text": "Minute du signal depuis 09:30 (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_sig_threshold",
+  "group": "pivot pivot5",
+  "unit": "USD",
+  "text": "Seuil franchi : max(High de 09:30-09:35, pivot) + 1 tick (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_sig_stop",
+  "group": "pivot pivot5",
+  "unit": "USD",
+  "text": "Stop initial : plus bas du jour connu au signal - 1 tick (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_sig_stop_atr",
+  "group": "pivot pivot5",
+  "unit": "ATR14",
+  "text": "Distance seuil - stop (ENT-003 : au plus 0,60) (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_sig_rvol",
+  "group": "pivot pivot5",
+  "unit": "%",
+  "text": "RVOL cumulé au signal (D37) (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_sig_ent002",
+  "group": "pivot pivot5",
+  "unit": "statut",
+  "text": "Filtre RVOL ENT-002 : TRUE, FALSE ou UNKNOWN (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_sig_ent002_note",
+  "group": "pivot pivot5",
+  "unit": "motif",
+  "text": "`cap_unknown` si ENT-002 est FAUX avec une capitalisation inconnue (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_sig_ent003",
+  "group": "pivot pivot5",
+  "unit": "statut",
+  "text": "Filtre de distance ENT-003 : TRUE, FALSE ou UNKNOWN (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_sig_outcome",
+  "group": "pivot pivot5",
+  "unit": "statut",
+  "text": "Ordre sans les filtres (EXE-003) : filled, not_filled ou no_order (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_sig_fill",
+  "group": "pivot pivot5",
+  "unit": "USD",
+  "text": "Open de la minute suivante, si l'ordre est exécuté (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_sig_note",
+  "group": "pivot pivot5",
+  "unit": "points",
+  "text": "Note de séance à l'exécution (Holdings neutre) (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_sig_sa",
+  "group": "pivot pivot5",
+  "unit": "multiplicateur",
+  "text": "SA à l'exécution (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_sig_hr04",
+  "group": "pivot pivot5",
+  "unit": "vrai/faux",
+  "text": "HR-04 : annonce de résultats proche, l'entrée serait refusée (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_sig_cost_to_risk",
+  "group": "pivot pivot5",
+  "unit": "rapport",
+  "text": "Commissions prévues / risque planifié (EXE-004 refuse au-delà de 0,20) (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_sig_flagged",
+  "group": "pivot pivot5",
+  "unit": "vrai/faux",
+  "text": "Seuil, entrée, stop ou sortie sur une barre corrigée ou exemptée (D63) (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot5_sig_r_net",
+  "group": "pivot pivot5",
+  "unit": "R",
+  "text": "Résultat net du trade simulé, commissions IBKR Fixed et slippage compris (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot5_sig_mfe_r",
+  "group": "pivot pivot5",
+  "unit": "R",
+  "text": "Meilleur moment du trade (MFE) (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot5_sig_mae_r",
+  "group": "pivot pivot5",
+  "unit": "R",
+  "text": "Pire moment du trade (MAE) (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot5_sig_exit_type",
+  "group": "pivot pivot5",
+  "unit": "type",
+  "text": "Type de la dernière sortie (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot5_sig_exit_session",
+  "group": "pivot pivot5",
+  "unit": "date",
+  "text": "Séance de la dernière sortie (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot5_sig_days",
+  "group": "pivot pivot5",
+  "unit": "séances",
+  "text": "Durée du trade, séance d'entrée comprise (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot5_ent_minute",
+  "group": "pivot pivot5",
+  "unit": "minutes",
+  "text": "Minute du signal depuis 09:30 (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_ent_threshold",
+  "group": "pivot pivot5",
+  "unit": "USD",
+  "text": "Seuil franchi : max(High de 09:30-09:35, pivot) + 1 tick (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_ent_stop",
+  "group": "pivot pivot5",
+  "unit": "USD",
+  "text": "Stop initial : plus bas du jour connu au signal - 1 tick (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_ent_stop_atr",
+  "group": "pivot pivot5",
+  "unit": "ATR14",
+  "text": "Distance seuil - stop (ENT-003 : au plus 0,60) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_ent_rvol",
+  "group": "pivot pivot5",
+  "unit": "%",
+  "text": "RVOL cumulé au signal (D37) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_ent_ent002",
+  "group": "pivot pivot5",
+  "unit": "statut",
+  "text": "Filtre RVOL ENT-002 : TRUE, FALSE ou UNKNOWN (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_ent_ent002_note",
+  "group": "pivot pivot5",
+  "unit": "motif",
+  "text": "`cap_unknown` si ENT-002 est FAUX avec une capitalisation inconnue (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_ent_ent003",
+  "group": "pivot pivot5",
+  "unit": "statut",
+  "text": "Filtre de distance ENT-003 : TRUE, FALSE ou UNKNOWN (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_ent_outcome",
+  "group": "pivot pivot5",
+  "unit": "statut",
+  "text": "Ordre sans les filtres (EXE-003) : filled, not_filled ou no_order (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_ent_fill",
+  "group": "pivot pivot5",
+  "unit": "USD",
+  "text": "Open de la minute suivante, si l'ordre est exécuté (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_ent_note",
+  "group": "pivot pivot5",
+  "unit": "points",
+  "text": "Note de séance à l'exécution (Holdings neutre) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_ent_sa",
+  "group": "pivot pivot5",
+  "unit": "multiplicateur",
+  "text": "SA à l'exécution (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_ent_hr04",
+  "group": "pivot pivot5",
+  "unit": "vrai/faux",
+  "text": "HR-04 : annonce de résultats proche, l'entrée serait refusée (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_ent_cost_to_risk",
+  "group": "pivot pivot5",
+  "unit": "rapport",
+  "text": "Commissions prévues / risque planifié (EXE-004 refuse au-delà de 0,20) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot5_ent_flagged",
+  "group": "pivot pivot5",
+  "unit": "vrai/faux",
+  "text": "Seuil, entrée, stop ou sortie sur une barre corrigée ou exemptée (D63) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot5_ent_r_net",
+  "group": "pivot pivot5",
+  "unit": "R",
+  "text": "Résultat net du trade simulé, commissions IBKR Fixed et slippage compris (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot5_ent_mfe_r",
+  "group": "pivot pivot5",
+  "unit": "R",
+  "text": "Meilleur moment du trade (MFE) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot5_ent_mae_r",
+  "group": "pivot pivot5",
+  "unit": "R",
+  "text": "Pire moment du trade (MAE) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot5_ent_exit_type",
+  "group": "pivot pivot5",
+  "unit": "type",
+  "text": "Type de la dernière sortie (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot5_ent_exit_session",
+  "group": "pivot pivot5",
+  "unit": "date",
+  "text": "Séance de la dernière sortie (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot5_ent_days",
+  "group": "pivot pivot5",
+  "unit": "séances",
+  "text": "Durée du trade, séance d'entrée comprise (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot_base",
+  "group": "pivot pivot_base",
+  "unit": "USD",
+  "text": "Pivot, à l'échelle de D : plus haut de la base CON-001 de la V2, inconnu sans base",
+  "known_at": "D-1"
+ },
+ {
+  "name": "pivot_base_signals",
+  "group": "pivot pivot_base",
+  "unit": "nombre",
+  "text": "Nombre de signaux dans la séance D",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot_base_sig_minute",
+  "group": "pivot pivot_base",
+  "unit": "minutes",
+  "text": "Minute du signal depuis 09:30 (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_sig_threshold",
+  "group": "pivot pivot_base",
+  "unit": "USD",
+  "text": "Seuil franchi : max(High de 09:30-09:35, pivot) + 1 tick (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_sig_stop",
+  "group": "pivot pivot_base",
+  "unit": "USD",
+  "text": "Stop initial : plus bas du jour connu au signal - 1 tick (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_sig_stop_atr",
+  "group": "pivot pivot_base",
+  "unit": "ATR14",
+  "text": "Distance seuil - stop (ENT-003 : au plus 0,60) (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_sig_rvol",
+  "group": "pivot pivot_base",
+  "unit": "%",
+  "text": "RVOL cumulé au signal (D37) (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_sig_ent002",
+  "group": "pivot pivot_base",
+  "unit": "statut",
+  "text": "Filtre RVOL ENT-002 : TRUE, FALSE ou UNKNOWN (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_sig_ent002_note",
+  "group": "pivot pivot_base",
+  "unit": "motif",
+  "text": "`cap_unknown` si ENT-002 est FAUX avec une capitalisation inconnue (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_sig_ent003",
+  "group": "pivot pivot_base",
+  "unit": "statut",
+  "text": "Filtre de distance ENT-003 : TRUE, FALSE ou UNKNOWN (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_sig_outcome",
+  "group": "pivot pivot_base",
+  "unit": "statut",
+  "text": "Ordre sans les filtres (EXE-003) : filled, not_filled ou no_order (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_sig_fill",
+  "group": "pivot pivot_base",
+  "unit": "USD",
+  "text": "Open de la minute suivante, si l'ordre est exécuté (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_sig_note",
+  "group": "pivot pivot_base",
+  "unit": "points",
+  "text": "Note de séance à l'exécution (Holdings neutre) (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_sig_sa",
+  "group": "pivot pivot_base",
+  "unit": "multiplicateur",
+  "text": "SA à l'exécution (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_sig_hr04",
+  "group": "pivot pivot_base",
+  "unit": "vrai/faux",
+  "text": "HR-04 : annonce de résultats proche, l'entrée serait refusée (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_sig_cost_to_risk",
+  "group": "pivot pivot_base",
+  "unit": "rapport",
+  "text": "Commissions prévues / risque planifié (EXE-004 refuse au-delà de 0,20) (premier signal du jour, filtres ignorés)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_sig_flagged",
+  "group": "pivot pivot_base",
+  "unit": "vrai/faux",
+  "text": "Seuil, entrée, stop ou sortie sur une barre corrigée ou exemptée (D63) (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot_base_sig_r_net",
+  "group": "pivot pivot_base",
+  "unit": "R",
+  "text": "Résultat net du trade simulé, commissions IBKR Fixed et slippage compris (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot_base_sig_mfe_r",
+  "group": "pivot pivot_base",
+  "unit": "R",
+  "text": "Meilleur moment du trade (MFE) (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot_base_sig_mae_r",
+  "group": "pivot pivot_base",
+  "unit": "R",
+  "text": "Pire moment du trade (MAE) (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot_base_sig_exit_type",
+  "group": "pivot pivot_base",
+  "unit": "type",
+  "text": "Type de la dernière sortie (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot_base_sig_exit_session",
+  "group": "pivot pivot_base",
+  "unit": "date",
+  "text": "Séance de la dernière sortie (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot_base_sig_days",
+  "group": "pivot pivot_base",
+  "unit": "séances",
+  "text": "Durée du trade, séance d'entrée comprise (premier signal du jour, filtres ignorés)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot_base_ent_minute",
+  "group": "pivot pivot_base",
+  "unit": "minutes",
+  "text": "Minute du signal depuis 09:30 (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_ent_threshold",
+  "group": "pivot pivot_base",
+  "unit": "USD",
+  "text": "Seuil franchi : max(High de 09:30-09:35, pivot) + 1 tick (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_ent_stop",
+  "group": "pivot pivot_base",
+  "unit": "USD",
+  "text": "Stop initial : plus bas du jour connu au signal - 1 tick (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_ent_stop_atr",
+  "group": "pivot pivot_base",
+  "unit": "ATR14",
+  "text": "Distance seuil - stop (ENT-003 : au plus 0,60) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_ent_rvol",
+  "group": "pivot pivot_base",
+  "unit": "%",
+  "text": "RVOL cumulé au signal (D37) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_ent_ent002",
+  "group": "pivot pivot_base",
+  "unit": "statut",
+  "text": "Filtre RVOL ENT-002 : TRUE, FALSE ou UNKNOWN (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_ent_ent002_note",
+  "group": "pivot pivot_base",
+  "unit": "motif",
+  "text": "`cap_unknown` si ENT-002 est FAUX avec une capitalisation inconnue (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_ent_ent003",
+  "group": "pivot pivot_base",
+  "unit": "statut",
+  "text": "Filtre de distance ENT-003 : TRUE, FALSE ou UNKNOWN (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_ent_outcome",
+  "group": "pivot pivot_base",
+  "unit": "statut",
+  "text": "Ordre sans les filtres (EXE-003) : filled, not_filled ou no_order (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_ent_fill",
+  "group": "pivot pivot_base",
+  "unit": "USD",
+  "text": "Open de la minute suivante, si l'ordre est exécuté (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_ent_note",
+  "group": "pivot pivot_base",
+  "unit": "points",
+  "text": "Note de séance à l'exécution (Holdings neutre) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_ent_sa",
+  "group": "pivot pivot_base",
+  "unit": "multiplicateur",
+  "text": "SA à l'exécution (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_ent_hr04",
+  "group": "pivot pivot_base",
+  "unit": "vrai/faux",
+  "text": "HR-04 : annonce de résultats proche, l'entrée serait refusée (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_ent_cost_to_risk",
+  "group": "pivot pivot_base",
+  "unit": "rapport",
+  "text": "Commissions prévues / risque planifié (EXE-004 refuse au-delà de 0,20) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "entry"
+ },
+ {
+  "name": "pivot_base_ent_flagged",
+  "group": "pivot pivot_base",
+  "unit": "vrai/faux",
+  "text": "Seuil, entrée, stop ou sortie sur une barre corrigée ou exemptée (D63) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot_base_ent_r_net",
+  "group": "pivot pivot_base",
+  "unit": "R",
+  "text": "Résultat net du trade simulé, commissions IBKR Fixed et slippage compris (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot_base_ent_mfe_r",
+  "group": "pivot pivot_base",
+  "unit": "R",
+  "text": "Meilleur moment du trade (MFE) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot_base_ent_mae_r",
+  "group": "pivot pivot_base",
+  "unit": "R",
+  "text": "Pire moment du trade (MAE) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot_base_ent_exit_type",
+  "group": "pivot pivot_base",
+  "unit": "type",
+  "text": "Type de la dernière sortie (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot_base_ent_exit_session",
+  "group": "pivot pivot_base",
+  "unit": "date",
+  "text": "Séance de la dernière sortie (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ },
+ {
+  "name": "pivot_base_ent_days",
+  "group": "pivot pivot_base",
+  "unit": "séances",
+  "text": "Durée du trade, séance d'entrée comprise (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "known_at": "after"
+ }
+]

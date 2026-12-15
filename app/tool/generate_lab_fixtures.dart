@@ -1,0 +1,814 @@
+// Generates the fixtures of the laboratory (assets/fixtures/api/lab/) from fixed seeds.
+//
+// Run from app/, after generate_fixtures.dart (it reads the sessions and the situational
+// awareness of run 125):  dart run tool/generate_lab_fixtures.dart
+//
+// Everything here is ILLUSTRATIVE: drawn candidates, drawn bars. The links between the
+// measures and the results are planted, they say nothing of the market. The columns are those
+// of the engine (tool/src/candidates_v1_colonnes.json, its own dictionary, ADR 0032), the
+// views those proposed in ADR 0104.
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'src/trade_replay.dart';
+
+const _root = 'assets/fixtures/api/lab';
+const _windows = [3, 5, 10, 15, 20];
+const _pivots = ['pivot3', 'pivot5', 'pivot_base'];
+const _rows = 1800;
+const _perSession = 9;
+const _capital = 28000.0;
+const _tick = 0.01;
+
+/// Five sessions reviewed and drawn bar by bar, at the end of the training.
+final _reviewed = [for (var d = 14; d <= 18; d++) DateTime.utc(2022, 11, d)];
+
+/// What each chart of a session looks like, and what its day does. The order is drawn.
+const _setups = [
+  (_Shape.flag, ReplayScenario.movingAverage),
+  (_Shape.flag, null),
+  (_Shape.flat, ReplayScenario.stairs),
+  (_Shape.flat, null),
+  (_Shape.triangle, ReplayScenario.breakeven),
+  (_Shape.triangle, null),
+  (_Shape.wide, ReplayScenario.reviewLow),
+  (_Shape.rounded, null),
+  (_Shape.extended, null),
+];
+
+const _symbols = [
+  'CELH', 'PLTR', 'VRT', 'ANF', 'APP', 'NVDA', 'SMCI', 'AXON', 'DUOL', 'ELF', //
+  'CRWD', 'ONON', 'TOST', 'HIMS', 'ENPH', 'TSLA', 'MELI', 'DECK', 'FIX', 'POWL',
+];
+
+enum _Shape { flag, flat, triangle, wide, rounded, extended }
+
+enum _Outcome { trade, rejected, none }
+
+/// Result of a pivot: signals of the day, then R of the first signal that passes the filters
+/// (`ent`) and of the first signal whatever they say (`sig`).
+typedef _Pivot = ({int signals, double? ent, double? sig});
+
+const _Pivot _quiet = (signals: 0, ent: null, sig: null);
+
+class _Candidate {
+  _Candidate(this.symbol, this.session, this.measures, this.pivots);
+
+  final String symbol;
+  final DateTime session;
+
+  /// Number, boolean or null, by name of the dictionary.
+  final Map<String, Object?> measures;
+
+  /// Null for a pivot that does not exist (`pivot_base` without a base).
+  final Map<String, _Pivot?> pivots;
+}
+
+double _gauss(Random r) => sqrt(-2 * log(1 - r.nextDouble())) * cos(2 * pi * r.nextDouble());
+double _cents(double v) => (v * 100).roundToDouble() / 100;
+double _mean(Iterable<double> xs) => xs.fold(0.0, (s, x) => s + x) / xs.length;
+double _digits(double v, int n) => double.parse(v.toStringAsPrecision(n));
+Object? _short(Object? v) => v is double ? _digits(v, 3) : v;
+String _date(DateTime d) => d.toIso8601String().substring(0, 10);
+String _iso(DateTime d) => '${d.toIso8601String().substring(0, 19)}Z';
+String _instrument(String symbol) => 'tkr:$symbol:2018-01-31';
+
+/// 09:30 in New York, UTC, for the sessions drawn here (winter time after 2022-11-06).
+DateTime _open(DateTime d) =>
+    d.add(Duration(hours: d.isBefore(DateTime.utc(2022, 11, 6)) ? 13 : 14, minutes: 30));
+
+void main() {
+  final dictionary = (jsonDecode(
+    File('tool/src/candidates_v1_colonnes.json').readAsStringSync(),
+  ) as List<Object?>).cast<Map<String, Object?>>();
+  final regime = jsonDecode(
+    File('assets/fixtures/api/runs/125.regime.json').readAsStringSync(),
+  ) as Map<String, Object?>;
+  final points = (regime['points']! as List<Object?>).cast<Map<String, Object?>>();
+  final sessions = [for (final p in points) DateTime.parse('${p['session']}T00:00:00Z')];
+  final market = _market(points);
+  final last = sessions.indexOf(_reviewed.last);
+
+  final folder = Directory(_root);
+  if (folder.existsSync()) folder.deleteSync(recursive: true);
+
+  final candidates = _drawn(sessions, market, sessions.indexOf(_reviewed.first));
+  for (final (n, session) in _reviewed.indexed) {
+    candidates.addAll(_reviewSession(n, sessions, sessions.indexOf(session), market));
+  }
+  candidates.sort((a, b) {
+    final s = a.session.compareTo(b.session);
+    return s != 0 ? s : a.symbol.compareTo(b.symbol);
+  });
+
+  final columns = <String, List<Object?>>{
+    'session': [for (final c in candidates) _date(c.session)],
+    'instrument_id': [for (final c in candidates) _instrument(c.symbol)],
+    'ticker': [for (final c in candidates) c.symbol],
+    for (final d in dictionary)
+      if (_isMeasure(d))
+        d['name']! as String: [for (final c in candidates) _short(_known(c.measures, d['name']!))],
+    for (final p in _pivots) ...{
+      '${p}_signals': [for (final c in candidates) c.pivots[p]?.signals ?? 0],
+      '${p}_sig_r_net': [for (final c in candidates) c.pivots[p]?.sig],
+      '${p}_ent_r_net': [for (final c in candidates) c.pivots[p]?.ent],
+    },
+  };
+  _write('candidates_v1.json', {
+    'version': 'candidates_v1',
+    'period': {'from': _date(sessions.first), 'to': _date(_reviewed.last)},
+    'pivots': _pivots,
+    'reviewed_sessions': [for (final d in _reviewed) _date(d)],
+    // The file of the engine has more columns: prices, filters, exits.
+    'dictionary': [
+      for (final d in dictionary)
+        if (columns.containsKey(d['name'])) d,
+    ],
+    'sessions': {
+      'session': [for (final d in sessions.take(last + 1)) _date(d)],
+      'sa_d1': [for (final m in market.take(last + 1)) m['sa_d1']],
+    },
+    'columns': columns,
+  });
+  stdout.writeln('${candidates.length} candidates -> $_root/');
+  for (final p in _pivots) {
+    for (final w in ['ent', 'sig']) {
+      final results = columns['${p}_${w}_r_net']!.nonNulls.cast<double>().toList();
+      stdout.writeln('$p $w: ${results.length} trades, ${_mean(results).toStringAsFixed(3)} R');
+    }
+  }
+}
+
+bool _isMeasure(Map<String, Object?> column) {
+  final group = column['group']! as String;
+  return group != 'identité' && !group.startsWith('pivot ');
+}
+
+Object? _known(Map<String, Object?> measures, Object name) => measures.containsKey(name)
+    ? measures[name]
+    : throw StateError('$name: a column of the dictionary the generator does not draw');
+
+// --- market context of each session, known at D-1 -------------------------------------------
+
+/// The columns of the groups `marché` and `séance D` (without the gap, drawn by stock).
+List<Map<String, Object?>> _market(List<Map<String, Object?>> points) {
+  final rnd = Random(4100);
+  var note = 1.8, breadth = 0.5;
+  return [
+    for (final p in points)
+      () {
+        final proxies = (p['indices_above']! as num).toInt();
+        final vix = (p['vix']! as num).toDouble();
+        final extension = (p['extension_atr']! as num).toDouble();
+        note = 0.6 * note + 0.4 * (0.6 + 0.75 * proxies) + 0.45 * _gauss(rnd);
+        breadth = (0.9 * breadth + 0.1 * (0.2 + 0.17 * proxies) + 0.025 * _gauss(rnd))
+            .clamp(0.05, 0.95)
+            .toDouble();
+        final rounded = (note * 4).round() / 4;
+        final bad = [vix > 20, proxies < 2, extension >= 5, rounded < 1.5];
+        final count = bad.where((b) => b).length;
+        return <String, Object?>{
+          'vix_close': vix,
+          'proxies_up': proxies,
+          'spy_extension': extension,
+          'sa_vix': bad[0],
+          'sa_participation': bad[1],
+          'sa_extension': bad[2],
+          'note_d1': rounded,
+          'sa_note': bad[3],
+          'sa_unfavourable': count,
+          'sa_d1': switch (count) {
+            0 => proxies == 3 && rounded >= 3 ? 1.5 : 1.0,
+            1 => 0.5,
+            _ => 0.25,
+          },
+          'breadth50': breadth,
+          'hr03': rnd.nextDouble() < 0.05,
+        };
+      }(),
+  ];
+}
+
+// --- candidates drawn as rows only ---------------------------------------------------------
+
+/// Net result of a trade whose setup has the quality [edge].
+double _result(double edge, Random rnd) {
+  final win = rnd.nextDouble() < 1 / (1 + exp(1.4 - 0.6 * edge));
+  final r = win
+      ? 0.5 + -log(1 - rnd.nextDouble()) * (1.9 + 0.35 * edge)
+      : switch (rnd.nextDouble()) {
+          < 0.16 => 0.04 * _gauss(rnd),
+          < 0.34 => -0.36 + 0.05 * _gauss(rnd),
+          _ => -1.0 + 0.06 * _gauss(rnd),
+        };
+  return _cents(min(r, 14));
+}
+
+List<_Candidate> _drawn(List<DateTime> sessions, List<Map<String, Object?>> market, int before) {
+  final rnd = Random(4101);
+  final out = <_Candidate>[];
+  final seen = <String>{};
+  while (out.length < _rows) {
+    final i = rnd.nextInt(before);
+    final symbol = _symbols[rnd.nextInt(_symbols.length)];
+    if (!seen.add('$i $symbol')) continue;
+    // Latent qualities of the setup; the measures read them with noise.
+    final tight = _gauss(rnd), push = _gauss(rnd), dry = _gauss(rnd), lean = _gauss(rnd);
+    final height = exp(1.75 + 0.32 * push), ext = 3 + 1.2 * push + 0.7 * _gauss(rnd);
+    final near = exp(-0.5 - 0.35 * tight + 0.4 * _gauss(rnd));
+    final hasBase = rnd.nextDouble() < 0.4 + 0.12 * tight;
+    final values = <String, Object?>{
+      ...market[i],
+      'nr4': rnd.nextDouble() < 0.25 + 0.07 * tight,
+      'nr7': rnd.nextDouble() < 0.14 + 0.05 * tight,
+      'inside_bar': rnd.nextDouble() < 0.13 + 0.04 * tight,
+      'high3_dist_adr': near * 0.8,
+      'high5_dist_adr': near * (1 + 0.15 * rnd.nextDouble()),
+      'high20_dist_adr': near * 1.15 + max(0, 0.4 - 0.4 * lean + 0.3 * _gauss(rnd)),
+      'sma10_dist_adr': 0.2 + 0.35 * lean + 0.3 * _gauss(rnd),
+      'sma20_dist_adr': 1 + 0.4 * lean + 0.4 * push + 0.3 * _gauss(rnd),
+      'sma50_dist_adr': ext * 0.95 + 0.2 * _gauss(rnd),
+      'rs25': 14 + 9 * push + 6 * _gauss(rnd),
+      'ext50': ext,
+      'adr20': exp(1.6 + 0.3 * _gauss(rnd)),
+      'mom_rating': (90 + 4 * push + 3 * _gauss(rnd)).clamp(70, 99.9).toDouble(),
+      'base_len': hasBase ? (8 + 2 * tight + 4 * _gauss(rnd)).round().clamp(5, 25) : 0,
+      'gap_pct': 0.3 + 1.6 * _gauss(rnd),
+    };
+    var slope = _gauss(rnd), width = _gauss(rnd), vol = _gauss(rnd);
+    for (final (k, w) in _windows.indexed) {
+      slope = 0.75 * slope + 0.66 * _gauss(rnd);
+      width = 0.8 * width + 0.6 * _gauss(rnd);
+      vol = 0.75 * vol + 0.66 * _gauss(rnd);
+      final calm = exp(-0.3 + 0.02 * w - 0.16 * tight + 0.08 * width);
+      final dried = exp(-0.5 + 0.015 * w - 0.2 * dry + 0.1 * vol);
+      values['imp${w}_rise_adr'] = height * (0.7 + 0.13 * k) * exp(0.1 * _gauss(rnd));
+      values['imp${w}_days'] =
+          (5 + 3.0 * k + 2 * push + 2 * _gauss(rnd)).clamp(2, 40).round() * 1.0;
+      values['imp${w}_age'] = (4 + 2.0 * k + 3 * _gauss(rnd)).clamp(2, 40).round() * 1.0;
+      values['imp${w}_top_dist_adr'] = near * 1.1 - 0.5 * lean + 0.3 * _gauss(rnd);
+      values['chan${w}_slope_adr'] = (0.12 * lean + 0.12 * slope) * sqrt(5 / w);
+      values['chan${w}_width_adr'] = exp(-1.2 + 0.03 * w - 0.4 * tight + 0.18 * width);
+      values['range${w}_to_imp'] = calm;
+      values['body${w}_to_imp'] = calm * exp(-0.05 + 0.2 * _gauss(rnd));
+      values['vol${w}_slope'] = (-0.03 * dry + 0.035 * vol) * 4 / w;
+      values['vol${w}_to_imp'] = dried;
+      values['vol${w}_to_avg50'] = dried * exp(0.3 + 0.12 * _gauss(rnd));
+    }
+    // A young listing has no 50-day average.
+    if (rnd.nextDouble() < 0.02) {
+      for (final k in ['sma50_dist_adr', 'ext50', for (final w in _windows) 'vol${w}_to_avg50']) {
+        values[k] = null;
+      }
+    }
+    // Planted link: a tight base, dry volume and a good market help; nothing else does.
+    final sa = market[i]['sa_d1']! as double;
+    final edge = 0.45 * tight + 0.25 * dry + 0.5 * (min(sa, 1.0) - 0.6);
+    final u = rnd.nextDouble();
+    final broken = u < 0.66, passed = u < 0.42 + 0.03 * tight;
+    final five = !broken ? _quiet : _entry(passed ? _result(edge, rnd) : null, edge, rnd);
+    out.add(
+      _Candidate(symbol, sessions[i], values, {
+        // A lower pivot breaks more often; a higher one less.
+        'pivot3': broken
+            ? (rnd.nextDouble() < 0.6 ? five : _entry(_maybe(edge, 0.6, rnd), edge, rnd))
+            : (rnd.nextDouble() < 0.35 ? _entry(_maybe(edge, 0.6, rnd), edge, rnd) : _quiet),
+        'pivot5': five,
+        'pivot_base': !hasBase
+            ? null
+            : broken && rnd.nextDouble() < 0.75
+            ? (rnd.nextDouble() < 0.6 ? five : _entry(_maybe(edge, 0.6, rnd), edge, rnd))
+            : _quiet,
+      }),
+    );
+  }
+  return out;
+}
+
+double? _maybe(double edge, double chance, Random rnd) =>
+    rnd.nextDouble() < chance ? _result(edge, rnd) : null;
+
+/// The day of a pivot that broke: [ent] is the accepted entry, if any. The first signal is
+/// often the same trade, and a refused one does a little worse.
+_Pivot _entry(double? ent, double edge, Random rnd) {
+  final same = ent != null && rnd.nextDouble() < 0.75;
+  return (
+    signals: same ? 1 + rnd.nextInt(2) : 1 + rnd.nextInt(3) + (ent == null ? 0 : 1),
+    ent: ent,
+    sig: same ? ent : _maybe(edge - 0.3, 0.92, rnd),
+  );
+}
+
+// --- sessions drawn bar by bar -------------------------------------------------------------
+
+List<_Candidate> _reviewSession(
+  int n,
+  List<DateTime> sessions,
+  int index,
+  List<Map<String, Object?>> market,
+) {
+  final rnd = Random(5200 + n);
+  final session = sessions[index], sa = market[index]['sa_d1']! as double;
+  final symbols = ([..._symbols]..shuffle(rnd)).take(_perSession).toList()..sort();
+  final setups = [..._setups]..shuffle(rnd);
+  final out = <_Candidate>[];
+  final review = <Map<String, Object?>>[];
+  for (final (i, symbol) in symbols.indexed) {
+    final (shape, scenario) = setups[i];
+    final adrPct = 4 + 3 * rnd.nextDouble();
+    final price = 60 + 160 * rnd.nextDouble();
+    final history = _history(shape, sessions, index, price, price * adrPct / 100, rnd);
+    final bars = [for (final h in history) h.$2];
+    // pivot5: the recent resistance, not the top of the pole (plan v2).
+    final pivot = bars.skip(bars.length - 5).map((b) => b.high).reduce(max);
+    final measures = _measure(bars, rnd);
+    final day = _day(
+      symbol: symbol,
+      scenario: scenario,
+      // Two of the five others break out with too little volume.
+      rejected: scenario == null && i.isEven,
+      pivot: pivot,
+      adr: measures['adr20']! / 100 * bars.last.close,
+      sessions: sessions,
+      index: index,
+      history: history,
+      sa: sa,
+      rnd: rnd,
+    );
+    _write('days/${_date(session)}_$symbol.json', {
+      'instrument_id': _instrument(symbol),
+      'ticker': symbol,
+      'session': _date(session),
+      'sa_d1': sa,
+      'pivot': {'key': 'pivot5', 'price': pivot},
+      ...day.json,
+    });
+    review.add({
+      'instrument_id': _instrument(symbol),
+      'ticker': symbol,
+      'session': _date(session),
+      'daily': _daily(history),
+      'pivot': pivot,
+      'rules': _rules(measures),
+    });
+    final base = switch (shape) {
+      _Shape.flag => 8,
+      _Shape.flat => 15,
+      _Shape.triangle => 13,
+      _ => 0,
+    };
+    // Only pivot5 is drawn bar by bar: the others share its day.
+    final _Pivot entry = (
+      signals: (day.json['signals']! as List<Object?>).length,
+      ent: day.result,
+      sig: day.result,
+    );
+    out.add(
+      _Candidate(
+        symbol,
+        session,
+        {
+          ...market[index],
+          ...measures,
+          'nr4': _narrow(bars, 4),
+          'nr7': _narrow(bars, 7),
+          'inside_bar':
+              bars.last.high <= bars[bars.length - 2].high &&
+              bars.last.low >= bars[bars.length - 2].low,
+          'base_len': base,
+          'gap_pct': (day.open / bars.last.close - 1) * 100,
+        },
+        {'pivot3': entry, 'pivot5': entry, 'pivot_base': base == 0 ? null : entry},
+      ),
+    );
+  }
+  _write('review/${_date(session)}.json', {'session': _date(session), 'items': review});
+  return out;
+}
+
+bool _narrow(List<DayBar> bars, int n) {
+  double range(DayBar b) => b.high - b.low;
+  final tail = bars.sublist(bars.length - n);
+  return tail.take(n - 1).every((b) => range(tail.last) < range(b));
+}
+
+/// 120 daily bars up to D-1, of the given shape, the last close near [price].
+List<(DateTime, DayBar)> _history(
+  _Shape shape,
+  List<DateTime> sessions,
+  int index,
+  double price,
+  double adr,
+  Random rnd,
+) {
+  const count = 120;
+  final (base, height, rise) = switch (shape) {
+    _Shape.flag => (8, 8.0, 12),
+    _Shape.flat => (15, 6.5, 16),
+    _Shape.triangle => (13, 7.0, 14),
+    _Shape.wide => (18, 6.0, 18),
+    _Shape.rounded => (24, 5.0, 14),
+    _Shape.extended => (1, 10.0, 18),
+  };
+  // Close in ADR above the last one, [left] sessions before the end.
+  double level(int left) {
+    if (left < base) {
+      final x = left / base; // 1 at the top of the impulse, 0 at D-1
+      return switch (shape) {
+        _Shape.flag => 1.0 * x,
+        _Shape.flat => 0.25 * x,
+        _Shape.triangle => 0.35 * x + 0.75 * x * sin(left * 1.5),
+        _Shape.wide => 0.5 * x + 1.5 * sin(left * 0.75),
+        _Shape.rounded => 0.8 * x - 2.6 * sin(pi * x),
+        _Shape.extended => 0,
+      };
+    }
+    final top = switch (shape) {
+      _Shape.flag => 1.0,
+      _Shape.wide => 0.5,
+      _Shape.rounded => 0.8,
+      _ => 0.3,
+    };
+    if (left < base + rise) return top - height * (left - base) / rise;
+    return top - height - 0.03 * (left - base - rise) + 0.6 * sin(left * 0.35);
+  }
+
+  var close = price + level(count) * adr;
+  final out = <(DateTime, DayBar)>[];
+  for (var left = count - 1; left >= 0; left--) {
+    final resting = left < base;
+    final x = left / base;
+    // Bars get smaller and volume dries up in a good base.
+    final quiet = !resting
+        ? 1.0
+        : switch (shape) {
+            _Shape.wide => 1.05,
+            _Shape.rounded => 0.85,
+            _Shape.extended => 1.1,
+            _ => 0.45 + 0.4 * x,
+          };
+    final open = close + _gauss(rnd) * 0.12 * adr * quiet;
+    close = price + level(left) * adr + _gauss(rnd) * 0.16 * adr * quiet;
+    final wick = adr * quiet * (0.18 + 0.22 * rnd.nextDouble());
+    final rising = left >= base && left < base + rise;
+    final volume =
+        1.1e6 *
+        (rising ? 1.9 : (resting ? (shape == _Shape.wide ? 1.3 : 0.55 + 0.6 * x) : 1.0)) *
+        exp(0.22 * _gauss(rnd));
+    out.add((
+      sessions[index - 1 - left],
+      DayBar(
+        _cents(open),
+        _cents(max(open, close) + wick),
+        _cents(min(open, close) - wick * (0.7 + 0.5 * rnd.nextDouble())),
+        _cents(close),
+        volume.round(),
+      ),
+    ));
+  }
+  return out;
+}
+
+/// Last 70 bars with their averages; the caller gives bars up to D-1 only.
+List<Map<String, Object?>> _daily(List<(DateTime, DayBar)> history) {
+  double average(int i, int n) =>
+      _cents(_mean([for (var j = i - n + 1; j <= i; j++) history[j].$2.close]));
+  return [
+    for (var i = history.length - 70; i < history.length; i++)
+      {
+        'time': _date(history[i].$1),
+        'open': history[i].$2.open,
+        'high': history[i].$2.high,
+        'low': history[i].$2.low,
+        'close': history[i].$2.close,
+        'volume': history[i].$2.volume,
+        'ma10': average(i, 10),
+        'ma20': average(i, 20),
+        'ma50': average(i, 50),
+      },
+  ];
+}
+
+/// The measures of a stock on bars up to D-1, by the definitions of the dictionary; the two
+/// that need the universe are drawn.
+Map<String, double?> _measure(List<DayBar> bars, Random rnd) {
+  final n = bars.length, close = bars.last.close;
+  List<DayBar> tail(int k) => bars.sublist(n - k);
+  double average(int k) => _mean(tail(k).map((b) => b.close));
+  double range(DayBar b) => 100 * (b.high / b.low - 1);
+  double body(DayBar b) => 100 * (b.close / b.open - 1).abs();
+  double volume(DayBar b) => b.volume.toDouble();
+  final adr = _mean(tail(20).map(range));
+  var atr = 0.0;
+  for (var i = n - 14; i < n; i++) {
+    final before = bars[i - 1].close;
+    atr += (max(bars[i].high, before) - min(bars[i].low, before)) / 14;
+  }
+  (double, double) regression(List<double> ys) {
+    final mx = (ys.length - 1) / 2, my = _mean(ys);
+    var sxy = 0.0, sxx = 0.0;
+    for (final (x, y) in ys.indexed) {
+      sxy += (x - mx) * (y - my);
+      sxx += (x - mx) * (x - mx);
+    }
+    final slope = sxy / sxx;
+    final residuals = [for (final (x, y) in ys.indexed) pow(y - my - slope * (x - mx), 2) * 1.0];
+    return (slope, sqrt(_mean(residuals)));
+  }
+
+  // Last leg « pivot low -> pivot high »: beyond the [scale] sessions before, confirmed in two.
+  (int, int)? leg(int scale) {
+    bool pivot(int c, double Function(DayBar) f) =>
+        c >= scale &&
+        c + 2 < n &&
+        [
+          for (var k = 1; k <= scale; k++) c - k,
+          c + 1,
+          c + 2,
+        ].every((i) => f(bars[c]) > f(bars[i]));
+    for (var top = n - 3; top >= scale; top--) {
+      if (!pivot(top, (b) => b.high)) continue;
+      for (var low = top - 1; low >= scale; low--) {
+        if (pivot(low, (b) => -b.low)) return (low, top);
+      }
+    }
+    return null;
+  }
+
+  final reference = leg(10);
+  double? against(int w, double Function(DayBar) f) => reference == null
+      ? null
+      : _mean(tail(w).map(f)) / _mean(bars.sublist(reference.$1 + 1, reference.$2 + 1).map(f));
+
+  final out = <String, double?>{
+    for (final w in [3, 5, 20])
+      'high${w}_dist_adr': 100 * (tail(w).map((b) => b.high).reduce(max) / close - 1) / adr,
+    for (final w in [10, 20, 50]) 'sma${w}_dist_adr': 100 * (close / average(w) - 1) / adr,
+    'rs25': 100 * (close / bars[n - 26].close - 1) - 2,
+    'ext50': (close - average(50)) / atr,
+    'adr20': adr,
+    'mom_rating': 85 + 14 * rnd.nextDouble(),
+  };
+  for (final w in _windows) {
+    final (slope, spread) = regression([for (final b in tail(w)) 100 * (b.close / close - 1)]);
+    final found = leg(w);
+    out['imp${w}_rise_adr'] = found == null
+        ? null
+        : 100 * (bars[found.$2].high / bars[found.$1].low - 1) / adr;
+    out['imp${w}_days'] = found == null ? null : 1.0 * (found.$2 - found.$1);
+    out['imp${w}_age'] = found == null ? null : 1.0 * (n - 1 - found.$2);
+    out['imp${w}_top_dist_adr'] = found == null
+        ? null
+        : 100 * (bars[found.$2].high / close - 1) / adr;
+    out['chan${w}_slope_adr'] = slope / adr;
+    out['chan${w}_width_adr'] = spread / adr;
+    out['range${w}_to_imp'] = against(w, range);
+    out['body${w}_to_imp'] = against(w, body);
+    final volumes = tail(w).map(volume).toList();
+    out['vol${w}_slope'] = regression(volumes).$1 / _mean(volumes);
+    out['vol${w}_to_imp'] = against(w, volume);
+    out['vol${w}_to_avg50'] = _mean(volumes) / _mean(tail(50).map(volume));
+  }
+  return out;
+}
+
+/// Example rules: the real ones come from the strategy of the laboratory, not written yet.
+List<Map<String, Object?>> _rules(Map<String, double?> m) {
+  Map<String, Object?> rule(String id, String label, String key, double limit, String unit) => {
+    'id': id,
+    'label': label,
+    'verdict': switch (m[key]) {
+      null => 'UNKNOWN',
+      final v => v <= limit ? 'TRUE' : 'FALSE',
+    },
+    'value': _short(m[key]),
+    'unit': unit,
+  };
+  return [
+    rule('LAB-1', 'Largeur du canal, 10 séances ≤ 0,5 ADR', 'chan10_width_adr', 0.5, 'ADR'),
+    rule('LAB-2', 'Amplitude / impulsion, 5 séances ≤ 0,8', 'range5_to_imp', 0.8, 'rapport'),
+    rule('LAB-3', 'Volume / impulsion, 5 séances ≤ 0,7', 'vol5_to_imp', 0.7, 'rapport'),
+    rule('LAB-4', 'Plus haut de 5 séances à 1,5 ADR au plus', 'high5_dist_adr', 1.5, 'ADR'),
+  ];
+}
+
+typedef _Day = ({double? result, double open, Map<String, Object?> json});
+
+_Day _day({
+  required String symbol,
+  required ReplayScenario? scenario,
+  required bool rejected,
+  required double pivot,
+  required double adr,
+  required List<DateTime> sessions,
+  required int index,
+  required List<(DateTime, DayBar)> history,
+  required double sa,
+  required Random rnd,
+}) {
+  final session = sessions[index], start = _open(session);
+  DateTime at(int bar, [int minutes = 0]) => start.add(Duration(minutes: 5 * bar + minutes));
+  List<Map<String, Object?>> bars(List<DayBar> day) => [
+    for (final (b, x) in day.indexed)
+      {
+        'time': _iso(at(b)),
+        'open': x.open,
+        'high': x.high,
+        'low': x.low,
+        'close': x.close,
+        'volume': x.volume,
+      },
+  ];
+  Map<String, Object?> signal(
+    DateTime time,
+    double price,
+    double stopRatio, {
+    required bool entered,
+  }) {
+    final minutes = time.difference(start).inMinutes;
+    final need = minutes < 10 ? 20 : (minutes < 30 ? 40 : 60);
+    final rvol = entered ? need * (1.3 + rnd.nextDouble()) : need * (0.35 + 0.5 * rnd.nextDouble());
+    return {
+      'time': _iso(time),
+      'price': price,
+      'entered': entered,
+      'filters': [
+        {
+          'id': 'ENT-002',
+          'label': 'RVOL du jour selon l\'heure',
+          'verdict': entered ? 'TRUE' : 'FALSE',
+          'value': rvol.roundToDouble(),
+          'unit': '%',
+          'when': '> $need %',
+        },
+        {
+          'id': 'ENT-003',
+          'label': 'Distance au stop en ATR',
+          'verdict': 'TRUE',
+          'value': _cents(stopRatio),
+          'unit': 'ATR',
+          'when': '≤ 0,60',
+        },
+      ],
+    };
+  }
+
+  Map<String, Object?> day(
+    List<Map<String, Object?>> intraday,
+    double threshold,
+    List<Map<String, Object?>> signals, {
+    required _Outcome outcome,
+    Map<String, Object?>? replay,
+  }) => {
+    'status': switch (outcome) {
+      _Outcome.trade => 'trade',
+      _Outcome.rejected => 'rejected',
+      _Outcome.none => 'no_breakout',
+    },
+    'opening_range': {'minutes': 5, 'high': intraday.first['high'], 'low': intraday.first['low']},
+    'threshold': threshold,
+    'intraday_tf': '5m',
+    'intraday': intraday,
+    'signals': signals,
+    'replay': replay,
+  };
+
+  final unit = _cents(adr * (0.4 + 0.12 * rnd.nextDouble()));
+  if (scenario != null) {
+    final (r, length, first, width) = switch (scenario) {
+      ReplayScenario.movingAverage => (3.07, 11, 12, 18),
+      ReplayScenario.stairs => (-0.98, 3, 3, 8),
+      ReplayScenario.breakeven => (-0.04, 2, 3, 25),
+      ReplayScenario.reviewLow => (-0.98, 5, 4, 30),
+    };
+    final entry = _cents(pivot + 2 * _tick), stop = _cents(entry - unit);
+    final bar = first + rnd.nextInt(width);
+    final shares = min(_capital * 0.01 * sa / unit, _capital * 0.2 / entry).floor();
+    final entryTime = at(bar, 1);
+    // The result must fit the way points: the rules refuse it otherwise.
+    Replay? replay;
+    var result = r;
+    for (var attempt = 0; replay == null; attempt++) {
+      if (attempt == 60) throw StateError('$symbol $session: no replay for $scenario');
+      result = _cents(r + 0.1 * _gauss(rnd) * attempt / 10);
+      try {
+        replay = buildReplay(
+          scenario: scenario,
+          entry: entry,
+          stop: stop,
+          shares: shares,
+          r: result,
+          entryTime: entryTime,
+          sessions: sessions,
+          entryIndex: index,
+          exitIndex: index + length - 1,
+          open: _open,
+          history: history,
+        );
+      } on StateError {
+        continue;
+      }
+    }
+    final events = (replay.json['events']! as List<Object?>).cast<Map<String, Object?>>();
+    final intraday = [
+      for (final b in (replay.json['intraday']! as List<Object?>).cast<Map<String, Object?>>())
+        if ((b['time']! as String).startsWith(_date(session))) b,
+    ];
+    final high = intraday.first['high']! as double;
+    return (
+      result: result,
+      open: intraday.first['open']! as double,
+      json: day(
+        intraday,
+        _cents(max(high, pivot) + _tick),
+        [signal(at(bar), entry, unit / adr, entered: true)],
+        outcome: _Outcome.trade,
+        replay: {
+          'trade': {
+            'trade_id': '${_date(session)}-$symbol',
+            'instrument_id': _instrument(symbol),
+            'symbol': symbol,
+            'setup': 'opening_range_breakout',
+            'entry_time': _iso(entryTime),
+            'entry_price': entry,
+            'initial_stop': stop,
+            'exit_time': _iso(replay.exitTime),
+            'exit_price': events.last['price'],
+            'exit_reason': switch (scenario) {
+              ReplayScenario.movingAverage => 'stop suiveur sous MM',
+              ReplayScenario.stairs => 'stop initial',
+              ReplayScenario.breakeven => 'stop au BE',
+              ReplayScenario.reviewLow => 'stop au plus bas du réexamen',
+            },
+            'holding_sessions': length,
+            'shares': shares,
+            'size_multiplier': sa,
+            'result_r': result,
+            'pnl': _cents(result * shares * unit),
+            'shadow': false,
+            'fill_price': null,
+            'slippage_bps': null,
+          },
+          ...replay.json,
+        },
+      ),
+    );
+  }
+
+  // No trade: the day stays under its threshold, or breaks it with too little volume.
+  final cross = 8 + rnd.nextInt(30);
+  final path = rejected
+      ? SessionPath(-0.5, [
+          (cross - 1, -0.1),
+          (cross, 0.15),
+          (cross + 5, 0.3),
+          (cross + 12, -0.25),
+          (77, -0.6),
+        ])
+      : SessionPath(-0.4, [(15, -0.25), (40, -0.6), (77, -0.45)], ceil: -0.06);
+  final drawn = sessionBars(
+    path,
+    price: pivot,
+    unit: unit,
+    rnd: rnd,
+    bounds: (b) => rejected && b < cross ? (double.negativeInfinity, -0.02) : null,
+    busy: (_) => false,
+  );
+  final threshold = _cents(max(drawn.first.high, pivot) + _tick);
+  final signals = <Map<String, Object?>>[];
+  var low = drawn.first.low, below = true;
+  for (final (b, x) in drawn.indexed.skip(1)) {
+    if (below && x.high >= threshold) {
+      signals.add(signal(at(b, 2), threshold, (threshold - low) / adr / 2, entered: false));
+    }
+    below = x.close < threshold;
+    low = min(low, x.low);
+  }
+  final outcome = signals.isEmpty ? _Outcome.none : _Outcome.rejected;
+  return (
+    result: null,
+    open: drawn.first.open,
+    json: day(bars(drawn), threshold, signals, outcome: outcome),
+  );
+}
+
+/// Indented at the first level; one line per object or per column below.
+void _write(String relative, Map<String, Object?> json) {
+  final parts = <String>[];
+  for (final MapEntry(:key, :value) in json.entries) {
+    if (value is List && value.isNotEmpty && value.first is Map) {
+      final lines = [for (final x in value) '    ${jsonEncode(x)}'].join(',\n');
+      parts.add('  "$key": [\n$lines\n  ]');
+    } else if (value is Map && value.values.any((x) => x is List)) {
+      final lines = [for (final e in value.entries) '    "${e.key}": ${jsonEncode(e.value)}']
+          .join(',\n');
+      parts.add('  "$key": {\n$lines\n  }');
+    } else {
+      parts.add('  "$key": ${jsonEncode(value)}');
+    }
+  }
+  File('$_root/$relative')
+    ..createSync(recursive: true)
+    ..writeAsStringSync('{\n${parts.join(',\n')}\n}\n');
+}

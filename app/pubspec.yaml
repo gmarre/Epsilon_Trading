@@ -40,6 +40,9 @@ flutter:
     - assets/fixtures/api/market/
     - assets/fixtures/api/market/sessions/
     - assets/fixtures/api/data/
+    - assets/fixtures/api/lab/
+    - assets/fixtures/api/lab/days/
+    - assets/fixtures/api/lab/review/
     - assets/fonts/inter/OFL.txt
     - assets/fonts/jetbrains_mono/OFL.txt
 

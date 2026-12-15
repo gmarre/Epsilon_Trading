@@ -2459,7 +2459,7 @@ class TradeReplay {
       for (final x in j[key] as List<Object?>? ?? const []) read(x as Json),
     ];
     return TradeReplay(
-      runId: j['run_id'] as String,
+      runId: j['run_id'] as String? ?? '',
       profile: RunProfile.parse(j['profile']) ?? RunProfile.constantRisk,
       trade: Trade.fromJson(j['trade'] as Json),
       isShort: j['direction'] == 'short',
@@ -2474,6 +2474,7 @@ class TradeReplay {
     );
   }
 
+  /// Empty for a trade simulated by the laboratory, outside any run (ADR 0104).
   final String runId;
   final RunProfile profile;
   final Trade trade;

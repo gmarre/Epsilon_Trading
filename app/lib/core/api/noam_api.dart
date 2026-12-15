@@ -1,3 +1,4 @@
+import 'lab/lab_api.dart';
 import 'models.dart';
 
 /// Client of the NOAM backend (ARCHITECTURE §7).
@@ -11,6 +12,9 @@ abstract interface class NoamApi {
 
   /// True when the data are illustrative (fixtures), not produced by the engine.
   bool get isIllustrative;
+
+  /// The laboratory (`/lab`).
+  LabApi get lab;
 
   /// `GET /runs`, most recent first.
   Future<List<RunSummary>> listRuns();
