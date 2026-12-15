@@ -15,6 +15,7 @@ import '../../../core/widgets/meter_bar.dart';
 import '../../../core/widgets/noam_chip.dart';
 import '../../../core/widgets/page_frame.dart';
 import '../../../core/widgets/panel.dart';
+import '../../../core/widgets/verdict_text.dart';
 import '../data/market_providers.dart';
 
 /// Market health and the funnel of a session (`/market?date=`).
@@ -391,28 +392,6 @@ class _Cascade extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-/// A verdict with its sign and colour: `✓ VRAI`, `✗ FAUX`, `? INCONNU`.
-class VerdictText extends StatelessWidget {
-  const VerdictText(this.verdict, {super.key});
-
-  final Verdict verdict;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.noam;
-    final (mark, color) = switch (verdict) {
-      Verdict.isTrue => ('✓', c.accent),
-      Verdict.isFalse => ('✗', c.loss),
-      Verdict.unknown => ('?', c.loss),
-      Verdict.notApplicable => ('–', c.muted),
-    };
-    return Text(
-      '$mark ${verdict.label}',
-      style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w600),
     );
   }
 }
