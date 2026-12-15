@@ -12,6 +12,9 @@ import 'dart:math';
 
 import 'package:yaml/yaml.dart';
 
+import 'src/market_regime.dart';
+import 'src/trade_replay.dart';
+
 const _root = 'assets/fixtures/api';
 const _schemaFile = 'strategy_schema.json';
 const _strategy = {
@@ -33,13 +36,15 @@ const _symbols = [
   'CELH', 'PLTR', 'VRT', 'ANF', 'APP', 'NVDA', 'SMCI', 'AXON', 'DUOL', 'ELF', //
   'CRWD', 'ONON', 'TOST', 'HIMS', 'ENPH', 'TSLA', 'MELI', 'DECK', 'FIX', 'POWL',
 ];
+
+/// Labels of the engine (`EXIT_LABELS` of pass B).
 const _exitReasons = [
-  ('Stop initial', false),
-  ('Stops 1 à 3', false),
-  ('Clôture < MM20', true),
-  ('Extension 8 puis 9', true),
-  ('Earnings (HR-05)', true),
-  ('Réexamen J4', true),
+  ('stop initial', false),
+  ('stop au plus bas du réexamen', false),
+  ('stop suiveur sous MM', true),
+  ("palier d'extension", true),
+  ('earnings HR-05', true),
+  ('J4 temps', true),
 ];
 
 /// A result within ±0.1 R is « nul » (exit at breakeven), neither a loss nor a gain (D76).
@@ -226,6 +231,21 @@ void main() {
         _write('runs/$name.equity.json', {'points': s.equityJson()});
       }
       _write('runs/${spec.id}.funnel.json', sim.funnelJson());
+      // The regime and the replays are the same for the runs on the same data: no file for 127.
+      if (spec.id != '127') {
+        _write('runs/${spec.id}.regime.json', sim.regimeJson());
+        final items = sim.tradesJson();
+        for (final (i, t) in sim.allTrades.indexed) {
+          if (sim.replayOf(t) case final replay?) {
+            _write('runs/${spec.id}.trade_${t.id}.replay.json', {
+              'run_id': spec.id,
+              'profile': 'constant_risk',
+              'trade': items[i],
+              ...replay.json,
+            });
+          }
+        }
+      }
       // P1-18: the diagnostic reads the training only; one run of it in the fixtures.
       if (spec.id == '125') _write('runs/${spec.id}.diagnostic.json', _diagnostic(spec, sim));
       // P1-17: the verdict is computed on a run of the training only (ADR 0029).
@@ -304,7 +324,9 @@ class _Trade {
   final int entryIndex;
   final int exitIndex;
   final DateTime entryTime;
-  final DateTime exitTime;
+
+  /// The Open of the exit session, or the instant the replay of the trade gives.
+  DateTime exitTime;
   final double entry;
   final double stop;
   final double r;
@@ -374,11 +396,34 @@ class _Simulation {
   final benchmark = <double>[];
   final openCount = <int>[];
 
+  /// Regime of each session (SPEC section 14), shared by the runs on the same data.
+  final market = <RegimeDay>[];
+
   void run() {
     for (var d = spec.start; !d.isAfter(spec.end); d = d.add(const Duration(days: 1))) {
       if (d.weekday <= 5) sessions.add(d);
     }
     final n = sessions.length;
+    var spy = _capital;
+    for (var i = 0; i < n; i++) {
+      final d = sessions[i];
+      final crash = d.year == 2020 && d.month == 3 && d.day < 24;
+      final drift = crash
+          ? -0.012
+          : const {
+                  2018: 0.0000,
+                  2019: 0.0010,
+                  2020: 0.0009,
+                  2021: 0.0010,
+                  2022: -0.0008,
+                  2023: 0.0009,
+                  2024: 0.0009,
+                }[d.year] ??
+                0.0005;
+      if (i > 0) spy *= 1 + drift + _gauss(spyRnd) * (crash ? 0.035 : 0.010);
+      benchmark.add(_round2(spy));
+    }
+    market.addAll(regimeDays(benchmark, Random(spec.signalSeed + 5000)));
     final realizedDelta = List<double>.filled(n, 0);
     final open = List<int>.filled(n, 0);
     // Results closing at each session (exits at the open), for the drawdown ladder.
@@ -397,8 +442,10 @@ class _Simulation {
       if (i > 0) realized += realizedDelta[i - 1];
       if (rnd.nextDouble() > 0.24) continue;
       final year = sessions[i].year;
-      final regime = _pick([1.5, 1.0, 1.0, 0.5, 0.25]);
-      var pWin = 0.41 + {1.5: 0.05, 1.0: 0.0, 0.5: -0.04, 0.25: -0.10}[regime]!;
+      // Quality of the signal, apart from the regime: the size follows the market of the day.
+      final quality = _pick([1.5, 1.0, 1.0, 0.5, 0.25]);
+      final regime = market[i].sizeUsed;
+      var pWin = 0.41 + {1.5: 0.05, 1.0: 0.0, 0.5: -0.04, 0.25: -0.10}[quality]!;
       if (year == 2022) pWin -= 0.11;
       final win = rnd.nextDouble() < pWin;
       final cost = 0.03 * spec.costMultiplier;
@@ -452,7 +499,7 @@ class _Simulation {
           entry: entry,
           stop: stop,
           r: _round2(result),
-          exitReason: breakeven ? 'Stops au BE' : reason,
+          exitReason: breakeven ? 'stop au BE' : reason,
           regime: regime,
           shares: shadow ? 0 : shares,
           pnl: pnl,
@@ -470,8 +517,12 @@ class _Simulation {
       }
     }
 
+    for (final t in trades) {
+      if (replayOf(t) case final replay?) t.exitTime = replay.exitTime;
+    }
+
     // Displayed equity: realized P&L plus a small mean-reverting mark-to-market term.
-    var eq = _capital, noise = 0.0, peak = _capital, spy = _capital;
+    var eq = _capital, noise = 0.0, peak = _capital;
     for (var i = 0; i < n; i++) {
       if (i > 0) eq += realizedDelta[i - 1];
       noise = 0.85 * noise + _gauss(noiseRnd) * 0.0025 * min(open[i], 4);
@@ -479,22 +530,6 @@ class _Simulation {
       peak = max(peak, shown);
       equity.add(_round2(shown));
       drawdown.add(shown / peak - 1);
-      final d = sessions[i];
-      final crash = d.year == 2020 && d.month == 3 && d.day < 24;
-      final drift = crash
-          ? -0.012
-          : const {
-                  2018: 0.0000,
-                  2019: 0.0010,
-                  2020: 0.0009,
-                  2021: 0.0010,
-                  2022: -0.0008,
-                  2023: 0.0009,
-                  2024: 0.0009,
-                }[d.year] ??
-                0.0005;
-      if (i > 0) spy *= 1 + drift + _gauss(spyRnd) * (crash ? 0.035 : 0.010);
-      benchmark.add(_round2(spy));
       openCount.add(open[i]);
     }
   }
@@ -630,6 +665,62 @@ class _Simulation {
         'level': ladderOn ? _levelNames[levels[i]] : null,
       },
   ];
+
+  /// Replay of a trade that has one in the fixtures, null for the others.
+  Replay? replayOf(_Trade t) {
+    final scenario = t.shadow ? null : scenarioOf(t.symbol, t.entryTime);
+    return scenario == null
+        ? null
+        : buildReplay(
+            scenario: scenario,
+            entry: t.entry,
+            stop: t.stop,
+            shares: t.shares,
+            r: t.r,
+            entryTime: t.entryTime,
+            sessions: sessions,
+            entryIndex: t.entryIndex,
+            exitIndex: t.exitIndex,
+            open: (session) => _etToUtc(session, 9, 30),
+          );
+  }
+
+  /// `GET /runs/{id}/regime`: the daily part read at D-1 and the sizes of the entries.
+  Map<String, Object?> regimeJson() {
+    final used = <int, List<double>>{};
+    for (final t in trades) {
+      used.putIfAbsent(t.entryIndex, () => []).add(t.regime);
+    }
+    return {
+      'run_id': spec.id,
+      'kind': 'noam_situational_awareness',
+      'period': {'start': _date(spec.start), 'end': _date(spec.end)},
+      'reference': 'SPY',
+      'indices': ['SPY', 'QQQ', 'IWM'],
+      'vix_max': vixMax,
+      'participation_min': participationMin,
+      'extension_max': extensionMax,
+      'points': [
+        for (final (i, m) in market.indexed)
+          {
+            'session': _date(sessions[i]),
+            // The benchmark is an amount invested: brought back to the order of a SPY price.
+            'close': _round2(m.close / 100),
+            'ma20': _round2(m.ma20 / 100),
+            'ma50': _round2(m.ma50 / 100),
+            'vix': _round2(m.vix),
+            'indices_above': m.indicesAbove,
+            'extension_atr': _round2(m.extension),
+            'unfavorable': m.unfavorable,
+            'unknown': false,
+            'size_max': m.sizeMax,
+            'entries': used[i]?.length ?? 0,
+            'size_used_min': used[i]?.reduce(min),
+            'size_used_max': used[i]?.reduce(max),
+          },
+      ],
+    };
+  }
 
   Map<String, Object?> funnelJson() {
     final k = 1 + (spec.seed % 3) * 0.04;
@@ -1210,14 +1301,24 @@ Map<String, Object?> _session(DateTime day, Map<String, Object?> strategy, Rando
 /// Indented JSON, except long lists of objects: one compact object per line.
 void _write(String relative, Object json) {
   final file = File('$_root/$relative')..createSync(recursive: true);
-  if (json is Map<String, Object?> && json.length == 1 && json.values.single is List) {
-    final key = json.keys.single;
-    final lines = [for (final item in json.values.single as List) '    ${jsonEncode(item)}'];
-    file.writeAsStringSync('{\n  "$key": [\n${lines.join(',\n')}\n  ]\n}\n');
+  if (json is Map<String, Object?> &&
+      (json.length == 1 && json.values.single is List || _isLong(json))) {
+    final parts = [
+      for (final e in json.entries)
+        if (e.value case final List<Object?> items when items.every((x) => x is Map))
+          '  "${e.key}": [\n${[for (final x in items) '    ${jsonEncode(x)}'].join(',\n')}\n  ]'
+        else
+          '  "${e.key}": ${jsonEncode(e.value)}',
+    ];
+    file.writeAsStringSync('{\n${parts.join(',\n')}\n}\n');
   } else {
     file.writeAsStringSync('${const JsonEncoder.withIndent('  ').convert(json)}\n');
   }
 }
+
+/// Series of the replays and of the regime.
+bool _isLong(Map<String, Object?> json) =>
+    json.containsKey('intraday') || json.containsKey('points');
 
 // --- Diagnostic of a run (P1-18, D65) --------------------------------------------------
 
@@ -1484,7 +1585,7 @@ Map<String, Object?> _diagnostic(_RunSpec spec, _Simulation sim) {
   ];
   String kindOf(_Trade t) {
     if (t.r < -1.03) return 'gap_below_stop';
-    if (t.exitReason == 'Stops 1 à 3') return 'partial_stops';
+    if (t.exitReason == 'stop au plus bas du réexamen') return 'partial_stops';
     if (t.exitIndex - t.entryIndex >= 3) return 'slow_bleed';
     return 'failed_breakout';
   }

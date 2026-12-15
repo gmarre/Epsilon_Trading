@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/api/models.dart';
@@ -11,21 +12,10 @@ import '../../../../core/widgets/page_frame.dart';
 import '../../../../core/widgets/panel.dart';
 import '../../../strategies/domain/labels.dart';
 import '../../data/runs_providers.dart';
+import '../../domain/setup_labels.dart';
 
 /// Colour of a trade result: plain text for a « nul » result (±0.1 R, D76), else signed.
 Color resultColor(NoamColors c, Trade t) => t.isNeutral ? c.text : c.signed(t.resultR);
-
-/// Short name of a trigger type in the trades; its tooltip gives the one of the strategy
-/// screen. A setup without a short name is shown as is.
-const _setupLabels = {
-  'opening_range_breakout': 'Cassure OR',
-  'opening_range_breakdown': 'Cassure OR ↓',
-  'level_breakout': 'Cassure niveau',
-  'level_breakdown': 'Cassure niveau ↓',
-  'daily_level_break': 'Niveau daily',
-};
-
-String _setupLabel(Trade t) => _setupLabels[t.setup] ?? t.setup;
 
 /// Trades of a profile of a run, most recent first, with a text filter (symbol, setup, exit). The trades
 /// played « à blanc » (D76) are not in it: [ShadowTradesPanel] lists them.
@@ -90,6 +80,10 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
                 spacing: 12,
                 children: [
                   Text(
+                    'Toucher un trade pour le rejouer en bougies.',
+                    style: TextStyle(fontSize: 12, color: c.muted),
+                  ),
+                  Text(
                     '${Fr.number(shown.length)} sur ${Fr.number(matching.length)} trades'
                     '${_filter.isEmpty ? '' : ' filtrés (${Fr.number(real)} au total)'}',
                     style: TextStyle(fontSize: 12, color: c.muted),
@@ -111,7 +105,7 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
   bool _matches(Trade t) =>
       _filter.isEmpty ||
       t.symbol.toLowerCase().contains(_filter) ||
-      _setupLabel(t).toLowerCase().contains(_filter) ||
+      setupLabel(t.setup).toLowerCase().contains(_filter) ||
       valueLabel(t.setup).toLowerCase().contains(_filter) ||
       t.exitReason.toLowerCase().contains(_filter);
 
@@ -129,10 +123,8 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
   }
 
   Widget _setup(Trade t) {
-    final label = Text(_setupLabel(t), overflow: TextOverflow.ellipsis);
-    return _setupLabels.containsKey(t.setup)
-        ? Tooltip(message: valueLabel(t.setup), child: label)
-        : label;
+    final label = Text(setupLabel(t.setup), overflow: TextOverflow.ellipsis);
+    return hasSetupLabel(t.setup) ? Tooltip(message: valueLabel(t.setup), child: label) : label;
   }
 
   /// Rate of the liquidity tier of the title, at costs ×1; a run older than the column has none.
@@ -149,7 +141,13 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
 
   GridRow _row(BuildContext context, Trade t) {
     final c = context.noam;
+    final (:runId, :profile) = widget.profile;
     return GridRow(
+      semanticLabel: 'Rejouer le trade ${t.symbol} en bougies',
+      onTap: () => context.go(
+        '/runs/$runId/trades/${t.tradeId}'
+        '${profile == null || profile == RunProfile.constantRisk ? '' : '?profile=${profile.wire}'}',
+      ),
       cells: [
         Text(
           Fr.dateTime(newYorkWallClock(t.entryTime)),

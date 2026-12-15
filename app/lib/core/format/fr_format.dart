@@ -108,6 +108,9 @@ abstract final class Fr {
   /// Date and time to the minute, as given: `14/05/2024 09:47`.
   static String dateTime(DateTime d) => '${date(d)} ${time(d)}';
 
+  /// Day and time without the year, where space is short: `14/05 09:47`.
+  static String dayTime(DateTime d) => '${_two(d.day)}/${_two(d.month)} ${time(d)}';
+
   /// A UTC instant in New York market time, zone written: `14/05/2024 09:47 NY`.
   static String marketDateTime(DateTime instant) =>
       '${dateTime(newYorkWallClock(instant))}$nbsp$nyZone';

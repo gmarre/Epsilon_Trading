@@ -179,7 +179,7 @@ class _RunDetailView extends StatelessWidget {
             minWidths: const [460, 300],
             children: [
               _YearsPanel(years: shown.byYear),
-              _RegimePanel(regimes: shown.byRegime),
+              _RegimePanel(runId: s.id, regimes: shown.byRegime),
             ],
           ),
           TradesPanel(profile: (runId: s.id, profile: shown.profile)),
@@ -405,8 +405,9 @@ class _YearsPanel extends StatelessWidget {
 }
 
 class _RegimePanel extends StatelessWidget {
-  const _RegimePanel({required this.regimes});
+  const _RegimePanel({required this.runId, required this.regimes});
 
+  final String runId;
   final List<RegimeStats> regimes;
 
   @override
@@ -415,6 +416,10 @@ class _RegimePanel extends StatelessWidget {
     final maxAbs = regimes.fold(0.0, (m, r) => math.max(m, (r.expectancyR ?? 0).abs()));
     return Panel(
       title: 'Par régime de marché (SA)',
+      trailing: TextButton(
+        onPressed: () => context.go('/regime?run=$runId'),
+        child: const Text('Dans le temps'),
+      ),
       gap: 12,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

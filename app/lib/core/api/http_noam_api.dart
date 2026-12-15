@@ -246,6 +246,19 @@ class HttpNoamApi implements NoamApi {
   Future<RunVerdict> getRunVerdict(String runId) =>
       _guard(() async => RunVerdict.fromJson(await _client.getRunVerdict(runId: runId) as Json));
 
+  // Proposed by the app, computed later by the engine session: the contracts are in
+  // assets/fixtures/README.md (ADR 0103).
+  @override
+  Future<TradeReplay> getTradeReplay(String runId, String tradeId, {RunProfile? profile}) async =>
+      throw const NotServedException(
+        'Trade en bougies : pas encore servi par l\'API locale (contrat proposé, ADR 0103).',
+      );
+
+  @override
+  Future<RunRegime> getRunRegime(String runId) async => throw const NotServedException(
+    'Régime dans le temps : pas encore servi par l\'API locale (contrat proposé, ADR 0103).',
+  );
+
   // The diagnostic is computed after P1-17: the contract is in assets/fixtures/README.md.
   @override
   Future<RunDiagnostic> getRunDiagnostic(String runId) async => throw const NotServedException(

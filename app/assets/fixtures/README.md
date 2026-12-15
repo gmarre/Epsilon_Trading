@@ -6,10 +6,14 @@ L'API factice lit ces fichiers JSON à travers `FixtureNoamApi`
 locale (`HttpNoamApi`, P1-14, ADR 0019).
 
 Le schéma `app/openapi.json` fait foi. Un test du backend (`tests/unit/api/test_contract.py`)
-valide toutes les fixtures contre les modèles de l'API. Toutes les ressources sont servies
-par l'API locale (ADR 0019, 0020 et 0029), sauf le **diagnostic** (P1-18) : son contrat est
-**accepté** plus bas (ADR 0023, D74) et ses calculs viendront après le premier verdict (P1-17).
-D'ici là, `HttpNoamApi` répond « pas encore servi » et seule l'API factice le montre.
+valide les fixtures des ressources servies contre les modèles de l'API. L'API locale sert
+tout (ADR 0019, 0020 et 0029), sauf :
+
+- le **diagnostic** (P1-18) : contrat **accepté** plus bas (ADR 0023, D74), calculs à venir ;
+- le **rejeu d'un trade** et le **régime dans le temps** : contrats **proposés** plus bas
+  (ADR 0103).
+
+D'ici là, `HttpNoamApi` répond « pas encore servi » et seule l'API factice les montre.
 
 **Toutes les données sont d'illustration** : trades, equity et barres synthétiques, produits
 par `tool/generate_fixtures.dart` à partir de graines fixes. Ce ne sont ni des données de
@@ -63,6 +67,8 @@ uv run noam strategy schema -o ../app/assets/fixtures/api/strategy_schema.json
 | `GET /runs/{id}/verdict` | `api/runs/{id}.verdict.json` (run 125 seulement) |
 | `GET /runs/{id}/diagnostic` (proposé) | `api/runs/{id}.diagnostic.json` (run 125 seulement) |
 | `POST /runs/{id}/diagnostic/variants` (proposé) | simulé par l'API factice (jobs simulés) |
+| `GET /runs/{id}/trades/{trade_id}/replay?profile=` (proposé) | `api/runs/{id}.trade_{trade_id}.replay.json` (runs 125 et 128 ; trades 0013, 0026, 0035, 0042 ; risque constant) |
+| `GET /runs/{id}/regime` (proposé) | `api/runs/{id}.regime.json` (runs 125 et 128) |
 
 ## Contrat provisoire
 
@@ -305,3 +311,47 @@ le run n'est pas terminé (`succeeded`) ou ne touche pas l'entraînement.
 - refus : 404 pour une proposition inconnue ; 409 si la liste est vide ou si le lancement
   dépasse `max_trials` (rien n'est créé) ; 422 si une proposition ne passe plus les
   garde-fous.
+
+## Rejeu d'un trade (ADR 0103)
+
+Contrat **proposé**. Les quatre fixtures jouent les principales règles de la version 0.7.1 sur
+des bougies fabriquées (`tool/src/trade_replay.dart`) : ce ne sont pas des trades du moteur.
+
+**`GET /runs/{id}/trades/{trade_id}/replay?profile=`** : tout ce qu'il faut pour revoir un
+trade. Tous les prix sont à l'échelle de la séance d'entrée. 404 si le run ou le trade n'existe
+pas, ou si le trade est à blanc (pas de quantité).
+
+- `run_id`, `profile`, `trade` (un élément de `GET /runs/{id}/trades`), `direction`
+  (`long | short`), `r_price` (écart de prix de 1 R, positif).
+- `average` : moyenne suivie par la sortie (`key`, `label`), ou `null`.
+- `daily[]` : `time` (séance), `open`, `high`, `low`, `close`, `volume`, `average` (moyenne à la
+  clôture, ou `null`) ; de quelques semaines avant l'entrée à quelques séances après la sortie.
+- `intraday_tf` (`5m`) et `intraday[]` : barres des séances où le trade est ouvert.
+- `events[]`, par heure : `time`, `kind`, `qty`, `price`, `stop`, `tranches[]`, `remaining`
+  (actions restantes). `kind` reprend les noms du moteur ; les valeurs sont dans
+  `ReplayEventKind` (`lib/core/api/models.dart`).
+- `stops[]` : un ordre stop et sa durée : `from`, `to` (`null` s'il est encore en place),
+  `price`, `qty`, `tranches[]`, `kind` (`StopKind`), `managed_by` (`broker | software`). Les
+  stops au même prix sont un seul ordre ; à tout instant, les ordres `broker` couvrent
+  exactement les actions détenues (D80).
+- `follow[]` : les séances suivies après une clôture sous la moyenne : `session`,
+  `signal_session`, `signal_close`, `signal_average`, `opening_low` (plus bas de 09:30–09:35),
+  `stop`, `outcome` (`hit | held | not_set`).
+
+## Régime dans le temps (ADR 0103)
+
+Contrat **proposé**. SPY, VIX et participation des fixtures sont simulés.
+
+**`GET /runs/{id}/regime`** :
+
+- `run_id`, `kind` (type de régime de la stratégie), `period` (`start`, `end`), `reference`
+  (`SPY`), `indices[]` ;
+- seuils lus dans la stratégie, `null` si elle n'a pas la condition : `vix_max` (défavorable
+  strictement au-dessus), `participation_min` (défavorable en dessous), `extension_max`
+  (défavorable à partir de cette valeur) ;
+- `points[]`, un par séance : `session` ; les valeurs de la clôture de D−1 : `close`, `ma20`,
+  `ma50`, `vix`, `indices_above`, `extension_atr` (`null` si absente) ; `unfavorable` (nombre de
+  conditions défavorables), `unknown` (une valeur manque, entrées bloquées), `size_max` (plus
+  grande taille permise, `null` si bloqué ; la note de séance ne peut que la réduire) ;
+  `entries`, `size_used_min`, `size_used_max` (tailles prises par les entrées de la séance, ou
+  `null`).

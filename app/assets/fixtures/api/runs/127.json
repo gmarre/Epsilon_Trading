@@ -31,9 +31,9 @@
   "headline": {
     "trades": 461,
     "expectancy_r": 0.3455,
-    "profit_factor": 1.4891,
-    "cagr": 0.1785,
-    "max_drawdown": -0.1372
+    "profit_factor": 1.6166,
+    "cagr": 0.1429,
+    "max_drawdown": -0.0986
   },
   "profile": "constant_risk",
   "metrics": {
@@ -43,16 +43,16 @@
     "win_rate": 0.3688,
     "avg_win_r": 2.4009,
     "avg_loss_r": -0.8672,
-    "profit_factor": 1.4891,
-    "cagr": 0.1785,
-    "max_drawdown": -0.1372,
-    "max_drawdown_date": "2024-09-19",
-    "max_underwater_sessions": 212,
-    "sharpe": 1.0648,
-    "sortino": 2.3231,
+    "profit_factor": 1.6166,
+    "cagr": 0.1429,
+    "max_drawdown": -0.0986,
+    "max_drawdown_date": "2023-05-31",
+    "max_underwater_sessions": 395,
+    "sharpe": 1.0087,
+    "sortino": 2.2025,
     "exposure": 0.2332,
     "avg_holding_sessions": 6.77,
-    "cost_per_trade": 5.11,
+    "cost_per_trade": 3.77,
     "non_executions": 5,
     "benchmark": {
       "symbol": "SPY",
@@ -65,102 +65,102 @@
       "trades": 76,
       "win_rate": 0.4737,
       "expectancy_r": 0.6859,
-      "return": 0.5893,
-      "max_drawdown": -0.0633
+      "return": 0.3139,
+      "max_drawdown": -0.0542
     },
     {
       "year": 2019,
       "trades": 66,
       "win_rate": 0.3636,
       "expectancy_r": 0.1815,
-      "return": 0.0928,
-      "max_drawdown": -0.0976
+      "return": 0.0213,
+      "max_drawdown": -0.0717
     },
     {
       "year": 2020,
       "trades": 53,
       "win_rate": 0.3396,
       "expectancy_r": 0.3342,
-      "return": 0.1284,
-      "max_drawdown": -0.0989
+      "return": 0.1861,
+      "max_drawdown": -0.0634
     },
     {
       "year": 2021,
       "trades": 62,
       "win_rate": 0.4355,
       "expectancy_r": 0.625,
-      "return": 0.2403,
-      "max_drawdown": -0.0776
+      "return": 0.2229,
+      "max_drawdown": -0.0549
     },
     {
       "year": 2022,
       "trades": 63,
       "win_rate": 0.2698,
       "expectancy_r": 0.1548,
-      "return": 0.1005,
-      "max_drawdown": -0.0734
+      "return": 0.1252,
+      "max_drawdown": -0.0619
     },
     {
       "year": 2023,
       "trades": 77,
       "win_rate": 0.3506,
       "expectancy_r": 0.1753,
-      "return": 0.0728,
-      "max_drawdown": -0.0826
+      "return": -0.0076,
+      "max_drawdown": -0.0854
     },
     {
       "year": 2024,
       "trades": 64,
       "win_rate": 0.3281,
       "expectancy_r": 0.2414,
-      "return": 0.1433,
-      "max_drawdown": -0.1372
+      "return": 0.2087,
+      "max_drawdown": -0.0802
     }
   ],
   "by_regime": [
     {
       "size_multiplier": 1.5,
-      "trades": 91,
-      "win_rate": 0.4176,
-      "expectancy_r": 0.227
+      "trades": 8,
+      "win_rate": 0.125,
+      "expectancy_r": -0.7037
     },
     {
       "size_multiplier": 1.0,
-      "trades": 176,
-      "win_rate": 0.375,
-      "expectancy_r": 0.4322
+      "trades": 130,
+      "win_rate": 0.3769,
+      "expectancy_r": 0.5066
     },
     {
       "size_multiplier": 0.5,
-      "trades": 104,
-      "win_rate": 0.3846,
-      "expectancy_r": 0.3405
+      "trades": 199,
+      "win_rate": 0.402,
+      "expectancy_r": 0.4407
     },
     {
       "size_multiplier": 0.25,
-      "trades": 90,
-      "win_rate": 0.2889,
-      "expectancy_r": 0.3014
+      "trades": 124,
+      "win_rate": 0.3226,
+      "expectancy_r": 0.0915
     }
   ],
   "companion": {
     "profile": "defensive",
     "metrics": {
-      "trades": 315,
-      "trades_per_month": 3.62,
-      "expectancy_r": 0.367,
-      "win_rate": 0.3905,
-      "avg_win_r": 2.2883,
-      "avg_loss_r": -0.8775,
-      "profit_factor": 1.7597,
-      "cagr": 0.0248,
-      "max_drawdown": -0.051,
-      "max_drawdown_date": "2021-07-12",
-      "max_underwater_sessions": 815,
-      "sharpe": 0.4099,
-      "sortino": 0.6421,
-      "exposure": 0.1667,
-      "avg_holding_sessions": 7.04,
+      "trades": 230,
+      "trades_per_month": 2.65,
+      "expectancy_r": 0.4816,
+      "win_rate": 0.3913,
+      "avg_win_r": 2.5182,
+      "avg_loss_r": -0.8396,
+      "profit_factor": 2.2891,
+      "cagr": 0.0263,
+      "max_drawdown": -0.0542,
+      "max_drawdown_date": "2018-03-21",
+      "max_underwater_sessions": 546,
+      "sharpe": 0.4873,
+      "sortino": 0.8112,
+      "exposure": 0.122,
+      "avg_holding_sessions": 7.05,
       "cost_per_trade": 2.31,
       "non_executions": 5,
       "benchmark": {
@@ -171,85 +171,85 @@
     "by_year": [
       {
         "year": 2018,
-        "trades": 58,
-        "win_rate": 0.5172,
-        "expectancy_r": 0.8117,
-        "return": 0.1635,
-        "max_drawdown": -0.0496
+        "trades": 54,
+        "win_rate": 0.5,
+        "expectancy_r": 0.733,
+        "return": 0.1586,
+        "max_drawdown": -0.0542
       },
       {
         "year": 2019,
-        "trades": 41,
-        "win_rate": 0.3902,
-        "expectancy_r": 0.1905,
-        "return": 0.0105,
-        "max_drawdown": -0.0367
+        "trades": 23,
+        "win_rate": 0.2609,
+        "expectancy_r": -0.0213,
+        "return": 0.0014,
+        "max_drawdown": -0.018
       },
       {
         "year": 2020,
-        "trades": 37,
-        "win_rate": 0.3514,
-        "expectancy_r": 0.2035,
-        "return": 0.0028,
-        "max_drawdown": -0.0366
+        "trades": 26,
+        "win_rate": 0.4231,
+        "expectancy_r": 0.83,
+        "return": 0.0111,
+        "max_drawdown": -0.0209
       },
       {
         "year": 2021,
-        "trades": 52,
-        "win_rate": 0.4423,
-        "expectancy_r": 0.6913,
-        "return": 0.0023,
-        "max_drawdown": -0.0414
+        "trades": 49,
+        "win_rate": 0.4082,
+        "expectancy_r": 0.47,
+        "return": 0.0135,
+        "max_drawdown": -0.0362
       },
       {
         "year": 2022,
-        "trades": 34,
-        "win_rate": 0.2647,
-        "expectancy_r": -0.0782,
-        "return": 0.0054,
-        "max_drawdown": -0.0339
+        "trades": 14,
+        "win_rate": 0.3571,
+        "expectancy_r": 0.4786,
+        "return": 0.0042,
+        "max_drawdown": -0.0261
       },
       {
         "year": 2023,
-        "trades": 44,
-        "win_rate": 0.3636,
-        "expectancy_r": 0.1648,
-        "return": -0.0075,
-        "max_drawdown": -0.0341
+        "trades": 33,
+        "win_rate": 0.303,
+        "expectancy_r": 0.0385,
+        "return": -0.0089,
+        "max_drawdown": -0.03
       },
       {
         "year": 2024,
-        "trades": 49,
-        "win_rate": 0.3265,
-        "expectancy_r": 0.2584,
-        "return": 0.0111,
-        "max_drawdown": -0.0379
+        "trades": 31,
+        "win_rate": 0.3548,
+        "expectancy_r": 0.6161,
+        "return": 0.018,
+        "max_drawdown": -0.0212
       }
     ],
     "by_regime": [
       {
         "size_multiplier": 1.5,
-        "trades": 91,
-        "win_rate": 0.4176,
-        "expectancy_r": 0.227
+        "trades": 8,
+        "win_rate": 0.125,
+        "expectancy_r": -0.7037
       },
       {
         "size_multiplier": 1.0,
-        "trades": 176,
-        "win_rate": 0.375,
-        "expectancy_r": 0.4322
+        "trades": 130,
+        "win_rate": 0.3769,
+        "expectancy_r": 0.5066
       },
       {
         "size_multiplier": 0.5,
-        "trades": 42,
-        "win_rate": 0.4048,
-        "expectancy_r": 0.4036
+        "trades": 78,
+        "win_rate": 0.4487,
+        "expectancy_r": 0.6918
       },
       {
         "size_multiplier": 0.25,
-        "trades": 6,
-        "win_rate": 0.3333,
-        "expectancy_r": 0.3233
+        "trades": 14,
+        "win_rate": 0.3571,
+        "expectancy_r": -0.2443
       }
     ]
   }

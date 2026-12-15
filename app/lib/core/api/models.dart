@@ -2251,3 +2251,354 @@ class RunVerdict {
 
   VerdictStatus get outcome => VerdictStatus.overall(criteria);
 }
+
+// --- A trade in candles (ADR 0103) ---------------------------------------------------------
+
+/// Events of a trade, as pass B names them (`engine/paths.py`).
+enum ReplayEventKind {
+  entry('entry', 'Entrée'),
+  stopInitial('stop_initial', 'Stop initial touché', sale: true),
+  stopBreakeven('stop_be', 'Stop au BE touché', sale: true),
+  stopTrailing('stop_trailing', 'Stop suiveur touché', sale: true),
+  stopDayLow('stop_day_low', 'Stop au plus bas du réexamen touché', sale: true),
+  stopOpeningRange('stop_opening_range', 'Stop suiveur sous MM touché', sale: true),
+  targetR('target_r', 'Vente partielle en R', sale: true),
+  extension('extension', 'Vente sur extension', sale: true),
+  reviewPartial('review_partial', 'Réexamen : vente partielle', sale: true),
+  reviewExit('review_exit', 'Réexamen : sortie', sale: true),
+  closeExit('close_exit', 'Sortie sur condition de clôture', sale: true),
+  timeExit('time_exit', 'Sortie temporelle', sale: true),
+  earningsExit('earnings_exit', 'Sortie avant résultats (HR-05)', sale: true),
+  periodEnd('period_end', 'Fin de période', sale: true),
+  dataEnd('data_end', 'Fin des données', sale: true),
+  stopMove('stop_move', 'Stop remonté'),
+  softStop('soft_stop', 'Stop logiciel posé'),
+  free('free', 'Trade free (stops au BE ou plus haut)'),
+  earningsHold('earnings_hold', 'Résultats : position gardée (HR-05)'),
+  other('', 'Autre événement');
+
+  const ReplayEventKind(this.wire, this.label, {this.sale = false});
+
+  final String wire;
+  final String label;
+
+  /// Shares are sold.
+  final bool sale;
+
+  static ReplayEventKind parse(Object? v) =>
+      values.firstWhere((k) => k.wire == v, orElse: () => other);
+}
+
+class ReplayEvent {
+  const ReplayEvent({
+    required this.time,
+    required this.kind,
+    required this.remaining,
+    this.qty,
+    this.price,
+    this.stop,
+    this.tranches = const [],
+  });
+
+  factory ReplayEvent.fromJson(Json j) => ReplayEvent(
+    time: DateTime.parse(j['time'] as String),
+    kind: ReplayEventKind.parse(j['kind']),
+    remaining: j['remaining'] as int,
+    qty: j['qty'] as int?,
+    price: _doubleOrNull(j['price']),
+    stop: _doubleOrNull(j['stop']),
+    tranches: [...j['tranches'] as List<Object?>? ?? const []].cast<int>(),
+  );
+
+  /// UTC instant.
+  final DateTime time;
+  final ReplayEventKind kind;
+
+  /// Shares held after the event.
+  final int remaining;
+
+  /// Shares bought, sold or covered by the stop that moves.
+  final int? qty;
+
+  /// Price really paid or received, slippage included.
+  final double? price;
+
+  /// Level of the stop hit, moved or set.
+  final double? stop;
+
+  /// Tranches concerned, 1 to 3 (MM-006).
+  final List<int> tranches;
+}
+
+/// What put a stop where it is.
+enum StopKind {
+  initial('stop_initial', 'initial'),
+  breakeven('stop_be', 'au BE'),
+  trailing('stop_trailing', 'suiveur ATR'),
+  dayLow('stop_day_low', 'plus bas du réexamen'),
+  openingRange('stop_opening_range', 'sous la bougie d\'ouverture'),
+  other('', 'autre');
+
+  const StopKind(this.wire, this.label);
+
+  final String wire;
+  final String label;
+
+  static StopKind parse(Object? v) => values.firstWhere((k) => k.wire == v, orElse: () => other);
+}
+
+/// A stop order between two instants, at one price and for one quantity (D80: the stops at
+/// the same price are one order). The orders at the broker always cover the shares held; a
+/// software stop stands over them and covers the whole position.
+class StopOrder {
+  const StopOrder({
+    required this.from,
+    required this.to,
+    required this.price,
+    required this.qty,
+    required this.tranches,
+    required this.kind,
+    required this.software,
+  });
+
+  factory StopOrder.fromJson(Json j) => StopOrder(
+    from: DateTime.parse(j['from'] as String),
+    to: j['to'] == null ? null : DateTime.parse(j['to'] as String),
+    price: _double(j['price']),
+    qty: j['qty'] as int,
+    tranches: [...j['tranches'] as List<Object?>].cast<int>(),
+    kind: StopKind.parse(j['kind']),
+    software: j['managed_by'] == 'software',
+  );
+
+  final DateTime from;
+
+  /// Null when the order is still there at the end of the data.
+  final DateTime? to;
+  final double price;
+  final int qty;
+  final List<int> tranches;
+  final StopKind kind;
+
+  /// Held by the program, without any order at the broker (D80).
+  final bool software;
+}
+
+/// What became of the software stop of a session (D80).
+enum FollowOutcome {
+  hit('hit', 'touché : sortie'),
+  held('held', 'non touché : retour au BE à la clôture'),
+  notSet('not_set', 'pas posé : les stops en place sont plus hauts');
+
+  const FollowOutcome(this.wire, this.label);
+
+  final String wire;
+  final String label;
+
+  static FollowOutcome parse(Object? v) =>
+      values.firstWhere((o) => o.wire == v, orElse: () => notSet);
+}
+
+/// A session started after a close under the moving average, the trade being free (D80).
+class FollowedSession {
+  const FollowedSession({
+    required this.session,
+    required this.signalSession,
+    required this.signalClose,
+    required this.signalAverage,
+    required this.openingLow,
+    required this.stop,
+    required this.outcome,
+  });
+
+  factory FollowedSession.fromJson(Json j) => FollowedSession(
+    session: _date(j['session']),
+    signalSession: _date(j['signal_session']),
+    signalClose: _double(j['signal_close']),
+    signalAverage: _double(j['signal_average']),
+    openingLow: _doubleOrNull(j['opening_low']),
+    stop: _doubleOrNull(j['stop']),
+    outcome: FollowOutcome.parse(j['outcome']),
+  );
+
+  final DateTime session;
+
+  /// The session before, whose close armed the stop.
+  final DateTime signalSession;
+  final double signalClose;
+  final double signalAverage;
+
+  /// Low of the opening range; null without any bar in it.
+  final double? openingLow;
+
+  /// Null when no software stop was set.
+  final double? stop;
+  final FollowOutcome outcome;
+}
+
+/// `GET /runs/{id}/trades/{trade_id}/replay`. Every price is at the scale of the entry
+/// session (as in pass B), so that a split does not break the candles nor the stops.
+class TradeReplay {
+  const TradeReplay({
+    required this.runId,
+    required this.profile,
+    required this.trade,
+    required this.isShort,
+    required this.rPrice,
+    required this.averageLabel,
+    required this.daily,
+    required this.averages,
+    required this.intraday,
+    required this.events,
+    required this.stops,
+    required this.follow,
+  });
+
+  factory TradeReplay.fromJson(Json j) {
+    List<T> list<T>(String key, T Function(Json) read) => [
+      for (final x in j[key] as List<Object?>? ?? const []) read(x as Json),
+    ];
+    return TradeReplay(
+      runId: j['run_id'] as String,
+      profile: RunProfile.parse(j['profile']) ?? RunProfile.constantRisk,
+      trade: Trade.fromJson(j['trade'] as Json),
+      isShort: j['direction'] == 'short',
+      rPrice: _double(j['r_price']),
+      averageLabel: (j['average'] as Json?)?['label'] as String?,
+      daily: list('daily', Bar.fromJson),
+      averages: list('daily', (b) => _doubleOrNull(b['average'])),
+      intraday: list('intraday', Bar.fromJson),
+      events: list('events', ReplayEvent.fromJson),
+      stops: list('stops', StopOrder.fromJson),
+      follow: list('follow', FollowedSession.fromJson),
+    );
+  }
+
+  final String runId;
+  final RunProfile profile;
+  final Trade trade;
+  final bool isShort;
+
+  /// Price distance of 1 R between the entry and the initial stop, positive.
+  final double rPrice;
+
+  /// Moving average the exit follows (`MM10`), null when the strategy has none.
+  final String? averageLabel;
+
+  /// Daily bars, from some sessions before the entry to some after the exit.
+  final List<Bar> daily;
+
+  /// The moving average at the close of each daily bar.
+  final List<double?> averages;
+
+  /// 5-minute bars of the sessions held, entry and exit sessions included.
+  final List<Bar> intraday;
+  final List<ReplayEvent> events;
+  final List<StopOrder> stops;
+  final List<FollowedSession> follow;
+
+  double inR(double price) =>
+      (isShort ? trade.entryPrice - price : price - trade.entryPrice) / rPrice;
+}
+
+// --- The regime over time (ADR 0103) -------------------------------------------------------
+
+/// Regime of a session. The market values are those of the close of D−1, the only ones
+/// known before the open.
+class RegimePoint {
+  const RegimePoint({
+    required this.session,
+    required this.close,
+    required this.ma20,
+    required this.ma50,
+    required this.vix,
+    required this.indicesAbove,
+    required this.extensionAtr,
+    required this.unfavorable,
+    required this.unknown,
+    required this.sizeMax,
+    required this.entries,
+    required this.sizeUsedMin,
+    required this.sizeUsedMax,
+  });
+
+  factory RegimePoint.fromJson(Json j) => RegimePoint(
+    session: _date(j['session']),
+    close: _doubleOrNull(j['close']),
+    ma20: _doubleOrNull(j['ma20']),
+    ma50: _doubleOrNull(j['ma50']),
+    vix: _doubleOrNull(j['vix']),
+    indicesAbove: j['indices_above'] as int?,
+    extensionAtr: _doubleOrNull(j['extension_atr']),
+    unfavorable: j['unfavorable'] as int?,
+    unknown: j['unknown'] as bool? ?? false,
+    sizeMax: _doubleOrNull(j['size_max']),
+    entries: j['entries'] as int? ?? 0,
+    sizeUsedMin: _doubleOrNull(j['size_used_min']),
+    sizeUsedMax: _doubleOrNull(j['size_used_max']),
+  );
+
+  final DateTime session;
+
+  /// Reference index (SPY) and its moving averages.
+  final double? close;
+  final double? ma20;
+  final double? ma50;
+  final double? vix;
+  final int? indicesAbove;
+  final double? extensionAtr;
+
+  /// Unfavourable conditions among the daily ones.
+  final int? unfavorable;
+
+  /// A daily value is missing: the entries of the session are blocked.
+  final bool unknown;
+
+  /// Largest size multiplier the daily part leaves possible; the session note can only
+  /// lower it. Null when unknown.
+  final double? sizeMax;
+
+  /// Trades entered in the session, and the multipliers they took.
+  final int entries;
+  final double? sizeUsedMin;
+  final double? sizeUsedMax;
+}
+
+/// `GET /runs/{id}/regime`.
+class RunRegime {
+  const RunRegime({
+    required this.runId,
+    required this.reference,
+    required this.indices,
+    required this.vixMax,
+    required this.participationMin,
+    required this.extensionMax,
+    required this.points,
+  });
+
+  factory RunRegime.fromJson(Json j) => RunRegime(
+    runId: j['run_id'] as String,
+    reference: j['reference'] as String,
+    indices: [...j['indices'] as List<Object?>? ?? const []].cast<String>(),
+    vixMax: _doubleOrNull(j['vix_max']),
+    participationMin: j['participation_min'] as int?,
+    extensionMax: _doubleOrNull(j['extension_max']),
+    points: [for (final p in j['points'] as List<Object?>) RegimePoint.fromJson(p as Json)],
+  );
+
+  final String runId;
+
+  /// Symbol of the reference index.
+  final String reference;
+  final List<String> indices;
+
+  /// VIX strictly above: unfavourable. Null when the strategy has no such condition.
+  final double? vixMax;
+
+  /// Fewer indices above their MM20: unfavourable.
+  final int? participationMin;
+
+  /// Extension of the reference index at or above, in ATR: unfavourable.
+  final double? extensionMax;
+  final List<RegimePoint> points;
+}

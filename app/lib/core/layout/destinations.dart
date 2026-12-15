@@ -35,6 +35,7 @@ const navSections = [
     NavDestination('Backtests', Icons.show_chart, '/runs'),
     NavDestination('Verdict', Icons.fact_check_outlined, '/verdict'),
     NavDestination('Diagnostic', Icons.troubleshoot, '/diagnostic'),
+    NavDestination('Régime', Icons.thermostat, '/regime'),
     NavDestination('Comparaison de runs', Icons.compare_arrows, '/compare'),
     NavDestination('Données', Icons.storage_outlined, '/data'),
   ]),

@@ -24,6 +24,14 @@ abstract interface class NoamApi {
   /// `GET /runs/{id}/equity`, one point per session. [profile]: the reference one when null.
   Future<List<EquityPoint>> getRunEquity(String runId, {RunProfile? profile});
 
+  /// `GET /runs/{id}/trades/{trade_id}/replay`: the candles of a trade, its stop orders with
+  /// their quantities and its events (D80), at the price scale of the entry session.
+  Future<TradeReplay> getTradeReplay(String runId, String tradeId, {RunProfile? profile});
+
+  /// `GET /runs/{id}/regime`: the market regime of each session of the run, read at D-1, and
+  /// the sizes its entries took.
+  Future<RunRegime> getRunRegime(String runId);
+
   /// `GET /runs/{id}/funnel`.
   Future<FunnelStats> getRunFunnel(String runId);
 

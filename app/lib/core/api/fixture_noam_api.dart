@@ -78,6 +78,34 @@ class FixtureNoamApi implements NoamApi {
   }
 
   @override
+  Future<TradeReplay> getTradeReplay(String runId, String tradeId, {RunProfile? profile}) async {
+    try {
+      return TradeReplay.fromJson(
+        await _get('runs/${_id(runId)}${_suffix(profile)}.trade_${_id(tradeId)}.replay.json'),
+      );
+    } on NotFoundException {
+      throw NotFoundException(
+        'Pas de bougies pour le trade $tradeId du run #$runId. Données d\'illustration : trades '
+        '${replayFixtures.join(', ')} des runs #125 et #128, en risque constant.',
+      );
+    }
+  }
+
+  /// Trades of the fixtures with a replay, the MM10 follow-up of D80 first.
+  static const replayFixtures = ['0042', '0013', '0026', '0035'];
+
+  @override
+  Future<RunRegime> getRunRegime(String runId) async {
+    try {
+      return RunRegime.fromJson(await _get('runs/${_id(runId)}.regime.json'));
+    } on NotFoundException {
+      throw NotFoundException(
+        'Pas de régime pour le run #$runId (données d\'illustration : runs #125 et #128).',
+      );
+    }
+  }
+
+  @override
   Future<FunnelStats> getRunFunnel(String runId) async =>
       FunnelStats.fromJson(await _get('runs/${_id(runId)}.funnel.json'));
 

@@ -79,7 +79,7 @@ void main() {
 
     await tester.tap(find.text('Défensif (comparaison)'));
     await tester.pumpAndSettle();
-    expect(find.text('+0,43${Fr.nbsp}R'), findsWidgets);
+    expect(find.text('+0,49${Fr.nbsp}R'), findsWidgets);
     expect(find.byType(LadderStrip), findsOneWidget);
     expect(find.text('Trades à blanc'), findsOneWidget);
     expect(find.textContaining('Le verdict ne lit pas'), findsOneWidget);
@@ -106,7 +106,7 @@ void main() {
     await pumpApp(tester, location: '/runs/128?profile=defensive');
     await tester.scrollUntilVisible(find.text('Trades à blanc'), 400, scrollable: _page.first);
     await tester.pumpAndSettle();
-    expect(find.text('142 trades'), findsOneWidget);
+    expect(find.text('227 trades'), findsOneWidget);
     expect(find.text('à blanc'), findsWidgets);
     expect(find.textContaining('leur résultat compte pour descendre ou remonter'), findsOneWidget);
   });

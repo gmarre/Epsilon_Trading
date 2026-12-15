@@ -7,6 +7,8 @@ import '../../features/data/presentation/data_page.dart';
 import '../../features/diagnostic/presentation/diagnostic_page.dart';
 import '../../features/lab/presentation/charts_lab_page.dart';
 import '../../features/market/presentation/market_page.dart';
+import '../../features/regime/presentation/regime_page.dart';
+import '../../features/replay/presentation/trade_replay_page.dart';
 import '../../features/runs/presentation/launch_page.dart';
 import '../../features/runs/presentation/run_detail_page.dart';
 import '../../features/runs/presentation/runs_page.dart';
@@ -80,6 +82,17 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
                 ),
                 routes: [
                   GoRoute(
+                    path: 'trades/:tradeId',
+                    pageBuilder: (context, state) => page(
+                      state,
+                      TradeReplayPage(
+                        runId: state.pathParameters['runId']!,
+                        tradeId: state.pathParameters['tradeId']!,
+                        profile: RunProfile.parse(state.uri.queryParameters['profile']),
+                      ),
+                    ),
+                  ),
+                  GoRoute(
                     path: 'verdict',
                     redirect: (context, state) => '/verdict?run=${state.pathParameters['runId']}',
                   ),
@@ -88,6 +101,10 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
                     path: 'diagnostic',
                     redirect: (context, state) =>
                         '/diagnostic?run=${state.pathParameters['runId']}',
+                  ),
+                  GoRoute(
+                    path: 'regime',
+                    redirect: (context, state) => '/regime?run=${state.pathParameters['runId']}',
                   ),
                 ],
               ),
@@ -102,6 +119,11 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
             path: '/diagnostic',
             pageBuilder: (context, state) =>
                 page(state, DiagnosticPage(runId: state.uri.queryParameters['run'])),
+          ),
+          GoRoute(
+            path: '/regime',
+            pageBuilder: (context, state) =>
+                page(state, RegimePage(runId: state.uri.queryParameters['run'])),
           ),
           GoRoute(
             path: '/compare',

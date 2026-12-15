@@ -59,10 +59,10 @@ void main() {
     expect(find.textContaining('Le verdict ne lit pas'), findsOneWidget);
     await _scrollTo(tester, find.text('Espérance'));
     expect(find.text('Écart #127'), findsOneWidget);
-    expect(find.text('+0,43${Fr.nbsp}R'), findsOneWidget);
-    expect(find.text('+0,37${Fr.nbsp}R'), findsOneWidget);
-    expect(find.text('${Fr.minus}0,06${Fr.nbsp}R'), findsWidgets);
-    expect(find.text('+1,15${Fr.nbsp}\$'), findsOneWidget);
+    expect(find.text('+0,49${Fr.nbsp}R'), findsOneWidget);
+    expect(find.text('+0,48${Fr.nbsp}R'), findsOneWidget);
+    expect(find.text('${Fr.minus}0,01${Fr.nbsp}R'), findsWidgets);
+    expect(find.text('+1,16${Fr.nbsp}\$'), findsOneWidget);
   });
 
   testWidgets('at constant risk, the same signals give the same trades', (tester) async {
@@ -76,7 +76,7 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester, location: '/compare?ids=128,127&profile=defensive');
-    await _scrollTo(tester, find.text('communs · 315'));
+    await _scrollTo(tester, find.text('communs · 230'));
     // costs ×2: 4 entries of #128 fail the cost check in #127, played « à blanc » (D76)
     expect(find.text('#128 seul · 4'), findsOneWidget);
     expect(find.text('#127 seul · 0'), findsOneWidget);
