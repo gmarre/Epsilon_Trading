@@ -22,6 +22,7 @@ Le but n'est **pas** d'optimiser des paramètres : on apporte une stratégie et 
 | Format des stratégies, blocs disponibles, langage d'expressions | `docs/STRATEGY_TEMPLATE.md` |
 | Règles de Noam : correspondance SPEC v1.1 → sections du YAML | `docs/NOAM_RULES.md` |
 | Tâches, ordre, critères d'acceptation | `docs/BACKLOG_P1.md` |
+| Laboratoire breakout (D83) : phases du plan v2, jeu de données | `docs/PLAN_V2.md`, `docs/adr/0032-jeu-de-donnees-du-laboratoire.md` |
 | Ingestion des données brutes (commandes `noam data`) | `docs/DATA_INGEST.md` |
 | Décisions du propriétaire (priment sur la SPEC) | `docs/reference/NOAM_Contexte_et_decisions.md` |
 | Spécification v1.1 (83 exigences, cas V01–V32) | `docs/reference/Specification_Trading_Automatise_v1_1.md` |
@@ -63,6 +64,7 @@ noam/
 │  │  ├─ engine/      funnel (passe A), paths (passe B), portfolio (passe C), fills, costs
 │  │  ├─ guards/      hard rules, paliers DD, blocages earnings et macro
 │  │  ├─ research/    métriques, périodes, registre des runs, rapports (Monte Carlo en P2)
+│  │  ├─ lab/         laboratoire breakout : jeu de données des candidats (ADR 0032)
 │  │  ├─ api/         FastAPI, schémas, worker de jobs
 │  │  ├─ live/        (P3) adaptateurs IBKR, rapprochement, kill switch
 │  │  └─ cli.py
@@ -72,7 +74,7 @@ noam/
 └─ scripts/           utilitaires PowerShell (setup, lancement)
 ```
 
-`DATA_ROOT` (disque dur USB externe, hors dépôt) : `raw/`, `base/`, `features/`, `events/`, `runs/`, `db/noam.sqlite`, `logs/`.
+`DATA_ROOT` (disque dur USB externe, hors dépôt) : `raw/`, `base/`, `features/`, `events/`, `runs/`, `dataset/`, `db/noam.sqlite`, `logs/`.
 
 ## Commandes
 
@@ -84,7 +86,7 @@ uv run pytest tests/golden -q         # cas de référence de la SPEC
 uv run ruff check . ; uv run ruff format . ; uv run pyright
 uv run pre-commit install             # une fois : active les hooks git
 uv run pre-commit run --all-files     # tous les hooks (dont refus des fichiers de données et secrets)
-uv run noam --help                    # CLI : data, funnel, backtest, runs, serve
+uv run noam --help                    # CLI : data, funnel, backtest, runs, lab, serve
 uv run noam serve                     # API sur http://127.0.0.1:8000 (+ worker de jobs)
 
 # App (depuis app/)

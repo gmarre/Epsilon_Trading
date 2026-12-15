@@ -368,6 +368,13 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - **Fait (2026-12-14, branche `app`)** : écran Diagnostic sur fixtures (run 125), contrat d'API accepté (ADR 0023, D74, `app/assets/fixtures/README.md`). L'acceptation de l'écran est vérifiée par les tests de l'app.
 - Reste : les calculs du backend et `noam features explain --strategy`, après P1-17.
 
+## Laboratoire breakout (D83, `docs/PLAN_V2.md`)
+
+### LAB-1 Jeu de données des candidats 🟢
+- Famille `breakout_lab` (compteur séparé, 10 essais au plus), `noam lab dataset`, définitions dans l'ADR 0032. Entraînement 2018-2022 seulement.
+- **Acceptation** : retirer toute donnée postérieure à D-1 ne change aucune mesure (test) ; rapport du nombre de lignes, de signaux et de trades simulés par année et par niveau de SA ; aucun gain lu à ce stade.
+- Reste : phases 2 et suivantes du plan v2, après lecture des comptes avec le propriétaire.
+
 ## Hors P1 (rappel)
 
 P2 : fondamentaux EDGAR point-in-time et tableau comparatif, walk-forward, sensibilité, Monte Carlo, support du short validé avec la fiche QQQ, Live Market Scan, macro FRED. P3 : VPS, IBKR paper, runtime live, app mobile (suivi, alertes, kill switch), promotion des stratégies. P4 : réel.

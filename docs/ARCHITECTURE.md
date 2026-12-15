@@ -55,6 +55,7 @@ DATA_ROOT/
   fundamentals/  facts_pit.parquet (P2)
   features/      <clé>/{buckets,pct,results}/bucket=NN.parquet, cascade/ (ADR 0013)
   runs/          <run_id>/ (voir §6)
+  dataset/       <nom>.parquet, dictionnaire, comptes, manifeste (`noam lab dataset`, entraînement seulement, ADR 0032)
   db/noam.sqlite
   logs/
 ```
