@@ -327,7 +327,7 @@ class FixtureNoamApi implements NoamApi {
         RunRequest(
           strategyId: '${d.strategy.id}_d${d.runId}_${i + 1}',
           strategyVersion: '1.0.0',
-          capital: 10000,
+          capital: 28000, // D76: reference capital
           costMultiplier: 1,
           engine: EngineMode.fast,
           warmupSessions: 252,

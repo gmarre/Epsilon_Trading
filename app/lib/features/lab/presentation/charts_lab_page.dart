@@ -44,7 +44,9 @@ class ChartsLabPage extends ConsumerWidget {
         AsyncView(
           value: trades,
           data: (all) {
-            final best = all.reduce((a, b) => a.resultR >= b.resultR ? a : b);
+            final best = all
+                .where((t) => !t.shadow)
+                .reduce((a, b) => a.resultR >= b.resultR ? a : b);
             return _TradeComparison(trade: best);
           },
         ),

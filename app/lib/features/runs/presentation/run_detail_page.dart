@@ -160,6 +160,7 @@ class _RunDetailView extends StatelessWidget {
             ],
           ),
           TradesPanel(runId: s.id),
+          ShadowTradesPanel(runId: s.id),
         ],
       ],
     );

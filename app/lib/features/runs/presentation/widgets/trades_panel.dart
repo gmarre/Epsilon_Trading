@@ -6,11 +6,16 @@ import '../../../../core/format/fr_format.dart';
 import '../../../../core/theme/noam_colors.dart';
 import '../../../../core/time/new_york.dart';
 import '../../../../core/widgets/data_grid.dart';
+import '../../../../core/widgets/noam_chip.dart';
 import '../../../../core/widgets/page_frame.dart';
 import '../../../../core/widgets/panel.dart';
 import '../../data/runs_providers.dart';
 
-/// Trades of a run, most recent first, with a text filter (symbol, setup, exit).
+/// Colour of a trade result: plain text for a « nul » result (±0.1 R, D76), else signed.
+Color resultColor(NoamColors c, Trade t) => t.isNeutral ? c.text : c.signed(t.resultR);
+
+/// Trades of a run, most recent first, with a text filter (symbol, setup, exit). The trades
+/// played « à blanc » (D76) are not in it: [ShadowTradesPanel] lists them.
 class TradesPanel extends ConsumerStatefulWidget {
   const TradesPanel({super.key, required this.runId, this.pageSize = 50});
 
@@ -45,7 +50,8 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
         value: trades,
         onRetry: () => ref.invalidate(runTradesProvider(widget.runId)),
         data: (all) {
-          final matching = all.reversed.where(_matches).toList();
+          final matching = all.reversed.where((t) => !t.shadow && _matches(t)).toList();
+          final real = all.where((t) => !t.shadow).length;
           final shown = _showAll ? matching : matching.take(widget.pageSize).toList();
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -71,7 +77,7 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
                 children: [
                   Text(
                     '${Fr.number(shown.length)} sur ${Fr.number(matching.length)} trades'
-                    '${_filter.isEmpty ? '' : ' filtrés (${Fr.number(all.length)} au total)'}',
+                    '${_filter.isEmpty ? '' : ' filtrés (${Fr.number(real)} au total)'}',
                     style: TextStyle(fontSize: 12, color: c.muted),
                   ),
                   if (!_showAll && matching.length > shown.length)
@@ -108,8 +114,79 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
         Text(Fr.price(t.initialStop)),
         Text(Fr.number(t.holdingSessions)),
         Text(t.exitReason),
-        Text(Fr.r(t.resultR, decimals: 1), style: TextStyle(color: c.signed(t.resultR))),
+        Text(Fr.r(t.resultR, decimals: 1), style: TextStyle(color: resultColor(c, t))),
       ],
+    );
+  }
+}
+
+/// Trades played « à blanc » (D76): signals refused only because the budget of the
+/// drawdown level was too small (or the cost check failed), followed without capital.
+/// Their result counts for the levels; they are not in the results. Hidden when none.
+class ShadowTradesPanel extends ConsumerWidget {
+  const ShadowTradesPanel({super.key, required this.runId});
+
+  final String runId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.noam;
+    final all = ref.watch(runTradesProvider(runId)).value;
+    final shadows = [
+      for (final t in (all ?? const <Trade>[]).reversed)
+        if (t.shadow) t,
+    ];
+    if (shadows.isEmpty) return const SizedBox.shrink();
+    return Panel(
+      title: 'Trades à blanc',
+      trailing: Text(
+        '${Fr.number(shadows.length)} trades',
+        style: TextStyle(fontSize: 12, color: c.muted),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Text(
+            'Signaux refusés seulement parce que le budget du palier était trop petit (ou que le '
+            'contrôle des coûts échouait) : suivis sans capital, ils ne comptent pas dans les '
+            'résultats, mais leur résultat compte pour descendre ou remonter de palier (D76).',
+            style: TextStyle(fontSize: 12, color: c.muted),
+          ),
+          DataGrid(
+            minWidth: 760,
+            columns: const [
+              GridColumn('Entrée (New York)', flex: 15),
+              GridColumn('Titre', flex: 8),
+              GridColumn('', flex: 8),
+              GridColumn('Prix', flex: 9, numeric: true),
+              GridColumn('Stop', flex: 9, numeric: true),
+              GridColumn('Sortie', flex: 17),
+              GridColumn('Résultat', flex: 10, numeric: true),
+            ],
+            rows: [
+              for (final t in shadows)
+                GridRow(
+                  cells: [
+                    Text(
+                      Fr.dateTime(newYorkWallClock(t.entryTime)),
+                      style: context.mono.copyWith(fontSize: 13, color: c.muted),
+                    ),
+                    Text(
+                      t.symbol,
+                      style: TextStyle(fontWeight: FontWeight.w600, color: c.muted),
+                    ),
+                    const Align(alignment: Alignment.centerLeft, child: NoamChip('à blanc')),
+                    Text(Fr.price(t.entryPrice), style: TextStyle(color: c.muted)),
+                    Text(Fr.price(t.initialStop), style: TextStyle(color: c.muted)),
+                    Text(t.exitReason, style: TextStyle(color: c.muted)),
+                    Text(Fr.r(t.resultR, decimals: 1), style: TextStyle(color: resultColor(c, t))),
+                  ],
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

@@ -23,7 +23,11 @@ final comparisonProvider = FutureProvider.autoDispose
             summary: detail.summary,
             metrics: detail.metrics!,
             equity: equity,
-            trades: trades,
+            // Trades played « à blanc » (D76) are not results: not compared.
+            trades: [
+              for (final t in trades)
+                if (!t.shadow) t,
+            ],
           ),
         );
       }

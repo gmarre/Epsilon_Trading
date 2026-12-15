@@ -26,9 +26,11 @@ abstract final class ChartStyle {
     double? minimum,
     double? maximum,
     double? interval,
+    double? labelsExtent,
   }) {
     return NumericAxis(
       isVisible: visible,
+      labelsExtent: labelsExtent,
       opposedPosition: true,
       minimum: minimum,
       maximum: maximum,
@@ -49,8 +51,13 @@ abstract final class ChartStyle {
 
   /// Time axis of sessions: `2024` when the labels are years, `05/2024` for months,
   /// the full date (DD/MM/YYYY) below that.
-  static DateTimeAxis dateAxis(NoamColors c, {bool visible = true}) => DateTimeAxis(
+  static DateTimeAxis dateAxis(
+    NoamColors c, {
+    bool visible = true,
+    List<PlotBand> plotBands = const [],
+  }) => DateTimeAxis(
     isVisible: visible,
+    plotBands: plotBands,
     axisLine: AxisLine(color: c.line),
     majorTickLines: const MajorTickLines(size: 0),
     majorGridLines: const MajorGridLines(width: 0),

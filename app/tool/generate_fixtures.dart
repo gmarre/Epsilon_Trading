@@ -42,6 +42,49 @@ const _exitReasons = [
   ('Réexamen J4', true),
 ];
 
+/// A result within ±0.1 R is « nul » (exit at breakeven), neither a loss nor a gain (D76).
+const _neutralBand = 0.1;
+
+/// Reference capital of the verdict (D76: about 25 000 €).
+const _capital = 28000.0;
+
+/// Risk rates of the drawdown levels START, DD1 to DD4, in % of the equity (MM-004).
+const _levelRates = [1.0, 0.5, 0.25, 0.125, 0.0625];
+const _levelNames = ['START', 'DD1', 'DD2', 'DD3', 'DD4'];
+
+/// Drawdown ladder of MM-004 with D76: a neutral result is neither a loss nor a win, the
+/// loss debt takes r as it is, shadow trades count. Illustration of the rules, not the engine.
+class _Ladder {
+  int level = 0;
+  double debt = 0, recovery = 0;
+  int losses = 0, wins = 0;
+
+  void close(double r) {
+    debt = max(0, debt - r);
+    recovery += r;
+    if (r < -_neutralBand) {
+      losses++;
+    } else {
+      losses = 0;
+      if (r > _neutralBand) wins++;
+    }
+    if (debt >= 4 || losses >= 2) {
+      level = min(level + 1, _levelRates.length - 1);
+      _reset();
+    } else if (level > 0 && recovery >= 6 && wins >= 3) {
+      level--;
+      _reset();
+    }
+  }
+
+  void _reset() {
+    debt = 0;
+    recovery = 0;
+    losses = 0;
+    wins = 0;
+  }
+}
+
 class _RunSpec {
   const _RunSpec({
     required this.id,
@@ -201,7 +244,7 @@ Map<String, Object?> _summary(_RunSpec s) {
     'counts_as_trial': touched.contains('test'),
     'validation_unlocked': false,
     'family_trial_count': s.familyTrialCount,
-    'capital': 10000.0,
+    'capital': _capital,
     'cost_multiplier': s.costMultiplier,
     'seed': 20260000 + s.seed,
     'progress': s.progress,
@@ -225,6 +268,8 @@ class _Trade {
     required this.regime,
     required this.shares,
     required this.pnl,
+    required this.id,
+    this.shadow = false,
   });
 
   final String symbol;
@@ -240,6 +285,10 @@ class _Trade {
   final double regime;
   final int shares;
   final double pnl;
+  final String id;
+
+  /// D76: refused only for the budget of the level or the cost check, followed without capital.
+  final bool shadow;
 
   String get instrumentId => 'tkr:$symbol:2018-01-31';
   double get exitPrice => entry + r * (entry - stop);
@@ -249,7 +298,8 @@ class _Simulation {
   _Simulation(this.spec)
     : rnd = Random(spec.signalSeed),
       noiseRnd = Random(spec.seed + 2000),
-      spyRnd = Random(spec.signalSeed + 1000);
+      spyRnd = Random(spec.signalSeed + 1000),
+      breakevenRnd = Random(spec.signalSeed + 3000);
 
   final _RunSpec spec;
   final Random rnd;
@@ -257,8 +307,24 @@ class _Simulation {
   /// Mark-to-market noise of the run, and SPY, shared by runs on the same data.
   final Random noiseRnd;
   final Random spyRnd;
+
+  /// Exits at breakeven, apart from [rnd] so that the signals stay those of the same seed.
+  final Random breakevenRnd;
   final sessions = <DateTime>[];
-  final trades = <_Trade>[];
+
+  /// Trades with capital and shadow trades (D76), in the order of their entry.
+  final allTrades = <_Trade>[];
+  List<_Trade> get trades => [
+    for (final t in allTrades)
+      if (!t.shadow) t,
+  ];
+  List<_Trade> get shadowTrades => [
+    for (final t in allTrades)
+      if (t.shadow) t,
+  ];
+
+  /// Drawdown level at each session close (index in [_levelNames]).
+  final levels = <int>[];
   final equity = <double>[];
   final drawdown = <double>[];
   final benchmark = <double>[];
@@ -271,8 +337,17 @@ class _Simulation {
     final n = sessions.length;
     final realizedDelta = List<double>.filled(n, 0);
     final open = List<int>.filled(n, 0);
-    var realized = 10000.0;
-    for (var i = 0; i < n - 1; i++) {
+    // Results closing at each session (exits at the open), for the drawdown ladder.
+    final closing = List<List<double>>.generate(n, (_) => []);
+    final ladder = _Ladder();
+    var realized = _capital;
+    for (var i = 0; i < n; i++) {
+      // Exits at the open of i come before the entries of i (EXE-005).
+      for (final r in closing[i]) {
+        ladder.close(r);
+      }
+      levels.add(ladder.level);
+      if (i == n - 1) break;
       // Realized equity known at i (exits before i), used to size the new trade.
       if (i > 0) realized += realizedDelta[i - 1];
       if (rnd.nextDouble() > 0.24) continue;
@@ -300,14 +375,20 @@ class _Simulation {
             if (!e.$2) e.$1,
         ]);
       }
+      // Some losers are caught by the stops raised to breakeven: a « nul » result (D76).
+      final breakeven = !win && breakevenRnd.nextDouble() < 0.14;
+      final result = breakeven ? breakevenRnd.nextDouble() * 0.12 - 0.04 - cost : r;
       final exitIndex = min(i + hold, n - 1);
       final entry = _round2(15 + rnd.nextDouble() * 285);
       final stop = _round2(entry * (1 - (0.02 + rnd.nextDouble() * 0.03)));
-      final risk = realized * 0.01 * regime;
-      final shares = max(1, (risk / (entry - stop)).floor());
-      final pnl = _round2(shares * (entry - stop) * r);
+      final budget = realized * _levelRates[ladder.level] / 100 * regime;
+      final shares = (budget / (entry - stop)).floor();
+      // Budget of the level too small, or commissions (1 $ min. per order, entry and stop)
+      // above 20 % of the risk: followed « à blanc » (D76).
+      final shadow = shares < 1 || 2.0 > 0.2 * shares * (entry - stop);
+      final pnl = shadow ? 0.0 : _round2(shares * (entry - stop) * result);
       final entryMinute = 5 + rnd.nextInt(115);
-      trades.add(
+      allTrades.add(
         _Trade(
           symbol: _pick(_symbols),
           setup: rnd.nextDouble() < 0.7 ? 'OR 5 min' : 'Pivot base',
@@ -317,13 +398,17 @@ class _Simulation {
           exitTime: _etToUtc(sessions[exitIndex], 9, 30),
           entry: entry,
           stop: stop,
-          r: _round2(r),
-          exitReason: reason,
+          r: _round2(result),
+          exitReason: breakeven ? 'Stops au BE' : reason,
           regime: regime,
-          shares: shares,
+          shares: shadow ? 0 : shares,
           pnl: pnl,
+          id: '${spec.id}-${(allTrades.length + 1).toString().padLeft(4, '0')}',
+          shadow: shadow,
         ),
       );
+      if (exitIndex + 1 < n) closing[exitIndex + 1].add(_round2(result));
+      if (shadow) continue;
       realizedDelta[exitIndex] += pnl;
       for (var k = i; k < exitIndex; k++) {
         open[k]++;
@@ -331,7 +416,7 @@ class _Simulation {
     }
 
     // Displayed equity: realized P&L plus a small mean-reverting mark-to-market term.
-    var eq = 10000.0, noise = 0.0, peak = 10000.0, spy = 10000.0;
+    var eq = _capital, noise = 0.0, peak = _capital, spy = _capital;
     for (var i = 0; i < n; i++) {
       if (i > 0) eq += realizedDelta[i - 1];
       noise = 0.85 * noise + _gauss(noiseRnd) * 0.0025 * min(open[i], 4);
@@ -435,7 +520,7 @@ class _Simulation {
         for (var i = 0; i < sessions.length; i++)
           if (sessions[i].year == year) i,
       ];
-      final first = idx.first == 0 ? 10000.0 : equity[idx.first - 1];
+      final first = idx.first == 0 ? _capital : equity[idx.first - 1];
       var peak = first, mdd = 0.0;
       for (final i in idx) {
         peak = max(peak, equity[i]);
@@ -459,9 +544,9 @@ class _Simulation {
   };
 
   List<Map<String, Object?>> tradesJson() => [
-    for (final (i, t) in trades.indexed)
+    for (final t in allTrades)
       {
-        'trade_id': '${spec.id}-${(i + 1).toString().padLeft(4, '0')}',
+        'trade_id': t.id,
         'instrument_id': t.instrumentId,
         'symbol': t.symbol,
         'setup': t.setup,
@@ -476,6 +561,7 @@ class _Simulation {
         'size_multiplier': t.regime,
         'result_r': t.r,
         'pnl': t.pnl,
+        if (t.shadow) 'shadow': true,
       },
   ];
 
@@ -486,6 +572,7 @@ class _Simulation {
         'equity': equity[i],
         'drawdown': _round(drawdown[i], 5),
         'benchmark': benchmark[i],
+        'level': _levelNames[levels[i]],
       },
   ];
 
@@ -1087,7 +1174,6 @@ Map<String, Object?> _diagnostic(_RunSpec spec, _Simulation sim) {
   final trades = sim.trades;
   final n = trades.length;
   final expectancy = _mean(trades.map((t) => t.r));
-  String tradeId(int i) => '${spec.id}-${(i + 1).toString().padLeft(4, '0')}';
 
   // 1. Losses by way out, from the trades.
   const kinds = [
@@ -1103,7 +1189,8 @@ Map<String, Object?> _diagnostic(_RunSpec spec, _Simulation sim) {
     return 'failed_breakout';
   }
 
-  final losers = trades.where((t) => t.r <= 0).toList();
+  // A « nul » result (within ±0.1 R) is not a loss (D76).
+  final losers = trades.where((t) => t.r < -_neutralBand).toList();
   final byKind = [
     for (final (key, label) in kinds)
       if (losers.where((t) => kindOf(t) == key).toList() case final group when group.isNotEmpty)
@@ -1118,14 +1205,14 @@ Map<String, Object?> _diagnostic(_RunSpec spec, _Simulation sim) {
 
   // MAE (worst point) and MFE (best point) of every trade, in R.
   final points = [
-    for (final (i, t) in trades.indexed)
+    for (final t in trades)
       () {
         final u = rnd.nextDouble(), v = rnd.nextDouble(), w = rnd.nextDouble();
         final win = t.r > 0;
         final mae = win ? -0.9 * u : t.r - 0.08 * u;
         final mfe = win ? t.r * (1 + 0.4 * v) : (w < 0.8 ? 0.9 * v : 1 + 1.4 * v);
         return {
-          'trade_id': tradeId(i),
+          'trade_id': t.id,
           'mae_r': _round(mae, 2),
           'mfe_r': _round(mfe, 2),
           'result_r': t.r,

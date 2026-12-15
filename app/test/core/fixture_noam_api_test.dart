@@ -29,7 +29,10 @@ void main() {
       final funnel = await api.getRunFunnel(run.id);
 
       expect(run.headline!.trades, m.trades);
-      expect(trades, hasLength(m.trades));
+      // Trades « à blanc » (D76) are listed but are not results.
+      expect(trades.where((t) => !t.shadow), hasLength(m.trades));
+      expect(trades.where((t) => t.shadow), everyElement(_noCapital));
+      expect(equity.every((p) => p.level != null), isTrue);
       expect(detail.byYear.fold(0, (s, y) => s + y.trades), m.trades);
       expect(detail.byRegime.fold(0, (s, r) => s + r.trades), m.trades);
       expect(equity.first.date, detail.summary.period.start);
@@ -54,7 +57,7 @@ void main() {
   });
 
   test('daily bars exist for the best trade of run 128', () async {
-    final trades = await api.getRunTrades('128');
+    final trades = (await api.getRunTrades('128')).where((t) => !t.shadow);
     final best = trades.reduce((a, b) => a.resultR >= b.resultR ? a : b);
     final series = await api.getBars(best.instrumentId, tf: Timeframe.d1);
     expect(series.symbol, best.symbol);
@@ -74,3 +77,6 @@ void main() {
     );
   });
 }
+
+/// A shadow trade engages no capital: no shares, no P&L (D76).
+final _noCapital = predicate<Trade>((t) => t.shares == 0 && t.pnl == 0, 'no shares, no P&L');

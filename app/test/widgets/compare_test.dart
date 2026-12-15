@@ -48,21 +48,22 @@ void main() {
     await pumpApp(tester, location: '/compare?ids=128,127');
     await _scrollTo(tester, find.text('Espérance'));
     expect(find.text('Écart #127'), findsOneWidget);
-    expect(find.text('+0,25${Fr.nbsp}R'), findsOneWidget);
-    expect(find.text('+0,22${Fr.nbsp}R'), findsOneWidget);
-    expect(find.text('${Fr.minus}0,03${Fr.nbsp}R'), findsWidgets);
-    expect(find.text('+1,40${Fr.nbsp}\$'), findsOneWidget);
+    expect(find.text('+0,43${Fr.nbsp}R'), findsOneWidget);
+    expect(find.text('+0,37${Fr.nbsp}R'), findsOneWidget);
+    expect(find.text('${Fr.minus}0,06${Fr.nbsp}R'), findsWidgets);
+    expect(find.text('+1,15${Fr.nbsp}\$'), findsOneWidget);
   });
 
   testWidgets('same signals, so the trades are common; costs ×2 show on each', (tester) async {
     await pumpApp(tester, location: '/compare?ids=128,127');
-    await _scrollTo(tester, find.text('communs · 461'));
-    expect(find.text('#128 seul · 0'), findsOneWidget);
+    await _scrollTo(tester, find.text('communs · 315'));
+    // costs ×2: 4 entries of #128 fail the cost check in #127, played « à blanc » (D76)
+    expect(find.text('#128 seul · 4'), findsOneWidget);
     expect(find.text('#127 seul · 0'), findsOneWidget);
+    expect(find.textContaining('Les 4 trades propres à #128'), findsOneWidget);
     expect(
-      find.text(
-        'Sur les trades communs, #127 fait ${Fr.minus}0,03${Fr.nbsp}R par trade. '
-        'Mêmes entrées sur la période commune.',
+      find.textContaining(
+        'Sur les trades communs, #127 fait ${Fr.minus}0,03${Fr.nbsp}R par trade.',
       ),
       findsOneWidget,
     );
@@ -71,7 +72,7 @@ void main() {
 
   testWidgets('a shorter run is compared on the shared days', (tester) async {
     await pumpApp(tester, location: '/compare?ids=125,128');
-    await _scrollTo(tester, find.text('communs · 320'));
+    await _scrollTo(tester, find.text('communs · 224'));
     expect(find.text('#125 et #128, du 02/01/2018 au 30/12/2022'), findsOneWidget);
     expect(find.text('#128 seul · 0'), findsOneWidget);
   });
