@@ -44,13 +44,24 @@ def session(n: int) -> date:
     return calendar().session_offset(J1, n - 1)
 
 
-@cache
-def noam_plan() -> ManagementPlan:
-    """Management of the reference Noam YAML, HR-05 of config/hard_rules.yaml, no slippage."""
-    loaded = load_strategy(REPO_ROOT / "strategies" / "noam_breakout_long")
+def _plan(folder: str) -> ManagementPlan:
+    loaded = load_strategy(REPO_ROOT / "strategies" / folder)
     assert loaded.ok and loaded.strategy is not None
     plan = compile_management(loaded.strategy, hold_rule(load_hard_rules()))
     return dataclasses.replace(plan, slippage=NO_SLIPPAGE)
+
+
+@cache
+def noam_plan() -> ManagementPlan:
+    """Management of the V2 of Noam (draft: the SPEC rules before D79 and D80), HR-05 of
+    config/hard_rules.yaml, no slippage."""
+    return _plan("_drafts/noam_breakout_long_v2")
+
+
+@cache
+def plan_version() -> ManagementPlan:
+    """Management of the version faithful to the plan of Noam (D79, D80)."""
+    return _plan("noam_breakout_long")
 
 
 def with_rules(plan: ManagementPlan, rules: Sequence[s.ManagementRule]) -> ManagementPlan:

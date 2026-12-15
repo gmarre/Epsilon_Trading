@@ -42,6 +42,7 @@ from noam.engine.portfolio import (
     PathInfo,
     RegimeDay,
     Result,
+    merge_stop_sales,
     simulate,
 )
 from noam.engine.signals import FILLED
@@ -288,8 +289,10 @@ def build_inputs(
                     volume=row.get("volume"),
                 )
             )
-    for value in by_path.values():
+    for key, value in by_path.items():
         value.sort(key=lambda e: e.seq)
+        if strategy.risk.tranches.merge_equal_stops:
+            by_path[key] = merge_stop_sales(value)
 
     notes = {
         (r["session"], int(r["minute"])): NoteRow(

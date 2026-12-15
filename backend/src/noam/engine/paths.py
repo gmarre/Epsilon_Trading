@@ -24,6 +24,8 @@ the P1-10 plan):
   that hit a stop: adverse case), then thresholds (touched by the high) whose stop moves,
   like every stop move, take effect from the next bar;
 - a stop raised at or above the current price sells at that price (EXE-001);
+- the software stop of `opening_range_stop` (D80) is set at the first bar after the opening
+  range and holds until the close, over the stops in place, which do not move;
 - at a close: exit conditions (next Open or that close), end of the run period (exit at the
   official close, `period_end`; no data beyond the end is read).
 """
@@ -53,6 +55,8 @@ ENTRY = "entry"
 STOP_INITIAL = "stop_initial"  # a stop never moved
 STOP_BE = "stop_be"  # a stop moved to break-even
 STOP_TRAILING = "stop_trailing"  # a stop raised by trailing_atr
+STOP_DAY_LOW = "stop_day_low"  # a stop raised to the low of the review session (D79)
+STOP_OPENING_RANGE = "stop_opening_range"  # software stop under the opening range (D80)
 TARGET_R = "target_r"  # partial_at_R
 EXTENSION = "extension"  # partial_at_extension
 REVIEW_PARTIAL = "review_partial"  # review_on_day, partial sale
@@ -64,6 +68,7 @@ EARNINGS_HOLD = "earnings_hold"  # HR-05 review passed (information)
 PERIOD_END = "period_end"
 DATA_END = "data_end"
 STOP_MOVE = "stop_move"
+SOFT_STOP = "soft_stop"  # software stop set for the rest of the session (information)
 FREE = "free"  # every remaining stop at or above the entry (HR-01)
 
 SELL_KINDS = frozenset(
@@ -71,6 +76,8 @@ SELL_KINDS = frozenset(
         STOP_INITIAL,
         STOP_BE,
         STOP_TRAILING,
+        STOP_DAY_LOW,
+        STOP_OPENING_RANGE,
         TARGET_R,
         EXTENSION,
         REVIEW_PARTIAL,
@@ -112,7 +119,7 @@ def compile_management(strategy: s.Strategy, hold: EarningsHold | None) -> Manag
             previous[rule.atr] = rule.atr
         elif isinstance(rule, s.TrailingAtr):
             previous[rule.atr] = rule.atr
-        elif isinstance(rule, s.ExitOnCloseCondition):
+        elif isinstance(rule, s.ExitOnCloseCondition | s.OpeningRangeStop):
             at_close[f"exit_{i}"] = rule.expression
     if hold is not None and hold.enabled:
         previous[ADR_COLUMN] = ADR_COLUMN
@@ -186,9 +193,9 @@ class Event:
     tranche: int  # 1..n, 0 = the whole position
     pct: float | None  # % of the remaining shares (of the tranche, or of the position)
     price: float | None
-    order: str | None  # stop | limit | market | open | close
+    order: str | None  # stop | limit | market | open | close | software
     scale: float
-    stop: float | None = None  # stop_move: the new stop
+    stop: float | None = None  # stop_move: the new stop; stop sale: the stop hit
     flagged: bool = False
     detail: str = ""
     volume: float | None = None  # shares of the bar of a stop, limit or market order (raw)
@@ -249,6 +256,12 @@ class Path:
         self.ext_prices: dict[tuple[int, float], float | None] = {}
         self.trail_atr: dict[int, float | None] = {}
         self.bar_volume: float | None = None  # volume of the bar being run (events)
+        self.day_low: float | None = None  # low of the session known so far
+        self.follow: set[int] = set()  # opening_range_stop rules armed at the last close
+        self.waiting: set[int] = set()  # those whose opening range is not over today
+        self.soft: float | None = None  # software stop of the session
+        self.follow_days = 0  # sessions started with such a rule armed
+        self.soft_stops = 0  # sessions where the software stop was above the stops in place
 
     # --- helpers --------------------------------------------------------------------------
 
@@ -316,6 +329,7 @@ class Path:
             pct=100.0,
             price=price,
             order="stop",
+            stop=self.stops[k],
             flagged=flagged,
         )
         self.remaining = sum(self.weights)
@@ -343,11 +357,30 @@ class Path:
         )
 
     def _exit_all(
-        self, price: float, ts: datetime, session: date, kind: str, order: str, detail: str = ""
+        self,
+        price: float,
+        ts: datetime,
+        session: date,
+        kind: str,
+        order: str,
+        detail: str = "",
+        *,
+        stop: float | None = None,
+        flagged: bool = False,
     ) -> None:
         self.weights = [0.0] * len(self.weights)
         self.active = [False] * len(self.active)
-        self._event(ts, session, kind, pct=100.0, price=price, order=order, detail=detail)
+        self._event(
+            ts,
+            session,
+            kind,
+            pct=100.0,
+            price=price,
+            order=order,
+            stop=stop,
+            flagged=flagged,
+            detail=detail,
+        )
         self._close(ts, session, kind)
 
     def _move(self, k: int, level: float, origin: str) -> bool:
@@ -458,6 +491,11 @@ class Path:
 
     def _prepare_day(self, day: Day) -> None:
         f1 = self.signal.factor
+        self.day_low = None
+        self.soft = None
+        self.waiting, self.follow = self.follow, set()
+        if self.waiting:
+            self.follow_days += 1
         prev = day.previous
         self.ext_prices = {}
         for i, rule in enumerate(self.plan.rules):
@@ -528,7 +566,9 @@ class Path:
         while i < n and not self.closed:
             k = i if trailing else self._next_bar(i, bars.minute, h, lo)
             if k > i:
-                self.lowest = min(self.lowest, float(lo[i:k].min()))
+                low = float(lo[i:k].min())
+                self.lowest = min(self.lowest, low)
+                self._see_low(low)
                 self.highest = max(self.highest, float(h[i:k].max()))
                 self._rearm(c[i:k])
                 self.last_close = float(c[k - 1])
@@ -541,6 +581,8 @@ class Path:
     def _next_bar(self, i: int, minute: IntArray, h: FloatArray, lo: FloatArray) -> int:
         """First bar from i where something may happen (a stop, a level, a review)."""
         live = [st for st, a in zip(self.stops, self.active, strict=True) if a]
+        if self.soft is not None:
+            live.append(self.soft)
         hit = lo[i:] <= max(live) + 1e-9
         levels = self._levels()
         if levels:
@@ -558,7 +600,35 @@ class Path:
         for i, rule in enumerate(self.plan.rules):
             if isinstance(rule, s.ReviewOnDay) and rule.day == self.day and i not in self.done:
                 minutes.append(rule.at_minute)
+            elif isinstance(rule, s.OpeningRangeStop) and i in self.waiting:
+                minutes.append(rule.or_minutes)
         return min(minutes) if minutes else None
+
+    def _see_low(self, low: float) -> None:
+        self.day_low = low if self.day_low is None else min(self.day_low, low)
+
+    def _under_day_low(self, ticks: int) -> float | None:
+        """Low of the session known so far minus `ticks` ticks of the session."""
+        if self.day_low is None:
+            return None
+        return round(self.day_low - ticks * mg.TICK * self.scale, 10)
+
+    def _set_soft_stop(self, minute: int, ts: datetime, session: date) -> None:
+        """D80: at the first bar after the opening range, `day_low` is the low of the range."""
+        for i in sorted(self.waiting):
+            rule = self.plan.rules[i]
+            assert isinstance(rule, s.OpeningRangeStop)
+            if minute < rule.or_minutes:
+                continue
+            self.waiting.discard(i)
+            level = self._under_day_low(rule.buffer_ticks)
+            in_place = min(st for st, a in zip(self.stops, self.active, strict=True) if a)
+            if level is None or level <= max(in_place, self.soft or in_place) + 1e-9:
+                continue  # the stops in place are the effective stop
+            if self.soft is None:
+                self.soft_stops += 1
+            self.soft = level
+            self._event(ts, session, SOFT_STOP, stop=level, order="software")
 
     def _rearm(self, closes: FloatArray) -> None:
         """A partial_at_R with once: false is posted again after a close under its level."""
@@ -582,6 +652,28 @@ class Path:
             self._sell_tranche(j, at, ts, session, self.origin[j], flagged=flag and at != fill)
         return fills
 
+    def _protections(
+        self, price: float, fill: float, ts: datetime, session: date, flag: bool
+    ) -> list[float]:
+        """Stops in place and software stop hit by `price`, highest first."""
+        soft = self.soft
+        if soft is None or price > soft + 1e-9:
+            return self._stops_hit(price, fill, ts, session, flag)
+        fills = self._stops_hit(max(price, soft + 2e-9), fill, ts, session, flag)
+        if not self.closed:
+            at = min(fill, soft)
+            self._exit_all(
+                at,
+                ts,
+                session,
+                STOP_OPENING_RANGE,
+                "software",
+                stop=soft,
+                flagged=flag and at != fill,
+            )
+            fills.append(at)
+        return fills
+
     def _bar(self, day: Day, bars: Bars, k: int, o: float, h: float, lo: float, c: float) -> None:
         volume = float(bars.volume[k])
         self.bar_volume = None if np.isnan(volume) else volume
@@ -598,7 +690,9 @@ class Path:
         flag = bool(bars.flagged[k])
         session = day.session
         # 1. protections opened through (gap): sold at the Open (EXE-003)
-        fills = self._stops_hit(o, o, ts, session, flag)
+        if self.waiting:
+            self._set_soft_stop(minute, ts, session)
+        fills = self._protections(o, o, ts, session, flag)
         # 2. decisions at the Open: HR-05, then the review of the day (EXE-005)
         decision = self.last_close if self.last_close is not None else o
         if not self.closed and self.review_minute is not None and minute >= self.review_minute:
@@ -617,7 +711,7 @@ class Path:
                 self._review(rule, decision, o, ts, session)
         # 3. protections during the bar
         if not self.closed:
-            fills += self._stops_hit(lo, o, ts, session, flag)
+            fills += self._protections(lo, o, ts, session, flag)
         if self.closed:
             self.lowest = min(self.lowest, *fills) if fills else self.lowest
             self.highest = max(self.highest, o)
@@ -629,6 +723,7 @@ class Path:
         # 5. thresholds touched by the high, trailing: stop moves from the next bar
         moves = self._threshold_moves(h)
         self.lowest = min(self.lowest, lo)
+        self._see_low(lo)
         self.highest = max(self.highest, h)
         self._rearm(np.asarray([c]))
         self.last_close, self.last_ts = c, ts
@@ -736,8 +831,12 @@ class Path:
             self._partial(
                 action.partial_pct, price, ts, session, REVIEW_PARTIAL, "market", detail=detail
             )
-        if action.stops_to_be:
-            moves = {j: (self.be, STOP_BE) for j in range(len(self.stops)) if self.active[j]}
+        target = (self.be, STOP_BE) if action.stops_to_be else None
+        if action.stops_to_day_low:
+            low = self._under_day_low(action.buffer_ticks)
+            target = None if low is None else (low, STOP_DAY_LOW)
+        if target is not None:
+            moves = {j: target for j in range(len(self.stops)) if self.active[j]}
             self._apply_moves(moves, ts, session)
             if any(a and st >= price - 1e-9 for st, a in zip(self.stops, self.active, strict=True)):
                 # a stop at or above the current price sells at once (EXE-001)
@@ -764,6 +863,13 @@ class Path:
                 self._review(rule, self.last_close, self.last_close, close_ts, day.session)
                 if self.closed:
                     return
+        self.follow = {
+            i
+            for i, rule in enumerate(self.plan.rules)
+            if isinstance(rule, s.OpeningRangeStop)
+            and self.free_ts is not None
+            and day.at_close.get(f"exit_{i}")
+        }
         for i, rule in enumerate(self.plan.rules):
             exit_kind: str | None = None
             execute: s.Execute = "next_open"
@@ -829,6 +935,8 @@ class Path:
             "late_2r": late(2.0),
             "earnings_reviews": self.earnings_reviews,
             "earnings_held": self.earnings_held,
+            "follow_days": self.follow_days,
+            "soft_stops": self.soft_stops,
             "flagged": self.flagged,
             "n_events": len(self.events),
         }

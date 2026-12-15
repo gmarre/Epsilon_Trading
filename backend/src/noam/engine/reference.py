@@ -77,6 +77,7 @@ from noam.engine.portfolio import (
     Portfolio,
     Result,
     Trade,
+    merge_stop_sales,
 )
 from noam.engine.session_note import (
     mark_rows,
@@ -120,9 +121,11 @@ class _Account:
     minute: int = -1  # last bar given to the paths
 
     def emit(self, f: _Followed) -> None:
-        for e in f.path.events[f.emitted :]:
-            if e.kind != ENTRY:
-                self.portfolio.push_event(f.trade, path_event(e))
+        events = [path_event(e) for e in f.path.events[f.emitted :] if e.kind != ENTRY]
+        if self.profile.strategy.risk.tranches.merge_equal_stops:
+            events = merge_stop_sales(events)
+        for e in events:
+            self.portfolio.push_event(f.trade, e)
         f.emitted = len(f.path.events)
 
 

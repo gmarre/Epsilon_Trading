@@ -25,13 +25,14 @@ from noam.engine.funnel import (
     regime_sessions,
     run_funnel,
 )
+from noam.engine.session_note import off_watchlist_ids, open_scan_ids
 from noam.features import scans
 from noam.features.cascade import cascade
 from noam.features.evaluate import evaluate
 from noam.features.expr import compile_expression
 from noam.features.store import vix_frame
 from noam.settings import REPO_ROOT
-from noam.strategy.schema import Strategy
+from noam.strategy.schema import FilterStage, Strategy
 from noam.strategy.validate import load_strategy
 
 CAL = xnys()
@@ -41,6 +42,7 @@ END = date(2025, 3, 31)
 STRATEGIES = REPO_ROOT / "strategies"
 FORCED = ("CON-001", "TEC-007")  # a smooth trend never forms a base (see test_cascade)
 V0 = STRATEGIES / "_drafts" / "noam_breakout_long_v0"  # the P1-06 catalogue, as written (D70)
+V2 = STRATEGIES / "_drafts" / "noam_breakout_long_v2"  # first verdict (D78)
 
 
 def _stock(name: str, drift: float, width: float) -> pl.DataFrame:
@@ -156,11 +158,11 @@ def test_the_noam_yaml_carries_the_p1_06_catalogue(plan: FunnelPlan) -> None:
     assert plan.programs["level:pivot"].canonical == canonical(scans.PIVOT)
 
 
-def test_the_reference_yaml_is_v0_with_the_base_of_d70() -> None:
+def test_the_v2_draft_is_v0_with_the_base_of_d70() -> None:
     def document(folder: Path) -> dict[str, Any]:
         return yaml.safe_load((folder / "strategy.yaml").read_text(encoding="utf-8"))
 
-    v0, v2 = document(V0), document(STRATEGIES / "noam_breakout_long")
+    v0, v2 = document(V0), document(V2)
     base = "base_len(5, 25, least(4 * ADR20, 35), 20, 15) >= 5"
     stages = {s["id"]: s for s in v2["funnel"]["stages"]}
     assert stages["base"]["all"] == [{"id": "CON-001", "label": "Base", "when": base}]
@@ -177,6 +179,23 @@ def test_the_reference_yaml_is_v0_with_the_base_of_d70() -> None:
         ]
         del doc["funnel"]["levels"]["pivot"], doc["funnel"]["context"]
     assert v2 == v0
+
+
+def test_the_plan_version_has_every_mandatory_criterion() -> None:
+    """D79: the criteria of the plan of Noam are filters, the titles found in session are
+    candidates without entering the watchlist of the session note."""
+    strategy = load_strategy(STRATEGIES / "noam_breakout_long").strategy
+    assert strategy is not None
+    stages = {st.id: st for st in strategy.funnel.stages}
+    ids = [cid for st in stages.values() if isinstance(st, FilterStage) for cid, _ in st.criteria()]
+    assert ids == [
+        *("TEC-001", "TEC-002", "TEC-003", "TEC-003-PENTE", "TEC-006"),
+        *("MOM-001", "MOM-001-MM50", "MOM-002", "MOM-003", "MOM-004", "TEC-004", "TEC-005"),
+        *("CON-001", "CON-002", "CON-003", "TEC-007"),
+    ]
+    assert off_watchlist_ids(strategy) == {"live_rvol"}
+    assert open_scan_ids(strategy) == {"gap", "live_rvol"}
+    assert [fid for fid, _ in strategy.entry.named_filters()] == ["ENT-002", "ENT-003"]
 
 
 def _with(strategy: Strategy, path: list[str], value: object) -> Strategy:

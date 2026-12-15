@@ -6,9 +6,9 @@ filled (`session_note.parquet`):
 
 - the SPY gap of the session (official open of D against the close of D-1, base/market);
 - the watchlist: the ACTIONNABLE list frozen before the open, without the candidates added
-  by a scan run at the open (Gap, `at: open`): its size, the members with a price, the share
-  of members up (last price strictly above the close of D-1; a member without any trade
-  since the open is not up, D75);
+  by a scan run at the open (Gap, `at: open`) or declared `watchlist: false`: its size, the
+  members with a price, the share of members up (last price strictly above the close of D-1;
+  a member without any trade since the open is not up, D75);
 - the Top10: the `top_n` members with the highest current RVOL (cumulated volume since the
   open / AVGV_RTH50 of D-1; ties by instrument_id; unknown RVOL last), and its share up.
 
@@ -51,15 +51,26 @@ MARK_SCHEMA: dict[str, Any] = {
 
 
 def open_scan_ids(strategy: s.Strategy) -> set[str]:
-    """Ids of the scans run at the open (their candidates are not in the watchlist)."""
-    out: set[str] = set()
+    """Ids of the scans whose candidates are not in the watchlist: those run at the open and
+    those declared `watchlist: false` (titles found in session, D79)."""
+    out = off_watchlist_ids(strategy)
     for stage in strategy.funnel.stages:
         if isinstance(stage, s.UnionStage):
             for branch in stage.branches:
-                at = branch.at if branch.at is not None else stage.at
-                if at == "open":
+                if (branch.at if branch.at is not None else stage.at) == "open":
                     out.add(branch.id)
     return out
+
+
+def off_watchlist_ids(strategy: s.Strategy) -> set[str]:
+    """Ids of the scans declared `watchlist: false`."""
+    return {
+        branch.id
+        for stage in strategy.funnel.stages
+        if isinstance(stage, s.UnionStage)
+        for branch in stage.branches
+        if not branch.watchlist
+    }
 
 
 def watchlist_expr(open_ids: set[str]) -> pl.Expr:

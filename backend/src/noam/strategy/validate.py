@@ -266,7 +266,7 @@ def _expressions(s: Strategy, issues: list[Issue]) -> None:
         _compile(issues, "entry.initial_stop.atr", stop.atr, "daily", "num")
     for j, rule in enumerate(s.management.rules):
         where = f"management.rules[{j}]"
-        if rule.type == "exit_on_close_condition":
+        if rule.type == "exit_on_close_condition" or rule.type == "opening_range_stop":
             _compile(issues, f"{where}.expression", rule.expression, "daily", "bool")
         elif rule.type == "trailing_atr":
             _compile(issues, f"{where}.atr", rule.atr, "daily", "num")
@@ -515,7 +515,7 @@ def _all_daily_expressions(s: Strategy) -> list[str]:
     out += list(s.funnel.levels.values()) + list(s.funnel.context.values())
     out += s.risk.priority_names()
     for r in s.management.rules:
-        if r.type == "exit_on_close_condition":
+        if r.type == "exit_on_close_condition" or r.type == "opening_range_stop":
             out.append(r.expression)
         elif r.type == "partial_at_extension":
             out += [r.average, r.atr]

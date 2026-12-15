@@ -113,7 +113,7 @@ def candidates(*rows: Mapping[str, Any]) -> pl.DataFrame:
 
 @cache
 def noam_entry() -> EntryPlan:
-    loaded = load_strategy(strategy_folder("noam_breakout_long"))
+    loaded = load_strategy(strategy_folder("_drafts/noam_breakout_long_v2"))
     assert loaded.strategy is not None
     return compile_entry(loaded.strategy, compile_plan(loaded.strategy))
 

@@ -19,6 +19,7 @@ from noam.strategy.validate import Loaded, load_strategy, lookback, resolve_path
 TEMPLATE = REPO_ROOT / "strategies" / "_template"
 QQQ_SHORT = REPO_ROOT / "strategies" / "_drafts" / "qqq_bear_short"
 NOAM = REPO_ROOT / "strategies" / "noam_breakout_long"
+NOAM_V2 = REPO_ROOT / "strategies" / "_drafts" / "noam_breakout_long_v2"
 
 Doc = dict[str, Any]
 
@@ -56,7 +57,9 @@ def _errors(loaded: Loaded) -> dict[str, str]:
 
 
 @pytest.mark.parametrize(
-    "folder", [TEMPLATE, QQQ_SHORT, NOAM], ids=["template", "qqq_short", "noam"]
+    "folder",
+    [TEMPLATE, QQQ_SHORT, NOAM, NOAM_V2],
+    ids=["template", "qqq_short", "noam", "noam_v2"],
 )
 def test_repository_strategies_are_valid(folder: Path, hard: HardRules) -> None:
     loaded = load_strategy(folder, hard)
@@ -236,7 +239,7 @@ def test_level_only_against_a_gap_needs_a_level(tmp_path: Path, hard: HardRules)
 
 def test_entry_filters_take_an_id(tmp_path: Path, hard: HardRules) -> None:
     loaded = _load(
-        tmp_path / "a", hard, lambda d: d["entry"]["filters"].append("PRICE > LOD"), NOAM
+        tmp_path / "a", hard, lambda d: d["entry"]["filters"].append("PRICE > LOD"), NOAM_V2
     )
     assert loaded.strategy is not None
     ids = [fid for fid, _ in loaded.strategy.entry.named_filters()]
@@ -245,17 +248,17 @@ def test_entry_filters_take_an_id(tmp_path: Path, hard: HardRules) -> None:
     def bad(d: Doc) -> None:
         d["entry"]["filters"][0]["when"] = "C > VWAP AND sma(PRICE, 3) > 1"
 
-    assert "entry.filters[0].when" in _errors(_load(tmp_path / "b", hard, bad, base=NOAM))
+    assert "entry.filters[0].when" in _errors(_load(tmp_path / "b", hard, bad, base=NOAM_V2))
 
     def twice(d: Doc) -> None:
         d["entry"]["filters"][1]["id"] = "ENT-004"
 
-    errors = _errors(_load(tmp_path / "c", hard, twice, base=NOAM))
+    errors = _errors(_load(tmp_path / "c", hard, twice, base=NOAM_V2))
     assert any("filtre d'entrée en double : ENT-004" in m for m in errors.values()), errors
 
 
 def test_entry_filter_notes_are_checked(tmp_path: Path, hard: HardRules) -> None:
-    loaded = _load(tmp_path / "a", hard, lambda d: None, NOAM)
+    loaded = _load(tmp_path / "a", hard, lambda d: None, NOAM_V2)
     assert loaded.strategy is not None
     notes = loaded.strategy.entry.named_filters()[1][1].notes  # ENT-002 (D69)
     assert [(n.id, n.when) for n in notes] == [("cap_unknown", "NOT known(MKT_CAP)")]
@@ -263,7 +266,9 @@ def test_entry_filter_notes_are_checked(tmp_path: Path, hard: HardRules) -> None
     def bad(d: Doc) -> None:
         d["entry"]["filters"][1]["notes"][0]["when"] = "MKT_CAP"  # a value, not a condition
 
-    assert "entry.filters[1].notes[0].when" in _errors(_load(tmp_path / "b", hard, bad, base=NOAM))
+    assert "entry.filters[1].notes[0].when" in _errors(
+        _load(tmp_path / "b", hard, bad, base=NOAM_V2)
+    )
 
 
 def test_a_bad_order_band_is_refused(tmp_path: Path, hard: HardRules) -> None:

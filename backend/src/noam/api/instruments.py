@@ -31,6 +31,7 @@ from noam.core.calendar import TradingCalendar
 from noam.data.base.minute import minute_partition
 from noam.data.base.quality import corrections_partition, read_clean_minute, read_corrections
 from noam.data.reference.build import daily_adj_partition, reference_dir, universe_partition
+from noam.engine.session_note import off_watchlist_ids, watchlist_expr
 from noam.features.store import bucket_of
 
 Timeframe = Literal["1d", "5m", "1m"]
@@ -262,7 +263,7 @@ class InstrumentViews:
         """Runs of sessions at each level of the funnel, over the pass A output shown in
         the Market screen."""
         try:
-            _, output = self.market.resolve(strategy_id)
+            view, output = self.market.resolve(strategy_id)
         except MarketNotFound:
             return []
         sessions = cast(
@@ -275,7 +276,11 @@ class InstrumentViews:
         log = (
             pl.scan_parquet(output.log_path)
             .filter(pl.col("instrument_id") == instrument_id)
-            .select("session", "actionable")
+            .select(
+                "session",
+                "actionable",
+                watchlist_expr(off_watchlist_ids(view.strategy)).alias("in"),
+            )
             .collect()
         )
         level: dict[date, str] = {}
@@ -296,8 +301,11 @@ class InstrumentViews:
                     .get_column("session")
                 )
                 level.update(dict.fromkeys(cast(list[date], days.to_list()), "universe"))
-        for day, actionable in log.iter_rows():
-            level[day] = "actionable" if actionable else "watchlist"
+        for day, actionable, in_watchlist in log.iter_rows():
+            if actionable or in_watchlist:
+                level[day] = "actionable" if actionable else "watchlist"
+            else:  # found by a `watchlist: false` scan only (D79)
+                level.setdefault(day, "universe")
         out: list[dict[str, Any]] = []
         for day in sessions:
             current = level.get(day)

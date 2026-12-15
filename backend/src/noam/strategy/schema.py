@@ -192,6 +192,9 @@ class Branch(Model):
     valid_sessions: int = Field(ge=1)
     cadence: Cadence | None = None  # default: the stage's cadence
     at: At | None = None  # default: the stage's `at`
+    # False: an instrument found by this scan alone is a candidate like any other, but stays
+    # out of the watchlist of the session note (SA), as those of a scan run at the open
+    watchlist: bool = True
 
 
 class Retention(Model):
@@ -528,6 +531,8 @@ class Tranches(Model):
     # when the tranche plan fails the cost gate: one or two shares on the final stop (MM-006),
     # or the whole quantity on the final stop (`final_stop`, profile REPLI_STOP_FINAL, MM-007)
     cost_fallback: Literal["one_or_two_shares", "final_stop"] = "one_or_two_shares"
+    # D80: stops at the same price are one order (one commission); false: one per tranche
+    merge_equal_stops: bool = False
 
     @field_validator("stops")
     @classmethod
@@ -661,7 +666,17 @@ class ReviewAction(Model):
     when: Expression
     partial_pct: Pct | None = None  # sell this % of the remaining shares
     stops_to_be: bool = False  # every remaining stop to BE at least (EXE-001 if above)
+    # D79: every remaining stop to the low of the session known at the review, minus
+    # `buffer_ticks` ticks; never lowered, EXE-001 if above the price
+    stops_to_day_low: bool = False
+    buffer_ticks: int = Field(default=1, ge=0)
     exit: bool = False  # sell everything
+
+    @model_validator(mode="after")
+    def _one_stop_move(self) -> Self:
+        if self.stops_to_be and self.stops_to_day_low:
+            raise ValueError("réexamen : choisir stops_to_be ou stops_to_day_low, pas les deux")
+        return self
 
 
 class ReviewOnDay(Model):
@@ -705,6 +720,21 @@ class ExitOnCloseCondition(_Days):
     execute: Execute = "next_open"
 
 
+class OpeningRangeStop(Model):
+    """D80: software stop of a free trade (every remaining stop at or above BE). A close where
+    `expression` is TRUE arms the next session only: once the first `or_minutes` minutes are
+    over, the stop of the whole position is max(stops in place, their low - `buffer_ticks`
+    ticks) until the close; touched, everything is sold. The stops in place at the broker
+    never move, so the position is back on them at the close, where `expression` is read
+    again. No bar in the opening range: no software stop that session."""
+
+    type: Literal["opening_range_stop"]
+    expression: Expression
+    or_minutes: int = Field(default=5, ge=1)
+    buffer_ticks: int = Field(default=1, ge=0)
+    managed_by: Literal["software"] = "software"  # no order at the broker in live
+
+
 class TrailingAtr(Model):
     """Every stop raised to (highest high since the entry - multiple x ATR of D-1) at the
     close of each minute, from the next bar; never lowered."""
@@ -729,6 +759,7 @@ ManagementRule = Annotated[
     | ReviewOnDay
     | PartialAtExtension
     | ExitOnCloseCondition
+    | OpeningRangeStop
     | TrailingAtr
     | TimeExit,
     Field(discriminator="type"),

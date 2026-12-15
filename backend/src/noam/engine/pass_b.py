@@ -559,6 +559,8 @@ EXIT_LABELS = {
     "stop_initial": "stop initial",
     "stop_be": "stop au BE",
     "stop_trailing": "stop suiveur",
+    "stop_day_low": "stop au plus bas du réexamen",
+    "stop_opening_range": "stop suiveur sous MM",
     "target_r": "objectif en R",
     "extension": "palier d'extension",
     "review_partial": "réexamen (partiel)",
@@ -597,6 +599,8 @@ def path_lines(paths: pl.DataFrame) -> list[str]:
             pl.col("days").median().alias("séances (médiane)"),
             pl.col("days").quantile(0.9).alias("séances (p90)"),
             pl.col("free_ts").is_not_null().sum().alias("libres avant sortie"),
+            (pl.col("follow_days") > 0).sum().alias("suivi sous MM"),
+            (pl.col("soft_stops") > 0).sum().alias("stop logiciel posé"),
             pl.col("late_1r").fill_null(False).sum().alias("1R après J3"),
             pl.col("late_2r").fill_null(False).sum().alias("2R après J3"),
             (pl.col("earnings_reviews") > 0).sum().alias("revues HR-05"),
@@ -660,7 +664,9 @@ def stats_report(
             "Un chemin par signal exécuté et par montage : `tranches` (trois stops, MM-006) et "
             "`single` (stop final unique, sous 3 actions). Comptes par type de sortie, sans "
             "aucun résultat en R ni en dollars (D66) ; « libre » : tous les stops au BE ou "
-            "au-dessus avant la sortie (HR-01) ; « 1R / 2R après J3 » : seuil atteint pour la "
+            "au-dessus avant la sortie (HR-01) ; « suivi sous MM » : au moins une séance sous "
+            "`opening_range_stop` (D80), « stop logiciel posé » : plus bas de l'ouverture "
+            "au-dessus du BE ; « 1R / 2R après J3 » : seuil atteint pour la "
             "première fois après J3 (D71) ; marqué D63 : entrée, stop ou objectif sur une barre "
             "corrigée ou exemptée.",
             "",

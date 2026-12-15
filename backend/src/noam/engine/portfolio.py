@@ -46,7 +46,7 @@ from __future__ import annotations
 import heapq
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Any
 
@@ -63,6 +63,7 @@ from noam.strategy import schema as s
 from noam.strategy.blocks import regime as rb
 from noam.strategy.blocks import sizing as sz
 from noam.strategy.blocks.management import ceil_tick, floor_tick
+from noam.strategy.blocks.orders import StopOrder, stop_orders
 from noam.strategy.blocks.progressive import Exceptional, ExceptionalRule, Ladder
 
 TRADE_EVENT, ENTRY_DECISION, SESSION_CLOSE = 0, 1, 2
@@ -105,6 +106,31 @@ class PathEvent:
     scale: float
     stop: float | None
     volume: float | None
+    tranches: tuple[int, ...] = ()  # merged stop sale: every tranche of the order (D80)
+
+
+def merge_stop_sales(events: Sequence[PathEvent]) -> list[PathEvent]:
+    """Stops at the same price are one order (D80): their sales at one instant become a single
+    event. Stops at different prices opened through by a gap stay separate orders."""
+    out: list[PathEvent] = []
+    for e in events:
+        last = out[-1] if out else None
+        if (
+            last is not None
+            and e.tranche > 0
+            and last.tranche > 0
+            and e.kind == last.kind
+            and e.kind in SELL_KINDS
+            and e.ts == last.ts
+            and e.price == last.price
+            and e.stop is not None
+            and e.stop == last.stop
+        ):
+            merged = (*(last.tranches or (last.tranche,)), e.tranche)
+            out[-1] = replace(last, tranches=merged)
+        else:
+            out.append(e)
+    return out
 
 
 @dataclass(frozen=True)
@@ -218,6 +244,10 @@ class Trade:
     @property
     def qty(self) -> int:
         return sum(self.quantities)
+
+    def stop_orders(self, software: float | None = None) -> list[StopOrder]:
+        """Protective stops as orders: one per distinct price (D80)."""
+        return stop_orders(self.stops, self.quantities, software)
 
     @property
     def risky(self) -> bool:
@@ -626,10 +656,8 @@ class Portfolio:
             return
         held = trade.quantities
         if e.tranche > 0:
-            k = e.tranche - 1
-            sold = [0] * len(held)
-            if k < len(held):
-                sold[k] = held[k]
+            hit = e.tranches or (e.tranche,)
+            sold = [q if k + 1 in hit else 0 for k, q in enumerate(held)]
         elif e.pct is None or e.pct >= 100.0 - EPS:
             sold = list(held)
         else:

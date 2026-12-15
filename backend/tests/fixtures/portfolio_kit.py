@@ -57,7 +57,7 @@ def at(minute: int, day: int = 1) -> datetime:
 
 @cache
 def strategy() -> s.Strategy:
-    loaded = load_strategy(REPO_ROOT / "strategies" / "noam_breakout_long")
+    loaded = load_strategy(REPO_ROOT / "strategies" / "_drafts" / "noam_breakout_long_v2")
     assert loaded.ok and loaded.strategy is not None
     return loaded.strategy
 
