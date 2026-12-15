@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path as FsPath
 from typing import Any
 
@@ -129,6 +129,34 @@ def path_context(
     )
 
 
+def signal_key(day: date, instrument_id: str, minute: int) -> str:
+    return f"{day.isoformat()}:{instrument_id}:{minute}"
+
+
+def signal_paths(
+    plan: ManagementPlan, day: date, row: Mapping[str, Any], factor: float, open_ts: datetime
+) -> list[Path]:
+    """One started path per layout for a filled signal (`fill_price`, `stop`, `minute`,
+    `instrument_id`, `flagged` and the DVOL20 of D-1 in `row`); `factor`: F(J1)."""
+    signal_id = signal_key(day, row["instrument_id"], int(row["minute"]))
+    out: list[Path] = []
+    for layout in plan.layouts:
+        sig = Signal(
+            path_id=f"{signal_id}:{layout}",
+            session=day,
+            minute=int(row["minute"]),
+            fill=float(row["fill_price"]),
+            stop=float(row["stop"]),
+            factor=factor,
+            dollar_volume=None if row.get(DVOL) is None else float(row[DVOL]),
+            flagged=bool(row.get("flagged") or False),
+        )
+        path = Path(plan, sig, layout)
+        path.start(open_ts)
+        out.append(path)
+    return out
+
+
 class PathBook:
     def __init__(
         self,
@@ -215,20 +243,8 @@ class PathBook:
             info = ctx.get(row["instrument_id"])
             if info is None or info[FACTOR] is None:
                 continue
-            signal_id = f"{day.isoformat()}:{row['instrument_id']}:{row['minute']}"
-            for layout in self.plan.layouts:
-                sig = Signal(
-                    path_id=f"{signal_id}:{layout}",
-                    session=day,
-                    minute=int(row["minute"]),
-                    fill=float(row["fill_price"]),
-                    stop=float(row["stop"]),
-                    factor=float(info[FACTOR]),
-                    dollar_volume=None if row.get(DVOL) is None else float(row[DVOL]),
-                    flagged=bool(row.get("flagged") or False),
-                )
-                path = Path(self.plan, sig, layout)
-                path.start(open_ts)
+            signal_id = signal_key(day, row["instrument_id"], int(row["minute"]))
+            for path in signal_paths(self.plan, day, row, float(info[FACTOR]), open_ts):
                 meta = {"signal_id": signal_id, **{k: row[k] for k in keys}}
                 if path.closed:
                     self.done.append((path, meta))
@@ -239,14 +255,27 @@ class PathBook:
                 opened += 1
         return opened
 
-    def add(self, path: Path, instrument_id: str, meta: dict[str, Any], day: date) -> None:
-        """Follow a path already started at its fill on `day` (reference mode, P1-12)."""
+    def add(self, path: Path, instrument_id: str, meta: dict[str, Any], day: date) -> Day | None:
+        """Follow a path started at its fill during the session `day` in progress (between
+        `begin_day` and `end_day`; reference mode, P1-12): its Day, None when it is closed."""
         if path.closed:
             self.done.append((path, meta))
-            return
+            return None
         self.open.append((path, instrument_id))
         self.meta[id(path)] = meta
         self.j1[id(path)] = day
+        row = self._rows(day, [instrument_id]).get(instrument_id)
+        info = self._day(
+            day,
+            row,
+            instrument_id,
+            self.calendar.session_open(day),
+            self.calendar.session_close(day),
+            self.calendar.session_minutes(day),
+        )
+        path.begin_day(info, None, day_number=1)
+        self.today.append((path, instrument_id, info))
+        return info
 
     def advance(self, day: date, state: pl.DataFrame | None) -> None:
         """Run every open path through `day` (its own bars; the fill day from the fill)."""

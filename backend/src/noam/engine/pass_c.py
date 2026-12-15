@@ -166,7 +166,7 @@ def commission_of(model: s.CommissionPerOrder | s.CommissionIbkrFixed) -> sz.Com
     )
 
 
-def _priority_sort(frame: pl.DataFrame, priority: list[str]) -> pl.DataFrame:
+def priority_sort(frame: pl.DataFrame, priority: list[str]) -> pl.DataFrame:
     """Candidates by fill instant, then `risk.priority` (nulls last), then instrument_id."""
     by: list[str] = ["entry_ts"]
     descending: list[bool] = [False]
@@ -235,7 +235,7 @@ def build_inputs(
             .replace_strict(entry_ts, return_dtype=pl.Datetime("us", "UTC"))
             .alias("entry_ts")
         )
-        filled = _priority_sort(filled, strategy.risk.priority)
+        filled = priority_sort(filled, strategy.risk.priority)
         for order, row in enumerate(filled.iter_rows(named=True)):
             limit = row.get("limit")
             candidates.append(
@@ -278,18 +278,6 @@ def build_inputs(
     for value in by_path.values():
         value.sort(key=lambda e: e.seq)
 
-    regime: dict[date, RegimeDay] = {}
-    if sessions_file.is_file():
-        per = pl.read_parquet(sessions_file)
-        for row in per.iter_rows(named=True):
-            up = row.get("sa_proxies_up")
-            regime[row["session"]] = RegimeDay(
-                unfavourable=row.get("regime_unfavourable"),
-                proxies_up=None if up is None else round(float(up)),
-                blocked=bool(row.get("regime_blocked") or False),
-                multiplier=row.get("size_multiplier"),
-            )
-
     notes = {
         (r["session"], int(r["minute"])): NoteRow(
             spy_gap_pct=r["spy_gap_pct"],
@@ -306,6 +294,43 @@ def build_inputs(
     ).iter_rows():
         mark_map.setdefault((day, minute), {})[iid] = (price, prev)
 
+    regime, macro, earnings, sessions = account_context(
+        data_root, sessions_file, config, calendar, start, end
+    )
+    return Inputs(
+        candidates=candidates,
+        events=by_path,
+        regime=regime,
+        note=notes,
+        marks=mark_map,
+        macro=macro,
+        earnings=earnings,
+        sessions=sessions,
+    )
+
+
+def account_context(
+    data_root: Path,
+    sessions_file: Path,
+    config: Config,
+    calendar: TradingCalendar,
+    start: date,
+    end: date,
+) -> tuple[dict[date, RegimeDay], dict[date, str] | None, EarningsIndex | None, list[date]]:
+    """Daily regime of pass A (`sessions.parquet`), HR-03 blocked sessions (None: calendar
+    missing), HR-04 index and the sessions of the period: the inputs of pass C that do not
+    come from pass B (also read by the reference mode)."""
+    regime: dict[date, RegimeDay] = {}
+    if sessions_file.is_file():
+        per = pl.read_parquet(sessions_file)
+        for row in per.iter_rows(named=True):
+            up = row.get("sa_proxies_up")
+            regime[row["session"]] = RegimeDay(
+                unfavourable=row.get("regime_unfavourable"),
+                proxies_up=None if up is None else round(float(up)),
+                blocked=bool(row.get("regime_blocked") or False),
+                multiplier=row.get("size_multiplier"),
+            )
     rules = config.rules
     macro: dict[date, str] | None = {}
     if rules.macro_events is not None:
@@ -327,16 +352,7 @@ def build_inputs(
             raise EarningsMissing(f"HR-04 : {path} absent ; lancer `noam data events` d'abord")
         earnings = EarningsIndex(pl.read_parquet(path), rules.earnings, calendar)
     last = end if calendar.is_session(end) else calendar.previous_session(end)
-    return Inputs(
-        candidates=candidates,
-        events=by_path,
-        regime=regime,
-        note=notes,
-        marks=mark_map,
-        macro=macro,
-        earnings=earnings,
-        sessions=calendar.sessions_in_range(start, last),
-    )
+    return regime, macro, earnings, calendar.sessions_in_range(start, last)
 
 
 def run_pass_c(
@@ -369,12 +385,12 @@ def run_pass_c(
         t0 = time.perf_counter()
         result = simulate(inputs, config_of(profile.strategy, capital), calendar)
         frames = {
-            "trades": _frame(result.trades),
-            "fills": _frame(result.fills),
-            "decisions": _frame(result.decisions),
-            "equity": _frame(result.equity),
-            "ladder": _frame(result.ladder_changes),
-            "shadows": _frame(result.shadows),
+            "trades": rows_frame(result.trades),
+            "fills": rows_frame(result.fills),
+            "decisions": rows_frame(result.decisions),
+            "equity": rows_frame(result.equity),
+            "ladder": rows_frame(result.ladder_changes),
+            "shadows": rows_frame(result.shadows),
         }
         runs.append((profile, result, frames, time.perf_counter() - t0))
     seconds = time.perf_counter() - began
@@ -453,7 +469,7 @@ def run_pass_c(
     return done[0]
 
 
-def _frame(rows: list[dict[str, Any]]) -> pl.DataFrame:
+def rows_frame(rows: list[dict[str, Any]]) -> pl.DataFrame:
     return pl.DataFrame(rows, infer_schema_length=None) if rows else pl.DataFrame()
 
 

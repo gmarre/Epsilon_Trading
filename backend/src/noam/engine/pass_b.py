@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date
@@ -169,7 +169,7 @@ class PassB:
     timing: dict[str, float]
 
 
-def _sessions_minutes(
+def sessions_minutes(
     data_root: Path,
     sessions: Sequence[date],
     tickers: Callable[[date], list[str]],
@@ -202,6 +202,54 @@ def _sessions_minutes(
             yield day, frame
 
 
+def candidates_of(
+    data_root: Path,
+    calendar: TradingCalendar,
+    funnel_log: pl.DataFrame,
+    plan: FunnelPlan,
+    *,
+    ghosts: bool,
+    instruments: Collection[str] | None = None,
+) -> pl.DataFrame:
+    """Candidates of pass A with their daily context, at the scale of their session."""
+    cands = select_candidates(funnel_log, ghosts)
+    if instruments is not None:
+        cands = cands.filter(pl.col("instrument_id").is_in(sorted(instruments)))
+    context = daily_context(data_root, calendar, cands)
+    return to_session_scale(
+        cands.join(context, on=["session", "instrument_id"], how="left"), plan
+    ).filter(pl.col("ticker").is_not_null())
+
+
+def signal_inputs(plan: FunnelPlan) -> list[str]:
+    """Columns of the candidates given to `session_signals` (carried to the signals)."""
+    return [
+        "session",
+        "instrument_id",
+        "ticker",
+        "kind",
+        "ghost_reason",
+        "rank",
+        "gap_pct",
+        "f_ratio",
+        *plan.levels,
+        *[f"D1.{n}" for n in plan.entry_inputs],
+    ]
+
+
+def watchlist_members(day_cands: pl.DataFrame, in_watchlist: pl.Expr) -> pl.DataFrame:
+    """Members of the SA watchlist of a session (`note_rows`)."""
+    rvol_base = f"D1.{RVOL_BASE}"
+    return day_cands.filter((pl.col("kind") == ACTIONABLE) & in_watchlist).select(
+        "ticker",
+        "instrument_id",
+        pl.col("d1_close").alias("prev_close"),
+        pl.col(rvol_base).alias("rvol_base")
+        if rvol_base in day_cands.columns
+        else pl.lit(None, pl.Float64).alias("rvol_base"),
+    )
+
+
 def management_of(loaded: Loaded) -> ManagementPlan:
     """Management rules of the strategy and HR-05 (tightened by its account_rules)."""
     assert loaded.strategy is not None
@@ -222,7 +270,11 @@ def run_pass_b(
     *,
     ghosts: bool,
     log: Log = print,
+    instruments: Collection[str] | None = None,
+    out: Path | None = None,
 ) -> PassB:
+    """Pass B over the period. `instruments`: only these candidates (equivalence test of the
+    reference mode, P1-12), written to `out` instead of the folder of the strategy."""
     assert loaded.strategy is not None
     management = management_of(loaded)
     reviews = earnings_reviews(data_root, management, calendar)  # fails early without events
@@ -233,11 +285,9 @@ def run_pass_b(
     log(f"Passe A : {human_duration(timing['pass_a'])}")
 
     began = time.perf_counter()
-    cands = select_candidates(pass_a.result.log, ghosts)
-    context = daily_context(data_root, calendar, cands)
-    cands = to_session_scale(
-        cands.join(context, on=["session", "instrument_id"], how="left"), plan
-    ).filter(pl.col("ticker").is_not_null())
+    cands = candidates_of(
+        data_root, calendar, pass_a.result.log, plan, ghosts=ghosts, instruments=instruments
+    )
     warmup = loaded.strategy.research.periods.warmup_sessions
     instruments = cands.get_column("instrument_id").unique().to_list()
     book = PathBook(
@@ -267,7 +317,6 @@ def run_pass_b(
     )
     gaps = spy_gaps(data_root, sessions) if top_n is not None else {}
     in_watchlist = watchlist_expr(open_scan_ids(loaded.strategy))
-    rvol_base = f"D1.{RVOL_BASE}"
     notes: list[dict[str, object]] = []
     marks: list[dict[str, object]] = []
 
@@ -277,23 +326,12 @@ def run_pass_b(
         held = book.held_tickers(day, cand_ids.get(previous[day], []))
         return sorted(set(cand_tickers.get(day, [])) | held)
 
-    keep = [
-        "session",
-        "instrument_id",
-        "ticker",
-        "kind",
-        "ghost_reason",
-        "rank",
-        "gap_pct",
-        "f_ratio",
-        *plan.levels,
-        *[f"D1.{n}" for n in plan.entry_inputs],
-    ]
+    keep = signal_inputs(plan)
     parts: list[pl.DataFrame] = []
     read_s = compute_s = paths_s = 0.0
     began = time.perf_counter()
     mark = began
-    for i, (day, minute) in enumerate(_sessions_minutes(data_root, sessions, tickers)):
+    for i, (day, minute) in enumerate(sessions_minutes(data_root, sessions, tickers)):
         now = time.perf_counter()
         read_s += now - mark
         state = None
@@ -327,16 +365,7 @@ def run_pass_b(
                     book.open_paths(day, sig)
                     minutes = _decision_minutes(sig)
                     if minutes and top_n is not None:
-                        members = day_cands.filter(
-                            (pl.col("kind") == ACTIONABLE) & in_watchlist
-                        ).select(
-                            "ticker",
-                            "instrument_id",
-                            pl.col("d1_close").alias("prev_close"),
-                            pl.col(rvol_base).alias("rvol_base")
-                            if rvol_base in day_cands.columns
-                            else pl.lit(None, pl.Float64).alias("rvol_base"),
-                        )
+                        members = watchlist_members(day_cands, in_watchlist)
                         notes += note_rows(day, state, members, minutes, top_n, gaps.get(day))
         held = book.holdings(day, ACTIONABLE)
         if held.height:
@@ -357,7 +386,7 @@ def run_pass_b(
         if parts
         else pl.DataFrame(schema={"session": pl.Date})
     )
-    out = signals_dir(data_root, loaded, start, end)
+    out = out if out is not None else signals_dir(data_root, loaded, start, end)
     out.mkdir(parents=True, exist_ok=True)
     signals.write_parquet(out / "signals.parquet")
     paths.write_parquet(out / "paths.parquet")
