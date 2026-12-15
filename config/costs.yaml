@@ -1,11 +1,17 @@
-# Profil de coûts par défaut (décisions D21 et D24). Une stratégie peut le surcharger dans sa section `execution`.
-schema_version: 1
-id: ibkr_default_2026_12
+# Profil de coûts par défaut (décisions D24 et D76). Une stratégie peut le surcharger dans sa section `execution`.
+schema_version: 2
+id: ibkr_fixed_2026_12
 currency: USD
 
+# D76 : plan IBKR Fixed, par ordre exécuté (y compris chaque sortie partielle).
+# Ancienne valeur (D21, jusqu'au 15/12/2026) : model per_order, 1,5 USD par ordre.
 commission:
-  model: per_order          # chaque ordre exécuté, y compris chaque sortie partielle
-  usd: 1.5
+  model: ibkr_fixed
+  per_share_usd: 0.005      # max(min_usd ; 0,005 × actions)
+  min_usd: 1.0
+  max_pct_of_value: 1       # plafond : 1 % de la valeur de l'ordre
+  sec_fee_rate: 0.0000206   # ventes : × valeur
+  finra_taf_per_share: 0.000195   # ventes : × actions
 
 slippage:
   model: liquidity_tiers    # palier choisi selon le dollar-volume moyen sur 20 séances (DVOL20)
