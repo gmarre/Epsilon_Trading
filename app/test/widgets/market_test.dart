@@ -59,7 +59,7 @@ void main() {
   testWidgets('sensitivity in counts only, with a way to a variant', (tester) async {
     await pumpApp(tester, location: '/market');
     await _scrollTo(tester, find.text('Base CON-001'));
-    expect(find.text('31 %'), findsOneWidget);
+    expect(find.text('31${Fr.nbsp}%'), findsOneWidget);
     expect(find.text('5 → 20'), findsOneWidget);
     expect(find.text('Règle de Noam : conservée'), findsOneWidget);
     await tester.tap(find.text('Essayer dans une variante').first);
@@ -76,7 +76,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ENPH · pourquoi il est retenu'), findsOneWidget);
     expect(find.text('RSI14 ≥ 50'), findsOneWidget);
-    expect(find.text('+22 %'), findsOneWidget); // RS25 in the list, in points of %
+    expect(find.text('+22${Fr.nbsp}%'), findsOneWidget); // RS25 in the list, in points of %
     expect(find.text('8${Fr.nbsp}séances'), findsOneWidget);
     expect(find.text('✓ VRAI'), findsNWidgets(9));
   });

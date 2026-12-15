@@ -5,6 +5,11 @@ void main() {
   const thin = Fr.thinNbsp;
   const nb = Fr.nbsp;
 
+  test('the no-break spaces are not plain ones', () {
+    expect(nb.codeUnits, [0xa0]);
+    expect(thin.codeUnits, [0x202f]);
+  });
+
   group('Fr.number', () {
     test('groups thousands with a narrow no-break space and uses a decimal comma', () {
       expect(Fr.number(5120), '5${thin}120');

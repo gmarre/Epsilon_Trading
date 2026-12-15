@@ -9,6 +9,7 @@ import '../theme/noam_colors.dart';
 abstract final class ChartStyle {
   static TextStyle labels(NoamColors c) => TextStyle(
     fontFamily: NoamTokens.monoFamily,
+    fontFamilyFallback: NoamTokens.monoFallback,
     fontSize: 11,
     color: c.muted,
     fontFeatures: const [FontFeature.tabularFigures()],

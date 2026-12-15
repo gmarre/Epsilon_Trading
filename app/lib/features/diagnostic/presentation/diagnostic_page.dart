@@ -857,7 +857,12 @@ class _ProposalsPanel extends ConsumerWidget {
     final trials = launched?.trials ?? d.trials;
     final n = selected.length;
     final over = trials.used + n > trials.max;
-    final mono = TextStyle(fontFamily: NoamTokens.monoFamily, fontSize: 11, color: c.muted);
+    final mono = TextStyle(
+      fontFamily: NoamTokens.monoFamily,
+      fontFamilyFallback: NoamTokens.monoFallback,
+      fontSize: 11,
+      color: c.muted,
+    );
     return Panel(
       title: 'Propositions à valider',
       child: Column(

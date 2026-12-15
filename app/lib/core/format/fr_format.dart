@@ -7,8 +7,10 @@ import '../time/new_york.dart';
 /// and market times in New York time with the zone written out.
 abstract final class Fr {
   static const minus = '−';
-  static const nbsp = ' ';
-  static const thinNbsp = ' ';
+
+  /// Written as escapes: a plain space looks the same and lets a unit wrap alone.
+  static const nbsp = '\u00a0';
+  static const thinNbsp = '\u202f';
 
   /// Suffix of a market time: the zone is always written (design system §1).
   static const nyZone = 'NY';
