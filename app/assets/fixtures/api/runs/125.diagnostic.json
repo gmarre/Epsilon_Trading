@@ -1580,8 +1580,8 @@
           "label": "Amplitude de base",
           "values": [
             "15 % fixes",
-            "3 × ADR20",
-            "4 × ADR20"
+            "4 × ADR20",
+            "5 × ADR20"
           ],
           "current": 0
         },
@@ -1640,7 +1640,7 @@
           ],
           "expectancy_r": 0.44,
           "trades": 311,
-          "proposal_id": null
+          "proposal_id": "base_4adr"
         },
         {
           "index": [
@@ -1667,7 +1667,7 @@
           ],
           "expectancy_r": 0.43,
           "trades": 394,
-          "proposal_id": "base_4adr"
+          "proposal_id": null
         },
         {
           "index": [

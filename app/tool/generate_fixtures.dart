@@ -1432,7 +1432,7 @@ Map<String, Object?> _diagnostic(_RunSpec spec, _Simulation sim) {
           {
             'path': 'funnel.stages[3].all[0].when',
             'label': 'Amplitude de base',
-            'values': ['15 % fixes', '3 × ADR20', '4 × ADR20'],
+            'values': ['15 % fixes', '4 × ADR20', '5 × ADR20'],
             'current': 0,
           },
           {
@@ -1449,7 +1449,7 @@ Map<String, Object?> _diagnostic(_RunSpec spec, _Simulation sim) {
                 'index': [i, j],
                 'expectancy_r': _round(kept + grid[i][j].$1, 2),
                 'trades': (n * grid[i][j].$2).round(),
-                'proposal_id': i == 2 && j == 1 ? 'base_4adr' : null,
+                'proposal_id': i == 1 && j == 1 ? 'base_4adr' : null,
               },
         ],
       },
