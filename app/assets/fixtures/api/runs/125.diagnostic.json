@@ -11,39 +11,39 @@
     "from": "2018-01-02",
     "to": "2022-12-30"
   },
-  "trades": 224,
-  "expectancy_r": 0.4486,
+  "trades": 320,
+  "expectancy_r": 0.4373,
   "losses": {
-    "trades": 109,
-    "expectancy_r": -0.9848,
+    "trades": 161,
+    "expectancy_r": -0.9841,
     "kinds": [
       {
         "key": "partial_stops",
         "label": "Stops 1 à 3 touchés après un départ",
-        "trades": 38,
-        "share": 0.3486,
-        "avg_r": -0.9603
+        "trades": 61,
+        "share": 0.3789,
+        "avg_r": -0.9646
       },
       {
         "key": "gap_below_stop",
         "label": "Ouverture sous le stop (gap)",
-        "trades": 31,
-        "share": 0.2844,
-        "avg_r": -1.0584
+        "trades": 43,
+        "share": 0.2671,
+        "avg_r": -1.0591
       },
       {
         "key": "failed_breakout",
         "label": "Cassure ratée, stop initial touché",
-        "trades": 26,
-        "share": 0.2385,
-        "avg_r": -0.9512
+        "trades": 37,
+        "share": 0.2298,
+        "avg_r": -0.9476
       },
       {
         "key": "slow_bleed",
         "label": "Érosion lente, stop touché après J3",
-        "trades": 14,
-        "share": 0.1284,
-        "avg_r": -0.9507
+        "trades": 20,
+        "share": 0.1242,
+        "avg_r": -0.95
       }
     ]
   },
@@ -51,1348 +51,1924 @@
     "threshold_r": 1.0,
     "points": [
       {
-        "trade_id": "125-0001",
+        "trade_id": "0001",
         "mae_r": -1.03,
         "mfe_r": 1.68,
         "result_r": -1.01
       },
       {
-        "trade_id": "125-0002",
+        "trade_id": "0002",
         "mae_r": -0.08,
         "mfe_r": 1.45,
         "result_r": 1.44
       },
       {
-        "trade_id": "125-0003",
+        "trade_id": "0003",
         "mae_r": -0.83,
         "mfe_r": 1.97,
         "result_r": 1.82
       },
       {
-        "trade_id": "125-0004",
+        "trade_id": "0004",
         "mae_r": -1.01,
         "mfe_r": 0.39,
         "result_r": -0.94
       },
       {
-        "trade_id": "125-0005",
+        "trade_id": "0005",
         "mae_r": -0.48,
         "mfe_r": 3.07,
         "result_r": 2.86
       },
       {
-        "trade_id": "125-0006",
+        "trade_id": "0006",
         "mae_r": -0.13,
         "mfe_r": 0.04,
         "result_r": 0.03
       },
       {
-        "trade_id": "125-0007",
+        "trade_id": "0007",
         "mae_r": -0.47,
         "mfe_r": 1.23,
         "result_r": 1.01
       },
       {
-        "trade_id": "125-0008",
+        "trade_id": "0008",
         "mae_r": -0.58,
         "mfe_r": 0.71,
         "result_r": 0.62
       },
       {
-        "trade_id": "125-0009",
+        "trade_id": "0009",
         "mae_r": -0.19,
         "mfe_r": 1.93,
         "result_r": 1.53
       },
       {
-        "trade_id": "125-0010",
+        "trade_id": "0010",
         "mae_r": -1.08,
         "mfe_r": 1.91,
         "result_r": -1.01
       },
       {
-        "trade_id": "125-0011",
+        "trade_id": "0011",
         "mae_r": -0.74,
         "mfe_r": 1.04,
         "result_r": 1.01
       },
       {
-        "trade_id": "125-0012",
+        "trade_id": "0012",
         "mae_r": -0.02,
         "mfe_r": 5.68,
         "result_r": 4.18
       },
       {
-        "trade_id": "125-0013",
+        "trade_id": "0013",
         "mae_r": -1.01,
         "mfe_r": 0.46,
         "result_r": -0.98
       },
       {
-        "trade_id": "125-0014",
+        "trade_id": "0014",
         "mae_r": -0.67,
         "mfe_r": 6.08,
         "result_r": 4.62
       },
       {
-        "trade_id": "125-0015",
+        "trade_id": "0015",
         "mae_r": -0.06,
         "mfe_r": 2.07,
         "result_r": 1.99
       },
       {
-        "trade_id": "125-0016",
+        "trade_id": "0016",
         "mae_r": -0.82,
         "mfe_r": 1.19,
         "result_r": 1.15
       },
       {
-        "trade_id": "125-0017",
+        "trade_id": "0017",
         "mae_r": -0.31,
         "mfe_r": 1.73,
         "result_r": 1.24
       },
       {
-        "trade_id": "125-0018",
+        "trade_id": "0018",
         "mae_r": -1.0,
         "mfe_r": 0.73,
         "result_r": -0.95
       },
       {
-        "trade_id": "125-0019",
+        "trade_id": "0019",
         "mae_r": -0.95,
         "mfe_r": 0.21,
         "result_r": -0.94
       },
       {
-        "trade_id": "125-0020",
+        "trade_id": "0020",
         "mae_r": -0.9,
         "mfe_r": 2.37,
         "result_r": -0.89
       },
       {
-        "trade_id": "125-0021",
+        "trade_id": "0021",
         "mae_r": -1.03,
         "mfe_r": 0.65,
         "result_r": -0.97
       },
       {
-        "trade_id": "125-0022",
+        "trade_id": "0022",
         "mae_r": -1.08,
         "mfe_r": 0.22,
         "result_r": -1.08
       },
       {
-        "trade_id": "125-0023",
+        "trade_id": "0023",
         "mae_r": -1.16,
         "mfe_r": 0.12,
         "result_r": -1.08
       },
       {
-        "trade_id": "125-0024",
+        "trade_id": "0024",
         "mae_r": -0.28,
         "mfe_r": 4.01,
         "result_r": 3.84
       },
       {
-        "trade_id": "125-0026",
-        "mae_r": -0.07,
+        "trade_id": "0025",
+        "mae_r": -1.03,
         "mfe_r": 1.69,
+        "result_r": -1.0
+      },
+      {
+        "trade_id": "0026",
+        "mae_r": -0.08,
+        "mfe_r": 0.02,
         "result_r": -0.04
       },
       {
-        "trade_id": "125-0027",
-        "mae_r": -0.09,
-        "mfe_r": 0.02,
+        "trade_id": "0027",
+        "mae_r": -0.06,
+        "mfe_r": 1.89,
         "result_r": -0.05
       },
       {
-        "trade_id": "125-0028",
-        "mae_r": -0.09,
-        "mfe_r": 6.24,
+        "trade_id": "0028",
+        "mae_r": -0.11,
+        "mfe_r": 5.71,
         "result_r": 4.97
       },
       {
-        "trade_id": "125-0029",
-        "mae_r": -0.95,
-        "mfe_r": 0.34,
+        "trade_id": "0029",
+        "mae_r": -0.98,
+        "mfe_r": 0.05,
         "result_r": -0.94
       },
       {
-        "trade_id": "125-0030",
-        "mae_r": -0.39,
-        "mfe_r": 4.41,
+        "trade_id": "0030",
+        "mae_r": -0.63,
+        "mfe_r": 4.85,
         "result_r": 4.32
       },
       {
-        "trade_id": "125-0031",
-        "mae_r": -0.63,
-        "mfe_r": 3.95,
+        "trade_id": "0031",
+        "mae_r": -0.46,
+        "mfe_r": 4.27,
         "result_r": 3.52
       },
       {
-        "trade_id": "125-0032",
-        "mae_r": -0.46,
-        "mfe_r": 1.42,
+        "trade_id": "0032",
+        "mae_r": -0.83,
+        "mfe_r": 1.49,
         "result_r": 1.17
       },
       {
-        "trade_id": "125-0033",
-        "mae_r": -0.83,
-        "mfe_r": 6.77,
+        "trade_id": "0033",
+        "mae_r": -0.75,
+        "mfe_r": 6.56,
         "result_r": 5.33
       },
       {
-        "trade_id": "125-0034",
-        "mae_r": -0.75,
-        "mfe_r": 1.44,
+        "trade_id": "0034",
+        "mae_r": -0.04,
+        "mfe_r": 1.22,
         "result_r": 1.17
       },
       {
-        "trade_id": "125-0035",
-        "mae_r": -0.98,
-        "mfe_r": 0.1,
+        "trade_id": "0035",
+        "mae_r": -0.99,
+        "mfe_r": 0.12,
         "result_r": -0.98
       },
       {
-        "trade_id": "125-0036",
-        "mae_r": -1.04,
-        "mfe_r": 0.12,
+        "trade_id": "0036",
+        "mae_r": -1.06,
+        "mfe_r": 1.14,
         "result_r": -1.03
       },
       {
-        "trade_id": "125-0037",
-        "mae_r": -0.3,
-        "mfe_r": 4.21,
+        "trade_id": "0037",
+        "mae_r": -0.69,
+        "mfe_r": 4.13,
         "result_r": 4.05
       },
       {
-        "trade_id": "125-0038",
-        "mae_r": -1.01,
-        "mfe_r": 0.04,
+        "trade_id": "0038",
+        "mae_r": -1.02,
+        "mfe_r": 0.52,
         "result_r": -0.95
       },
       {
-        "trade_id": "125-0039",
-        "mae_r": -1.12,
-        "mfe_r": 0.52,
+        "trade_id": "0039",
+        "mae_r": -1.13,
+        "mfe_r": 1.49,
         "result_r": -1.05
       },
       {
-        "trade_id": "125-0040",
-        "mae_r": -0.89,
-        "mfe_r": 1.12,
+        "trade_id": "0040",
+        "mae_r": -0.9,
+        "mfe_r": 1.23,
         "result_r": 0.98
       },
       {
-        "trade_id": "125-0041",
-        "mae_r": -1.14,
-        "mfe_r": 0.57,
+        "trade_id": "0041",
+        "mae_r": -1.09,
+        "mfe_r": 2.24,
         "result_r": -1.06
       },
       {
-        "trade_id": "125-0042",
-        "mae_r": -0.36,
-        "mfe_r": 4.16,
+        "trade_id": "0042",
+        "mae_r": -0.67,
+        "mfe_r": 3.12,
         "result_r": 3.07
       },
       {
-        "trade_id": "125-0043",
-        "mae_r": -0.67,
-        "mfe_r": 4.88,
+        "trade_id": "0043",
+        "mae_r": -0.16,
+        "mfe_r": 5.36,
         "result_r": 4.8
       },
       {
-        "trade_id": "125-0046",
-        "mae_r": -0.16,
-        "mfe_r": 1.8,
+        "trade_id": "0044",
+        "mae_r": -0.99,
+        "mfe_r": 0.05,
+        "result_r": -0.95
+      },
+      {
+        "trade_id": "0045",
+        "mae_r": -0.4,
+        "mfe_r": 5.13,
+        "result_r": 3.75
+      },
+      {
+        "trade_id": "0046",
+        "mae_r": -0.82,
+        "mfe_r": 1.89,
         "result_r": 1.61
       },
       {
-        "trade_id": "125-0047",
-        "mae_r": -0.93,
-        "mfe_r": 0.05,
+        "trade_id": "0047",
+        "mae_r": -0.89,
+        "mfe_r": 0.23,
         "result_r": -0.89
       },
       {
-        "trade_id": "125-0048",
-        "mae_r": -0.97,
-        "mfe_r": 0.83,
+        "trade_id": "0048",
+        "mae_r": -0.95,
+        "mfe_r": 0.62,
         "result_r": -0.93
       },
       {
-        "trade_id": "125-0049",
-        "mae_r": -0.98,
-        "mfe_r": 1.6,
+        "trade_id": "0049",
+        "mae_r": -0.95,
+        "mfe_r": 0.23,
         "result_r": -0.91
       },
       {
-        "trade_id": "125-0050",
-        "mae_r": -0.0,
-        "mfe_r": 2.16,
+        "trade_id": "0050",
+        "mae_r": -0.85,
+        "mfe_r": 2.72,
         "result_r": 1.96
       },
       {
-        "trade_id": "125-0053",
-        "mae_r": -0.27,
-        "mfe_r": 3.05,
-        "result_r": 2.39
-      },
-      {
-        "trade_id": "125-0056",
-        "mae_r": -1.1,
-        "mfe_r": 0.23,
+        "trade_id": "0051",
+        "mae_r": -1.09,
+        "mfe_r": 0.14,
         "result_r": -1.06
       },
       {
-        "trade_id": "125-0059",
-        "mae_r": -0.85,
-        "mfe_r": 0.78,
+        "trade_id": "0052",
+        "mae_r": -0.04,
+        "mfe_r": 2.01,
+        "result_r": -0.02
+      },
+      {
+        "trade_id": "0053",
+        "mae_r": -0.18,
+        "mfe_r": 2.8,
+        "result_r": 2.39
+      },
+      {
+        "trade_id": "0054",
+        "mae_r": -0.32,
+        "mfe_r": 5.44,
+        "result_r": 4.69
+      },
+      {
+        "trade_id": "0055",
+        "mae_r": -0.93,
+        "mfe_r": 0.33,
+        "result_r": -0.91
+      },
+      {
+        "trade_id": "0056",
+        "mae_r": -1.09,
+        "mfe_r": 0.34,
+        "result_r": -1.06
+      },
+      {
+        "trade_id": "0057",
+        "mae_r": -0.97,
+        "mfe_r": 0.5,
+        "result_r": -0.92
+      },
+      {
+        "trade_id": "0058",
+        "mae_r": -0.06,
+        "mfe_r": 1.7,
+        "result_r": 1.35
+      },
+      {
+        "trade_id": "0059",
+        "mae_r": -0.13,
+        "mfe_r": 0.63,
         "result_r": 0.56
       },
       {
-        "trade_id": "125-0060",
-        "mae_r": -0.96,
-        "mfe_r": 0.14,
+        "trade_id": "0060",
+        "mae_r": -1.0,
+        "mfe_r": 0.86,
         "result_r": -0.93
       },
       {
-        "trade_id": "125-0061",
-        "mae_r": -0.24,
+        "trade_id": "0061",
+        "mae_r": -0.53,
         "mfe_r": 0.04,
         "result_r": 0.03
       },
       {
-        "trade_id": "125-0062",
-        "mae_r": -0.18,
-        "mfe_r": 0.43,
+        "trade_id": "0062",
+        "mae_r": -0.03,
+        "mfe_r": 0.51,
         "result_r": 0.37
       },
       {
-        "trade_id": "125-0064",
-        "mae_r": -0.07,
-        "mfe_r": 0.36,
-        "result_r": -0.04
-      },
-      {
-        "trade_id": "125-0068",
-        "mae_r": -0.18,
-        "mfe_r": 2.48,
-        "result_r": 2.16
-      },
-      {
-        "trade_id": "125-0070",
-        "mae_r": -0.33,
-        "mfe_r": 1.86,
-        "result_r": 1.62
-      },
-      {
-        "trade_id": "125-0075",
-        "mae_r": -0.98,
-        "mfe_r": 0.5,
-        "result_r": -0.93
-      },
-      {
-        "trade_id": "125-0076",
-        "mae_r": -0.96,
-        "mfe_r": 0.58,
-        "result_r": -0.96
-      },
-      {
-        "trade_id": "125-0079",
-        "mae_r": -0.96,
-        "mfe_r": 1.41,
+        "trade_id": "0063",
+        "mae_r": -0.99,
+        "mfe_r": 0.45,
         "result_r": -0.95
       },
       {
-        "trade_id": "125-0081",
-        "mae_r": -0.96,
-        "mfe_r": 0.86,
-        "result_r": -0.89
+        "trade_id": "0064",
+        "mae_r": -0.05,
+        "mfe_r": 0.84,
+        "result_r": -0.04
       },
       {
-        "trade_id": "125-0082",
-        "mae_r": -1.11,
-        "mfe_r": 0.66,
-        "result_r": -1.06
+        "trade_id": "0065",
+        "mae_r": -1.0,
+        "mfe_r": 2.21,
+        "result_r": -0.93
       },
       {
-        "trade_id": "125-0084",
-        "mae_r": -0.89,
-        "mfe_r": 0.87,
-        "result_r": -0.89
-      },
-      {
-        "trade_id": "125-0085",
-        "mae_r": -1.12,
-        "mfe_r": 0.45,
-        "result_r": -1.08
-      },
-      {
-        "trade_id": "125-0087",
-        "mae_r": -0.14,
-        "mfe_r": 1.15,
-        "result_r": 0.84
-      },
-      {
-        "trade_id": "125-0089",
-        "mae_r": -0.76,
-        "mfe_r": 1.83,
-        "result_r": 1.36
-      },
-      {
-        "trade_id": "125-0091",
+        "trade_id": "0066",
         "mae_r": -0.2,
-        "mfe_r": 0.98,
-        "result_r": 0.88
+        "mfe_r": 0.38,
+        "result_r": 0.34
       },
       {
-        "trade_id": "125-0092",
-        "mae_r": -0.98,
+        "trade_id": "0067",
+        "mae_r": -0.03,
         "mfe_r": 0.81,
-        "result_r": -0.97
+        "result_r": -0.02
       },
       {
-        "trade_id": "125-0093",
+        "trade_id": "0068",
         "mae_r": -0.11,
-        "mfe_r": 2.62,
-        "result_r": 2.22
+        "mfe_r": 2.55,
+        "result_r": 2.16
       },
       {
-        "trade_id": "125-0095",
+        "trade_id": "0069",
         "mae_r": -0.69,
-        "mfe_r": 0.88,
-        "result_r": 0.87
+        "mfe_r": 1.68,
+        "result_r": 1.66
       },
       {
-        "trade_id": "125-0096",
+        "trade_id": "0070",
         "mae_r": -0.89,
-        "mfe_r": 2.08,
-        "result_r": 1.63
+        "mfe_r": 2.07,
+        "result_r": 1.62
       },
       {
-        "trade_id": "125-0097",
+        "trade_id": "0071",
         "mae_r": -0.59,
         "mfe_r": 0.03,
         "result_r": 0.02
       },
       {
-        "trade_id": "125-0098",
-        "mae_r": -0.95,
+        "trade_id": "0072",
+        "mae_r": -1.03,
         "mfe_r": 0.23,
-        "result_r": -0.9
+        "result_r": -0.98
       },
       {
-        "trade_id": "125-0099",
+        "trade_id": "0073",
         "mae_r": -0.13,
-        "mfe_r": 0.66,
-        "result_r": 0.59
+        "mfe_r": 2.75,
+        "result_r": 2.45
       },
       {
-        "trade_id": "125-0100",
-        "mae_r": -0.1,
+        "trade_id": "0074",
+        "mae_r": -0.94,
+        "mfe_r": 0.4,
+        "result_r": -0.93
+      },
+      {
+        "trade_id": "0075",
+        "mae_r": -0.98,
+        "mfe_r": 0.41,
+        "result_r": -0.93
+      },
+      {
+        "trade_id": "0076",
+        "mae_r": -0.96,
+        "mfe_r": 0.55,
+        "result_r": -0.96
+      },
+      {
+        "trade_id": "0077",
+        "mae_r": -0.18,
+        "mfe_r": 0.78,
+        "result_r": 0.61
+      },
+      {
+        "trade_id": "0078",
+        "mae_r": -0.99,
+        "mfe_r": 2.17,
+        "result_r": -0.93
+      },
+      {
+        "trade_id": "0079",
+        "mae_r": -1.02,
+        "mfe_r": 0.04,
+        "result_r": -0.95
+      },
+      {
+        "trade_id": "0080",
+        "mae_r": -1.0,
+        "mfe_r": 0.51,
+        "result_r": -0.96
+      },
+      {
+        "trade_id": "0081",
+        "mae_r": -0.94,
+        "mfe_r": 1.93,
+        "result_r": -0.89
+      },
+      {
+        "trade_id": "0082",
+        "mae_r": -1.12,
+        "mfe_r": 2.01,
+        "result_r": -1.06
+      },
+      {
+        "trade_id": "0083",
+        "mae_r": -1.03,
+        "mfe_r": 0.06,
+        "result_r": -1.02
+      },
+      {
+        "trade_id": "0084",
+        "mae_r": -0.92,
+        "mfe_r": 0.81,
+        "result_r": -0.89
+      },
+      {
+        "trade_id": "0085",
+        "mae_r": -1.1,
         "mfe_r": 0.02,
+        "result_r": -1.08
+      },
+      {
+        "trade_id": "0086",
+        "mae_r": -1.14,
+        "mfe_r": 0.8,
+        "result_r": -1.08
+      },
+      {
+        "trade_id": "0087",
+        "mae_r": -0.1,
+        "mfe_r": 0.9,
+        "result_r": 0.84
+      },
+      {
+        "trade_id": "0088",
+        "mae_r": -0.65,
+        "mfe_r": 2.06,
+        "result_r": 1.93
+      },
+      {
+        "trade_id": "0089",
+        "mae_r": -0.66,
+        "mfe_r": 1.61,
+        "result_r": 1.36
+      },
+      {
+        "trade_id": "0090",
+        "mae_r": -0.08,
+        "mfe_r": 6.12,
+        "result_r": 4.6
+      },
+      {
+        "trade_id": "0091",
+        "mae_r": -0.1,
+        "mfe_r": 1.06,
+        "result_r": 0.88
+      },
+      {
+        "trade_id": "0092",
+        "mae_r": -1.03,
+        "mfe_r": 2.33,
+        "result_r": -0.97
+      },
+      {
+        "trade_id": "0093",
+        "mae_r": -0.27,
+        "mfe_r": 2.6,
+        "result_r": 2.22
+      },
+      {
+        "trade_id": "0094",
+        "mae_r": -1.13,
+        "mfe_r": 2.08,
+        "result_r": -1.05
+      },
+      {
+        "trade_id": "0095",
+        "mae_r": -0.28,
+        "mfe_r": 0.96,
+        "result_r": 0.87
+      },
+      {
+        "trade_id": "0096",
+        "mae_r": -0.44,
+        "mfe_r": 2.11,
+        "result_r": 1.63
+      },
+      {
+        "trade_id": "0097",
+        "mae_r": -0.07,
+        "mfe_r": 0.03,
         "result_r": 0.02
       },
       {
-        "trade_id": "125-0101",
+        "trade_id": "0098",
+        "mae_r": -0.92,
+        "mfe_r": 0.76,
+        "result_r": -0.9
+      },
+      {
+        "trade_id": "0099",
+        "mae_r": -0.68,
+        "mfe_r": 0.7,
+        "result_r": 0.59
+      },
+      {
+        "trade_id": "0100",
+        "mae_r": -0.21,
+        "mfe_r": 0.03,
+        "result_r": 0.02
+      },
+      {
+        "trade_id": "0101",
         "mae_r": -0.57,
-        "mfe_r": 1.82,
+        "mfe_r": 1.55,
         "result_r": 1.54
       },
       {
-        "trade_id": "125-0102",
-        "mae_r": -0.0,
-        "mfe_r": 7.85,
+        "trade_id": "0102",
+        "mae_r": -0.17,
+        "mfe_r": 8.47,
         "result_r": 6.3
       },
       {
-        "trade_id": "125-0103",
-        "mae_r": -0.94,
+        "trade_id": "0103",
+        "mae_r": -0.97,
         "mfe_r": 0.61,
         "result_r": -0.92
       },
       {
-        "trade_id": "125-0104",
-        "mae_r": -0.68,
-        "mfe_r": 3.3,
+        "trade_id": "0104",
+        "mae_r": -0.7,
+        "mfe_r": 2.85,
         "result_r": 2.47
       },
       {
-        "trade_id": "125-0105",
-        "mae_r": -0.96,
-        "mfe_r": 0.04,
+        "trade_id": "0105",
+        "mae_r": -0.93,
+        "mfe_r": 1.94,
         "result_r": -0.89
       },
       {
-        "trade_id": "125-0106",
-        "mae_r": -1.11,
-        "mfe_r": 0.51,
+        "trade_id": "0106",
+        "mae_r": -1.07,
+        "mfe_r": 0.34,
         "result_r": -1.07
       },
       {
-        "trade_id": "125-0109",
-        "mae_r": -1.09,
-        "mfe_r": 1.93,
-        "result_r": -1.04
-      },
-      {
-        "trade_id": "125-0110",
-        "mae_r": -0.65,
-        "mfe_r": 1.96,
-        "result_r": 1.52
-      },
-      {
-        "trade_id": "125-0113",
-        "mae_r": -1.06,
-        "mfe_r": 0.06,
-        "result_r": -1.05
-      },
-      {
-        "trade_id": "125-0119",
-        "mae_r": -1.06,
-        "mfe_r": 0.81,
-        "result_r": -1.03
-      },
-      {
-        "trade_id": "125-0122",
-        "mae_r": -0.28,
-        "mfe_r": 3.54,
-        "result_r": 3.52
-      },
-      {
-        "trade_id": "125-0123",
-        "mae_r": -1.02,
-        "mfe_r": 0.8,
-        "result_r": -0.96
-      },
-      {
-        "trade_id": "125-0124",
-        "mae_r": -0.1,
-        "mfe_r": 0.67,
-        "result_r": 0.62
-      },
-      {
-        "trade_id": "125-0127",
-        "mae_r": -1.1,
-        "mfe_r": 0.15,
-        "result_r": -1.04
-      },
-      {
-        "trade_id": "125-0128",
-        "mae_r": -1.1,
-        "mfe_r": 0.41,
-        "result_r": -1.04
-      },
-      {
-        "trade_id": "125-0129",
+        "trade_id": "0107",
         "mae_r": -0.98,
-        "mfe_r": 2.15,
-        "result_r": -0.97
+        "mfe_r": 0.36,
+        "result_r": -0.95
       },
       {
-        "trade_id": "125-0131",
-        "mae_r": -0.1,
-        "mfe_r": 0.45,
-        "result_r": 0.37
-      },
-      {
-        "trade_id": "125-0132",
-        "mae_r": -0.94,
-        "mfe_r": 2.33,
-        "result_r": -0.88
-      },
-      {
-        "trade_id": "125-0134",
-        "mae_r": -1.03,
-        "mfe_r": 0.39,
-        "result_r": -1.01
-      },
-      {
-        "trade_id": "125-0136",
-        "mae_r": -1.0,
-        "mfe_r": 2.08,
-        "result_r": -0.92
-      },
-      {
-        "trade_id": "125-0138",
-        "mae_r": -1.0,
-        "mfe_r": 0.23,
-        "result_r": -0.97
-      },
-      {
-        "trade_id": "125-0139",
-        "mae_r": -0.06,
-        "mfe_r": 0.67,
+        "trade_id": "0108",
+        "mae_r": -0.09,
+        "mfe_r": 1.87,
         "result_r": -0.02
       },
       {
-        "trade_id": "125-0140",
-        "mae_r": -0.07,
-        "mfe_r": 5.56,
-        "result_r": 4.02
+        "trade_id": "0109",
+        "mae_r": -1.1,
+        "mfe_r": 1.76,
+        "result_r": -1.04
       },
       {
-        "trade_id": "125-0141",
-        "mae_r": -0.21,
-        "mfe_r": 1.03,
-        "result_r": 0.77
+        "trade_id": "0110",
+        "mae_r": -0.42,
+        "mfe_r": 1.68,
+        "result_r": 1.52
       },
       {
-        "trade_id": "125-0142",
-        "mae_r": -0.68,
+        "trade_id": "0111",
+        "mae_r": -1.11,
+        "mfe_r": 0.12,
+        "result_r": -1.07
+      },
+      {
+        "trade_id": "0112",
+        "mae_r": -0.27,
+        "mfe_r": 4.91,
+        "result_r": 3.84
+      },
+      {
+        "trade_id": "0113",
+        "mae_r": -1.11,
+        "mfe_r": 0.04,
+        "result_r": -1.05
+      },
+      {
+        "trade_id": "0114",
+        "mae_r": -0.11,
+        "mfe_r": 5.75,
+        "result_r": 5.09
+      },
+      {
+        "trade_id": "0115",
+        "mae_r": -1.05,
+        "mfe_r": 1.8,
+        "result_r": -1.01
+      },
+      {
+        "trade_id": "0116",
+        "mae_r": -0.08,
+        "mfe_r": 0.43,
+        "result_r": 0.34
+      },
+      {
+        "trade_id": "0117",
+        "mae_r": -0.36,
+        "mfe_r": 0.75,
+        "result_r": 0.6
+      },
+      {
+        "trade_id": "0118",
+        "mae_r": -0.93,
+        "mfe_r": 0.7,
+        "result_r": -0.9
+      },
+      {
+        "trade_id": "0119",
+        "mae_r": -1.09,
+        "mfe_r": 0.03,
+        "result_r": -1.03
+      },
+      {
+        "trade_id": "0120",
+        "mae_r": -1.1,
+        "mfe_r": 0.05,
+        "result_r": -1.04
+      },
+      {
+        "trade_id": "0121",
+        "mae_r": -0.94,
+        "mfe_r": 0.24,
+        "result_r": -0.92
+      },
+      {
+        "trade_id": "0122",
+        "mae_r": -0.81,
+        "mfe_r": 4.65,
+        "result_r": 3.52
+      },
+      {
+        "trade_id": "0123",
+        "mae_r": -0.98,
+        "mfe_r": 1.62,
+        "result_r": -0.96
+      },
+      {
+        "trade_id": "0124",
+        "mae_r": -0.84,
+        "mfe_r": 0.83,
+        "result_r": 0.62
+      },
+      {
+        "trade_id": "0125",
+        "mae_r": -0.97,
+        "mfe_r": 1.77,
+        "result_r": -0.89
+      },
+      {
+        "trade_id": "0126",
+        "mae_r": -1.04,
+        "mfe_r": 0.26,
+        "result_r": -0.99
+      },
+      {
+        "trade_id": "0127",
+        "mae_r": -1.09,
+        "mfe_r": 0.38,
+        "result_r": -1.04
+      },
+      {
+        "trade_id": "0128",
+        "mae_r": -1.04,
+        "mfe_r": 0.14,
+        "result_r": -1.04
+      },
+      {
+        "trade_id": "0129",
+        "mae_r": -1.05,
+        "mfe_r": 0.61,
+        "result_r": -0.97
+      },
+      {
+        "trade_id": "0130",
+        "mae_r": -0.74,
         "mfe_r": 0.04,
         "result_r": 0.03
       },
       {
-        "trade_id": "125-0144",
-        "mae_r": -0.99,
-        "mfe_r": 0.59,
-        "result_r": -0.97
-      },
-      {
-        "trade_id": "125-0146",
-        "mae_r": -0.57,
-        "mfe_r": 0.53,
-        "result_r": 0.53
-      },
-      {
-        "trade_id": "125-0149",
-        "mae_r": -0.17,
-        "mfe_r": 5.89,
-        "result_r": 4.38
-      },
-      {
-        "trade_id": "125-0150",
-        "mae_r": -1.13,
-        "mfe_r": 0.61,
-        "result_r": -1.08
-      },
-      {
-        "trade_id": "125-0151",
-        "mae_r": -0.09,
-        "mfe_r": 0.34,
-        "result_r": -0.03
-      },
-      {
-        "trade_id": "125-0152",
-        "mae_r": -1.07,
-        "mfe_r": 1.94,
-        "result_r": -1.03
-      },
-      {
-        "trade_id": "125-0153",
-        "mae_r": -0.93,
-        "mfe_r": 0.34,
-        "result_r": -0.93
-      },
-      {
-        "trade_id": "125-0154",
-        "mae_r": -0.97,
-        "mfe_r": 0.36,
-        "result_r": -0.94
-      },
-      {
-        "trade_id": "125-0156",
-        "mae_r": -0.77,
-        "mfe_r": 0.06,
-        "result_r": 0.05
-      },
-      {
-        "trade_id": "125-0157",
-        "mae_r": -1.02,
-        "mfe_r": 1.76,
-        "result_r": -0.96
-      },
-      {
-        "trade_id": "125-0158",
-        "mae_r": -1.0,
-        "mfe_r": 0.24,
-        "result_r": -0.96
-      },
-      {
-        "trade_id": "125-0159",
-        "mae_r": -1.0,
-        "mfe_r": 0.12,
-        "result_r": -0.96
-      },
-      {
-        "trade_id": "125-0161",
-        "mae_r": -0.27,
-        "mfe_r": 3.28,
-        "result_r": 2.56
-      },
-      {
-        "trade_id": "125-0162",
-        "mae_r": -0.71,
-        "mfe_r": 1.5,
-        "result_r": 1.47
-      },
-      {
-        "trade_id": "125-0163",
-        "mae_r": -0.99,
-        "mfe_r": 0.29,
-        "result_r": -0.98
-      },
-      {
-        "trade_id": "125-0165",
-        "mae_r": -1.02,
-        "mfe_r": 1.8,
-        "result_r": -0.98
-      },
-      {
-        "trade_id": "125-0166",
-        "mae_r": -0.07,
-        "mfe_r": 0.59,
-        "result_r": -0.06
-      },
-      {
-        "trade_id": "125-0167",
-        "mae_r": -1.02,
-        "mfe_r": 0.57,
-        "result_r": -0.99
-      },
-      {
-        "trade_id": "125-0168",
-        "mae_r": -1.1,
-        "mfe_r": 0.7,
-        "result_r": -1.07
-      },
-      {
-        "trade_id": "125-0169",
-        "mae_r": -0.11,
-        "mfe_r": 0.03,
-        "result_r": -0.05
-      },
-      {
-        "trade_id": "125-0170",
-        "mae_r": -1.13,
-        "mfe_r": 0.05,
-        "result_r": -1.07
-      },
-      {
-        "trade_id": "125-0171",
-        "mae_r": -0.23,
-        "mfe_r": 2.13,
-        "result_r": 1.92
-      },
-      {
-        "trade_id": "125-0172",
-        "mae_r": -0.81,
-        "mfe_r": 2.79,
-        "result_r": 2.11
-      },
-      {
-        "trade_id": "125-0173",
-        "mae_r": -1.06,
-        "mfe_r": 1.62,
-        "result_r": -1.04
-      },
-      {
-        "trade_id": "125-0174",
-        "mae_r": -0.96,
-        "mfe_r": 0.75,
-        "result_r": -0.89
-      },
-      {
-        "trade_id": "125-0175",
-        "mae_r": -0.86,
-        "mfe_r": 4.93,
-        "result_r": 4.04
-      },
-      {
-        "trade_id": "125-0176",
-        "mae_r": -1.07,
-        "mfe_r": 0.26,
-        "result_r": -1.02
-      },
-      {
-        "trade_id": "125-0177",
-        "mae_r": -0.57,
-        "mfe_r": 0.06,
-        "result_r": 0.05
-      },
-      {
-        "trade_id": "125-0181",
-        "mae_r": -0.04,
-        "mfe_r": 0.02,
-        "result_r": 0.02
-      },
-      {
-        "trade_id": "125-0182",
-        "mae_r": -0.87,
-        "mfe_r": 1.92,
-        "result_r": 1.51
-      },
-      {
-        "trade_id": "125-0184",
-        "mae_r": -0.74,
-        "mfe_r": 4.16,
-        "result_r": 3.12
-      },
-      {
-        "trade_id": "125-0185",
+        "trade_id": "0131",
         "mae_r": -0.55,
-        "mfe_r": 5.48,
-        "result_r": 4.4
+        "mfe_r": 0.46,
+        "result_r": 0.37
       },
       {
-        "trade_id": "125-0186",
-        "mae_r": -1.0,
+        "trade_id": "0132",
+        "mae_r": -0.9,
         "mfe_r": 1.26,
-        "result_r": -0.98
+        "result_r": -0.88
       },
       {
-        "trade_id": "125-0187",
-        "mae_r": -0.43,
-        "mfe_r": 2.4,
-        "result_r": 2.37
+        "trade_id": "0133",
+        "mae_r": -0.96,
+        "mfe_r": 0.02,
+        "result_r": -0.92
       },
       {
-        "trade_id": "125-0189",
-        "mae_r": -0.92,
+        "trade_id": "0134",
+        "mae_r": -1.03,
         "mfe_r": 0.82,
-        "result_r": -0.9
-      },
-      {
-        "trade_id": "125-0193",
-        "mae_r": -0.95,
-        "mfe_r": 0.29,
-        "result_r": -0.93
-      },
-      {
-        "trade_id": "125-0194",
-        "mae_r": -1.13,
-        "mfe_r": 1.93,
-        "result_r": -1.07
-      },
-      {
-        "trade_id": "125-0196",
-        "mae_r": -1.05,
-        "mfe_r": 0.31,
         "result_r": -1.01
       },
       {
-        "trade_id": "125-0197",
-        "mae_r": -0.15,
-        "mfe_r": 3.21,
-        "result_r": 2.92
-      },
-      {
-        "trade_id": "125-0198",
-        "mae_r": -0.04,
-        "mfe_r": 2.43,
-        "result_r": 2.12
-      },
-      {
-        "trade_id": "125-0199",
-        "mae_r": -0.99,
-        "mfe_r": 0.52,
+        "trade_id": "0135",
+        "mae_r": -0.97,
+        "mfe_r": 0.29,
         "result_r": -0.95
       },
       {
-        "trade_id": "125-0200",
-        "mae_r": -1.14,
-        "mfe_r": 1.35,
-        "result_r": -1.06
+        "trade_id": "0136",
+        "mae_r": -0.98,
+        "mfe_r": 1.93,
+        "result_r": -0.92
       },
       {
-        "trade_id": "125-0201",
-        "mae_r": -1.0,
-        "mfe_r": 0.67,
-        "result_r": -0.94
+        "trade_id": "0137",
+        "mae_r": -0.41,
+        "mfe_r": 2.94,
+        "result_r": 2.58
       },
       {
-        "trade_id": "125-0202",
-        "mae_r": -0.08,
-        "mfe_r": 1.23,
-        "result_r": 1.13
+        "trade_id": "0138",
+        "mae_r": -0.98,
+        "mfe_r": 0.23,
+        "result_r": -0.97
       },
       {
-        "trade_id": "125-0203",
-        "mae_r": -0.57,
-        "mfe_r": 0.39,
-        "result_r": 0.38
-      },
-      {
-        "trade_id": "125-0204",
-        "mae_r": -1.07,
-        "mfe_r": 0.36,
-        "result_r": -1.04
-      },
-      {
-        "trade_id": "125-0207",
-        "mae_r": -1.03,
-        "mfe_r": 0.71,
-        "result_r": -1.0
-      },
-      {
-        "trade_id": "125-0208",
-        "mae_r": -0.39,
-        "mfe_r": 2.13,
-        "result_r": 2.08
-      },
-      {
-        "trade_id": "125-0209",
-        "mae_r": -1.02,
-        "mfe_r": 0.04,
-        "result_r": -1.01
-      },
-      {
-        "trade_id": "125-0213",
-        "mae_r": -0.26,
-        "mfe_r": 11.2,
-        "result_r": 9.79
-      },
-      {
-        "trade_id": "125-0214",
-        "mae_r": -0.62,
-        "mfe_r": 5.64,
-        "result_r": 4.36
-      },
-      {
-        "trade_id": "125-0216",
-        "mae_r": -0.66,
-        "mfe_r": 1.7,
-        "result_r": 1.4
-      },
-      {
-        "trade_id": "125-0218",
-        "mae_r": -0.08,
-        "mfe_r": 0.24,
+        "trade_id": "0139",
+        "mae_r": -0.02,
+        "mfe_r": 0.33,
         "result_r": -0.02
       },
       {
-        "trade_id": "125-0220",
-        "mae_r": -1.06,
-        "mfe_r": 0.89,
+        "trade_id": "0140",
+        "mae_r": -0.51,
+        "mfe_r": 4.94,
+        "result_r": 4.02
+      },
+      {
+        "trade_id": "0141",
+        "mae_r": -0.88,
+        "mfe_r": 0.85,
+        "result_r": 0.77
+      },
+      {
+        "trade_id": "0142",
+        "mae_r": -0.69,
+        "mfe_r": 0.04,
+        "result_r": 0.03
+      },
+      {
+        "trade_id": "0143",
+        "mae_r": -0.95,
+        "mfe_r": 0.21,
+        "result_r": -0.94
+      },
+      {
+        "trade_id": "0144",
+        "mae_r": -1.02,
+        "mfe_r": 0.03,
+        "result_r": -0.97
+      },
+      {
+        "trade_id": "0145",
+        "mae_r": -0.09,
+        "mfe_r": 0.36,
+        "result_r": -0.06
+      },
+      {
+        "trade_id": "0146",
+        "mae_r": -0.39,
+        "mfe_r": 0.7,
+        "result_r": 0.53
+      },
+      {
+        "trade_id": "0147",
+        "mae_r": -1.02,
+        "mfe_r": 0.06,
+        "result_r": -0.99
+      },
+      {
+        "trade_id": "0148",
+        "mae_r": -0.13,
+        "mfe_r": 10.04,
+        "result_r": 9.88
+      },
+      {
+        "trade_id": "0149",
+        "mae_r": -0.26,
+        "mfe_r": 5.01,
+        "result_r": 4.38
+      },
+      {
+        "trade_id": "0150",
+        "mae_r": -1.14,
+        "mfe_r": 0.66,
+        "result_r": -1.08
+      },
+      {
+        "trade_id": "0151",
+        "mae_r": -0.09,
+        "mfe_r": 0.48,
+        "result_r": -0.03
+      },
+      {
+        "trade_id": "0152",
+        "mae_r": -1.09,
+        "mfe_r": 0.24,
         "result_r": -1.03
       },
       {
-        "trade_id": "125-0221",
-        "mae_r": -0.55,
-        "mfe_r": 0.05,
-        "result_r": 0.04
+        "trade_id": "0153",
+        "mae_r": -0.96,
+        "mfe_r": 0.89,
+        "result_r": -0.93
       },
       {
-        "trade_id": "125-0222",
-        "mae_r": -0.02,
+        "trade_id": "0154",
+        "mae_r": -0.99,
+        "mfe_r": 0.38,
+        "result_r": -0.94
+      },
+      {
+        "trade_id": "0155",
+        "mae_r": -0.97,
         "mfe_r": 0.49,
-        "result_r": 0.0
+        "result_r": -0.95
       },
       {
-        "trade_id": "125-0223",
-        "mae_r": -0.91,
-        "mfe_r": 0.53,
+        "trade_id": "0156",
+        "mae_r": -0.21,
+        "mfe_r": 0.06,
+        "result_r": 0.05
+      },
+      {
+        "trade_id": "0157",
+        "mae_r": -1.04,
+        "mfe_r": 0.76,
+        "result_r": -0.96
+      },
+      {
+        "trade_id": "0158",
+        "mae_r": -1.02,
+        "mfe_r": 0.38,
+        "result_r": -0.96
+      },
+      {
+        "trade_id": "0159",
+        "mae_r": -1.04,
+        "mfe_r": 0.6,
+        "result_r": -0.96
+      },
+      {
+        "trade_id": "0160",
+        "mae_r": -1.02,
+        "mfe_r": 0.3,
+        "result_r": -1.01
+      },
+      {
+        "trade_id": "0161",
+        "mae_r": -0.66,
+        "mfe_r": 3.0,
+        "result_r": 2.56
+      },
+      {
+        "trade_id": "0162",
+        "mae_r": -0.44,
+        "mfe_r": 1.61,
+        "result_r": 1.47
+      },
+      {
+        "trade_id": "0163",
+        "mae_r": -1.03,
+        "mfe_r": 0.79,
+        "result_r": -0.98
+      },
+      {
+        "trade_id": "0164",
+        "mae_r": -1.12,
+        "mfe_r": 0.32,
+        "result_r": -1.05
+      },
+      {
+        "trade_id": "0165",
+        "mae_r": -1.03,
+        "mfe_r": 0.41,
+        "result_r": -0.98
+      },
+      {
+        "trade_id": "0166",
+        "mae_r": -0.06,
+        "mfe_r": 0.86,
+        "result_r": -0.06
+      },
+      {
+        "trade_id": "0167",
+        "mae_r": -1.06,
+        "mfe_r": 0.06,
+        "result_r": -0.99
+      },
+      {
+        "trade_id": "0168",
+        "mae_r": -1.09,
+        "mfe_r": 1.61,
+        "result_r": -1.07
+      },
+      {
+        "trade_id": "0169",
+        "mae_r": -0.08,
+        "mfe_r": 0.68,
+        "result_r": -0.05
+      },
+      {
+        "trade_id": "0170",
+        "mae_r": -1.12,
+        "mfe_r": 0.41,
+        "result_r": -1.07
+      },
+      {
+        "trade_id": "0171",
+        "mae_r": -0.3,
+        "mfe_r": 2.33,
+        "result_r": 1.92
+      },
+      {
+        "trade_id": "0172",
+        "mae_r": -0.45,
+        "mfe_r": 2.8,
+        "result_r": 2.11
+      },
+      {
+        "trade_id": "0173",
+        "mae_r": -1.06,
+        "mfe_r": 1.89,
+        "result_r": -1.04
+      },
+      {
+        "trade_id": "0174",
+        "mae_r": -0.96,
+        "mfe_r": 0.73,
         "result_r": -0.89
       },
       {
-        "trade_id": "125-0224",
-        "mae_r": -1.14,
-        "mfe_r": 0.76,
+        "trade_id": "0175",
+        "mae_r": -0.67,
+        "mfe_r": 4.74,
+        "result_r": 4.04
+      },
+      {
+        "trade_id": "0176",
+        "mae_r": -1.05,
+        "mfe_r": 0.29,
+        "result_r": -1.02
+      },
+      {
+        "trade_id": "0177",
+        "mae_r": -0.44,
+        "mfe_r": 0.06,
+        "result_r": 0.05
+      },
+      {
+        "trade_id": "0178",
+        "mae_r": -1.16,
+        "mfe_r": 0.18,
+        "result_r": -1.08
+      },
+      {
+        "trade_id": "0179",
+        "mae_r": -0.15,
+        "mfe_r": 0.85,
+        "result_r": 0.75
+      },
+      {
+        "trade_id": "0180",
+        "mae_r": -0.24,
+        "mfe_r": 2.78,
+        "result_r": 2.23
+      },
+      {
+        "trade_id": "0181",
+        "mae_r": -0.86,
+        "mfe_r": 0.03,
+        "result_r": 0.02
+      },
+      {
+        "trade_id": "0182",
+        "mae_r": -0.02,
+        "mfe_r": 1.67,
+        "result_r": 1.51
+      },
+      {
+        "trade_id": "0183",
+        "mae_r": -1.0,
+        "mfe_r": 0.82,
+        "result_r": -0.99
+      },
+      {
+        "trade_id": "0184",
+        "mae_r": -0.02,
+        "mfe_r": 3.9,
+        "result_r": 3.12
+      },
+      {
+        "trade_id": "0185",
+        "mae_r": -0.24,
+        "mfe_r": 5.47,
+        "result_r": 4.4
+      },
+      {
+        "trade_id": "0186",
+        "mae_r": -1.03,
+        "mfe_r": 0.79,
+        "result_r": -0.98
+      },
+      {
+        "trade_id": "0187",
+        "mae_r": -0.15,
+        "mfe_r": 3.26,
+        "result_r": 2.37
+      },
+      {
+        "trade_id": "0188",
+        "mae_r": -0.92,
+        "mfe_r": 0.14,
+        "result_r": -0.88
+      },
+      {
+        "trade_id": "0189",
+        "mae_r": -0.92,
+        "mfe_r": 0.36,
+        "result_r": -0.9
+      },
+      {
+        "trade_id": "0190",
+        "mae_r": -0.43,
+        "mfe_r": 1.2,
+        "result_r": 0.97
+      },
+      {
+        "trade_id": "0191",
+        "mae_r": -0.57,
+        "mfe_r": 9.39,
+        "result_r": 6.78
+      },
+      {
+        "trade_id": "0192",
+        "mae_r": -1.01,
+        "mfe_r": 0.88,
+        "result_r": -0.94
+      },
+      {
+        "trade_id": "0193",
+        "mae_r": -0.94,
+        "mfe_r": 0.17,
+        "result_r": -0.93
+      },
+      {
+        "trade_id": "0194",
+        "mae_r": -1.11,
+        "mfe_r": 0.27,
+        "result_r": -1.07
+      },
+      {
+        "trade_id": "0195",
+        "mae_r": -1.12,
+        "mfe_r": 0.83,
         "result_r": -1.06
       },
       {
-        "trade_id": "125-0225",
-        "mae_r": -0.64,
+        "trade_id": "0196",
+        "mae_r": -1.04,
+        "mfe_r": 0.14,
+        "result_r": -1.01
+      },
+      {
+        "trade_id": "0197",
+        "mae_r": -0.29,
+        "mfe_r": 3.15,
+        "result_r": 2.92
+      },
+      {
+        "trade_id": "0198",
+        "mae_r": -0.39,
+        "mfe_r": 2.22,
+        "result_r": 2.12
+      },
+      {
+        "trade_id": "0199",
+        "mae_r": -1.0,
+        "mfe_r": 0.3,
+        "result_r": -0.95
+      },
+      {
+        "trade_id": "0200",
+        "mae_r": -1.12,
+        "mfe_r": 0.52,
+        "result_r": -1.06
+      },
+      {
+        "trade_id": "0201",
+        "mae_r": -0.98,
+        "mfe_r": 0.41,
+        "result_r": -0.94
+      },
+      {
+        "trade_id": "0202",
+        "mae_r": -0.67,
+        "mfe_r": 1.51,
+        "result_r": 1.13
+      },
+      {
+        "trade_id": "0203",
+        "mae_r": -0.07,
+        "mfe_r": 0.49,
+        "result_r": 0.38
+      },
+      {
+        "trade_id": "0204",
+        "mae_r": -1.05,
+        "mfe_r": 0.32,
+        "result_r": -1.04
+      },
+      {
+        "trade_id": "0205",
+        "mae_r": -1.06,
+        "mfe_r": 0.44,
+        "result_r": -1.03
+      },
+      {
+        "trade_id": "0206",
+        "mae_r": -0.34,
+        "mfe_r": 3.15,
+        "result_r": 2.31
+      },
+      {
+        "trade_id": "0207",
+        "mae_r": -1.05,
+        "mfe_r": 0.31,
+        "result_r": -1.0
+      },
+      {
+        "trade_id": "0208",
+        "mae_r": -0.74,
+        "mfe_r": 2.85,
+        "result_r": 2.08
+      },
+      {
+        "trade_id": "0209",
+        "mae_r": -1.02,
+        "mfe_r": 0.53,
+        "result_r": -1.01
+      },
+      {
+        "trade_id": "0210",
+        "mae_r": -0.56,
+        "mfe_r": 2.62,
+        "result_r": 2.09
+      },
+      {
+        "trade_id": "0211",
+        "mae_r": -1.06,
+        "mfe_r": 0.87,
+        "result_r": -1.03
+      },
+      {
+        "trade_id": "0212",
+        "mae_r": -0.35,
+        "mfe_r": 2.01,
+        "result_r": 1.74
+      },
+      {
+        "trade_id": "0213",
+        "mae_r": -0.35,
+        "mfe_r": 11.33,
+        "result_r": 9.79
+      },
+      {
+        "trade_id": "0214",
+        "mae_r": -0.15,
+        "mfe_r": 5.3,
+        "result_r": 4.36
+      },
+      {
+        "trade_id": "0215",
+        "mae_r": -1.03,
+        "mfe_r": 0.52,
+        "result_r": -1.0
+      },
+      {
+        "trade_id": "0216",
+        "mae_r": -0.15,
+        "mfe_r": 1.84,
+        "result_r": 1.4
+      },
+      {
+        "trade_id": "0217",
+        "mae_r": -0.07,
+        "mfe_r": 0.3,
+        "result_r": -0.0
+      },
+      {
+        "trade_id": "0218",
+        "mae_r": -0.06,
+        "mfe_r": 2.24,
+        "result_r": -0.02
+      },
+      {
+        "trade_id": "0219",
+        "mae_r": -0.59,
+        "mfe_r": 1.61,
+        "result_r": 1.17
+      },
+      {
+        "trade_id": "0220",
+        "mae_r": -1.1,
+        "mfe_r": 0.86,
+        "result_r": -1.03
+      },
+      {
+        "trade_id": "0221",
+        "mae_r": -0.07,
+        "mfe_r": 0.04,
+        "result_r": 0.04
+      },
+      {
+        "trade_id": "0222",
+        "mae_r": -0.05,
+        "mfe_r": 0.23,
+        "result_r": 0.0
+      },
+      {
+        "trade_id": "0223",
+        "mae_r": -0.97,
+        "mfe_r": 0.76,
+        "result_r": -0.89
+      },
+      {
+        "trade_id": "0224",
+        "mae_r": -1.08,
+        "mfe_r": 0.6,
+        "result_r": -1.06
+      },
+      {
+        "trade_id": "0225",
+        "mae_r": -0.22,
         "mfe_r": 0.01,
         "result_r": 0.01
       },
       {
-        "trade_id": "125-0226",
-        "mae_r": -0.13,
-        "mfe_r": 0.6,
+        "trade_id": "0226",
+        "mae_r": -0.06,
+        "mfe_r": 0.57,
         "result_r": -0.05
       },
       {
-        "trade_id": "125-0227",
-        "mae_r": -0.15,
+        "trade_id": "0227",
+        "mae_r": -0.13,
         "mfe_r": 0.02,
         "result_r": 0.02
       },
       {
-        "trade_id": "125-0228",
+        "trade_id": "0228",
+        "mae_r": -0.98,
+        "mfe_r": 0.06,
+        "result_r": -0.97
+      },
+      {
+        "trade_id": "0229",
+        "mae_r": -0.39,
+        "mfe_r": 4.22,
+        "result_r": 3.32
+      },
+      {
+        "trade_id": "0230",
+        "mae_r": -0.58,
+        "mfe_r": 1.92,
+        "result_r": 1.68
+      },
+      {
+        "trade_id": "0231",
+        "mae_r": -0.19,
+        "mfe_r": 1.38,
+        "result_r": 1.03
+      },
+      {
+        "trade_id": "0232",
+        "mae_r": -1.05,
+        "mfe_r": 0.42,
+        "result_r": -0.98
+      },
+      {
+        "trade_id": "0233",
+        "mae_r": -0.06,
+        "mfe_r": 6.74,
+        "result_r": 6.02
+      },
+      {
+        "trade_id": "0234",
+        "mae_r": -0.04,
+        "mfe_r": 0.7,
+        "result_r": -0.04
+      },
+      {
+        "trade_id": "0235",
+        "mae_r": -0.47,
+        "mfe_r": 3.29,
+        "result_r": 2.85
+      },
+      {
+        "trade_id": "0236",
+        "mae_r": -1.09,
+        "mfe_r": 1.54,
+        "result_r": -1.02
+      },
+      {
+        "trade_id": "0237",
+        "mae_r": -0.96,
+        "mfe_r": 0.43,
+        "result_r": -0.91
+      },
+      {
+        "trade_id": "0238",
+        "mae_r": -0.78,
+        "mfe_r": 1.76,
+        "result_r": 1.64
+      },
+      {
+        "trade_id": "0239",
+        "mae_r": -1.11,
+        "mfe_r": 0.53,
+        "result_r": -1.06
+      },
+      {
+        "trade_id": "0240",
+        "mae_r": -0.08,
+        "mfe_r": 0.24,
+        "result_r": -0.02
+      },
+      {
+        "trade_id": "0241",
+        "mae_r": -0.59,
+        "mfe_r": 3.95,
+        "result_r": 3.26
+      },
+      {
+        "trade_id": "0242",
+        "mae_r": -0.35,
+        "mfe_r": 1.75,
+        "result_r": 1.33
+      },
+      {
+        "trade_id": "0243",
+        "mae_r": -0.09,
+        "mfe_r": 0.02,
+        "result_r": -0.07
+      },
+      {
+        "trade_id": "0244",
+        "mae_r": -1.08,
+        "mfe_r": 0.18,
+        "result_r": -1.07
+      },
+      {
+        "trade_id": "0245",
+        "mae_r": -0.49,
+        "mfe_r": 1.41,
+        "result_r": 1.21
+      },
+      {
+        "trade_id": "0246",
+        "mae_r": -0.13,
+        "mfe_r": 5.53,
+        "result_r": 4.11
+      },
+      {
+        "trade_id": "0247",
+        "mae_r": -1.01,
+        "mfe_r": 0.4,
+        "result_r": -1.0
+      },
+      {
+        "trade_id": "0248",
+        "mae_r": -0.01,
+        "mfe_r": 0.53,
+        "result_r": 0.48
+      },
+      {
+        "trade_id": "0249",
+        "mae_r": -1.08,
+        "mfe_r": 0.13,
+        "result_r": -1.04
+      },
+      {
+        "trade_id": "0250",
+        "mae_r": -0.18,
+        "mfe_r": 0.05,
+        "result_r": 0.04
+      },
+      {
+        "trade_id": "0251",
+        "mae_r": -1.02,
+        "mfe_r": 0.53,
+        "result_r": -0.97
+      },
+      {
+        "trade_id": "0252",
+        "mae_r": -0.41,
+        "mfe_r": 2.22,
+        "result_r": 2.07
+      },
+      {
+        "trade_id": "0253",
+        "mae_r": -1.14,
+        "mfe_r": 0.02,
+        "result_r": -1.07
+      },
+      {
+        "trade_id": "0254",
+        "mae_r": -1.01,
+        "mfe_r": 0.57,
+        "result_r": -0.96
+      },
+      {
+        "trade_id": "0255",
+        "mae_r": -0.94,
+        "mfe_r": 1.36,
+        "result_r": -0.94
+      },
+      {
+        "trade_id": "0256",
+        "mae_r": -1.12,
+        "mfe_r": 0.37,
+        "result_r": -1.08
+      },
+      {
+        "trade_id": "0257",
+        "mae_r": -0.66,
+        "mfe_r": 7.49,
+        "result_r": 6.33
+      },
+      {
+        "trade_id": "0258",
+        "mae_r": -0.01,
+        "mfe_r": 0.1,
+        "result_r": -0.0
+      },
+      {
+        "trade_id": "0259",
+        "mae_r": -0.96,
+        "mfe_r": 0.73,
+        "result_r": -0.95
+      },
+      {
+        "trade_id": "0260",
+        "mae_r": -0.29,
+        "mfe_r": 0.71,
+        "result_r": 0.55
+      },
+      {
+        "trade_id": "0261",
+        "mae_r": -0.64,
+        "mfe_r": 13.85,
+        "result_r": 11.97
+      },
+      {
+        "trade_id": "0262",
+        "mae_r": -0.09,
+        "mfe_r": 0.21,
+        "result_r": -0.06
+      },
+      {
+        "trade_id": "0263",
+        "mae_r": -0.63,
+        "mfe_r": 0.05,
+        "result_r": 0.04
+      },
+      {
+        "trade_id": "0264",
+        "mae_r": -0.88,
+        "mfe_r": 0.73,
+        "result_r": 0.63
+      },
+      {
+        "trade_id": "0265",
+        "mae_r": -1.12,
+        "mfe_r": 0.22,
+        "result_r": -1.06
+      },
+      {
+        "trade_id": "0266",
+        "mae_r": -0.15,
+        "mfe_r": 0.31,
+        "result_r": 0.28
+      },
+      {
+        "trade_id": "0267",
+        "mae_r": -1.13,
+        "mfe_r": 0.57,
+        "result_r": -1.07
+      },
+      {
+        "trade_id": "0268",
+        "mae_r": -0.08,
+        "mfe_r": 1.52,
+        "result_r": -0.05
+      },
+      {
+        "trade_id": "0269",
+        "mae_r": -0.97,
+        "mfe_r": 0.56,
+        "result_r": -0.92
+      },
+      {
+        "trade_id": "0270",
+        "mae_r": -0.94,
+        "mfe_r": 0.26,
+        "result_r": -0.9
+      },
+      {
+        "trade_id": "0271",
+        "mae_r": -1.02,
+        "mfe_r": 0.41,
+        "result_r": -0.98
+      },
+      {
+        "trade_id": "0272",
+        "mae_r": -0.04,
+        "mfe_r": 0.43,
+        "result_r": -0.03
+      },
+      {
+        "trade_id": "0273",
+        "mae_r": -0.08,
+        "mfe_r": 1.28,
+        "result_r": -0.04
+      },
+      {
+        "trade_id": "0274",
+        "mae_r": -0.97,
+        "mfe_r": 2.17,
+        "result_r": -0.95
+      },
+      {
+        "trade_id": "0275",
+        "mae_r": -0.95,
+        "mfe_r": 0.09,
+        "result_r": -0.95
+      },
+      {
+        "trade_id": "0276",
+        "mae_r": -0.28,
+        "mfe_r": 1.29,
+        "result_r": 1.1
+      },
+      {
+        "trade_id": "0277",
+        "mae_r": -1.06,
+        "mfe_r": 0.2,
+        "result_r": -1.04
+      },
+      {
+        "trade_id": "0278",
+        "mae_r": -0.63,
+        "mfe_r": 10.46,
+        "result_r": 8.16
+      },
+      {
+        "trade_id": "0279",
+        "mae_r": -1.07,
+        "mfe_r": 1.85,
+        "result_r": -1.06
+      },
+      {
+        "trade_id": "0280",
+        "mae_r": -0.08,
+        "mfe_r": 0.63,
+        "result_r": -0.02
+      },
+      {
+        "trade_id": "0281",
+        "mae_r": -1.11,
+        "mfe_r": 0.4,
+        "result_r": -1.04
+      },
+      {
+        "trade_id": "0282",
+        "mae_r": -0.18,
+        "mfe_r": 1.79,
+        "result_r": 1.39
+      },
+      {
+        "trade_id": "0283",
+        "mae_r": -0.98,
+        "mfe_r": 0.61,
+        "result_r": -0.97
+      },
+      {
+        "trade_id": "0284",
+        "mae_r": -0.82,
+        "mfe_r": 8.39,
+        "result_r": 6.93
+      },
+      {
+        "trade_id": "0285",
+        "mae_r": -0.94,
+        "mfe_r": 0.51,
+        "result_r": -0.93
+      },
+      {
+        "trade_id": "0286",
+        "mae_r": -0.31,
+        "mfe_r": 1.11,
+        "result_r": 0.97
+      },
+      {
+        "trade_id": "0287",
+        "mae_r": -0.01,
+        "mfe_r": 0.6,
+        "result_r": -0.0
+      },
+      {
+        "trade_id": "0288",
+        "mae_r": -1.04,
+        "mfe_r": 0.37,
+        "result_r": -0.99
+      },
+      {
+        "trade_id": "0289",
+        "mae_r": -0.51,
+        "mfe_r": 0.59,
+        "result_r": 0.51
+      },
+      {
+        "trade_id": "0290",
+        "mae_r": -0.88,
+        "mfe_r": 0.61,
+        "result_r": 0.46
+      },
+      {
+        "trade_id": "0291",
+        "mae_r": -1.08,
+        "mfe_r": 1.28,
+        "result_r": -1.05
+      },
+      {
+        "trade_id": "0292",
+        "mae_r": -1.03,
+        "mfe_r": 2.19,
+        "result_r": -0.96
+      },
+      {
+        "trade_id": "0293",
+        "mae_r": -0.11,
+        "mfe_r": 0.54,
+        "result_r": 0.53
+      },
+      {
+        "trade_id": "0294",
+        "mae_r": -0.74,
+        "mfe_r": 0.05,
+        "result_r": 0.04
+      },
+      {
+        "trade_id": "0295",
+        "mae_r": -1.08,
+        "mfe_r": 0.64,
+        "result_r": -1.05
+      },
+      {
+        "trade_id": "0296",
+        "mae_r": -0.97,
+        "mfe_r": 1.02,
+        "result_r": -0.96
+      },
+      {
+        "trade_id": "0297",
+        "mae_r": -0.39,
+        "mfe_r": 10.74,
+        "result_r": 7.88
+      },
+      {
+        "trade_id": "0298",
+        "mae_r": -0.94,
+        "mfe_r": 0.08,
+        "result_r": -0.9
+      },
+      {
+        "trade_id": "0299",
+        "mae_r": -0.96,
+        "mfe_r": 0.2,
+        "result_r": -0.92
+      },
+      {
+        "trade_id": "0300",
+        "mae_r": -1.09,
+        "mfe_r": 0.71,
+        "result_r": -1.04
+      },
+      {
+        "trade_id": "0301",
+        "mae_r": -1.0,
+        "mfe_r": 2.03,
+        "result_r": -0.93
+      },
+      {
+        "trade_id": "0302",
+        "mae_r": -1.07,
+        "mfe_r": 0.8,
+        "result_r": -1.0
+      },
+      {
+        "trade_id": "0303",
+        "mae_r": -0.01,
+        "mfe_r": 4.28,
+        "result_r": 4.01
+      },
+      {
+        "trade_id": "0304",
+        "mae_r": -1.04,
+        "mfe_r": 0.3,
+        "result_r": -1.01
+      },
+      {
+        "trade_id": "0305",
+        "mae_r": -1.11,
+        "mfe_r": 0.84,
+        "result_r": -1.07
+      },
+      {
+        "trade_id": "0306",
+        "mae_r": -1.01,
+        "mfe_r": 0.58,
+        "result_r": -1.0
+      },
+      {
+        "trade_id": "0307",
+        "mae_r": -1.08,
+        "mfe_r": 0.39,
+        "result_r": -1.05
+      },
+      {
+        "trade_id": "0308",
+        "mae_r": -0.04,
+        "mfe_r": 0.01,
+        "result_r": -0.0
+      },
+      {
+        "trade_id": "0309",
         "mae_r": -1.03,
         "mfe_r": 0.39,
         "result_r": -0.97
       },
       {
-        "trade_id": "125-0229",
-        "mae_r": -0.44,
-        "mfe_r": 3.65,
-        "result_r": 3.32
-      },
-      {
-        "trade_id": "125-0230",
-        "mae_r": -0.6,
-        "mfe_r": 2.27,
-        "result_r": 1.68
-      },
-      {
-        "trade_id": "125-0231",
-        "mae_r": -0.8,
-        "mfe_r": 1.18,
-        "result_r": 1.03
-      },
-      {
-        "trade_id": "125-0232",
-        "mae_r": -1.03,
-        "mfe_r": 0.41,
-        "result_r": -0.98
-      },
-      {
-        "trade_id": "125-0233",
-        "mae_r": -0.04,
-        "mfe_r": 8.33,
-        "result_r": 6.02
-      },
-      {
-        "trade_id": "125-0234",
-        "mae_r": -0.11,
-        "mfe_r": 0.06,
-        "result_r": -0.04
-      },
-      {
-        "trade_id": "125-0235",
-        "mae_r": -0.23,
-        "mfe_r": 3.35,
-        "result_r": 2.85
-      },
-      {
-        "trade_id": "125-0236",
-        "mae_r": -1.05,
-        "mfe_r": 0.68,
-        "result_r": -1.02
-      },
-      {
-        "trade_id": "125-0237",
-        "mae_r": -0.96,
-        "mfe_r": 0.41,
-        "result_r": -0.91
-      },
-      {
-        "trade_id": "125-0238",
-        "mae_r": -0.3,
-        "mfe_r": 1.99,
-        "result_r": 1.64
-      },
-      {
-        "trade_id": "125-0239",
-        "mae_r": -1.1,
-        "mfe_r": 0.73,
-        "result_r": -1.06
-      },
-      {
-        "trade_id": "125-0240",
-        "mae_r": -0.04,
-        "mfe_r": 1.89,
-        "result_r": -0.02
-      },
-      {
-        "trade_id": "125-0241",
-        "mae_r": -0.77,
-        "mfe_r": 4.32,
-        "result_r": 3.26
-      },
-      {
-        "trade_id": "125-0242",
-        "mae_r": -0.67,
-        "mfe_r": 1.56,
-        "result_r": 1.33
-      },
-      {
-        "trade_id": "125-0244",
-        "mae_r": -1.1,
-        "mfe_r": 0.29,
-        "result_r": -1.07
-      },
-      {
-        "trade_id": "125-0245",
-        "mae_r": -0.44,
-        "mfe_r": 1.53,
-        "result_r": 1.21
-      },
-      {
-        "trade_id": "125-0246",
-        "mae_r": -0.87,
-        "mfe_r": 4.44,
-        "result_r": 4.11
-      },
-      {
-        "trade_id": "125-0247",
-        "mae_r": -1.01,
-        "mfe_r": 0.3,
+        "trade_id": "0310",
+        "mae_r": -1.04,
+        "mfe_r": 0.18,
         "result_r": -1.0
       },
       {
-        "trade_id": "125-0248",
-        "mae_r": -0.24,
-        "mfe_r": 0.6,
-        "result_r": 0.48
-      },
-      {
-        "trade_id": "125-0249",
-        "mae_r": -1.12,
-        "mfe_r": 0.88,
-        "result_r": -1.04
-      },
-      {
-        "trade_id": "125-0250",
-        "mae_r": -0.02,
-        "mfe_r": 0.04,
-        "result_r": 0.04
-      },
-      {
-        "trade_id": "125-0251",
-        "mae_r": -0.98,
-        "mfe_r": 0.82,
-        "result_r": -0.97
-      },
-      {
-        "trade_id": "125-0252",
-        "mae_r": -0.02,
-        "mfe_r": 2.59,
-        "result_r": 2.07
-      },
-      {
-        "trade_id": "125-0253",
-        "mae_r": -1.09,
-        "mfe_r": 0.55,
-        "result_r": -1.07
-      },
-      {
-        "trade_id": "125-0254",
-        "mae_r": -1.01,
-        "mfe_r": 0.79,
-        "result_r": -0.96
-      },
-      {
-        "trade_id": "125-0255",
-        "mae_r": -0.95,
-        "mfe_r": 0.84,
-        "result_r": -0.94
-      },
-      {
-        "trade_id": "125-0257",
-        "mae_r": -0.42,
-        "mfe_r": 6.73,
-        "result_r": 6.33
-      },
-      {
-        "trade_id": "125-0258",
-        "mae_r": -0.02,
-        "mfe_r": 0.36,
-        "result_r": -0.0
-      },
-      {
-        "trade_id": "125-0259",
+        "trade_id": "0311",
         "mae_r": -0.99,
-        "mfe_r": 0.53,
-        "result_r": -0.95
-      },
-      {
-        "trade_id": "125-0264",
-        "mae_r": -0.57,
-        "mfe_r": 0.87,
-        "result_r": 0.63
-      },
-      {
-        "trade_id": "125-0265",
-        "mae_r": -1.13,
-        "mfe_r": 0.88,
-        "result_r": -1.06
-      },
-      {
-        "trade_id": "125-0267",
-        "mae_r": -1.08,
-        "mfe_r": 0.17,
-        "result_r": -1.07
-      },
-      {
-        "trade_id": "125-0269",
-        "mae_r": -0.96,
-        "mfe_r": 0.27,
-        "result_r": -0.92
-      },
-      {
-        "trade_id": "125-0270",
-        "mae_r": -0.96,
-        "mfe_r": 0.83,
-        "result_r": -0.9
-      },
-      {
-        "trade_id": "125-0272",
-        "mae_r": -0.06,
-        "mfe_r": 0.14,
-        "result_r": -0.03
-      },
-      {
-        "trade_id": "125-0273",
-        "mae_r": -0.07,
-        "mfe_r": 0.17,
-        "result_r": -0.04
-      },
-      {
-        "trade_id": "125-0277",
-        "mae_r": -1.07,
-        "mfe_r": 0.11,
-        "result_r": -1.04
-      },
-      {
-        "trade_id": "125-0281",
-        "mae_r": -1.09,
-        "mfe_r": 0.3,
-        "result_r": -1.04
-      },
-      {
-        "trade_id": "125-0282",
-        "mae_r": -0.72,
-        "mfe_r": 1.71,
-        "result_r": 1.39
-      },
-      {
-        "trade_id": "125-0283",
-        "mae_r": -1.01,
-        "mfe_r": 0.41,
-        "result_r": -0.97
-      },
-      {
-        "trade_id": "125-0285",
-        "mae_r": -0.99,
-        "mfe_r": 0.75,
+        "mfe_r": 0.02,
         "result_r": -0.93
       },
       {
-        "trade_id": "125-0286",
-        "mae_r": -0.07,
-        "mfe_r": 1.24,
-        "result_r": 0.97
-      },
-      {
-        "trade_id": "125-0289",
-        "mae_r": -0.12,
-        "mfe_r": 0.58,
-        "result_r": 0.51
-      },
-      {
-        "trade_id": "125-0290",
-        "mae_r": -0.28,
-        "mfe_r": 0.55,
-        "result_r": 0.46
-      },
-      {
-        "trade_id": "125-0291",
-        "mae_r": -1.08,
-        "mfe_r": 0.81,
-        "result_r": -1.05
-      },
-      {
-        "trade_id": "125-0292",
-        "mae_r": -1.01,
-        "mfe_r": 0.31,
-        "result_r": -0.96
-      },
-      {
-        "trade_id": "125-0293",
-        "mae_r": -0.74,
-        "mfe_r": 0.73,
-        "result_r": 0.53
-      },
-      {
-        "trade_id": "125-0297",
-        "mae_r": -0.14,
-        "mfe_r": 9.74,
-        "result_r": 7.88
-      },
-      {
-        "trade_id": "125-0299",
-        "mae_r": -0.97,
-        "mfe_r": 0.57,
-        "result_r": -0.92
-      },
-      {
-        "trade_id": "125-0300",
-        "mae_r": -1.07,
-        "mfe_r": 0.87,
-        "result_r": -1.04
-      },
-      {
-        "trade_id": "125-0301",
-        "mae_r": -0.96,
-        "mfe_r": 0.34,
-        "result_r": -0.93
-      },
-      {
-        "trade_id": "125-0303",
-        "mae_r": -0.35,
-        "mfe_r": 4.64,
-        "result_r": 4.01
-      },
-      {
-        "trade_id": "125-0305",
-        "mae_r": -1.08,
-        "mfe_r": 0.49,
-        "result_r": -1.07
-      },
-      {
-        "trade_id": "125-0308",
-        "mae_r": -0.03,
-        "mfe_r": 0.52,
-        "result_r": -0.0
-      },
-      {
-        "trade_id": "125-0309",
-        "mae_r": -0.98,
-        "mfe_r": 0.7,
-        "result_r": -0.97
-      },
-      {
-        "trade_id": "125-0310",
-        "mae_r": -1.07,
-        "mfe_r": 0.3,
-        "result_r": -1.0
-      },
-      {
-        "trade_id": "125-0311",
-        "mae_r": -0.97,
-        "mfe_r": 2.24,
-        "result_r": -0.93
-      },
-      {
-        "trade_id": "125-0312",
-        "mae_r": -0.59,
-        "mfe_r": 3.82,
+        "trade_id": "0312",
+        "mae_r": -0.43,
+        "mfe_r": 2.96,
         "result_r": 2.77
       },
       {
-        "trade_id": "125-0313",
-        "mae_r": -1.1,
-        "mfe_r": 0.86,
+        "trade_id": "0313",
+        "mae_r": -1.09,
+        "mfe_r": 0.57,
         "result_r": -1.03
       },
       {
-        "trade_id": "125-0314",
-        "mae_r": -1.0,
-        "mfe_r": 1.06,
+        "trade_id": "0314",
+        "mae_r": -1.02,
+        "mfe_r": 1.3,
         "result_r": -0.99
       },
       {
-        "trade_id": "125-0316",
-        "mae_r": -1.05,
-        "mfe_r": 0.23,
+        "trade_id": "0315",
+        "mae_r": -0.98,
+        "mfe_r": 1.96,
+        "result_r": -0.97
+      },
+      {
+        "trade_id": "0316",
+        "mae_r": -1.04,
+        "mfe_r": 2.17,
         "result_r": -1.0
       },
       {
-        "trade_id": "125-0318",
-        "mae_r": -1.02,
-        "mfe_r": 0.76,
+        "trade_id": "0317",
+        "mae_r": -0.02,
+        "mfe_r": 0.0,
+        "result_r": -0.01
+      },
+      {
+        "trade_id": "0318",
+        "mae_r": -1.0,
+        "mfe_r": 0.51,
         "result_r": -0.94
       },
       {
-        "trade_id": "125-0319",
-        "mae_r": -0.92,
-        "mfe_r": 0.6,
+        "trade_id": "0319",
+        "mae_r": -0.94,
+        "mfe_r": 0.07,
         "result_r": -0.9
+      },
+      {
+        "trade_id": "0320",
+        "mae_r": -0.92,
+        "mfe_r": 0.08,
+        "result_r": -0.89
       }
     ]
   },
@@ -1409,7 +1985,7 @@
         "explanation": "Une cassure tardive se fait sur un volume plus faible : moins d'acheteurs pour la porter.",
         "trades": 64,
         "expectancy_with_r": -0.08,
-        "expectancy_without_r": 0.66,
+        "expectancy_without_r": 0.57,
         "years_same_sign": 5,
         "years": 5,
         "p_value": 0.004,
@@ -1422,7 +1998,7 @@
         "explanation": "Un stop lointain signale une entrée déjà étirée au-dessus du pivot.",
         "trades": 52,
         "expectancy_with_r": 0.05,
-        "expectancy_without_r": 0.57,
+        "expectancy_without_r": 0.51,
         "years_same_sign": 4,
         "years": 5,
         "p_value": 0.02,
@@ -1435,7 +2011,7 @@
         "explanation": "Une cassure sans volume relatif attire peu de suiveurs.",
         "trades": 41,
         "expectancy_with_r": 0.12,
-        "expectancy_without_r": 0.52,
+        "expectancy_without_r": 0.48,
         "years_same_sign": 3,
         "years": 5,
         "p_value": 0.08,
@@ -1450,7 +2026,7 @@
         "explanation": null,
         "trades": 33,
         "expectancy_with_r": -0.15,
-        "expectancy_without_r": 0.55,
+        "expectancy_without_r": 0.5,
         "years_same_sign": 4,
         "years": 5,
         "p_value": 0.03,
@@ -1465,7 +2041,7 @@
         "explanation": "Des titres soumis aux annonces cliniques, qui cassent les supports.",
         "trades": 9,
         "expectancy_with_r": -0.52,
-        "expectancy_without_r": 0.49,
+        "expectancy_without_r": 0.46,
         "years_same_sign": 2,
         "years": 3,
         "p_value": 0.11,
@@ -1479,8 +2055,8 @@
   },
   "phantoms": {
     "kept": {
-      "trades": 224,
-      "expectancy_r": 0.45
+      "trades": 320,
+      "expectancy_r": 0.44
     },
     "items": [
       {
@@ -1488,7 +2064,7 @@
         "label": "Base CON-001 (≤ 15 %, 5 à 20 séances)",
         "kind": "criterion",
         "phantoms": 138,
-        "expectancy_r": 0.41,
+        "expectancy_r": 0.4,
         "delta_r": -0.04,
         "years_same_sign": 4,
         "years": 5,
@@ -1501,7 +2077,7 @@
         "label": "RVOL ENT-002",
         "kind": "criterion",
         "phantoms": 46,
-        "expectancy_r": 0.36,
+        "expectancy_r": 0.35,
         "delta_r": -0.09,
         "years_same_sign": 3,
         "years": 5,
@@ -1517,7 +2093,7 @@
         "kind": "criterion",
         "phantoms": 57,
         "expectancy_r": -0.12,
-        "delta_r": -0.57,
+        "delta_r": -0.56,
         "years_same_sign": 5,
         "years": 5,
         "reading": "useful",
@@ -1530,7 +2106,7 @@
         "kind": "criterion",
         "phantoms": 31,
         "expectancy_r": 0.05,
-        "delta_r": -0.4,
+        "delta_r": -0.39,
         "years_same_sign": 4,
         "years": 5,
         "reading": "useful",
@@ -1542,7 +2118,7 @@
         "label": "HR-01 : pas de slot risqué libre",
         "kind": "hard_rule",
         "phantoms": 23,
-        "expectancy_r": 0.45,
+        "expectancy_r": 0.44,
         "delta_r": 0.0,
         "years_same_sign": 3,
         "years": 5,
@@ -1560,7 +2136,7 @@
         "kind": "hard_rule",
         "phantoms": 19,
         "expectancy_r": -0.33,
-        "delta_r": -0.78,
+        "delta_r": -0.77,
         "years_same_sign": 4,
         "years": 5,
         "reading": "hard_rule_protects",
@@ -1602,8 +2178,8 @@
             0,
             0
           ],
-          "expectancy_r": 0.47,
-          "trades": 179,
+          "expectancy_r": 0.46,
+          "trades": 256,
           "proposal_id": null
         },
         {
@@ -1611,8 +2187,8 @@
             0,
             1
           ],
-          "expectancy_r": 0.45,
-          "trades": 224,
+          "expectancy_r": 0.44,
+          "trades": 320,
           "proposal_id": null
         },
         {
@@ -1620,8 +2196,8 @@
             0,
             2
           ],
-          "expectancy_r": 0.36,
-          "trades": 262,
+          "expectancy_r": 0.35,
+          "trades": 374,
           "proposal_id": null
         },
         {
@@ -1629,8 +2205,8 @@
             1,
             0
           ],
-          "expectancy_r": 0.46,
-          "trades": 246,
+          "expectancy_r": 0.45,
+          "trades": 352,
           "proposal_id": null
         },
         {
@@ -1638,8 +2214,8 @@
             1,
             1
           ],
-          "expectancy_r": 0.44,
-          "trades": 311,
+          "expectancy_r": 0.43,
+          "trades": 445,
           "proposal_id": "base_4adr"
         },
         {
@@ -1647,8 +2223,8 @@
             1,
             2
           ],
-          "expectancy_r": 0.35,
-          "trades": 361,
+          "expectancy_r": 0.34,
+          "trades": 515,
           "proposal_id": null
         },
         {
@@ -1656,8 +2232,8 @@
             2,
             0
           ],
-          "expectancy_r": 0.44,
-          "trades": 316,
+          "expectancy_r": 0.43,
+          "trades": 451,
           "proposal_id": null
         },
         {
@@ -1665,8 +2241,8 @@
             2,
             1
           ],
-          "expectancy_r": 0.43,
-          "trades": 394,
+          "expectancy_r": 0.42,
+          "trades": 563,
           "proposal_id": null
         },
         {
@@ -1674,8 +2250,8 @@
             2,
             2
           ],
-          "expectancy_r": 0.32,
-          "trades": 450,
+          "expectancy_r": 0.31,
+          "trades": 643,
           "proposal_id": null
         }
       ]

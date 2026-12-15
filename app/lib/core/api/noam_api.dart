@@ -18,11 +18,11 @@ abstract interface class NoamApi {
   /// `GET /runs/{id}`.
   Future<RunDetail> getRun(String runId);
 
-  /// `GET /runs/{id}/trades`, in entry order.
-  Future<List<Trade>> getRunTrades(String runId);
+  /// `GET /runs/{id}/trades`, in entry order. [profile]: the reference one when null (D77).
+  Future<List<Trade>> getRunTrades(String runId, {RunProfile? profile});
 
-  /// `GET /runs/{id}/equity`, one point per session.
-  Future<List<EquityPoint>> getRunEquity(String runId);
+  /// `GET /runs/{id}/equity`, one point per session. [profile]: the reference one when null.
+  Future<List<EquityPoint>> getRunEquity(String runId, {RunProfile? profile});
 
   /// `GET /runs/{id}/funnel`.
   Future<FunnelStats> getRunFunnel(String runId);

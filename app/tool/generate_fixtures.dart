@@ -199,11 +199,19 @@ void main() {
   for (final spec in _runs) {
     final summary = _summary(spec);
     if (spec.status == 'succeeded') {
+      // D77: the reference profile at constant risk, the defensive one for comparison.
       final sim = _Simulation(spec)..run();
+      final defensive = _Simulation(spec, ladderOn: true)..run();
       summary['headline'] = sim.headline();
-      _write('runs/${spec.id}.json', {...summary, ...sim.detail()});
-      _write('runs/${spec.id}.trades.json', {'items': sim.tradesJson()});
-      _write('runs/${spec.id}.equity.json', {'points': sim.equityJson()});
+      _write('runs/${spec.id}.json', {
+        ...summary,
+        ...sim.detail(),
+        'companion': defensive.detail(),
+      });
+      for (final (name, s) in [(spec.id, sim), ('${spec.id}.defensive', defensive)]) {
+        _write('runs/$name.trades.json', {'items': s.tradesJson()});
+        _write('runs/$name.equity.json', {'points': s.equityJson()});
+      }
       _write('runs/${spec.id}.funnel.json', sim.funnelJson());
       // P1-18: the diagnostic reads the training only; one run of it in the fixtures.
       if (spec.id == '125') _write('runs/${spec.id}.diagnostic.json', _diagnostic(spec, sim));
@@ -269,6 +277,7 @@ class _Trade {
     required this.shares,
     required this.pnl,
     required this.id,
+    required this.fill,
     this.shadow = false,
   });
 
@@ -287,21 +296,32 @@ class _Trade {
   final double pnl;
   final String id;
 
+  /// Raw Open of the fill minute, below [entry] by the slippage (ADR 0027).
+  final double fill;
+
   /// D76: refused only for the budget of the level or the cost check, followed without capital.
   final bool shadow;
 
   String get instrumentId => 'tkr:$symbol:2018-01-31';
   double get exitPrice => entry + r * (entry - stop);
+
+  /// Sessions held, entry and exit included (as the engine counts them).
+  int get holding => exitIndex - entryIndex + 1;
 }
 
 class _Simulation {
-  _Simulation(this.spec)
+  _Simulation(this.spec, {this.ladderOn = false})
     : rnd = Random(spec.signalSeed),
       noiseRnd = Random(spec.seed + 2000),
       spyRnd = Random(spec.signalSeed + 1000),
-      breakevenRnd = Random(spec.signalSeed + 3000);
+      breakevenRnd = Random(spec.signalSeed + 3000),
+      fillRnd = Random(spec.signalSeed + 4000);
 
   final _RunSpec spec;
+
+  /// Defensive profile (D77): the levels size the trades, a signal refused for its budget is
+  /// followed « à blanc ». Off at constant risk, where it is simply refused.
+  final bool ladderOn;
   final Random rnd;
 
   /// Mark-to-market noise of the run, and SPY, shared by runs on the same data.
@@ -310,6 +330,9 @@ class _Simulation {
 
   /// Exits at breakeven, apart from [rnd] so that the signals stay those of the same seed.
   final Random breakevenRnd;
+
+  /// Slippage of the entries, apart from [rnd] for the same reason.
+  final Random fillRnd;
   final sessions = <DateTime>[];
 
   /// Trades with capital and shadow trades (D76), in the order of their entry.
@@ -346,7 +369,8 @@ class _Simulation {
       for (final r in closing[i]) {
         ladder.close(r);
       }
-      levels.add(ladder.level);
+      final level = ladderOn ? ladder.level : 0;
+      levels.add(level);
       if (i == n - 1) break;
       // Realized equity known at i (exits before i), used to size the new trade.
       if (i > 0) realized += realizedDelta[i - 1];
@@ -381,17 +405,22 @@ class _Simulation {
       final exitIndex = min(i + hold, n - 1);
       final entry = _round2(15 + rnd.nextDouble() * 285);
       final stop = _round2(entry * (1 - (0.02 + rnd.nextDouble() * 0.03)));
-      final budget = realized * _levelRates[ladder.level] / 100 * regime;
+      final budget = realized * _levelRates[level] / 100 * regime;
       final shares = (budget / (entry - stop)).floor();
       // Budget of the level too small, or commissions (1 $ min. per order, entry and stop)
       // above 20 % of the risk: followed « à blanc » (D76).
-      final shadow = shares < 1 || 2.0 > 0.2 * shares * (entry - stop);
+      final refused = shares < 1 || 2.0 > 0.2 * shares * (entry - stop);
+      final shadow = refused && ladderOn;
       final pnl = shadow ? 0.0 : _round2(shares * (entry - stop) * result);
       final entryMinute = 5 + rnd.nextInt(115);
+      final symbol = _pick(_symbols);
+      final setup = rnd.nextDouble() < 0.7 ? 'OR 5 min' : 'Pivot base';
+      final slip = max(0.01, entry * (3 + fillRnd.nextDouble() * 7) / 10000);
+      if (refused && !ladderOn) continue;
       allTrades.add(
         _Trade(
-          symbol: _pick(_symbols),
-          setup: rnd.nextDouble() < 0.7 ? 'OR 5 min' : 'Pivot base',
+          symbol: symbol,
+          setup: setup,
           entryIndex: i,
           exitIndex: exitIndex,
           entryTime: _etToUtc(sessions[i], 9, 30 + entryMinute),
@@ -403,7 +432,8 @@ class _Simulation {
           regime: regime,
           shares: shadow ? 0 : shares,
           pnl: pnl,
-          id: '${spec.id}-${(allTrades.length + 1).toString().padLeft(4, '0')}',
+          id: (allTrades.length + 1).toString().padLeft(4, '0'),
+          fill: _round(entry - slip, 4),
           shadow: shadow,
         ),
       );
@@ -456,6 +486,7 @@ class _Simulation {
   }
 
   Map<String, Object?> detail() => {
+    'profile': ladderOn ? 'defensive' : 'constant_risk',
     'metrics': _metrics(),
     'by_year': _byYear(),
     'by_regime': [
@@ -466,7 +497,7 @@ class _Simulation {
 
   Map<String, Object?> _metrics() {
     final wins = trades.where((t) => t.r > 0).toList();
-    final losses = trades.where((t) => t.r <= 0).toList();
+    final losses = trades.where((t) => t.r < 0).toList();
     final grossWin = wins.fold(0.0, (s, t) => s + t.pnl);
     final grossLoss = losses.fold(0.0, (s, t) => s - t.pnl);
     final n = sessions.length;
@@ -500,10 +531,7 @@ class _Simulation {
       'sharpe': _round(mean / sd * sqrt(252), 4),
       'sortino': _round(mean / downside * sqrt(252), 4),
       'exposure': _round(_mean(openCount.map((c) => min(1.0, c * 0.16))), 4),
-      'avg_holding_sessions': _round(
-        _mean(trades.map((t) => (t.exitIndex - t.entryIndex).toDouble())),
-        2,
-      ),
+      'avg_holding_sessions': _round(_mean(trades.map((t) => t.holding.toDouble())), 2),
       'cost_per_trade': _round((1.0 + avgShares * 0.01) * spec.costMultiplier, 2),
       'non_executions': 3 + Random(spec.seed).nextInt(9),
       'benchmark': {
@@ -554,14 +582,15 @@ class _Simulation {
         'entry_price': t.entry,
         'initial_stop': t.stop,
         'exit_time': _iso(t.exitTime),
-        'exit_price': _round2(t.exitPrice),
+        'exit_price': t.shadow ? null : _round2(t.exitPrice),
         'exit_reason': t.exitReason,
-        'holding_sessions': t.exitIndex - t.entryIndex,
+        'holding_sessions': t.holding,
         'shares': t.shares,
         'size_multiplier': t.regime,
         'result_r': t.r,
         'pnl': t.pnl,
-        if (t.shadow) 'shadow': true,
+        'shadow': t.shadow,
+        'fill_price': t.shadow ? null : t.fill,
       },
   ];
 
@@ -572,7 +601,7 @@ class _Simulation {
         'equity': equity[i],
         'drawdown': _round(drawdown[i], 5),
         'benchmark': benchmark[i],
-        'level': _levelNames[levels[i]],
+        'level': ladderOn ? _levelNames[levels[i]] : null,
       },
   ];
 

@@ -14,12 +14,12 @@ import '../../data/runs_providers.dart';
 /// Colour of a trade result: plain text for a « nul » result (±0.1 R, D76), else signed.
 Color resultColor(NoamColors c, Trade t) => t.isNeutral ? c.text : c.signed(t.resultR);
 
-/// Trades of a run, most recent first, with a text filter (symbol, setup, exit). The trades
+/// Trades of a profile of a run, most recent first, with a text filter (symbol, setup, exit). The trades
 /// played « à blanc » (D76) are not in it: [ShadowTradesPanel] lists them.
 class TradesPanel extends ConsumerStatefulWidget {
-  const TradesPanel({super.key, required this.runId, this.pageSize = 50});
+  const TradesPanel({super.key, required this.profile, this.pageSize = 50});
 
-  final String runId;
+  final ProfileKey profile;
   final int pageSize;
 
   @override
@@ -33,7 +33,7 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
   @override
   Widget build(BuildContext context) {
     final c = context.noam;
-    final trades = ref.watch(runTradesProvider(widget.runId));
+    final trades = ref.watch(runTradesProvider(widget.profile));
     return Panel(
       title: 'Trades',
       trailing: SizedBox(
@@ -48,7 +48,7 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
       ),
       child: AsyncView(
         value: trades,
-        onRetry: () => ref.invalidate(runTradesProvider(widget.runId)),
+        onRetry: () => ref.invalidate(runTradesProvider(widget.profile)),
         data: (all) {
           final matching = all.reversed.where((t) => !t.shadow && _matches(t)).toList();
           final real = all.where((t) => !t.shadow).length;
@@ -100,6 +100,19 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
       t.setup.toLowerCase().contains(_filter) ||
       t.exitReason.toLowerCase().contains(_filter);
 
+  /// The price paid; its tooltip gives the Open it was filled at and the slippage.
+  Widget _entryPrice(Trade t) {
+    final price = Text(Fr.price(t.entryPrice));
+    final fill = t.fillPrice;
+    if (fill == null) return price;
+    return Tooltip(
+      message:
+          'Open de la minute ${Fr.price(fill)}, glissement '
+          '${Fr.number(t.entryPrice - fill, decimals: 3)}${Fr.nbsp}\$ par action',
+      child: price,
+    );
+  }
+
   GridRow _row(BuildContext context, Trade t) {
     final c = context.noam;
     return GridRow(
@@ -110,7 +123,7 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
         ),
         Text(t.symbol, style: const TextStyle(fontWeight: FontWeight.w600)),
         Text(t.setup),
-        Text(Fr.price(t.entryPrice)),
+        _entryPrice(t),
         Text(Fr.price(t.initialStop)),
         Text(Fr.number(t.holdingSessions)),
         Text(t.exitReason),
@@ -124,14 +137,14 @@ class _TradesPanelState extends ConsumerState<TradesPanel> {
 /// drawdown level was too small (or the cost check failed), followed without capital.
 /// Their result counts for the levels; they are not in the results. Hidden when none.
 class ShadowTradesPanel extends ConsumerWidget {
-  const ShadowTradesPanel({super.key, required this.runId});
+  const ShadowTradesPanel({super.key, required this.profile});
 
-  final String runId;
+  final ProfileKey profile;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.noam;
-    final all = ref.watch(runTradesProvider(runId)).value;
+    final all = ref.watch(runTradesProvider(profile)).value;
     final shadows = [
       for (final t in (all ?? const <Trade>[]).reversed)
         if (t.shadow) t,

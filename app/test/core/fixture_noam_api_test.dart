@@ -23,37 +23,45 @@ void main() {
     expect(finished, hasLength(3));
     for (final run in finished) {
       final detail = await api.getRun(run.id);
-      final m = detail.metrics!;
-      final trades = await api.getRunTrades(run.id);
-      final equity = await api.getRunEquity(run.id);
       final funnel = await api.getRunFunnel(run.id);
-
-      expect(run.headline!.trades, m.trades);
-      // Trades « à blanc » (D76) are listed but are not results.
-      expect(trades.where((t) => !t.shadow), hasLength(m.trades));
-      expect(trades.where((t) => t.shadow), everyElement(_noCapital));
-      expect(equity.every((p) => p.level != null), isTrue);
-      expect(detail.byYear.fold(0, (s, y) => s + y.trades), m.trades);
-      expect(detail.byRegime.fold(0, (s, r) => s + r.trades), m.trades);
-      expect(equity.first.date, detail.summary.period.start);
-      expect(
-        equity.map((p) => p.drawdown).reduce((a, b) => a < b ? a : b),
-        closeTo(m.maxDrawdown, 1e-4),
-      );
-      expect(equity.every((p) => p.drawdown <= 0), isTrue);
       expect(funnel.steps.first.key, 'universe');
-      for (final t in trades) {
-        expect(t.entryTime.isUtc, isTrue);
-        expect(t.initialStop, lessThan(t.entryPrice));
-        expect(t.exitTime.isAfter(t.entryTime), isTrue);
+
+      // D77: constant risk is the reference, the defensive levels are for comparison.
+      expect(detail.reference!.profile, RunProfile.constantRisk);
+      expect(detail.companion!.profile, RunProfile.defensive);
+      expect(run.headline!.trades, detail.reference!.metrics.trades);
+      for (final results in detail.profiles) {
+        final m = results.metrics;
+        final defensive = results.profile == RunProfile.defensive;
+        final trades = await api.getRunTrades(run.id, profile: results.profile);
+        final equity = await api.getRunEquity(run.id, profile: results.profile);
+        // Trades « à blanc » (D76) are listed but are not results.
+        expect(trades.where((t) => !t.shadow), hasLength(m.trades));
+        expect(trades.any((t) => t.shadow), defensive);
+        expect(trades.where((t) => t.shadow), everyElement(_noCapital));
+        expect(equity.every((p) => (p.level != null) == defensive), isTrue);
+        expect(results.byYear.fold(0, (s, y) => s + y.trades), m.trades);
+        expect(results.byRegime.fold(0, (s, r) => s + r.trades), m.trades);
+        expect(equity.first.date, detail.summary.period.start);
+        expect(
+          equity.map((p) => p.drawdown).reduce((a, b) => a < b ? a : b),
+          closeTo(m.maxDrawdown, 1e-4),
+        );
+        expect(equity.every((p) => p.drawdown <= 0), isTrue);
+        for (final t in trades) {
+          expect(t.entryTime.isUtc, isTrue);
+          expect(t.initialStop, lessThan(t.entryPrice));
+          expect(t.exitTime.isAfter(t.entryTime), isTrue);
+          if (!t.shadow) expect(t.fillPrice, lessThan(t.entryPrice)); // slippage
+        }
       }
     }
   });
 
   test('a run that is not finished has no metrics', () async {
     final detail = await api.getRun('129');
-    expect(detail.metrics, isNull);
-    expect(detail.byYear, isEmpty);
+    expect(detail.reference, isNull);
+    expect(detail.profiles, isEmpty);
   });
 
   test('daily bars exist for the best trade of run 128', () async {
@@ -79,4 +87,7 @@ void main() {
 }
 
 /// A shadow trade engages no capital: no shares, no P&L (D76).
-final _noCapital = predicate<Trade>((t) => t.shares == 0 && t.pnl == 0, 'no shares, no P&L');
+final _noCapital = predicate<Trade>(
+  (t) => t.shares == 0 && t.pnl == 0 && t.exitPrice == null,
+  'no shares, no P&L, no sale',
+);

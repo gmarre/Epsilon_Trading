@@ -223,7 +223,7 @@ class RunMetrics {
     profitFactor: _double(j['profit_factor']),
     cagr: _double(j['cagr']),
     maxDrawdown: _double(j['max_drawdown']),
-    maxDrawdownDate: _date(j['max_drawdown_date']),
+    maxDrawdownDate: j['max_drawdown_date'] == null ? null : _date(j['max_drawdown_date']),
     maxUnderwaterSessions: j['max_underwater_sessions'] as int,
     sharpe: _double(j['sharpe']),
     sortino: _double(j['sortino']),
@@ -231,7 +231,7 @@ class RunMetrics {
     avgHoldingSessions: _double(j['avg_holding_sessions']),
     costPerTrade: _double(j['cost_per_trade']),
     nonExecutions: j['non_executions'] as int,
-    benchmark: Benchmark.fromJson(j['benchmark'] as Json),
+    benchmark: j['benchmark'] == null ? null : Benchmark.fromJson(j['benchmark'] as Json),
   );
 
   final int trades;
@@ -243,7 +243,9 @@ class RunMetrics {
   final double profitFactor;
   final double cagr;
   final double maxDrawdown;
-  final DateTime maxDrawdownDate;
+
+  /// Null when the equity never fell below a peak.
+  final DateTime? maxDrawdownDate;
   final int maxUnderwaterSessions;
   final double sharpe;
   final double sortino;
@@ -251,7 +253,9 @@ class RunMetrics {
   final double avgHoldingSessions;
   final double costPerTrade;
   final int nonExecutions;
-  final Benchmark benchmark;
+
+  /// Null when the benchmark is missing from the data.
+  final Benchmark? benchmark;
 }
 
 class YearStats {
@@ -302,7 +306,6 @@ class RegimeStats {
   final double? expectancyR;
 }
 
-/// A run with its full results (`metrics` and breakdowns only once it succeeded).
 /// `GET /runs/compare`: runs with figures, and the ids left out with the reason.
 class RunComparison {
   const RunComparison({required this.runs, required this.skipped});
@@ -319,18 +322,31 @@ class RunComparison {
   final List<({String id, String reason})> skipped;
 }
 
-class RunDetail {
-  const RunDetail({
-    required this.summary,
+/// A portfolio profile simulated by a run (D77): same signals, another way to size.
+enum RunProfile {
+  constantRisk('constant_risk', 'Risque constant'),
+  defensive('defensive', 'Défensif');
+
+  const RunProfile(this.wire, this.label);
+
+  final String wire;
+  final String label;
+
+  static RunProfile? parse(Object? v) => values.where((p) => p.wire == v).firstOrNull;
+}
+
+/// The figures of one profile of a run.
+class ProfileResults {
+  const ProfileResults({
+    required this.profile,
     required this.metrics,
     required this.byYear,
     required this.byRegime,
-    this.notes = const [],
   });
 
-  factory RunDetail.fromJson(Json j) => RunDetail(
-    summary: RunSummary.fromJson(j),
-    metrics: j['metrics'] == null ? null : RunMetrics.fromJson(j['metrics'] as Json),
+  factory ProfileResults.fromJson(Json j) => ProfileResults(
+    profile: RunProfile.parse(j['profile']) ?? RunProfile.constantRisk,
+    metrics: RunMetrics.fromJson(j['metrics'] as Json),
     byYear: [
       for (final y in (j['by_year'] as List<Object?>?) ?? const []) YearStats.fromJson(y as Json),
     ],
@@ -338,13 +354,38 @@ class RunDetail {
       for (final r in (j['by_regime'] as List<Object?>?) ?? const [])
         RegimeStats.fromJson(r as Json),
     ],
+  );
+
+  final RunProfile profile;
+  final RunMetrics metrics;
+  final List<YearStats> byYear;
+  final List<RegimeStats> byRegime;
+}
+
+/// A run with its full results, once it succeeded.
+class RunDetail {
+  const RunDetail({required this.summary, this.reference, this.companion, this.notes = const []});
+
+  factory RunDetail.fromJson(Json j) => RunDetail(
+    summary: RunSummary.fromJson(j),
+    reference: j['metrics'] == null ? null : ProfileResults.fromJson(j),
+    companion: j['companion'] == null ? null : ProfileResults.fromJson(j['companion'] as Json),
     notes: [for (final n in (j['notes'] as List<Object?>?) ?? const []) n as String],
   );
 
   final RunSummary summary;
-  final RunMetrics? metrics;
-  final List<YearStats> byYear;
-  final List<RegimeStats> byRegime;
+
+  /// The profile the verdict reads (D77); null while the run has no figures.
+  final ProfileResults? reference;
+
+  /// The profile reported next to it for comparison only (EXE-008), if any.
+  final ProfileResults? companion;
+
+  List<ProfileResults> get profiles => [?reference, ?companion];
+
+  /// Figures of [profile], the reference ones when null; null when the run has none.
+  ProfileResults? results(RunProfile? profile) =>
+      profile == null ? reference : profiles.where((p) => p.profile == profile).firstOrNull;
 
   /// Remarks of the backend on the run (e.g. why a partial run has no metric).
   final List<String> notes;
@@ -368,6 +409,7 @@ class Trade {
     required this.resultR,
     required this.pnl,
     this.shadow = false,
+    this.fillPrice,
   });
 
   factory Trade.fromJson(Json j) => Trade(
@@ -379,7 +421,7 @@ class Trade {
     entryPrice: _double(j['entry_price']),
     initialStop: _double(j['initial_stop']),
     exitTime: DateTime.parse(j['exit_time'] as String),
-    exitPrice: _double(j['exit_price']),
+    exitPrice: _doubleOrNull(j['exit_price']),
     exitReason: j['exit_reason'] as String,
     holdingSessions: j['holding_sessions'] as int,
     shares: j['shares'] as int,
@@ -387,6 +429,7 @@ class Trade {
     resultR: _double(j['result_r']),
     pnl: _double(j['pnl']),
     shadow: j['shadow'] as bool? ?? false,
+    fillPrice: _doubleOrNull(j['fill_price']),
   );
 
   /// A result within ±[neutralBandR] is « nul » (exit at breakeven): neither a loss
@@ -403,7 +446,9 @@ class Trade {
   final DateTime exitTime;
   final double entryPrice;
   final double initialStop;
-  final double exitPrice;
+
+  /// Null for a shadow trade: nothing was sold.
+  final double? exitPrice;
   final String exitReason;
   final int holdingSessions;
   final int shares;
@@ -414,6 +459,9 @@ class Trade {
   /// Played « à blanc » (D76): refused only for the budget of the drawdown level or the
   /// cost check, followed without capital; its result counts for the levels (MM-004).
   final bool shadow;
+
+  /// Raw Open of the fill minute: [entryPrice] − [fillPrice] is the slippage of the entry.
+  final double? fillPrice;
 
   bool get isNeutral => resultR.abs() <= neutralBandR;
 }
@@ -451,7 +499,7 @@ class EquityPoint {
     level: DrawdownLevel.parse(j['level']),
   );
 
-  /// Level at the session close; null when the strategy has no ladder.
+  /// Level at the session close, for the defensive profile only (D77).
   final DrawdownLevel? level;
 
   final DateTime date;

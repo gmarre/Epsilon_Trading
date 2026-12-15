@@ -49,6 +49,9 @@ abstract final class Fr {
   static String percent(num ratio, {int decimals = 1, bool signed = false}) =>
       '${number(ratio * 100, decimals: decimals, signed: signed)}$nbsp%';
 
+  /// A profit factor; the backend sends 999 when no trade lost (ADR 0028).
+  static String profitFactor(double value) => value >= 999 ? '∞' : number(value, decimals: 2);
+
   /// Amount in US dollars: `10 000 $`.
   static String usd(num value, {int decimals = 0}) => '${number(value, decimals: decimals)}$nbsp\$';
 

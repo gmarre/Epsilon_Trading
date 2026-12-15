@@ -14,6 +14,7 @@ import '../../../core/widgets/notice_banner.dart';
 import '../../../core/widgets/page_frame.dart';
 import '../../../core/widgets/panel.dart';
 import '../../runs/data/runs_providers.dart';
+import '../../runs/presentation/widgets/profile_selector.dart';
 import '../data/compare_providers.dart';
 import '../domain/comparison.dart';
 
@@ -25,9 +26,12 @@ const maxCompared = 4;
 /// Mock-up: `docs/design/Comparaison.dc.html`. Without ids, the three latest succeeded
 /// runs.
 class ComparePage extends ConsumerWidget {
-  const ComparePage({super.key, this.ids = const []});
+  const ComparePage({super.key, this.ids = const [], this.profile});
 
   final List<String> ids;
+
+  /// `?profile=`: the profile compared (D77), the reference one when null.
+  final RunProfile? profile;
 
   /// Requested runs that exist; the latest succeeded ones when none is requested.
   static List<String> resolve(List<String> requested, List<RunSummary> runs) {
@@ -66,7 +70,7 @@ class ComparePage extends ConsumerWidget {
         AsyncView(
           value: runs,
           onRetry: () => ref.invalidate(runsProvider),
-          data: (all) => _CompareView(ids: resolve(ids, all), all: all),
+          data: (all) => _CompareView(ids: resolve(ids, all), profile: profile, all: all),
         ),
       ],
     );
@@ -74,17 +78,22 @@ class ComparePage extends ConsumerWidget {
 }
 
 class _CompareView extends ConsumerWidget {
-  const _CompareView({required this.ids, required this.all});
+  const _CompareView({required this.ids, required this.profile, required this.all});
 
   final List<String> ids;
+  final RunProfile? profile;
   final List<RunSummary> all;
 
-  void _show(BuildContext context, List<String> ids) => context.go('/compare?ids=${ids.join(',')}');
+  void _show(BuildContext context, List<String> ids) => _go(context, ids, profile);
+
+  static void _go(BuildContext context, List<String> ids, RunProfile? profile) => context.go(
+    '/compare?ids=${ids.join(',')}${profile == null ? '' : '&profile=${profile.wire}'}',
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.noam;
-    final key = ids.join(',');
+    final ComparisonKey key = (ids: ids.join(','), profile: profile);
     final data = ref.watch(comparisonProvider(key));
     final illustrative = ref.watch(noamApiProvider).isIllustrative;
     final addable = [
@@ -126,14 +135,34 @@ class _CompareView extends ConsumerWidget {
           onRetry: () => ref.invalidate(comparisonProvider(key)),
           data: (d) {
             final runs = d.runs;
+            final selector = d.profiles.length > 1
+                ? ProfileSelector(
+                    profiles: d.profiles,
+                    reference: d.reference!,
+                    selected: d.profile!,
+                    onChanged: (p) => _go(context, ids, p == d.reference ? null : p),
+                  )
+                : null;
             if (runs.isEmpty) {
-              return const Text('Aucun run terminé à comparer. Lancez un backtest d\'abord.');
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 16,
+                children: [
+                  ?selector,
+                  Text(
+                    d.withoutProfile.isEmpty
+                        ? 'Aucun run terminé à comparer. Lancez un backtest d\'abord.'
+                        : 'Aucun de ces runs n\'a le profil « ${d.profile!.label} ».',
+                  ),
+                ],
+              );
             }
             final colors = seriesColors(c, runs.length);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 16,
               children: [
+                ?selector,
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -173,6 +202,14 @@ class _CompareView extends ConsumerWidget {
                     child: Text(
                       'Non comparé${d.skipped.length > 1 ? 's' : ''} : '
                       '${d.skipped.map((id) => '#$id').join(', ')} (run non terminé ou en échec).',
+                    ),
+                  ),
+                if (d.withoutProfile.isNotEmpty)
+                  NoticeBanner(
+                    info: true,
+                    child: Text(
+                      'Sans profil « ${d.profile!.label} » : '
+                      '${d.withoutProfile.map((id) => '#$id').join(', ')}.',
                     ),
                   ),
                 if (runs.any((r) => r.summary.period.touched.contains(ResearchPeriod.validation)))

@@ -65,8 +65,38 @@ void main() {
     expect(detail.summary.status.finished, isTrue);
     expect(detail.summary.headline, isNull);
     expect(detail.summary.gitCommit, isNull);
-    expect(detail.metrics, isNull);
+    expect(detail.reference, isNull);
     expect(detail.notes, ['Passes A et B seulement']);
+  });
+
+  test('trades and equity of a profile are asked by its name (D77)', () async {
+    final seen = <http.Request>[];
+    final api = _api({
+      'GET /runs/128': (200, _fixture('runs/128.json')),
+      'GET /runs/128/trades': (200, _fixture('runs/128.defensive.trades.json')),
+      'GET /runs/128/equity': (200, _fixture('runs/128.equity.json')),
+    }, seen: seen);
+    expect((await api.getRun('128')).profiles, hasLength(2));
+    await api.getRunTrades('128', profile: RunProfile.defensive);
+    expect(seen.last.url.queryParameters, {'profile': 'defensive'});
+    await api.getRunEquity('128');
+    expect(seen.last.url.queryParameters, isEmpty); // the reference one, by default
+  });
+
+  test('a run without benchmark nor drawdown is read', () async {
+    final run = _fixture('runs/128.json');
+    final metrics = {
+      ...run['metrics']! as Map<String, Object?>,
+      'benchmark': null,
+      'max_drawdown_date': null,
+    };
+    final api = _api({
+      'GET /runs/128': (200, {...run, 'metrics': metrics, 'companion': null}),
+    });
+    final detail = await api.getRun('128');
+    expect(detail.reference!.metrics.benchmark, isNull);
+    expect(detail.reference!.metrics.maxDrawdownDate, isNull);
+    expect(detail.profiles, hasLength(1));
   });
 
   test('the D62 lock of the backend comes back as a refusal', () async {
@@ -251,6 +281,7 @@ void main() {
       expect(EngineMode.values.map((e) => e.wire), ApiEnums.runCreateEngine);
       expect(PhaseState.values.map((p) => p.name), ApiEnums.phaseProgressState);
       expect(DrawdownLevel.values.map((l) => l.wire), ApiEnums.equityPointLevel);
+      expect(RunProfile.values.map((p) => p.wire), ApiEnums.runDetailProfile);
     });
   });
 }

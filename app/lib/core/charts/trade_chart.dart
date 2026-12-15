@@ -58,7 +58,7 @@ class _TradeChartState extends State<TradeChart> {
         ? const <_Mark>[]
         : [
             _Mark(session(t.entryTime), t.entryPrice, true),
-            _Mark(session(t.exitTime), t.exitPrice, false),
+            if (t.exitPrice case final exit?) _Mark(session(t.exitTime), exit, false),
           ];
     PlotBand level(double price, Color color, String text) => PlotBand(
       start: price,

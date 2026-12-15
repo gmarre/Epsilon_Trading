@@ -57,14 +57,14 @@ class HttpNoamApi implements NoamApi {
       _guard(() async => RunDetail.fromJson(await _client.getRun(runId: runId) as Json));
 
   @override
-  Future<List<Trade>> getRunTrades(String runId) => _guard(() async {
-    final json = await _client.getRunTrades(runId: runId) as Json;
+  Future<List<Trade>> getRunTrades(String runId, {RunProfile? profile}) => _guard(() async {
+    final json = await _client.getRunTrades(runId: runId, profile: profile?.wire) as Json;
     return [for (final t in json['items'] as List<Object?>) Trade.fromJson(t as Json)];
   });
 
   @override
-  Future<List<EquityPoint>> getRunEquity(String runId) => _guard(() async {
-    final json = await _client.getRunEquity(runId: runId) as Json;
+  Future<List<EquityPoint>> getRunEquity(String runId, {RunProfile? profile}) => _guard(() async {
+    final json = await _client.getRunEquity(runId: runId, profile: profile?.wire) as Json;
     return [for (final p in json['points'] as List<Object?>) EquityPoint.fromJson(p as Json)];
   });
 

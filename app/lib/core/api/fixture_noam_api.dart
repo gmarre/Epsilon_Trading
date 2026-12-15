@@ -53,7 +53,7 @@ class FixtureNoamApi implements NoamApi {
     for (final id in {...runIds}) {
       try {
         final run = await getRun(id);
-        if (run.metrics == null) {
+        if (run.reference == null) {
           skipped.add((id: id, reason: 'pas de résultats chiffrés (${run.summary.status.name})'));
         } else {
           runs.add(run);
@@ -66,14 +66,14 @@ class FixtureNoamApi implements NoamApi {
   }
 
   @override
-  Future<List<Trade>> getRunTrades(String runId) async {
-    final json = await _get('runs/${_id(runId)}.trades.json');
+  Future<List<Trade>> getRunTrades(String runId, {RunProfile? profile}) async {
+    final json = await _get('runs/${_id(runId)}${_suffix(profile)}.trades.json');
     return [for (final t in json['items'] as List<Object?>) Trade.fromJson(t as Json)];
   }
 
   @override
-  Future<List<EquityPoint>> getRunEquity(String runId) async {
-    final json = await _get('runs/${_id(runId)}.equity.json');
+  Future<List<EquityPoint>> getRunEquity(String runId, {RunProfile? profile}) async {
+    final json = await _get('runs/${_id(runId)}${_suffix(profile)}.equity.json');
     return [for (final p in json['points'] as List<Object?>) EquityPoint.fromJson(p as Json)];
   }
 
@@ -353,6 +353,12 @@ class FixtureNoamApi implements NoamApi {
       trials: FamilyTrials(family: d.trials.family, used: used + ids.length, max: d.trials.max),
     );
   }
+
+  /// The fixture runs have constant risk as their reference profile (D77).
+  static String _suffix(RunProfile? profile) => switch (profile) {
+    null || RunProfile.constantRisk => '',
+    RunProfile.defensive => '.defensive',
+  };
 
   /// Ids become file names: refuse anything but a plain identifier, map `:` to `_`.
   String _id(String id) {

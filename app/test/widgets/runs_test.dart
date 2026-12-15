@@ -47,23 +47,46 @@ void main() {
     await pumpApp(tester, location: '/runs/128');
     await tester.scrollUntilVisible(find.text('Trades').last, 400, scrollable: _page.first);
     await tester.pumpAndSettle();
-    expect(find.text('50 sur 319 trades'), findsOneWidget);
+    expect(find.text('50 sur 461 trades'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'tsla');
     await tester.pumpAndSettle();
-    expect(find.textContaining('trades filtrés (319 au total)'), findsOneWidget);
-    expect(find.text('50 sur 319 trades'), findsNothing);
+    expect(find.textContaining('trades filtrés (461 au total)'), findsOneWidget);
+    expect(find.text('50 sur 461 trades'), findsNothing);
 
     await tester.enterText(find.byType(TextField), '');
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Tout afficher'), 400, scrollable: _page.first);
     await tester.tap(find.text('Tout afficher'));
     await tester.pumpAndSettle();
-    expect(find.text('319 sur 319 trades'), findsOneWidget);
+    expect(find.text('461 sur 461 trades'), findsOneWidget);
+  });
+
+  testWidgets('two profiles: the reference first, the defensive one on demand (D77)', (
+    tester,
+  ) async {
+    await pumpApp(tester, location: '/runs/128');
+    expect(find.text('Risque constant (référence du verdict)'), findsOneWidget);
+    expect(find.text('+0,38${Fr.nbsp}R'), findsWidgets);
+    // constant risk: no ladder, nothing played « à blanc »
+    expect(find.byType(LadderStrip), findsNothing);
+    expect(find.text('Trades à blanc'), findsNothing);
+    expect(find.textContaining('Le verdict ne lit pas'), findsNothing);
+
+    await tester.tap(find.text('Défensif (comparaison)'));
+    await tester.pumpAndSettle();
+    expect(find.text('+0,43${Fr.nbsp}R'), findsWidgets);
+    expect(find.byType(LadderStrip), findsOneWidget);
+    expect(find.text('Trades à blanc'), findsOneWidget);
+    expect(find.textContaining('Le verdict ne lit pas'), findsOneWidget);
+
+    await tester.tap(find.text('Risque constant (référence du verdict)'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LadderStrip), findsNothing);
   });
 
   testWidgets('drawdown levels over time under the equity (MM-004)', (tester) async {
-    await pumpApp(tester, location: '/runs/128');
+    await pumpApp(tester, location: '/runs/128?profile=defensive');
     expect(find.byType(LadderStrip), findsOneWidget);
     expect(find.text('Paliers (part des séances)'), findsOneWidget);
     for (final level in ['START', 'DD1', 'DD2', 'DD3', 'DD4']) {
@@ -76,7 +99,7 @@ void main() {
   });
 
   testWidgets('shadow trades are listed apart, marked « à blanc » (D76)', (tester) async {
-    await pumpApp(tester, location: '/runs/128');
+    await pumpApp(tester, location: '/runs/128?profile=defensive');
     await tester.scrollUntilVisible(find.text('Trades à blanc'), 400, scrollable: _page.first);
     await tester.pumpAndSettle();
     expect(find.text('142 trades'), findsOneWidget);
@@ -113,8 +136,9 @@ void main() {
   });
 
   testWidgets('results stay usable on a phone', (tester) async {
-    await pumpApp(tester, size: phone, location: '/runs/128');
+    await pumpApp(tester, size: phone, location: '/runs/128?profile=defensive');
     expect(tester.takeException(), isNull);
+    expect(find.text('Défensif (comparaison)'), findsOneWidget);
     expect(find.text('Espérance'), findsWidgets);
     expect(find.text('Par année'), findsOneWidget);
   });

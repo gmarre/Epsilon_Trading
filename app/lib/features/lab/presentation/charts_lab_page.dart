@@ -28,8 +28,8 @@ class ChartsLabPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.noam;
-    final trades = ref.watch(runTradesProvider(_labRunId));
-    final equity = ref.watch(runEquityProvider(_labRunId));
+    final trades = ref.watch(runTradesProvider((runId: _labRunId, profile: null)));
+    final equity = ref.watch(runEquityProvider((runId: _labRunId, profile: null)));
     return PageFrame(
       children: [
         PageHeader(

@@ -65,7 +65,7 @@ void main() {
     expect(find.textContaining('après ce lancement : 5 / 20'), findsOneWidget);
 
     // the neighbour cell and the phantom row share the same proposal
-    await _tap(tester, find.text('+0,44 · 311')); // base 4 × ADR20, EXT50 < 5
+    await _tap(tester, find.text('+0,43 · 445')); // base 4 × ADR20, EXT50 < 5
     expect(find.text('Proposée'), findsNWidgets(2));
     expect(find.textContaining('après ce lancement : 6 / 20'), findsOneWidget);
     final checked = tester
