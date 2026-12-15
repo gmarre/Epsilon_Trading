@@ -260,6 +260,8 @@ def test_a_session_shows_the_funnel_read_from_the_log(
         "tendance",
         "momentum",
         "base",
+        "impulsion",
+        "consolidation",
         "tradable",
         "classement",
         "actionable",
