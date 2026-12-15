@@ -4590,7 +4590,7 @@
           "rules_shown": {
             "type": "boolean",
             "title": "Rules Shown",
-            "description": "Règles visibles au moment d'une réponse : étiquette non aveugle."
+            "description": "Mesures et verdicts déjà vus au moment d'une réponse : étiquette non aveugle."
           },
           "labelled_at": {
             "type": "string",

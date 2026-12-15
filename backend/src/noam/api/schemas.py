@@ -805,7 +805,7 @@ class SetupLabel(Model):
     symbol: str
     answer: SetupAnswer
     rules_shown: bool = Field(
-        description="Règles visibles au moment d'une réponse : étiquette non aveugle."
+        description="Mesures et verdicts déjà vus au moment d'une réponse : étiquette non aveugle."
     )
     labelled_at: datetime
 
