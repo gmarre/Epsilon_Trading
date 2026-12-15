@@ -202,6 +202,22 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
     - Le palier n'en sort plus. Le budget y est trop petit pour le contrôle des coûts EXE-004, aucun trade n'est pris, donc aucune remontée n'est possible (MM-004).
     - Mesure pour information, paliers désactivés (script hors dépôt, YAML inchangé) : 73 trades à 10 000 $ (1,2 par mois), 222 à 50 000 $ (3,7 par mois).
   - Note de séance (D75) : aucune décision avec une note inconnue ni avec un membre de la watchlist sans transaction. La watchlist ACTIONNABLE compte 24 titres en médiane aux minutes de décision, tous cotés dès la cinquième minute.
+  - **D76 (2026-12-15, ADR 0025)** : commissions IBKR Fixed, capital de référence 28 000 USD, trades à blanc pour les paliers, résultat nul à ±0,1 R. Le YAML passe en 0.5.0. Comptes sur l'entraînement, sans gain :
+
+    | Profil | 28 000 $ | 10 000 $ | 50 000 $ |
+    |---|---|---|---|
+    | YAML (paliers actifs, trades à blanc) | 8 (0,13 / mois) | 1 | 46 |
+    | Risque constant (paliers désactivés) | 236 (3,9 / mois) | 155 | 236 |
+    | REPLI_STOP_FINAL, paliers actifs (information) | 56 | 5 | 166 |
+    | REPLI_STOP_FINAL, risque constant (information) | 272 | 272 | 272 |
+
+    - Paliers à 28 000 $ :
+      - 93 % des séances en DD4 (atteint dès fin février 2018) ;
+      - 12 changements de palier, dont 10 après un trade à blanc ;
+      - 4 remontées DD4 → DD3, chacune suivie d'une rechute ;
+      - 312 trades à blanc.
+    - En DD4, le budget de 28 000 $ (17,50 $ × SA) ne passe jamais le contrôle des coûts d'un montage à trois stops.
+    - Condition de D64 (plus de 100 trades sur l'entraînement à 28 000 $) : non remplie avec les paliers (8), remplie en risque constant (236).
 - Reste : stress des coûts de sortie (×2, ×3) ; passe C short ; profil V0 (D70) à mesurer.
 
 ### P1-12 Mode de référence et équivalence 🟢
