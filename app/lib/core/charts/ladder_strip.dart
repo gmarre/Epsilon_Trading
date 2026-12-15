@@ -1,10 +1,9 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:syncfusion_flutter_charts/charts.dart';
 
 import '../api/models.dart';
 import '../format/fr_format.dart';
 import '../theme/noam_colors.dart';
-import 'chart_style.dart';
+import 'band_strip.dart';
 
 /// A stretch of sessions at one drawdown level.
 typedef LevelSpan = ({DrawdownLevel level, DateTime from, DateTime to, int sessions});
@@ -54,92 +53,29 @@ class LadderStrip extends StatelessWidget {
       for (final l in DrawdownLevel.values)
         l: spans.where((x) => x.level == l).fold(0, (s, x) => s + x.sessions) / total,
     };
-    final text = TextStyle(fontSize: 11, color: c.text);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 4,
-      children: [
-        SizedBox(
-          height: height,
-          child: Semantics(
-            label:
-                'Paliers défensifs dans le temps : '
-                '${[for (final l in DrawdownLevel.values)
-                  if (share[l]! > 0) '${l.wire} ${Fr.percent(share[l]!, decimals: 0)}'].join(', ')}',
-            child: SfCartesianChart(
-              plotAreaBorderWidth: 0,
-              margin: const EdgeInsets.only(top: 4),
-              primaryXAxis: ChartStyle.dateAxis(
-                c,
-                visible: false,
-                plotBands: [
-                  for (final s in spans)
-                    PlotBand(
-                      start: s.from,
-                      end: s.to,
-                      color: levelColor(c, s.level),
-                      // A name only where it fits: 4 % of the sessions or more.
-                      text: s.sessions >= total * 0.04 ? s.level.wire : null,
-                      textStyle: text,
-                      horizontalTextAlignment: TextAnchor.middle,
-                      verticalTextAlignment: TextAnchor.middle,
-                    ),
-                ],
-              ),
-              primaryYAxis: NumericAxis(
-                opposedPosition: true,
-                minimum: 0,
-                maximum: 1,
-                interval: 1,
-                labelsExtent: labelsExtent,
-                axisLine: const AxisLine(width: 0),
-                majorTickLines: const MajorTickLines(size: 0),
-                majorGridLines: const MajorGridLines(width: 0),
-                labelStyle: ChartStyle.labels(c),
-                axisLabelFormatter: (details) => ChartAxisLabel('', ChartStyle.labels(c)),
-              ),
-              series: [
-                // Carries the date range; the levels are the bands.
-                LineSeries<EquityPoint, DateTime>(
-                  dataSource: points,
-                  xValueMapper: (p, _) => p.date,
-                  yValueMapper: (p, _) => 0.5,
-                  color: Colors.transparent,
-                  width: 0,
-                  animationDuration: 0,
-                ),
-              ],
-            ),
+    return BandStrip(
+      semanticLabel: 'Paliers défensifs dans le temps',
+      title: 'Paliers (part des séances)',
+      dates: [for (final p in points) p.date],
+      labelsExtent: labelsExtent,
+      height: height,
+      bands: [
+        for (final s in spans)
+          (
+            from: s.from,
+            to: s.to,
+            color: levelColor(c, s.level),
+            // A name only where it fits: 4 % of the sessions or more.
+            text: s.sessions >= total * 0.04 ? s.level.wire : null,
           ),
-        ),
-        Wrap(
-          spacing: 14,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('Paliers (part des séances)', style: TextStyle(fontSize: 12, color: c.muted)),
-            for (final l in DrawdownLevel.values)
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 6,
-                children: [
-                  Container(
-                    width: 12,
-                    height: 12,
-                    decoration: BoxDecoration(
-                      color: levelColor(c, l),
-                      border: Border.all(color: c.line),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  Text(
-                    '${l.wire} ${Fr.percent(share[l]!, decimals: 0)}',
-                    style: TextStyle(fontSize: 12, color: c.muted),
-                  ),
-                ],
-              ),
-          ],
-        ),
+      ],
+      legend: [
+        for (final l in DrawdownLevel.values)
+          (
+            color: levelColor(c, l),
+            label: '${l.wire} ${Fr.percent(share[l]!, decimals: 0)}',
+            present: share[l]! > 0,
+          ),
       ],
     );
   }

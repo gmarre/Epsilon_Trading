@@ -158,7 +158,9 @@ class LegendDash extends StatelessWidget {
               )
             : ColoredBox(color: color),
       ),
-      Text(label, style: TextStyle(fontSize: 12, color: context.noam.muted)),
+      Flexible(
+        child: Text(label, style: TextStyle(fontSize: 12, color: context.noam.muted)),
+      ),
     ],
   );
 }
