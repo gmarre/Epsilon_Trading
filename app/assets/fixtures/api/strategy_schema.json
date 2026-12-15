@@ -357,6 +357,15 @@
           "default": false,
           "title": "Shadow Trades",
           "type": "boolean"
+        },
+        "role": {
+          "default": "reference",
+          "enum": [
+            "reference",
+            "companion"
+          ],
+          "title": "Role",
+          "type": "string"
         }
       },
       "required": [

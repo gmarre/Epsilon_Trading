@@ -1,5 +1,5 @@
 {
   "items": [
-    {"id":"noam_breakout_long","name":"NOAM — Breakout momentum long","version":"0.5.0","status":"draft","direction":"long","scope":"multi","path":"strategies/noam_breakout_long/strategy.yaml","family":"noam_breakout_long"}
+    {"id":"noam_breakout_long","name":"NOAM — Breakout momentum long","version":"0.6.0","status":"draft","direction":"long","scope":"multi","path":"strategies/noam_breakout_long/strategy.yaml","family":"noam_breakout_long"}
   ]
 }
