@@ -57,3 +57,21 @@ def dataset(
             log.info(f"{done.rows.height} lignes, {done.rows.width} colonnes dans {done.out}")
     except (LabError, EntryError, EarningsMissing) as exc:
         fail(str(exc))
+
+
+@lab_app.command(cls=FrenchCommand)
+def sessions(
+    name: str = typer.Option("candidates_v1", "--name", help="Jeu de données où tirer."),
+    seed: int = typer.Option(20261215, "--seed", help="Graine du tirage."),
+) -> None:
+    """Tire les séances à étiqueter (une par an) et écrit DATA_ROOT/review/sessions.json."""
+    from noam.engine.cli import _data_root  # pyright: ignore[reportPrivateUsage]
+    from noam.lab.review import DrawError, reviewed_sessions, write_sessions
+    from noam.lab.views import LabNotFound, LabTable, dataset_dir
+
+    data_root = _data_root()
+    try:
+        path = write_sessions(data_root, LabTable(dataset_dir(data_root), name), seed)
+    except (DrawError, LabNotFound) as exc:
+        fail(str(exc))
+    typer.echo(f"{path} : " + ", ".join(d.isoformat() for d in reviewed_sessions(data_root)))

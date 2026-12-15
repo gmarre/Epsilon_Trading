@@ -9,13 +9,14 @@ per pivot (each level of the strategy), the first signal of D and the first fill
 passes the entry filters, each with its simulated trade (`lab.trades`, `lab.simulation`).
 
 Outputs (`DATA_ROOT/dataset/`, regenerable): `<name>.parquet`, `<name>_colonnes.md` and
-`<name>_colonnes.json` (dictionary), `<name>_rapport.md` (counts only: no result is read) and
-`<name>_manifest.json`.
+`<name>_colonnes.json` (dictionary), `<name>_rapport.md` (counts only: no result is read),
+`<name>_manifest.json` and `_<name>_strategie/` (copy of the strategy file).
 """
 
 from __future__ import annotations
 
 import json
+import shutil
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
@@ -52,6 +53,7 @@ from noam.lab.market import MARKET_COLUMNS, closing_note, market_frame
 from noam.lab.measures import language_programs, measure_columns, with_daily_measures
 from noam.lab.simulation import Simulation
 from noam.lab.trades import LabError, pivot_entries
+from noam.lab.views import strategy_copy
 from noam.research.periods import PeriodUse
 from noam.strategy import schema as s
 from noam.strategy.blocks.regime import sa_params
@@ -305,6 +307,10 @@ def build_dataset(
         "manifest.json": json.dumps(manifest, indent=2, ensure_ascii=False),
     }.items():
         (out / f"{name}_{file}").write_text(text + "\n", encoding="utf-8", newline="\n")
+    # the application computes the days again with the strategy of the table (ADR 0104)
+    copy = strategy_copy(out, name)
+    copy.mkdir(exist_ok=True)
+    shutil.copyfile(loaded.path, copy / loaded.path.name)
     lap("Fichiers écrits")
     return Dataset(table, out, report)
 
@@ -387,7 +393,7 @@ def report_text(
             pl.col(f"{p}_{FIRST}_ent003") == "TRUE",
         )
         filled = pl.col(f"{p}_{FIRST}_outcome") == FILLED
-        # filled at the stop or under it: no R_prix (EXE-001). TODO(RULE?): which risk for them?
+        # filled at the stop or under it: no R_prix (EXE-001), out of the results (ADR 0032)
         through = filled & pl.col(f"{p}_{FIRST}_mfe_r").is_null()
         counts = [seen.filter(e).height for e in (rvol, near, rvol & near, filled, through)]
         cells = [p, table.get_column(p).count(), seen.height, *counts]
