@@ -39,6 +39,12 @@ const navSections = [
     NavDestination('Comparaison de runs', Icons.compare_arrows, '/compare'),
     NavDestination('Données', Icons.storage_outlined, '/data'),
   ]),
+  NavSection('Laboratoire', [
+    NavDestination('Mesures', Icons.bar_chart, '/labo/mesures'),
+    NavDestination('Titre × jour', Icons.candlestick_chart, '/labo/titre'),
+    NavDestination('Revue des setups', Icons.rule, '/labo/revue'),
+    NavDestination('Régime par mois', Icons.calendar_view_month, '/labo/regime'),
+  ]),
   NavSection('Plus tard', [
     NavDestination('Fondamentaux', Icons.table_chart_outlined, null, phase: 'P2'),
     NavDestination('Live IBKR', Icons.bolt_outlined, null, phase: 'P3'),

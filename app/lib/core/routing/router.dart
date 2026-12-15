@@ -6,6 +6,10 @@ import '../../features/compare/presentation/compare_page.dart';
 import '../../features/data/presentation/data_page.dart';
 import '../../features/diagnostic/presentation/diagnostic_page.dart';
 import '../../features/lab/presentation/charts_lab_page.dart';
+import '../../features/laboratory/presentation/day_page.dart';
+import '../../features/laboratory/presentation/measures_page.dart';
+import '../../features/laboratory/presentation/months_page.dart';
+import '../../features/laboratory/presentation/review_page.dart';
 import '../../features/market/presentation/market_page.dart';
 import '../../features/regime/presentation/regime_page.dart';
 import '../../features/replay/presentation/trade_replay_page.dart';
@@ -142,6 +146,60 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
             path: '/data',
             pageBuilder: (context, state) =>
                 page(state, DataPage(instrumentId: state.uri.queryParameters['id'])),
+          ),
+          GoRoute(
+            path: MeasuresPage.path,
+            pageBuilder: (context, state) {
+              final q = state.uri.queryParameters;
+              return page(
+                state,
+                MeasuresPage(
+                  measure: q['mesure'],
+                  year: int.tryParse(q['an'] ?? ''),
+                  sa: double.tryParse(q['sa'] ?? ''),
+                  pivot: q['pivot'],
+                  signal: q['signal'],
+                ),
+              );
+            },
+          ),
+          GoRoute(
+            path: DayPage.path,
+            pageBuilder: (context, state) {
+              final q = state.uri.queryParameters;
+              return page(
+                state,
+                DayPage(
+                  instrumentId: q['id'],
+                  session: DateTime.tryParse('${q['date']}T00:00:00Z'),
+                  pivot: q['pivot'],
+                  signal: q['signal'],
+                ),
+              );
+            },
+          ),
+          GoRoute(
+            path: ReviewPage.path,
+            pageBuilder: (context, state) => page(
+              state,
+              ReviewPage(
+                session: DateTime.tryParse('${state.uri.queryParameters['date']}T00:00:00Z'),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: MonthsPage.path,
+            pageBuilder: (context, state) {
+              final q = state.uri.queryParameters;
+              return page(
+                state,
+                MonthsPage(
+                  month: DateTime.tryParse('${q['mois']}-01T00:00:00Z'),
+                  pivot: q['pivot'],
+                  signal: q['signal'],
+                ),
+              );
+            },
           ),
           GoRoute(
             path: '/labo/graphiques',

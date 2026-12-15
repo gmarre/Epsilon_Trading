@@ -61,8 +61,8 @@ class LabMeasure {
 
 /// Signal of the day whose simulated trade is read.
 enum EntrySignal {
-  entered('ent', 'premier signal accepté'),
-  first('sig', 'premier signal, filtres ignorés');
+  entered('ent', 'premier accepté'),
+  first('sig', 'premier, sans filtre');
 
   const EntrySignal(this.wire, this.label);
 

@@ -68,7 +68,7 @@ class FixtureLabApi implements LabApi {
     if (reading != (pivot: 'pivot5', signal: EntrySignal.entered)) {
       throw NotFoundException(
         'Données d\'illustration : les journées sont dessinées pour le pivot '
-        '« ${pivotLabel('pivot5')} » et le ${EntrySignal.entered.label} seulement.',
+        '« ${pivotLabel('pivot5')} » et le premier signal accepté seulement.',
       );
     }
     final symbol = instrumentId.split(':').elementAtOrNull(1) ?? instrumentId;

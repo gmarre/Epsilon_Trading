@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:noam_app/core/api/generated/noam_api_client.dart';
 import 'package:noam_app/core/api/http_noam_api.dart';
+import 'package:noam_app/core/api/lab/lab_models.dart';
 import 'package:noam_app/core/api/models.dart';
 import 'package:noam_app/core/api/noam_api.dart';
 
@@ -295,5 +296,42 @@ void main() {
       expect(VerdictStatus.values.map((s) => s.wire), ApiEnums.verdictCriterionStatus);
       expect(CriterionUnit.values.map((u) => u.name), ApiEnums.verdictCriterionUnit);
     });
+  });
+
+  test('labels of the setup review go to the backend, the dataset is not served yet', () async {
+    final seen = <http.Request>[];
+    const at = '/lab/labels/2022-11-14/tkr%3ACRWD%3A2018-01-31';
+    final label = {
+      'session': '2022-11-14',
+      'instrument_id': 'tkr:CRWD:2018-01-31',
+      'symbol': 'CRWD',
+      'answer': 'maybe',
+      'rules_shown': false,
+      'labelled_at': '2026-12-15T20:00:00Z',
+    };
+    final lab = _api({
+      'GET /lab/labels': (
+        200,
+        {
+          'items': [label],
+        },
+      ),
+      'PUT $at': (200, label),
+      'DELETE $at': (204, ''),
+    }, seen: seen).lab;
+    final chart = SetupChart(
+      instrumentId: 'tkr:CRWD:2018-01-31',
+      symbol: 'CRWD',
+      session: DateTime.utc(2022, 11, 14),
+      bars: const [],
+      pivot: null,
+      rules: const [],
+    );
+    expect((await lab.listLabels()).single.answer, SetupAnswer.maybe);
+    await lab.saveLabel(chart, SetupAnswer.maybe, rulesShown: false);
+    expect(jsonDecode(seen.last.body), {'symbol': 'CRWD', 'answer': 'maybe', 'rules_shown': false});
+    await lab.deleteLabel(chart);
+    expect(seen.last.method, 'DELETE');
+    await expectLater(lab.getDataset(), throwsA(isA<NotServedException>()));
   });
 }
