@@ -26,7 +26,7 @@ P1-13 demande un run complet enregistré : `noam backtest --strategy <id>` produ
   - comparaison SPY (clôtures ajustées), découpages par année et par régime (multiplicateur de taille du régime).
 - **Contrôle de version** (STRATEGY_TEMPLATE §5.7) : le registre refuse un run si un run de la même stratégie et de la même `meta.version` a été fait avec un autre hash de contenu (refus de type `changed`).
 - **Sorties de la CLI** : comptes seulement (trades, décisions, refus, trades marqués D63, trades du profil défensif, chemin du dossier). Aucun gain n'est affiché, conformément à D66 jusqu'à P1-17. `noam runs list` donne les runs et le compteur d'essais par famille.
-- **Stress des coûts** : un multiplicateur de coûts différent de 1 est refusé pour l'instant (P2).
+- **Stress des coûts** : un multiplicateur de coûts différent de 1 est refusé pour l'instant (P2). *(Remplacé par l'ADR 0029 : accepté avec le moteur `fast`.)*
 
 ## Conséquences
 

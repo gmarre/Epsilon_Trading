@@ -229,7 +229,8 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 
     - À 28 000 $, profil défensif : 12 changements de palier ; séances par palier START 10, DD1 9, DD2 16, DD3 53, DD4 1 171 (93 %).
     - Passe B 0.6.0 sur 2018–2022 : 32 min 41 s ; 24 327 signaux ACTIONNABLES, 2 137 exécutés, 905 marqués D63 ; 4 236 fantômes exécutés.
-- Reste : stress des coûts de sortie (×2, ×3) ; passe C short ; profil V0 (D70) à mesurer.
+- Stress des coûts (×2, ×3) : fait avec P1-17 (ADR 0029).
+- Reste : passe C short ; profil V0 (D70) à mesurer.
 
 ### P1-12 Mode de référence et équivalence 🟢
 - Boucle événementielle minute par minute utilisant les mêmes blocs (préfigure le runtime live).
@@ -270,7 +271,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
   - Le worker de l'API appelle le même calcul : les runs finissent `succeeded`.
   - Tests (données synthétiques) : run complet, rejeu à l'octet près (`metrics.json`, `trades.json`, `equity.json`, `report.html`, `trades.parquet`), essai compté sur le test, validation refusée sans le drapeau puis journalisée, refus d'une version réutilisée.
   - La CLI n'affiche que des comptes ; aucun backtest réel n'a été lu en gains (D66, jusqu'à P1-17).
-- Reste : stress des coûts (multiplicateur ≠ 1 refusé pour l'instant, P2).
+- Stress des coûts : `noam backtest --costs 2|3` avec le moteur `fast` (fait avec P1-17, ADR 0029).
 
 ## API et application
 
@@ -342,6 +343,10 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
   10. puis espérance > 0 sur le test 2023–2024.
 - Tous les critères doivent être remplis ; un seuil ne change pas après coup.
 - **Acceptation** : rapport lisible répondant à « la stratégie de Noam a-t-elle un edge, net de coûts ? », avec le nombre de trades, l'intervalle d'incertitude de l'espérance et le tableau des dix critères ; les 200 tirages sont rejoués à l'identique avec la même graine.
+- **Fait, première partie (2026-12-15, ADR 0029)** :
+  - stress des coûts en passe C (`cost_multiplier`), entrée au hasard (`research/random_entry.py`, chemins en cache), dix critères (`research/verdict.py`), page HTML (`research/verdict_html.py`) ;
+  - commande `noam verdict <run_id>` (entraînement seulement) et route `GET /runs/{id}/verdict` (hors du schéma OpenAPI jusqu'à la mise à jour de l'app) ;
+  - lectures des critères fixées et commitées avant le premier calcul.
 
 ### P1-18 Diagnostic d'un run 🟢
 - Écran et rapport (D65), après le premier verdict. Toutes les analyses portent sur l'**entraînement seulement**.

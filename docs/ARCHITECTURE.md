@@ -155,7 +155,8 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
 - **Métriques** (`research/metrics.py`, fonctions pures, sur le profil de référence) : espérance en R (monétaire), taux de réussite, gain et perte moyens en R, profit factor, CAGR, drawdown max (valeur par part, flux externes corrigés), plus longue période sous l'eau, Sharpe, Sortino, exposition, trades par mois, durée moyenne, coût par trade (glissement d'entrée compris), non-exécutions ; comparaison SPY ; découpage par année et par régime de marché ; statistiques de l'entonnoir.
 - **Périodes** (D62, remplace D23) : déclarées dans la stratégie (`research.periods`), modifiables dans l'interface, sans chevauchement. Défauts : échauffement 252 séances, entraînement 2018–2022 (runs libres), test 2023–2024 (chaque run incrémente le compteur d'essais de la famille), validation 2025–2026 (verrouillée : refusée sans `--unlock-validation`, chaque déverrouillage journalisé). Contrôle : `noam.research.periods.check_run_period`.
 - **Compteur d'essais** : chaque run incrémente le compteur de la *famille* de stratégie (hash de la stratégie sans les valeurs de paramètres). Affiché à côté des métriques.
-- **P2** : walk-forward, sensibilité des paramètres (± X %), Monte Carlo (ordre des trades, bruit d'exécution, perturbation des paramètres), coûts ×2 et ×3.
+- **Verdict** (D64, D67, ADR 0029) : `noam verdict <run_id>` ajoute à un run de l'entraînement le stress des coûts (passe C rejouée à ×2 et ×3), l'intervalle à 95 %, l'entrée au hasard (200 tirages, chemins en cache dans `runs/random_entry/`) et les dix critères ; sorties `verdict.json`, `verdict.html` et `verdict/`. Les seuils sont dans le code, dans aucun YAML.
+- **P2** : walk-forward, sensibilité des paramètres (± X %), Monte Carlo (ordre des trades, bruit d'exécution, perturbation des paramètres).
 
 ## 7. API et jobs
 
@@ -169,6 +170,7 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
   - `GET /strategies`, `POST /strategies` (nouvelle stratégie, D72), `GET /strategies/schema`, `GET|PUT /strategies/{id}`, `POST /strategies/{id}/validate`, `GET /strategies/{id}/file` ;
   - `GET /health`.
 - **Vues en lecture seule** sur les sorties du moteur (ADR 0020) : `GET /market/sessions` et `/market/sessions/{date}`, `GET /strategies/{id}/sensitivity`, `GET /instruments?q=`, `GET /instruments/{id}` et `/bars?tf=&prices=&from=`, `GET /data/status`, `POST /data/verify`, `GET /runs/compare?ids=`.
+- **Verdict** (ADR 0029) : `GET /runs/{id}/verdict`, hors du schéma OpenAPI jusqu'à la mise à jour de l'app.
 - Les règles (hard rules, verrou D62, compteur d'essais) passent par le registre partagé `noam/research/registry.py`, pour la CLI comme pour l'API.
 - Le worker joue le même calcul que `noam backtest` (passes A, B et C) : le run finit `succeeded` avec son résumé. Un run qui s'arrête sans passe C reste `partial` : aucune métrique de gain, jamais un essai.
 - Sécurité P1 : écoute sur `127.0.0.1` uniquement. P3 : authentification (jeton) et accès via VPN.

@@ -35,7 +35,8 @@ Numérotation (D74) : la session moteur tient la suite principale ; les ADR de l
 | [0025](0025-commissions-ibkr-et-trades-a-blanc.md) | Commissions IBKR Fixed, trades à blanc et résultat nul | Acceptée |
 | [0026](0026-profil-de-reference-risque-constant.md) | Profil de référence en risque constant, profil défensif à côté | Acceptée |
 | [0027](0027-mode-de-reference-et-equivalence.md) | Mode de référence minute par minute et équivalence avec les passes B + C | Acceptée |
-| [0028](0028-backtest-metriques-et-registre.md) | `noam backtest`, métriques du run et contrôle de version | Acceptée |
+| [0028](0028-backtest-metriques-et-registre.md) | `noam backtest`, métriques du run et contrôle de version | Acceptée (stress des coûts ajouté par 0029) |
+| [0029](0029-verdict-stress-des-couts-et-entree-au-hasard.md) | Verdict : stress des coûts, entrée au hasard et lecture des dix critères | Acceptée |
 
 ## Modèle
 
