@@ -378,8 +378,8 @@ Tout se lit sur l'entraînement (D62). `pivot` (`pivot3 | pivot5 | pivot_base`) 
 inconnu avec un `_r_net`), `flagged` (D63, avec `exclude_flagged=true` seulement). Ils restent
 dans les listes, marqués.
 
-Les contrats qui suivent sont **proposés**, sauf
-les étiquettes.
+Les lectures et les étiquettes sont servies par l'API locale (`app/openapi.json`) ; les limites
+du vrai jeu de données sont dans l'ADR 0104.
 
 - **`GET /lab/dataset`** : `version`, `period` (`from`, `to`), `rows`, `pivots[]`,
   `reviewed_sessions[]` (séances à étiqueter, tirées par le moteur : une par an de 2018 à 2022,
@@ -404,8 +404,9 @@ les étiquettes.
   `session`, `sa_d1`, `status`, `pivot` (`key`, `price`), `opening_range` (`minutes`, `high`,
   `low`), `threshold`, `intraday_tf`, `intraday[]`, `signals[]` (`time`, `price`, `entered`,
   `filters[]` : `id`, `label`, `verdict`, `value`, `unit`, `when`) et `replay` : la réponse du
-  rejeu d'un trade, sans `run_id` ni `profile`, ou `null`.
-- **`GET /lab/review/{session}`** : `items[]` : `instrument_id`, `ticker`, `session`, `daily[]`
+  rejeu d'un trade, sans `run_id` ni `profile`, ou `null` (sans entrée, ou exécution au stop
+  ou dessous).
+- **`GET /lab/review/{session}`** : `session` et `items[]` : `instrument_id`, `ticker`, `session`, `daily[]`
   (70 barres **jusqu'à D−1**, avec `ma10`, `ma20`, `ma50`), `pivot`, `measures` (colonne →
   valeur : groupes impulsion, canal, resserrement et volume) et `verdicts[]` : `key` (`v2_base`,
   `v0.7.1`), `label`, `verdict`, `checks[]` (`id`, `label`, `verdict`, `value`, `unit`).

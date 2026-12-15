@@ -373,7 +373,8 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 ### LAB-1 Jeu de données des candidats 🟢
 - Famille `breakout_lab` (compteur séparé, 10 essais au plus), `noam lab dataset`, définitions dans l'ADR 0032. Entraînement 2018-2022 seulement.
 - **Acceptation** : retirer toute donnée postérieure à D-1 ne change aucune mesure (test) ; rapport du nombre de lignes, de signaux et de trades simulés par année et par niveau de SA ; aucun gain lu à ce stade.
-- Reste : phases 2 et suivantes du plan v2, après lecture des comptes avec le propriétaire.
+- Les sept lectures `/lab` de l'ADR 0104 servent ce tableau à l'application ; `noam lab sessions` tire les cinq séances à étiqueter.
+- Reste : étiquettes du propriétaire, puis phases 2 et suivantes du plan v2.
 
 ## Hors P1 (rappel)
 

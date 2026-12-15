@@ -1,6 +1,6 @@
 # 0032 — Jeu de données du laboratoire breakout
 
-- Statut : Acceptée (trois choix à confirmer par le propriétaire, voir « Choix à confirmer »)
+- Statut : Acceptée (choix confirmés par le propriétaire le 2026-12-15, voir « Choix confirmés »)
 - Date : 2026-12-15
 - Décision du propriétaire : D83 ; plan : `docs/PLAN_V2.md`, phase 1
 - Code : `backend/src/noam/lab/`, `strategies/breakout_lab/`
@@ -68,22 +68,26 @@ D83 garde l'entonnoir de Noam (univers, tendance, momentum de la V2), son entré
 - Dès qu'un signal est exécuté, son trade est simulé avec les règles de gestion du YAML (D71 à D81) et le code des passes B et C (`engine.paths`, `engine.portfolio`).
 - **Aucune contrainte de portefeuille** : budget fixe de 1 % de 28 000 USD (SA = 1), sans limite d'espèces, d'exposition ni de participation, sans refus pour coûts, au moins une action. HR-03 et HR-04 sont des colonnes, pas des refus. HR-05 fait partie de la gestion.
 - `r_net` = résultat net (commissions IBKR Fixed et slippage) / (risque à l'exécution + coûts prévus), comme en passe C (D75). `mfe_r`, `mae_r`, `exit_type`, `exit_session` et `days` viennent du chemin.
-- **Exécution au stop ou dessous** (l'Open de la minute suivante saute sous le stop) : le trade sort aussitôt, en un seul ordre (EXE-001). Le risque à l'exécution est nul : `r_net` ne divise alors que par les coûts prévus (D75 appliquée à la lettre), `mfe_r` et `mae_r` sont inconnus. Ces lignes se repèrent par `mfe_r` inconnu et `exit_type` connu ; le rapport les compte. `TODO(RULE?)` : faut-il les garder, et avec quel risque ?
+- **Exécution au stop ou dessous** (l'Open de la minute suivante saute sous le stop) : le trade sort aussitôt, en un seul ordre (EXE-001). Le risque à l'exécution est nul : `r_net` ne divise alors que par les coûts prévus (D75 appliquée à la lettre), `mfe_r` et `mae_r` sont inconnus. Ces lignes se repèrent par `mfe_r` inconnu et `exit_type` connu. Elles sont **exclues de l'analyse et comptées à part** (décision du propriétaire) : elles restent dans le fichier, et le rapport les compte.
 - Un trade encore ouvert à la fin de la période est clos à la dernière clôture (`period_end`) : aucune donnée de 2023 n'est lue.
 
 ### Sorties
 
-Dans `DATA_ROOT/dataset/` (régénérable) : `candidates_v1.parquet`, `candidates_v1_colonnes.md` et `.json` (dictionnaire), `candidates_v1_rapport.md` (comptes seulement), `candidates_v1_manifest.json` (hash de la stratégie, commit, versions des données). Le dictionnaire dit pour chaque colonne quand elle est connue : `D-1`, `open`, `entry` ou `after`. Une colonne `after` est un résultat, jamais une entrée d'un modèle.
+Dans `DATA_ROOT/dataset/` (régénérable) : `candidates_v1.parquet`, `candidates_v1_colonnes.md` et `.json` (dictionnaire), `candidates_v1_rapport.md` (comptes seulement), `candidates_v1_manifest.json` (hash de la stratégie, commit, versions des données), `_candidates_v1_strategie/` (copie du YAML, pour recalculer une journée à l'identique, ADR 0104). Le dictionnaire dit pour chaque colonne quand elle est connue : `D-1`, `open`, `entry` ou `after`. Une colonne `after` est un résultat, jamais une entrée d'un modèle.
 
 ### Causalité
 
 Les tests remplacent par du bruit, ou retirent, toutes les données postérieures à une date : aucune colonne connue à D-1 ne change jusqu'à cette date. Ils vérifient aussi qu'un split postérieur ne change rien et que deux calculs donnent le même fichier à l'octet près.
 
-## Choix à confirmer
+## Choix confirmés
+
+Réponses du propriétaire, 2026-12-15.
 
 1. **Base du troisième pivot** : D83 dit « base CON-001 ». Le fichier prend celle de la V2 (5 à 25 séances, amplitude ≤ min(4 × ADR20, 35 %)), comme le reste de l'entonnoir. Celle de V0 (5 à 20 séances, 15 %) donnerait moins de lignes avec un pivot connu.
 2. **Trade simulé même si un filtre est faux** (`sig`) : cela permet de mesurer l'apport d'ENT-002 et ENT-003. Les entrées de la stratégie se lisent dans `ent`.
 3. **Impulsion de référence** : échelle 10.
+4. **Trades exécutés au stop ou dessous** : exclus de l'analyse, comptés à part.
+5. **Deux SA** : celui connu à D-1 (`sa_d1`) et celui de l'exécution (`<pivot>_<signal>_sa`) sont gardés.
 
 ## Conséquences
 

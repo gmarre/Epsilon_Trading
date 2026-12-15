@@ -22,7 +22,7 @@ Le but n'est **pas** d'optimiser des paramètres : on apporte une stratégie et 
 | Format des stratégies, blocs disponibles, langage d'expressions | `docs/STRATEGY_TEMPLATE.md` |
 | Règles de Noam : correspondance SPEC v1.1 → sections du YAML | `docs/NOAM_RULES.md` |
 | Tâches, ordre, critères d'acceptation | `docs/BACKLOG_P1.md` |
-| Laboratoire breakout (D83) : phases du plan v2, jeu de données | `docs/PLAN_V2.md`, `docs/adr/0032-jeu-de-donnees-du-laboratoire.md` |
+| Laboratoire breakout (D83) : phases du plan v2, jeu de données | `docs/PLAN_V2.md`, `docs/adr/0032-jeu-de-donnees-du-laboratoire.md`, `docs/adr/0104-laboratoire-dans-l-application.md` |
 | Ingestion des données brutes (commandes `noam data`) | `docs/DATA_INGEST.md` |
 | Décisions du propriétaire (priment sur la SPEC) | `docs/reference/NOAM_Contexte_et_decisions.md` |
 | Spécification v1.1 (83 exigences, cas V01–V32) | `docs/reference/Specification_Trading_Automatise_v1_1.md` |
@@ -64,7 +64,7 @@ noam/
 │  │  ├─ engine/      funnel (passe A), paths (passe B), portfolio (passe C), fills, costs
 │  │  ├─ guards/      hard rules, paliers DD, blocages earnings et macro
 │  │  ├─ research/    métriques, périodes, registre des runs, rapports (Monte Carlo en P2)
-│  │  ├─ lab/         laboratoire breakout : jeu de données des candidats (ADR 0032)
+│  │  ├─ lab/         laboratoire breakout : jeu de données des candidats (ADR 0032), ses vues (ADR 0104)
 │  │  ├─ api/         FastAPI, schémas, worker de jobs
 │  │  ├─ live/        (P3) adaptateurs IBKR, rapprochement, kill switch
 │  │  └─ cli.py

@@ -1,6 +1,6 @@
 # 0104 — Le laboratoire dans l'application
 
-- Statut : Proposée (écrans faits sur fixtures, questions tranchées par le propriétaire ; les endpoints de lecture attendent la session moteur ; les étiquettes sont servies)
+- Statut : Acceptée (questions tranchées par le propriétaire ; les sept lectures et les étiquettes sont servies)
 - Date : 2026-12-15
 - Décision du propriétaire : D83 ; plan : `docs/PLAN_V2.md`, section 5 ; D62 (périodes), D74 (numéros) ; ADR 0032 (jeu de données), 0103 (rejeu d'un trade)
 
@@ -28,11 +28,23 @@ Le plan v2 fait de l'application un laboratoire : regarder ce que donne chaque m
 11. **Étiquettes dans `DATA_ROOT/db/noam.sqlite`**, table `setup_labels`, jamais dans le dépôt. `GET`, `PUT` et `DELETE /lab/labels` sont servis. Une séance hors de l'entraînement est refusée (422).
 12. **Le trade simulé a la forme du rejeu (ADR 0103)**, sans `run_id` ni `profile` : un seul lecteur de trade dans l'application.
 
+## Ce que sert le moteur
+
+- **L'entraînement seulement.** Un tableau dont le manifeste touche une autre période est refusé. Aucune bougie après la fin du tableau n'est lue, même après la sortie d'un trade.
+- **Une journée est recalculée**, avec le code, le magasin de features et la copie de la stratégie du tableau. Si l'un des deux derniers manque ou a changé, la réponse est un 404 avec le motif. Un test sur les vraies données vérifie que le rejeu redonne le `r_net` du tableau, pour chaque pivot et chaque type de sortie.
+- **Filtres d'un signal** : ENT-002, ENT-003, et l'exécution (EXE-003), sans laquelle un signal qui passe les deux filtres sans entrée resterait inexpliqué. Le seuil affiché (« > 60 % ») est lu en essayant le filtre du YAML, jamais recopié.
+- **Exécution au stop ou en dessous** : la journée est montrée, le rejeu est `null`, car son R n'a pas de sens.
+- **Opening range sans aucune barre** : 404 avec le motif.
+- **Mois** : une séance sans aucun candidat n'est pas dans le tableau. Le régime par mois en compte donc 1 256 sur 1 259.
+- **Version 0.7.1** : verdict des étages `base`, `impulsion` et `consolidation` du fichier actuel `strategies/noam_breakout_long`. La réponse porte le numéro de version lu dans ce fichier.
+- **Pivot d'un graphique de revue** : `pivot5`, à l'échelle de D, comme les bougies.
+- **Tirage** : `noam lab sessions` écrit `DATA_ROOT/review/sessions.json` (graine 20261215). On tire une séance par an parmi celles du tableau, et on recommence les cinq tirages tant que moins de deux sont à SA ≥ 1 à D−1. Le fichier n'est jamais remplacé : les étiquettes en dépendent.
+- **Vitesse** : les barres minute sont dans un fichier par séance. À froid, une journée demande environ 0,7 s par séance tenue sur le disque USB ; elle est ensuite en mémoire.
+
 ## Conséquences
 
-- Côté moteur, il faut un module de lecture du Parquet et sept routes. `HttpLabApi` répond « pas encore servi » pour elles.
-- Deux données manquent au tableau de l'ADR 0032 : le tirage des séances (`reviewed_sessions`) et le verdict de la 0.7.1 sur les titres de ces séances. La base V2 se lit dans `base_len`.
-- `candidate_table.dart` calcule les vues sur les fixtures, comme le backend le fera : c'est la référence à reproduire, et il ne sert qu'à l'API factice.
+- Côté moteur : `lab/views.py` (vues du tableau), `lab/day.py` (une journée et son trade), `lab/review.py` (tirage et graphiques), `api/lab.py` (cache) et sept routes. Voir « Ce que sert le moteur ».
+- `candidate_table.dart` calcule les vues sur les fixtures avec les mêmes règles que le backend ; les mêmes cas sont testés des deux côtés. Il ne sert qu'à l'API factice.
 - Le générateur lit le dictionnaire du moteur (`tool/src/candidates_v1_colonnes.json`) et échoue si une mesure nouvelle n'est pas dessinée. Après un changement de colonnes : remplacer ce fichier, relancer le générateur.
 
 ## Alternatives écartées
