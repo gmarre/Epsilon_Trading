@@ -97,7 +97,10 @@ class _EquityChartState extends State<EquityChart> {
           ),
         ),
         if (widget.points.any((p) => p.level != null))
-          LadderStrip(points: widget.points, labelsExtent: EquityChart.labelsExtent),
+          LadderStrip(points: widget.points, labelsExtent: EquityChart.labelsExtent)
+        else
+          // keeps the lowest amount and the 0 % of the drawdown apart
+          const SizedBox(height: 14),
         SizedBox(
           height: widget.drawdownHeight,
           child: Semantics(
