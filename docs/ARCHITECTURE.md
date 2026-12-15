@@ -108,6 +108,7 @@ Passe C  Portefeuille (séquentielle, rapide, sur la liste d'événements triés
          régime intraday (SA) → hard rules → sizing (risque % × SA × palier DD, plafonds)
          → quantités entières et tranches → coûts → PnL, R_monétaire, r, paliers DD, equity
          sortie : trades, fills, equity quotidienne, journal des décisions, paliers DD, trades à blanc,
+         profil de référence + profil défensif de comparaison dans defensive/ (D77, ADR 0026),
          stats.md (comptes seulement) ; runs/portfolio/<id>/<période>_<hash>_<capital>usd (ADR 0024)
 ```
 

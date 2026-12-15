@@ -33,6 +33,7 @@ Numérotation (D74) : la session moteur tient la suite principale ; les ADR de l
 | [0023](0023-contrat-du-diagnostic-d-un-run.md) | Contrat de l'API du diagnostic d'un run | Acceptée |
 | [0024](0024-passe-c-portefeuille.md) | Passe C : le portefeuille | Acceptée (commissions et paliers complétés par 0025) |
 | [0025](0025-commissions-ibkr-et-trades-a-blanc.md) | Commissions IBKR Fixed, trades à blanc et résultat nul | Acceptée |
+| [0026](0026-profil-de-reference-risque-constant.md) | Profil de référence en risque constant, profil défensif à côté | Acceptée |
 
 ## Modèle
 
