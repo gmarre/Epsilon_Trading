@@ -14,6 +14,8 @@ Rules enforced here, for the CLI and the API alike:
   (`meta.family`, D72): every run of any variant of the family counts, whatever changed.
   A run that stops after passes A and B is `partial`: it never counts, shows no gain
   metric, and is not refused by `max_trials`.
+- A version is one content (STRATEGY_TEMPLATE §5.7, P1-13): a run is refused when a run
+  of the same strategy and `meta.version` was made with another content hash.
 """
 
 from __future__ import annotations
@@ -239,6 +241,20 @@ class Registry:
             rows = conn.execute(sa.select(runs_table).order_by(runs_table.c.id.desc())).all()
         return [_record(r) for r in rows]
 
+    def version_conflict(self, strategy_id: str, version: str, content_hash: str) -> int | None:
+        """Id of a run of the same strategy and version with another content, if any."""
+        with self._begin() as conn:
+            row = conn.execute(
+                sa.select(runs_table.c.id)
+                .where(
+                    runs_table.c.strategy_id == strategy_id,
+                    runs_table.c.strategy_version == version,
+                    runs_table.c.content_hash != content_hash,
+                )
+                .order_by(runs_table.c.id)
+            ).first()
+        return None if row is None else int(row[0])
+
     def trials_used(self, family: str) -> int:
         """Runs of the family counted as trials (D62)."""
         with self._begin() as conn:
@@ -283,6 +299,13 @@ class Registry:
             plan = compile_plan(strategy)
         except FunnelError as exc:
             raise RunRefused(str(exc)) from exc
+        clash = self.version_conflict(strategy.meta.id, strategy.meta.version, loaded.content_hash)
+        if clash is not None:
+            raise RunRefused(
+                f"la version {strategy.meta.version} a déjà servi au run {clash} avec un autre "
+                "contenu : changer meta.version (STRATEGY_TEMPLATE §5.7)",
+                "changed",
+            )
         family = strategy.meta.family
         used = self.trials_used(family)
         would_count = use.counts_as_trial and produces_results

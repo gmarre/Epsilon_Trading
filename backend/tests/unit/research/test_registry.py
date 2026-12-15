@@ -148,3 +148,21 @@ def test_a_strategy_without_a_family_is_refused(registry: Registry, folder: Path
     (folder / "strategy.yaml").write_text("".join(lines), encoding="utf-8")
     with pytest.raises(RunRefused, match=r"meta\.family"):
         registry.prepare(_request(folder, "2018-01-02", "2022-12-30"), produces_results=False)
+
+
+def test_a_version_is_one_content(registry: Registry, folder: Path) -> None:
+    """STRATEGY_TEMPLATE §5.7: a content change under the same `meta.version` is refused."""
+    p = registry.prepare(_request(folder, "2018-01-02", "2022-12-30"), produces_results=True)
+    run = registry.register(p, command="api", warn=lambda _: None)
+    registry.finish(run.id, "succeeded", headline={"trades": 1})
+    # the same content runs again
+    registry.prepare(_request(folder, "2018-01-02", "2022-12-30"), produces_results=True)
+
+    text = (folder / "strategy.yaml").read_text(encoding="utf-8")
+    (folder / "strategy.yaml").write_text(
+        text.replace("price_min: 5 ", "price_min: 9 ", 1), "utf-8"
+    )
+    with pytest.raises(RunRefused, match=r"meta\.version") as refused:
+        registry.prepare(_request(folder, "2018-01-02", "2022-12-30"), produces_results=True)
+    assert refused.value.kind == "changed"
+    assert registry.version_conflict("noam_breakout_long", p.strategy.meta.version, "x") == run.id
