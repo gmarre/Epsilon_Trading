@@ -558,6 +558,20 @@
           "maximum": 1,
           "title": "Max Cost To Risk",
           "type": "number"
+        },
+        "participation_max_pct": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Participation Max Pct"
         }
       },
       "required": [
@@ -1784,6 +1798,14 @@
         },
         "portfolio_caps": {
           "$ref": "#/$defs/PortfolioCaps"
+        },
+        "priority": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Priority",
+          "type": "array"
         }
       },
       "required": [
