@@ -298,7 +298,7 @@ void main() {
     });
   });
 
-  test('labels of the setup review go to the backend, the dataset is not served yet', () async {
+  test('labels of the setup review go to the backend', () async {
     final seen = <http.Request>[];
     const at = '/lab/labels/2022-11-14/tkr%3ACRWD%3A2018-01-31';
     final label = {
@@ -333,6 +333,60 @@ void main() {
     expect(jsonDecode(seen.last.body), {'symbol': 'CRWD', 'answer': 'maybe', 'rules_shown': false});
     await lab.deleteLabel(chart);
     expect(seen.last.method, 'DELETE');
-    await expectLater(lab.getDataset(), throwsA(isA<NotServedException>()));
+  });
+
+  test('the seven reads of the laboratory carry the pivot, the signal and the filters', () async {
+    final seen = <http.Request>[];
+    final empty = {'items': <Object?>[]};
+    const day = '2018-10-29_DECK.json', review = '2018-10-29.json';
+    final lab = _api({
+      'GET /lab/dataset': (
+        200,
+        {
+          'version': '1',
+          'period': {'from': '2018-01-01', 'to': '2022-12-31'},
+          'rows': 3,
+          'pivots': ['pivot3', 'pivot5'],
+          'reviewed_sessions': ['2018-10-29'],
+          'dictionary': <Object?>[],
+        },
+      ),
+      'GET /lab/measures/chan5_slope_adr': (
+        200,
+        {
+          'key': 'chan5_slope_adr',
+          'missing': 0,
+          'set_aside': {'hard_rules': 0, 'at_stop': 0, 'flagged': 0},
+          'flagged': 0,
+          'bins': <Object?>[],
+        },
+      ),
+      'GET /lab/correlations': (200, {'keys': <Object?>[], 'matrix': <Object?>[]}),
+      'GET /lab/regime': (200, {'months': <Object?>[]}),
+      'GET /lab/candidates': (200, empty),
+      'GET /lab/days/tkr%3ADECK%3A2018-01-31/2018-10-29': (200, _fixture('lab/days/$day')),
+      'GET /lab/review/2018-10-29': (200, _fixture('lab/review/$review')),
+    }, seen: seen).lab;
+    const reading = (pivot: 'pivot3', signal: EntrySignal.first, excludeFlagged: true);
+    final session = DateTime.utc(2018, 10, 29);
+    Map<String, String> query() => seen.last.url.queryParameters;
+    const trades = {'pivot': 'pivot3', 'signal': 'sig', 'exclude_flagged': 'true'};
+
+    expect((await lab.getDataset()).reviewedSessions, [session]);
+    await lab.getMeasure('chan5_slope_adr', reading, year: 2020, sa: 0.5);
+    expect(query(), {...trades, 'year': '2020', 'sa': '0.5'});
+    await lab.getCorrelations();
+    await lab.getMonths(reading);
+    expect(query(), trades);
+    await lab.listCandidates(
+      reading,
+      month: DateTime.utc(2020, 3),
+      status: CandidateStatus.noBreakout,
+    );
+    expect(query(), {...trades, 'month': '2020-03', 'status': 'no_breakout'});
+    expect((await lab.getDay('tkr:DECK:2018-01-31', session, reading)).replay, isNotNull);
+    expect(query(), {'pivot': 'pivot3', 'signal': 'sig'});
+    expect(await lab.getReview(session), isNotEmpty);
+    await expectLater(lab.getReview(DateTime.utc(2018, 10, 30)), throwsA(isA<NotFoundException>()));
   });
 }

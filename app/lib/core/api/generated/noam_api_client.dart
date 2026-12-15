@@ -10,8 +10,10 @@ import 'package:http/http.dart' as http;
 abstract final class ApiEnums {
   static const barSeriesPrices = <String>['session', 'adjusted', 'raw'];
   static const barSeriesTf = <String>['1d', '5m', '1m'];
+  static const baseVerdictVerdict = <String>['TRUE', 'FALSE', 'UNKNOWN', 'NOT_APPLICABLE'];
   static const companionProfileProfile = <String>['constant_risk', 'defensive'];
   static const equityPointLevel = <String>['START', 'DD1', 'DD2', 'DD3', 'DD4'];
+  static const followedSessionOutcome = <String>['hit', 'held', 'not_set'];
   static const funnelPresenceLevel = <String>['universe', 'watchlist', 'actionable'];
   static const issueOutLevel = <String>['error', 'warning'];
   static const jobProgressStatus = <String>[
@@ -22,6 +24,10 @@ abstract final class ApiEnums {
     'failed',
     'cancelled',
   ];
+  static const labCandidateMarks = <String>['hr03', 'hr04', 'at_stop', 'flagged'];
+  static const labCandidateStatus = <String>['trade', 'rejected', 'no_breakout'];
+  static const labColumnKnownAt = <String>['D-1', 'open', 'entry', 'after'];
+  static const labDayStatus = <String>['trade', 'rejected', 'no_breakout'];
   static const phaseProgressState = <String>['waiting', 'running', 'done'];
   static const pieceCheckVerdict = <String>['TRUE', 'FALSE', 'UNKNOWN', 'NOT_APPLICABLE'];
   static const ruleCheckVerdict = <String>['TRUE', 'FALSE', 'UNKNOWN', 'NOT_APPLICABLE'];
@@ -50,6 +56,8 @@ abstract final class ApiEnums {
   static const runVerdictOutcome = <String>['met', 'not_met', 'not_evaluated'];
   static const setupLabelAnswer = <String>['yes', 'no', 'maybe'];
   static const setupLabelInAnswer = <String>['yes', 'no', 'maybe'];
+  static const stopOrderManagedBy = <String>['broker', 'software'];
+  static const tradeReplayDirection = <String>['long', 'short'];
   static const verdictCriterionOperator = <String>['>=', '>', '<='];
   static const verdictCriterionStatus = <String>['met', 'not_met', 'not_evaluated'];
   static const verdictCriterionUnit = <String>['trades', 'r', 'ratio', 'fraction', 'months'];
@@ -215,6 +223,81 @@ class NoamApiClient {
 
   /// `POST /data/verify`: Verify Data.
   Future<Object?> verifyData() => _send('POST', '/data/verify', json: true);
+
+  /// `GET /lab/dataset`: Get Lab Dataset.
+  Future<Object?> getLabDataset() => _send('GET', '/lab/dataset', json: true);
+
+  /// `GET /lab/measures/{key}`: Get Lab Measure.
+  Future<Object?> getLabMeasure({
+    required String key,
+    int? year,
+    double? sa,
+    String? pivot,
+    String? signal,
+    bool? excludeFlagged,
+  }) => _send(
+    'GET',
+    '/lab/measures/${Uri.encodeComponent(key.toString())}',
+    query: {
+      'year': year,
+      'sa': sa,
+      'pivot': pivot,
+      'signal': signal,
+      'exclude_flagged': excludeFlagged,
+    },
+    json: true,
+  );
+
+  /// `GET /lab/correlations`: Get Lab Correlations.
+  Future<Object?> getLabCorrelations() => _send('GET', '/lab/correlations', json: true);
+
+  /// `GET /lab/regime`: Get Lab Regime.
+  Future<Object?> getLabRegime({String? pivot, String? signal, bool? excludeFlagged}) => _send(
+    'GET',
+    '/lab/regime',
+    query: {'pivot': pivot, 'signal': signal, 'exclude_flagged': excludeFlagged},
+    json: true,
+  );
+
+  /// `GET /lab/candidates`: List Lab Candidates.
+  Future<Object?> listLabCandidates({
+    String? session,
+    String? month,
+    String? status,
+    String? pivot,
+    String? signal,
+    bool? excludeFlagged,
+  }) => _send(
+    'GET',
+    '/lab/candidates',
+    query: {
+      'session': session,
+      'month': month,
+      'status': status,
+      'pivot': pivot,
+      'signal': signal,
+      'exclude_flagged': excludeFlagged,
+    },
+    json: true,
+  );
+
+  /// `GET /lab/days/{instrument_id}/{session}`: Get Lab Day.
+  Future<Object?> getLabDay({
+    required String instrumentId,
+    required String session,
+    String? pivot,
+    String? signal,
+    bool? excludeFlagged,
+  }) => _send(
+    'GET',
+    '/lab/days/${Uri.encodeComponent(instrumentId.toString())}/${Uri.encodeComponent(session.toString())}',
+    query: {'pivot': pivot, 'signal': signal, 'exclude_flagged': excludeFlagged},
+    json: true,
+  );
+
+  /// `GET /lab/review/{session}`: Get Lab Review.
+  Future<Object?> getLabReview({required String session}) =>
+      _send('GET', '/lab/review/${Uri.encodeComponent(session.toString())}', json: true);
 
   /// `GET /lab/labels`: List Setup Labels.
   Future<Object?> listSetupLabels({String? session}) =>

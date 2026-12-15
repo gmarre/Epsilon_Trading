@@ -4,8 +4,7 @@ import '../noam_api.dart';
 import 'lab_api.dart';
 import 'lab_models.dart';
 
-/// [LabApi] against the local backend. The labels are served; the views of the dataset wait
-/// for `DATA_ROOT/dataset/candidates_v1.parquet` and its endpoints (proposed, ADR 0104).
+/// [LabApi] against the local backend, which reads the dataset of the engine (ADR 0104).
 class HttpLabApi implements LabApi {
   HttpLabApi(this._client, this._guard);
 
@@ -16,27 +15,38 @@ class HttpLabApi implements LabApi {
 
   static String _date(DateTime d) => d.toIso8601String().substring(0, 10);
 
-  static Never _waiting() => throw const NotServedException(
-    'Laboratoire : pas encore servi par l\'API locale. Il attend le jeu de données du moteur '
-    '(contrat proposé, ADR 0104).',
-  );
+  @override
+  Future<LabDataset> getDataset() =>
+      _guard(() async => LabDataset.fromJson(await _client.getLabDataset() as Json));
 
   @override
-  Future<LabDataset> getDataset() async => _waiting();
+  Future<MeasureProfile> getMeasure(String key, TradeReading reading, {int? year, double? sa}) =>
+      _guard(
+        () async => MeasureProfile.fromJson(
+          await _client.getLabMeasure(
+            key: key,
+            pivot: reading.pivot,
+            signal: reading.signal.wire,
+            excludeFlagged: reading.excludeFlagged,
+            year: year,
+            sa: sa,
+          ) as Json,
+        ),
+      );
 
   @override
-  Future<MeasureProfile> getMeasure(
-    String key,
-    TradeReading reading, {
-    int? year,
-    double? sa,
-  }) async => _waiting();
+  Future<MeasureCorrelations> getCorrelations() =>
+      _guard(() async => MeasureCorrelations.fromJson(await _client.getLabCorrelations() as Json));
 
   @override
-  Future<MeasureCorrelations> getCorrelations() async => _waiting();
-
-  @override
-  Future<List<LabMonth>> getMonths(TradeReading reading) async => _waiting();
+  Future<List<LabMonth>> getMonths(TradeReading reading) => _guard(() async {
+    final json = await _client.getLabRegime(
+      pivot: reading.pivot,
+      signal: reading.signal.wire,
+      excludeFlagged: reading.excludeFlagged,
+    ) as Json;
+    return [for (final m in json['months'] as List<Object?>) LabMonth.fromJson(m as Json)];
+  });
 
   @override
   Future<List<LabCandidate>> listCandidates(
@@ -44,14 +54,35 @@ class HttpLabApi implements LabApi {
     DateTime? session,
     DateTime? month,
     CandidateStatus? status,
-  }) async => _waiting();
+  }) => _guard(() async {
+    final json = await _client.listLabCandidates(
+      pivot: reading.pivot,
+      signal: reading.signal.wire,
+      excludeFlagged: reading.excludeFlagged,
+      session: session == null ? null : _date(session),
+      month: month == null ? null : _date(month).substring(0, 7),
+      status: status?.wire,
+    ) as Json;
+    return [for (final c in json['items'] as List<Object?>) LabCandidate.fromJson(c as Json)];
+  });
 
   @override
-  Future<LabDay> getDay(String instrumentId, DateTime session, TradeReading reading) async =>
-      _waiting();
+  Future<LabDay> getDay(String instrumentId, DateTime session, TradeReading reading) => _guard(
+    () async => LabDay.fromJson(
+      await _client.getLabDay(
+        instrumentId: instrumentId,
+        session: _date(session),
+        pivot: reading.pivot,
+        signal: reading.signal.wire,
+      ) as Json,
+    ),
+  );
 
   @override
-  Future<List<SetupChart>> getReview(DateTime session) async => _waiting();
+  Future<List<SetupChart>> getReview(DateTime session) => _guard(() async {
+    final json = await _client.getLabReview(session: _date(session)) as Json;
+    return [for (final c in json['items'] as List<Object?>) SetupChart.fromJson(c as Json)];
+  });
 
   @override
   Future<List<SetupLabel>> listLabels({DateTime? session}) => _guard(() async {
