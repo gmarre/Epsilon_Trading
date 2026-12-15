@@ -42,6 +42,7 @@ Numérotation (D74) : la session moteur tient la suite principale ; les ADR de l
 | [0100](0100-affichage-des-paliers-et-des-trades-a-blanc.md) | Affichage des paliers, des trades à blanc et du résultat nul | Acceptée |
 | [0101](0101-deux-profils-par-run-dans-l-api-et-les-ecrans.md) | Deux profils par run dans l'API et les écrans | Acceptée |
 | [0102](0102-ecran-du-verdict.md) | Écran du verdict | Acceptée |
+| [0103](0103-rejeu-d-un-trade-et-regime-dans-le-temps.md) | Rejeu d'un trade en bougies et régime dans le temps | Proposée |
 
 ## Modèle
 

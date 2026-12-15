@@ -44,7 +44,7 @@ Le contraste texte/fond respecte WCAG AA dans les deux thèmes ; le vérifier po
 
 | Composant | Règles |
 |---|---|
-| Menu latéral | Entrées : Marché et entonnoir, Stratégies, Backtests, Diagnostic, Comparaison de runs, Données. Entrée active sur fond `panel`, texte 600. |
+| Menu latéral | Entrées : Marché et entonnoir, Stratégies, Backtests, Verdict, Diagnostic, Régime, Comparaison de runs, Données. Entrée active sur fond `panel`, texte 600. |
 | Carte KPI | Libellé 12 `muted`, valeur mono 20, sous-ligne 12 `muted`. Grille auto, largeur mini 170–240 px. |
 | Tableau | `line` en séparateur horizontal seulement, en-têtes 12 `muted` poids 500, chiffres à droite en mono, dernière ligne sans bordure. Pas de couleur de fond alternée. |
 | Bouton principal | Fond `accent`, texte `onAccent` 600, hauteur 44. Un seul par zone. |
@@ -73,6 +73,8 @@ Le contraste texte/fond respecte WCAG AA dans les deux thèmes ; le vérifier po
 | Données (`/data`) | `Donnees.dc.html` | P1-16 |
 | Verdict (`/verdict`, `/runs/:id/verdict`) | aucune (ADR 0102) | P1-17 |
 | Diagnostic (`/runs/:id/diagnostic`) | `Diagnostic.dc.html` | P1-18 |
+| Rejeu d'un trade (`/runs/:id/trades/:tradeId`) | aucune (ADR 0103) | après P1-17 |
+| Régime dans le temps (`/regime`, `/runs/:id/regime`) | aucune (ADR 0103) | après P1-17 |
 | Mobile : positions, alertes, kill switch | `Mobile.dc.html` | P2+ |
 
 Dans les maquettes, `{{...}}` et `<sc-for>` sont des gabarits de l'outil de maquette ; seuls la structure, les libellés et les styles comptent. Les chiffres sont fictifs.
