@@ -35,6 +35,7 @@ from noam.api.data_status import DataNotFound, DataViews
 from noam.api.instruments import InstrumentNotFound, InstrumentViews, Prices, Timeframe
 from noam.api.jobs import Job, JobStore, initial_state
 from noam.api.market import MarketNotFound, MarketViews
+from noam.api.setup_labels import LabelStore, OutsideTraining, SetupLabel
 from noam.api.strategy_files import (
     StrategyConflict,
     StrategyNotFound,
@@ -86,6 +87,7 @@ class Services:
     market: MarketViews
     instruments: InstrumentViews
     data: DataViews
+    labels: LabelStore
 
 
 def _services(request: Request) -> Services:
@@ -775,6 +777,46 @@ def verify_data(request: Request) -> dict[str, Any]:
         raise HTTPException(409, str(exc)) from exc
 
 
+# --- laboratory ----------------------------------------------------------------------------
+
+lab = APIRouter(prefix="/lab", tags=["lab"])
+
+
+@lab.get("/labels", response_model=s.SetupLabelList)
+def list_setup_labels(request: Request, session: date | None = None) -> dict[str, list[SetupLabel]]:
+    """Labels of the setup review (ADR 0104), of one session or all of them."""
+    return {"items": _services(request).labels.list(session)}
+
+
+@lab.put(
+    "/labels/{session}/{instrument_id}",
+    response_model=s.SetupLabel,
+    responses={422: {"model": s.ApiError, "description": "Séance hors entraînement (D62)."}},
+)
+def save_setup_label(
+    session: date, instrument_id: str, body: s.SetupLabelIn, request: Request
+) -> SetupLabel:
+    """One answer per chart, kept in DATA_ROOT; a new one replaces the previous one."""
+    try:
+        return _services(request).labels.save(
+            session,
+            instrument_id,
+            symbol=body.symbol,
+            answer=body.answer,
+            rules_shown=body.rules_shown,
+        )
+    except OutsideTraining as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@lab.delete(
+    "/labels/{session}/{instrument_id}", status_code=204, responses={404: {"model": s.ApiError}}
+)
+def delete_setup_label(session: date, instrument_id: str, request: Request) -> None:
+    if not _services(request).labels.delete(session, instrument_id):
+        raise HTTPException(404, f"pas d'étiquette pour {instrument_id} le {session}")
+
+
 # --- application ---------------------------------------------------------------------------
 
 
@@ -788,6 +830,7 @@ def create_app(config: ApiConfig) -> FastAPI:
         market_views,
         InstrumentViews(config.data_root, market_views),
         DataViews(config.data_root, config.clock),
+        LabelStore(engine, config.clock),
     )
     app = FastAPI(
         # operationId = name of the route function: names of the generated Dart client
@@ -825,6 +868,7 @@ def create_app(config: ApiConfig) -> FastAPI:
     app.include_router(market)
     app.include_router(instruments)
     app.include_router(data)
+    app.include_router(lab)
 
     @app.websocket("/ws/jobs/{job_id}")
     async def watch_job(websocket: WebSocket, job_id: str) -> None:

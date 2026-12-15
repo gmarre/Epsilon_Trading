@@ -48,6 +48,8 @@ abstract final class ApiEnums {
     'cancelled',
   ];
   static const runVerdictOutcome = <String>['met', 'not_met', 'not_evaluated'];
+  static const setupLabelAnswer = <String>['yes', 'no', 'maybe'];
+  static const setupLabelInAnswer = <String>['yes', 'no', 'maybe'];
   static const verdictCriterionOperator = <String>['>=', '>', '<='];
   static const verdictCriterionStatus = <String>['met', 'not_met', 'not_evaluated'];
   static const verdictCriterionUnit = <String>['trades', 'r', 'ratio', 'fraction', 'months'];
@@ -213,6 +215,32 @@ class NoamApiClient {
 
   /// `POST /data/verify`: Verify Data.
   Future<Object?> verifyData() => _send('POST', '/data/verify', json: true);
+
+  /// `GET /lab/labels`: List Setup Labels.
+  Future<Object?> listSetupLabels({String? session}) =>
+      _send('GET', '/lab/labels', query: {'session': session}, json: true);
+
+  /// `PUT /lab/labels/{session}/{instrument_id}`: Save Setup Label.
+  Future<Object?> saveSetupLabel({
+    required String session,
+    required String instrumentId,
+    required Object body,
+  }) => _send(
+    'PUT',
+    '/lab/labels/${Uri.encodeComponent(session.toString())}/${Uri.encodeComponent(instrumentId.toString())}',
+    body: body,
+    json: true,
+  );
+
+  /// `DELETE /lab/labels/{session}/{instrument_id}`: Delete Setup Label.
+  Future<Object?> deleteSetupLabel({
+    required String session,
+    required String instrumentId,
+  }) => _send(
+    'DELETE',
+    '/lab/labels/${Uri.encodeComponent(session.toString())}/${Uri.encodeComponent(instrumentId.toString())}',
+    json: true,
+  );
 
   Future<Object?> _send(
     String method,

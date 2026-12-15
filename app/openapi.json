@@ -1420,6 +1420,173 @@
           }
         }
       }
+    },
+    "/lab/labels": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "List Setup Labels",
+        "description": "Labels of the setup review (ADR 0104), of one session or all of them.",
+        "operationId": "list_setup_labels",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupLabelList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/labels/{session}/{instrument_id}": {
+      "put": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Save Setup Label",
+        "description": "One answer per chart, kept in DATA_ROOT; a new one replaces the previous one.",
+        "operationId": "save_setup_label",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Session"
+            }
+          },
+          {
+            "name": "instrument_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Instrument Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupLabelIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupLabel"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Séance hors entraînement (D62).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Delete Setup Label",
+        "operationId": "delete_setup_label",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Session"
+            }
+          },
+          {
+            "name": "instrument_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Instrument Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4394,6 +4561,102 @@
           "count"
         ],
         "title": "ScanContribution"
+      },
+      "SetupLabel": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "format": "date",
+            "title": "Session",
+            "description": "Séance D ; le graphique jugé finit à D-1."
+          },
+          "instrument_id": {
+            "type": "string",
+            "title": "Instrument Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "answer": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "maybe"
+            ],
+            "title": "Answer"
+          },
+          "rules_shown": {
+            "type": "boolean",
+            "title": "Rules Shown",
+            "description": "Règles visibles au moment d'une réponse : étiquette non aveugle."
+          },
+          "labelled_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Labelled At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "session",
+          "instrument_id",
+          "symbol",
+          "answer",
+          "rules_shown",
+          "labelled_at"
+        ],
+        "title": "SetupLabel"
+      },
+      "SetupLabelIn": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Symbol"
+          },
+          "answer": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "maybe"
+            ],
+            "title": "Answer"
+          },
+          "rules_shown": {
+            "type": "boolean",
+            "title": "Rules Shown"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "answer",
+          "rules_shown"
+        ],
+        "title": "SetupLabelIn"
+      },
+      "SetupLabelList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SetupLabel"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "SetupLabelList"
       },
       "SkippedRun": {
         "properties": {

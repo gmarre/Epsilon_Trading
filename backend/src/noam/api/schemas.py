@@ -790,3 +790,31 @@ class DataStatus(Model):
     macro: MacroCount
     integrity: IntegrityReport
     quality: list[YearQuality]
+
+
+# --- laboratory (ADR 0104) -----------------------------------------------------------------
+
+SetupAnswer = Literal["yes", "no", "maybe"]
+
+
+class SetupLabel(Model):
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+    session: date = Field(description="Séance D ; le graphique jugé finit à D-1.")
+    instrument_id: str
+    symbol: str
+    answer: SetupAnswer
+    rules_shown: bool = Field(
+        description="Règles visibles au moment d'une réponse : étiquette non aveugle."
+    )
+    labelled_at: datetime
+
+
+class SetupLabelList(Model):
+    items: list[SetupLabel]
+
+
+class SetupLabelIn(Model):
+    symbol: str = Field(min_length=1, max_length=16)
+    answer: SetupAnswer
+    rules_shown: bool
