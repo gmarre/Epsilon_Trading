@@ -137,6 +137,13 @@ const _keyLabels = {
   'bps': 'Points de base',
   'commission': 'Commission',
   'usd': 'Montant',
+  'per_share_usd': 'Par action',
+  'max_pct_of_value': 'Plafond (% de la valeur de l\'ordre)',
+  'sec_fee_rate': 'Frais SEC (ventes, × valeur)',
+  'finra_taf_per_share': 'FINRA TAF (ventes, par action)',
+  'shadow_trades': 'Trades à blanc',
+  'neutral_band_R': 'Résultat nul (± R)',
+  'role': 'Rôle des paliers (D77)',
   'borrow_fee_annual_pct': 'Frais d\'emprunt annuels',
   'max_cost_to_risk': 'Coût maximum rapporté au risque',
   // research
@@ -221,6 +228,10 @@ const _valueLabels = {
   'limit_after_trigger': 'Limite après déclenchement',
   'liquidity_tiers': 'Paliers de liquidité',
   'per_order': 'Par ordre',
+  'ibkr_fixed': 'IBKR Fixed',
+  // drawdown_ladder.role (D77)
+  'reference': 'dimensionne le portefeuille de référence',
+  'companion': 'profil de comparaison (verdict en risque constant)',
 };
 
 /// Label of an enum value or of a variant: the French words, or the value itself.

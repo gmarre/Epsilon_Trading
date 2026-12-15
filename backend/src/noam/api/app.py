@@ -29,6 +29,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from noam import __version__
+from noam.api import run_profiles as rp
 from noam.api import schemas as s
 from noam.api.data_status import DataNotFound, DataViews
 from noam.api.instruments import InstrumentNotFound, InstrumentViews, Prices, Timeframe
@@ -47,6 +48,7 @@ from noam.api.strategy_files import (
 from noam.core.clock import Clock, SystemClock
 from noam.engine.funnel import compile_plan
 from noam.engine.pass_a import stage_columns
+from noam.engine.pass_c import CONSTANT, DEFENSIVE
 from noam.research.registry import (
     MANIFEST,
     STRATEGY_COPY,
@@ -261,27 +263,72 @@ def get_run(run_id: str, request: Request) -> dict[str, Any]:
     metrics = _results_file(record, "metrics.json")
     if metrics is not None:
         detail.update(json.loads(metrics.read_text(encoding="utf-8")))
+        detail["profile"] = rp.reference_profile(record.folder, _strategy_copy(record))
+        detail["companion"] = rp.companion_of(record.folder)
     detail["notes"] = notes
     return detail
 
 
+def _profile(record: RunRecord, asked: str | None) -> tuple[str, bool]:
+    """Profile asked for (the reference one by default), and whether it is the companion."""
+    reference = rp.reference_profile(record.folder, _strategy_copy(record))
+    if asked is None or asked == reference:
+        return reference, False
+    if asked == DEFENSIVE and rp.companion_of(record.folder) is not None:
+        return asked, True
+    raise HTTPException(404, f"le run {record.id} n'a pas de profil {asked}")
+
+
+_PROFILE_QUERY = Query(
+    default=None,
+    description="Profil du run (D77) ; par défaut, le profil de référence, celui du verdict.",
+)
+
+
 @runs.get("/{run_id}/trades", response_model=s.TradeList, responses={404: {"model": s.ApiError}})
-def get_run_trades(run_id: str, request: Request) -> dict[str, Any]:
-    record = _record(_services(request), run_id)
-    path = _results_file(record, "trades.json")
-    return json.loads(path.read_text(encoding="utf-8")) if path else {"items": []}
+def get_run_trades(
+    run_id: str, request: Request, profile: s.ProfileName | None = _PROFILE_QUERY
+) -> dict[str, Any]:
+    """Trades of a profile, in the order of entry; those of the defensive profile include
+    the shadow trades (D76), marked `shadow`."""
+    services = _services(request)
+    record = _record(services, run_id)
+    if _results_file(record, "trades.json") is None:
+        return {"items": []}
+    name, companion = _profile(record, profile)
+    if name == CONSTANT:
+        return {"items": rp.reference_trades(record.folder, name, {}, "")}
+    outputs = cast(dict[str, str], _manifest(record).get("outputs") or {})
+    signals = services.config.data_root / outputs["signals"] if "signals" in outputs else None
+    setups = rp.trigger_setups(signals)
+    default = _default_setup(record)
+    if companion:
+        return {"items": rp.companion_trades(record.folder, setups, default)}
+    return {"items": rp.reference_trades(record.folder, name, setups, default)}
+
+
+def _default_setup(record: RunRecord) -> str:
+    """The first trigger of the strategy, as `noam.research.backtest` names a setup."""
+    triggers = (_strategy_copy(record).get("entry") or {}).get("triggers") or []
+    return str(triggers[0].get("type", "")) if triggers else record.strategy_name
 
 
 @runs.get("/{run_id}/equity", response_model=s.EquityCurve, responses={404: {"model": s.ApiError}})
-def get_run_equity(run_id: str, request: Request) -> dict[str, Any]:
+def get_run_equity(
+    run_id: str, request: Request, profile: s.ProfileName | None = _PROFILE_QUERY
+) -> dict[str, Any]:
+    """Equity of a profile, one point per session; the drawdown level is given for the
+    defensive profile only (D77)."""
     record = _record(_services(request), run_id)
-    path = _results_file(record, "equity.json")
-    return json.loads(path.read_text(encoding="utf-8")) if path else {"points": []}
+    if _results_file(record, "equity.json") is None:
+        return {"points": []}
+    name, companion = _profile(record, profile)
+    if companion:
+        return {"points": rp.companion_equity(record.folder, record.capital)}
+    return {"points": rp.reference_equity(record.folder, name)}
 
 
-# Hidden from the exported schema: app/openapi.json belongs to the application session, which
-# removes `include_in_schema=False` and runs `noam openapi` in the same commit (ADR 0029).
-@runs.get("/{run_id}/verdict", response_model=s.RunVerdict, include_in_schema=False)
+@runs.get("/{run_id}/verdict", response_model=s.RunVerdict)
 def get_run_verdict(run_id: str, request: Request) -> dict[str, Any]:
     """The ten criteria of D64 for a run of the training period (`noam verdict`, P1-17)."""
     record = _record(_services(request), run_id)

@@ -5,11 +5,14 @@ import '../api/models.dart';
 import '../format/fr_format.dart';
 import '../theme/noam_colors.dart';
 import 'chart_style.dart';
+import 'ladder_strip.dart';
 
 /// Equity of the strategy against the benchmark, with the drawdown below (Syncfusion).
 ///
 /// Design system §6: strategy in `accent` 2 px, benchmark dashed in `muted`, drawdown
-/// as a low-opacity `loss` area. No animation (§1).
+/// as a low-opacity `loss` area. No animation (§1). When the points carry the drawdown level
+/// (MM-004), a strip of the levels runs under the equity, on the same time axis. The value
+/// axes share one label width so that the three plots line up.
 class EquityChart extends StatefulWidget {
   const EquityChart({
     super.key,
@@ -25,6 +28,9 @@ class EquityChart extends StatefulWidget {
   final double height;
   final double drawdownHeight;
   final bool animate;
+
+  /// Width of the value labels, the same on every plot so that the dates line up.
+  static const labelsExtent = 64.0;
 
   @override
   State<EquityChart> createState() => _EquityChartState();
@@ -59,7 +65,11 @@ class _EquityChartState extends State<EquityChart> {
               margin: EdgeInsets.zero,
               // Dates are read on the drawdown chart below.
               primaryXAxis: ChartStyle.dateAxis(c, visible: false),
-              primaryYAxis: ChartStyle.valueAxis(c, format: (v) => Fr.usd(v)),
+              primaryYAxis: ChartStyle.valueAxis(
+                c,
+                format: (v) => Fr.usd(v),
+                labelsExtent: EquityChart.labelsExtent,
+              ),
               trackballBehavior: _trackball,
               zoomPanBehavior: _zoom,
               series: [
@@ -86,6 +96,11 @@ class _EquityChartState extends State<EquityChart> {
             ),
           ),
         ),
+        if (widget.points.any((p) => p.level != null))
+          LadderStrip(points: widget.points, labelsExtent: EquityChart.labelsExtent)
+        else
+          // keeps the lowest amount and the 0 % of the drawdown apart
+          const SizedBox(height: 14),
         SizedBox(
           height: widget.drawdownHeight,
           child: Semantics(
@@ -98,6 +113,7 @@ class _EquityChartState extends State<EquityChart> {
                 c,
                 format: (v) => Fr.percent(v, decimals: 0),
                 maximum: 0,
+                labelsExtent: EquityChart.labelsExtent,
               ),
               series: [
                 AreaSeries<EquityPoint, DateTime>(

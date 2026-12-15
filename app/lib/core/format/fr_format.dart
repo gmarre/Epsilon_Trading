@@ -7,8 +7,10 @@ import '../time/new_york.dart';
 /// and market times in New York time with the zone written out.
 abstract final class Fr {
   static const minus = '−';
-  static const nbsp = ' ';
-  static const thinNbsp = ' ';
+
+  /// Written as escapes: a plain space looks the same and lets a unit wrap alone.
+  static const nbsp = '\u00a0';
+  static const thinNbsp = '\u202f';
 
   /// Suffix of a market time: the zone is always written (design system §1).
   static const nyZone = 'NY';
@@ -49,8 +51,14 @@ abstract final class Fr {
   static String percent(num ratio, {int decimals = 1, bool signed = false}) =>
       '${number(ratio * 100, decimals: decimals, signed: signed)}$nbsp%';
 
+  /// A profit factor; the backend sends 999 when no trade lost (ADR 0028).
+  static String profitFactor(double value) => value >= 999 ? '∞' : number(value, decimals: 2);
+
   /// Amount in US dollars: `10 000 $`.
   static String usd(num value, {int decimals = 0}) => '${number(value, decimals: decimals)}$nbsp\$';
+
+  /// Amount in euros: `25 000 €`.
+  static String eur(num value, {int decimals = 0}) => '${number(value, decimals: decimals)}$nbsp€';
 
   /// A price: `84,12`.
   static String price(num value) => number(value, decimals: 2);

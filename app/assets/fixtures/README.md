@@ -7,7 +7,7 @@ locale (`HttpNoamApi`, P1-14, ADR 0019).
 
 Le schéma `app/openapi.json` fait foi. Un test du backend (`tests/unit/api/test_contract.py`)
 valide toutes les fixtures contre les modèles de l'API. Toutes les ressources sont servies
-par l'API locale (ADR 0019 et 0020), sauf le **diagnostic** (P1-18) : son contrat est
+par l'API locale (ADR 0019, 0020 et 0029), sauf le **diagnostic** (P1-18) : son contrat est
 **accepté** plus bas (ADR 0023, D74) et ses calculs viendront après le premier verdict (P1-17).
 D'ici là, `HttpNoamApi` répond « pas encore servi » et seule l'API factice le montre.
 
@@ -44,6 +44,8 @@ uv run noam strategy schema -o ../app/assets/fixtures/api/strategy_schema.json
 | `GET /runs/{id}` | `api/runs/{id}.json` |
 | `GET /runs/{id}/trades` | `api/runs/{id}.trades.json` |
 | `GET /runs/{id}/equity` | `api/runs/{id}.equity.json` |
+| `GET /runs/{id}/trades?profile=defensive` | `api/runs/{id}.defensive.trades.json` |
+| `GET /runs/{id}/equity?profile=defensive` | `api/runs/{id}.defensive.equity.json` |
 | `GET /runs/{id}/funnel` | `api/runs/{id}.funnel.json` |
 | `GET /instruments/{id}/bars?tf=1d` | `api/instruments/{id}.bars_1d.json` (`:` remplacé par `_`) |
 | `GET /strategies` | `api/strategies.json` |
@@ -58,6 +60,7 @@ uv run noam strategy schema -o ../app/assets/fixtures/api/strategy_schema.json
 | `GET /data/status` | `api/data/status.json` |
 | `POST /data/verify` | réponse simulée par l'API factice |
 | `GET /runs/compare?ids=` | calculé par l'API factice à partir de `api/runs/{id}.json` |
+| `GET /runs/{id}/verdict` | `api/runs/{id}.verdict.json` (run 125 seulement) |
 | `GET /runs/{id}/diagnostic` (proposé) | `api/runs/{id}.diagnostic.json` (run 125 seulement) |
 | `POST /runs/{id}/diagnostic/variants` (proposé) | simulé par l'API factice (jobs simulés) |
 
@@ -84,12 +87,36 @@ passes A et B seulement, `headline` toujours `null`, jamais un essai), `strategy
 `by_year[]` (`year`, `trades`, `win_rate`, `expectancy_r`, `return`, `max_drawdown`),
 `by_regime[]` (`size_multiplier`, `trades`, `win_rate`, `expectancy_r`).
 
+**Deux profils par run** (D77, ADR 0101) : `profile` (`constant_risk | defensive`, ou `null` sans
+résultats) nomme le profil de référence, seul lu par le verdict ; `metrics`, `by_year`,
+`by_regime` et `headline` portent sur lui. `companion` (`profile`, `metrics`, `by_year`,
+`by_regime`, ou `null`) est le profil défensif, pour comparaison. `/trades` et `/equity`
+acceptent `?profile=` (référence par défaut) ; 404 si le run n'a pas ce profil.
+
 **Trade** (`GET /runs/{id}/trades` → `items[]`) : `trade_id`, `instrument_id`, `symbol`,
-`setup`, `entry_time`, `entry_price`, `initial_stop`, `exit_time`, `exit_price`,
-`exit_reason`, `holding_sessions`, `shares`, `size_multiplier`, `result_r`, `pnl`.
+`setup` (type de déclencheur du format de stratégie, par exemple `opening_range_breakout` ; l'écran
+affiche un nom français), `entry_time`, `entry_price`, `initial_stop`, `exit_time`, `exit_price`
+(`null` pour un trade à blanc), `exit_reason`, `holding_sessions` (séances d'entrée et de sortie comprises),
+`shares`, `size_multiplier`, `result_r`, `pnl`, `fill_price` (facultatif : Open brut de la minute
+d'exécution ; `entry_price` − `fill_price` est le slippage, ADR 0027), `slippage_bps` (facultatif :
+taux du palier de liquidité du titre en points de base, D24, à coûts normaux même si le run les
+multiplie, ADR 0029), `shadow` (facultatif, `false` par défaut ; ADR 0100) :
+- un trade **à blanc** (`shadow: true`, D76) est un signal refusé seulement parce que le budget
+  du palier courant est trop petit, ou parce que le contrôle des coûts échoue. Il est suivi
+  sans capital (`shares` = 0, `pnl` = 0) et son `result_r` compte pour les paliers (MM-004) ;
+- il n'existe que sur le profil défensif et n'entre pas dans `metrics`, `by_year` ni
+  `by_regime` ;
+- l'écran Résultats le liste à part, marqué « à blanc », et la comparaison l'ignore ;
+- un `result_r` entre −0,1 et +0,1 R est un résultat **nul** (D76), affiché en neutre.
 
 **Equity** (`GET /runs/{id}/equity` → `points[]`) : `date`, `equity`, `drawdown` (≤ 0),
-`benchmark` (SPY ramené au capital de départ).
+`benchmark` (SPY ramené au capital de départ), `level` (facultatif : palier défensif
+`START | DD1 | DD2 | DD3 | DD4` à la clôture de la séance, MM-004 ; toujours `null` en risque
+constant, où les paliers sont désactivés). L'écran Résultats en tire la frise des paliers, sous
+l'equity du profil défensif.
+
+Les runs d'illustration partent du capital de référence de D76, 28 000 USD. Leurs paliers
+suivent MM-004 avec D76, appliqué aux trades simulés : ce n'est pas le moteur.
 
 **Entonnoir** (`GET /runs/{id}/funnel`) : `sessions`, `steps[]` (`key`, `label`,
 `avg_per_session`), `most_eliminating[]`.
@@ -157,6 +184,57 @@ deux échelles. Seul NVDA a un split (10:1, 10/06/2024), une correction
 `bad_ticks_fixed`, `earnings_known`, `jumps_excluded`). `POST /data/verify` renvoie un
 `integrity` à jour. Chiffres d'illustration.
 
+## Verdict d'un run (P1-17, D64, D67, D77, ADR 0029 et 0102)
+
+**`GET /runs/{id}/verdict`** renvoie le `verdict.json` écrit par `noam verdict <id>`. 404 si le run
+n'existe pas ou si son verdict n'a pas été calculé. `noam verdict` n'accepte qu'un run terminé, sur
+l'**entraînement seulement**, à coûts normaux et avec le moteur `fast`.
+
+Le fichier `api/runs/125.verdict.json` est une **illustration, pas le verdict de la stratégie** :
+les valeurs viennent des trades simulés du run 125, avec un critère manqué exprès. Le test de
+contrat du backend le valide.
+
+- `schema_version`, `run_id`, `strategy` (`id`, `name`, `version`, `hash`), `period` (`start`,
+  `end`), `capital`, `profile` (profil de référence), `seed`, `git_commit`, `data_version`.
+- `outcome` : `met | not_met | not_evaluated`. `met` seulement si les dix critères le sont ;
+  `not_met` dès qu'un critère est manqué.
+- `criteria[]`, **les dix de D64, dans cet ordre** :
+
+  | `id` | `key` | `operator` et `threshold` | `unit` |
+  |---|---|---|---|
+  | 1 | `trades` | `>=` 100 | `trades` |
+  | 2 | `expectancy` | `>` 0.15 | `r` |
+  | 3 | `interval_low` | `>` 0 | `r` |
+  | 4 | `profit_factor` | `>=` 1.3 | `ratio` |
+  | 5 | `costs_x2` | `>` 0 | `r` |
+  | 6 | `without_best` | `>` 0 | `r` |
+  | 7 | `max_drawdown` | `<=` 0.27 (valeur positive) | `fraction` |
+  | 8 | `underwater` | `<=` 12 | `months` |
+  | 9 | `random_entry` | `>=` 0.9 (part des tirages battus) | `fraction` |
+  | 10 | `test_expectancy` | `>` 0 (période de test) | `r` |
+
+  Chacun porte aussi `label`, `value` (`null` si non mesuré), `status` (mêmes valeurs que
+  `outcome`, décidé par le backend sur la valeur non arrondie) et `companion_value` (profil
+  défensif, sans verdict). Le critère 10 est `not_evaluated` tant que le test n'est pas joué.
+- `metrics`, `by_year`, `by_regime` : ceux du run.
+- `interval` : `level`, `samples`, `by_trade` (lu par le critère 3) et `by_month` (pour
+  information), chacun `low` et `high` en R, ou `null`.
+- `without_best` : `removed` (5), `removed_r[]` (résultats retirés, du plus haut au plus bas),
+  `expectancy_r`. Le portefeuille n'est pas rejoué.
+- `underwater` : `start` (sommet), `end` (retour au sommet, ou fin de l'entraînement),
+  `recovered`, `days` (calendaires) ; `null` si l'equity n'a jamais baissé.
+- `stress[]` : `multiplier` (1, 2 et 3), `trades`, `expectancy_r`, `profit_factor` (passe C
+  rejouée), `same_trades` (les trades du run, coûts recalculés, pour information) et `companion`.
+- `random_entry` : `k_atr` (stop des tirages, en ATR14 de D−1), `valid_sessions`, `windows`,
+  `possible_entries`, `random_open` (critère 9) et `first_trigger` (pour information), chacun
+  avec `draws`, `beaten` (part des tirages strictement battus), `mean_expectancy_r`,
+  `quantiles_r` (`p5` à `p95`), `median_trades`, `median_entries`, `expectancies_r[]`.
+- `companion` : profil défensif (`metrics`, `interval`, `underwater`, `shadow_trades`,
+  `sessions_by_level`), ou `null`.
+
+Le nombre d'essais n'est pas dans cette réponse. L'écran prend le plus grand `family_trial_count`
+des runs de la famille, et la limite dans `research.max_trials` de la stratégie.
+
 ## Diagnostic d'un run (P1-18, D65, D74, ADR 0023)
 
 Contrat **accepté**, pas encore dans `openapi.json` : le backend le servira après P1-17, avec
@@ -175,7 +253,8 @@ le run n'est pas terminé (`succeeded`) ou ne touche pas l'entraînement.
   par nombre décroissant : `key`, `label`, `trades`, `share` (part des pertes), `avg_r`. Les
   types de perte sont fixés par le moteur à partir du motif de sortie (P1-10), sans recherche
   libre : par exemple `failed_breakout`, `gap_below_stop`, `slow_bleed`, `partial_stops`,
-  `forced_exit` (HR-05), `breakeven`.
+  `forced_exit` (HR-05). Un résultat nul (entre −0,1 et +0,1 R, sortie au BE) n'est pas une
+  perte (D76).
 - `excursions` : `threshold_r` (seuil de MFE mis en avant, 1 R), `points[]` un par trade :
   `trade_id` (celui de `GET /runs/{id}/trades`), `mae_r` (pire point, ≤ 0), `mfe_r` (meilleur
   point, ≥ 0), `result_r`.

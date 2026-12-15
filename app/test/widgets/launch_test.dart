@@ -8,6 +8,7 @@ import 'package:noam_app/core/format/fr_format.dart';
 import 'package:noam_app/core/routing/router.dart';
 import 'package:noam_app/core/settings/settings_store.dart';
 import 'package:noam_app/core/widgets/progress_line.dart';
+import 'package:noam_app/features/runs/presentation/launch_page.dart';
 
 import '../helpers/pump_app.dart';
 
@@ -15,7 +16,11 @@ final _page = find.byWidgetPredicate(
   (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
 );
 
-Future<void> _pumpLaunch(WidgetTester tester, {String location = '/runs/new'}) async {
+Future<void> _pumpLaunch(
+  WidgetTester tester, {
+  String location = '/runs/new',
+  SettingsStore? settings,
+}) async {
   tester.view
     ..physicalSize = desktop
     ..devicePixelRatio = 1;
@@ -29,7 +34,7 @@ Future<void> _pumpLaunch(WidgetTester tester, {String location = '/runs/new'}) a
           FixtureNoamApi(jobTick: const Duration(milliseconds: 100)),
         ),
         routerProvider.overrideWithValue(router),
-        settingsStoreProvider.overrideWithValue(MemorySettingsStore()),
+        settingsStoreProvider.overrideWithValue(settings ?? MemorySettingsStore()),
       ],
       child: const NoamApp(),
     ),
@@ -38,12 +43,14 @@ Future<void> _pumpLaunch(WidgetTester tester, {String location = '/runs/new'}) a
 }
 
 void main() {
-  testWidgets('defaults come from the strategy file (D62 periods, capital)', (tester) async {
+  testWidgets('defaults: reference capital (D76), periods of the strategy file (D62)', (
+    tester,
+  ) async {
     await _pumpLaunch(tester);
     expect(find.text('Nouveau backtest'), findsOneWidget);
     expect(
       tester.widget<TextField>(find.byKey(const ValueKey('capital'))).controller!.text,
-      '10${Fr.thinNbsp}000',
+      '28${Fr.thinNbsp}000',
     );
     expect(find.text('01/01/2018'), findsOneWidget);
     expect(find.text('31/12/2026'), findsOneWidget);
@@ -87,6 +94,8 @@ void main() {
 
   testWidgets('a launched run shows its simulated progress to the end', (tester) async {
     await _pumpLaunch(tester);
+    await tester.ensureVisible(find.text('Lancer le backtest'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Lancer le backtest'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
@@ -109,6 +118,8 @@ void main() {
 
   testWidgets('a run can be cancelled', (tester) async {
     await _pumpLaunch(tester);
+    await tester.ensureVisible(find.text('Lancer le backtest'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Lancer le backtest'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -116,6 +127,35 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
     expect(find.text('Run #130 annulé'), findsOneWidget);
+  });
+
+  testWidgets('the capital in euros at the typed rate, remembered (D19)', (tester) async {
+    final settings = MemorySettingsStore();
+    await _pumpLaunch(tester, settings: settings);
+    expect(find.text('Saisir le taux EUR/USD pour voir l\'équivalent en euros.'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('eur_usd')), '1,12');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('≈ 25${Fr.thinNbsp}000${Fr.nbsp}€ au taux saisi'), findsOneWidget);
+    expect(settings.read(eurUsdRateKey), '1,12');
+  });
+
+  testWidgets('costs: the commissions of the strategy file, IBKR Fixed (D76)', (tester) async {
+    await _pumpLaunch(tester);
+    expect(
+      find.textContaining(
+        'IBKR Fixed : 0,005${Fr.nbsp}\$/action, min. 1${Fr.nbsp}\$, max. 1${Fr.nbsp}%, plus frais '
+        'SEC et FINRA sur les ventes ; slippage selon la liquidité',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  test('commission labels: IBKR Fixed and per order', () {
+    expect(commissionLabel({'model': 'per_order', 'usd': 1.5}), '1,5${Fr.nbsp}\$/ordre');
+    expect(
+      commissionLabel({'model': 'ibkr_fixed', 'per_share_usd': 0.005, 'max_pct_of_value': null}),
+      'IBKR Fixed : 0,005${Fr.nbsp}\$/action, min. 1${Fr.nbsp}\$',
+    );
   });
 
   testWidgets('« Relancer avec coûts ×2 » preselects the stress costs', (tester) async {

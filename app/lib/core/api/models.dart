@@ -223,7 +223,7 @@ class RunMetrics {
     profitFactor: _double(j['profit_factor']),
     cagr: _double(j['cagr']),
     maxDrawdown: _double(j['max_drawdown']),
-    maxDrawdownDate: _date(j['max_drawdown_date']),
+    maxDrawdownDate: j['max_drawdown_date'] == null ? null : _date(j['max_drawdown_date']),
     maxUnderwaterSessions: j['max_underwater_sessions'] as int,
     sharpe: _double(j['sharpe']),
     sortino: _double(j['sortino']),
@@ -231,7 +231,7 @@ class RunMetrics {
     avgHoldingSessions: _double(j['avg_holding_sessions']),
     costPerTrade: _double(j['cost_per_trade']),
     nonExecutions: j['non_executions'] as int,
-    benchmark: Benchmark.fromJson(j['benchmark'] as Json),
+    benchmark: j['benchmark'] == null ? null : Benchmark.fromJson(j['benchmark'] as Json),
   );
 
   final int trades;
@@ -243,7 +243,9 @@ class RunMetrics {
   final double profitFactor;
   final double cagr;
   final double maxDrawdown;
-  final DateTime maxDrawdownDate;
+
+  /// Null when the equity never fell below a peak.
+  final DateTime? maxDrawdownDate;
   final int maxUnderwaterSessions;
   final double sharpe;
   final double sortino;
@@ -251,7 +253,9 @@ class RunMetrics {
   final double avgHoldingSessions;
   final double costPerTrade;
   final int nonExecutions;
-  final Benchmark benchmark;
+
+  /// Null when the benchmark is missing from the data.
+  final Benchmark? benchmark;
 }
 
 class YearStats {
@@ -302,7 +306,6 @@ class RegimeStats {
   final double? expectancyR;
 }
 
-/// A run with its full results (`metrics` and breakdowns only once it succeeded).
 /// `GET /runs/compare`: runs with figures, and the ids left out with the reason.
 class RunComparison {
   const RunComparison({required this.runs, required this.skipped});
@@ -319,18 +322,31 @@ class RunComparison {
   final List<({String id, String reason})> skipped;
 }
 
-class RunDetail {
-  const RunDetail({
-    required this.summary,
+/// A portfolio profile simulated by a run (D77): same signals, another way to size.
+enum RunProfile {
+  constantRisk('constant_risk', 'Risque constant'),
+  defensive('defensive', 'Défensif');
+
+  const RunProfile(this.wire, this.label);
+
+  final String wire;
+  final String label;
+
+  static RunProfile? parse(Object? v) => values.where((p) => p.wire == v).firstOrNull;
+}
+
+/// The figures of one profile of a run.
+class ProfileResults {
+  const ProfileResults({
+    required this.profile,
     required this.metrics,
     required this.byYear,
     required this.byRegime,
-    this.notes = const [],
   });
 
-  factory RunDetail.fromJson(Json j) => RunDetail(
-    summary: RunSummary.fromJson(j),
-    metrics: j['metrics'] == null ? null : RunMetrics.fromJson(j['metrics'] as Json),
+  factory ProfileResults.fromJson(Json j) => ProfileResults(
+    profile: RunProfile.parse(j['profile']) ?? RunProfile.constantRisk,
+    metrics: RunMetrics.fromJson(j['metrics'] as Json),
     byYear: [
       for (final y in (j['by_year'] as List<Object?>?) ?? const []) YearStats.fromJson(y as Json),
     ],
@@ -338,13 +354,38 @@ class RunDetail {
       for (final r in (j['by_regime'] as List<Object?>?) ?? const [])
         RegimeStats.fromJson(r as Json),
     ],
+  );
+
+  final RunProfile profile;
+  final RunMetrics metrics;
+  final List<YearStats> byYear;
+  final List<RegimeStats> byRegime;
+}
+
+/// A run with its full results, once it succeeded.
+class RunDetail {
+  const RunDetail({required this.summary, this.reference, this.companion, this.notes = const []});
+
+  factory RunDetail.fromJson(Json j) => RunDetail(
+    summary: RunSummary.fromJson(j),
+    reference: j['metrics'] == null ? null : ProfileResults.fromJson(j),
+    companion: j['companion'] == null ? null : ProfileResults.fromJson(j['companion'] as Json),
     notes: [for (final n in (j['notes'] as List<Object?>?) ?? const []) n as String],
   );
 
   final RunSummary summary;
-  final RunMetrics? metrics;
-  final List<YearStats> byYear;
-  final List<RegimeStats> byRegime;
+
+  /// The profile the verdict reads (D77); null while the run has no figures.
+  final ProfileResults? reference;
+
+  /// The profile reported next to it for comparison only (EXE-008), if any.
+  final ProfileResults? companion;
+
+  List<ProfileResults> get profiles => [?reference, ?companion];
+
+  /// Figures of [profile], the reference ones when null; null when the run has none.
+  ProfileResults? results(RunProfile? profile) =>
+      profile == null ? reference : profiles.where((p) => p.profile == profile).firstOrNull;
 
   /// Remarks of the backend on the run (e.g. why a partial run has no metric).
   final List<String> notes;
@@ -367,6 +408,9 @@ class Trade {
     required this.sizeMultiplier,
     required this.resultR,
     required this.pnl,
+    this.shadow = false,
+    this.fillPrice,
+    this.slippageBps,
   });
 
   factory Trade.fromJson(Json j) => Trade(
@@ -378,14 +422,21 @@ class Trade {
     entryPrice: _double(j['entry_price']),
     initialStop: _double(j['initial_stop']),
     exitTime: DateTime.parse(j['exit_time'] as String),
-    exitPrice: _double(j['exit_price']),
+    exitPrice: _doubleOrNull(j['exit_price']),
     exitReason: j['exit_reason'] as String,
     holdingSessions: j['holding_sessions'] as int,
     shares: j['shares'] as int,
     sizeMultiplier: _double(j['size_multiplier']),
     resultR: _double(j['result_r']),
     pnl: _double(j['pnl']),
+    shadow: j['shadow'] as bool? ?? false,
+    fillPrice: _doubleOrNull(j['fill_price']),
+    slippageBps: _doubleOrNull(j['slippage_bps']),
   );
+
+  /// A result within ±[neutralBandR] is « nul » (exit at breakeven): neither a loss
+  /// nor a gain (D76, MM-008).
+  static const neutralBandR = 0.1;
 
   final String tradeId;
   final String instrumentId;
@@ -397,13 +448,44 @@ class Trade {
   final DateTime exitTime;
   final double entryPrice;
   final double initialStop;
-  final double exitPrice;
+
+  /// Null for a shadow trade: nothing was sold.
+  final double? exitPrice;
   final String exitReason;
   final int holdingSessions;
   final int shares;
   final double sizeMultiplier;
   final double resultR;
   final double pnl;
+
+  /// Played « à blanc » (D76): refused only for the budget of the drawdown level or the
+  /// cost check, followed without capital; its result counts for the levels (MM-004).
+  final bool shadow;
+
+  /// Raw Open of the fill minute: [entryPrice] − [fillPrice] is the slippage of the entry.
+  final double? fillPrice;
+
+  /// Slippage rate of the liquidity tier of the title (D24), in basis points, at costs ×1.
+  /// Null when the run does not have it.
+  final double? slippageBps;
+
+  bool get isNeutral => resultR.abs() <= neutralBandR;
+}
+
+/// Defensive level of the drawdown ladder (MM-004), from START down to DD4.
+enum DrawdownLevel {
+  start('START'),
+  dd1('DD1'),
+  dd2('DD2'),
+  dd3('DD3'),
+  dd4('DD4');
+
+  const DrawdownLevel(this.wire);
+
+  final String wire;
+
+  static DrawdownLevel? parse(Object? v) =>
+      v == null ? null : values.firstWhere((l) => l.wire == v);
 }
 
 class EquityPoint {
@@ -412,6 +494,7 @@ class EquityPoint {
     required this.equity,
     required this.drawdown,
     required this.benchmark,
+    this.level,
   });
 
   factory EquityPoint.fromJson(Json j) => EquityPoint(
@@ -419,7 +502,11 @@ class EquityPoint {
     equity: _double(j['equity']),
     drawdown: _double(j['drawdown']),
     benchmark: _double(j['benchmark']),
+    level: DrawdownLevel.parse(j['level']),
   );
+
+  /// Level at the session close, for the defensive profile only (D77).
+  final DrawdownLevel? level;
 
   final DateTime date;
   final double equity;
@@ -1893,4 +1980,274 @@ class LaunchedVariants {
 
   /// The family's trials after the launch.
   final FamilyTrials trials;
+}
+
+// --- Verdict (`/verdict`, P1-17, D64, D67, ADR 0029) -------------------------------------
+
+/// The ten criteria of D64, in their order. The verdict needs every one of them.
+const verdictCriteria = [
+  'trades',
+  'expectancy',
+  'interval_low',
+  'profit_factor',
+  'costs_x2',
+  'without_best',
+  'max_drawdown',
+  'underwater',
+  'random_entry',
+  'test_expectancy',
+];
+
+/// Unit of a criterion, for its measured value and its threshold.
+enum CriterionUnit { trades, r, ratio, fraction, months }
+
+/// State of a criterion, and of the whole verdict.
+enum VerdictStatus {
+  met('met', 'Rempli'),
+  notMet('not_met', 'Non rempli'),
+  notEvaluated('not_evaluated', 'Non évalué');
+
+  const VerdictStatus(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static VerdictStatus parse(Object? wire) => values.firstWhere((s) => s.wire == wire);
+
+  /// Met only when the ten criteria are there and all met: a missing one never helps.
+  static VerdictStatus overall(List<VerdictCriterion> criteria) {
+    if (criteria.any((c) => c.status == notMet)) return notMet;
+    final ids = {
+      for (final c in criteria)
+        if (c.status == met) c.key,
+    };
+    return verdictCriteria.every(ids.contains) ? met : notEvaluated;
+  }
+}
+
+/// A criterion of the verdict: a measured value against a threshold fixed beforehand.
+class VerdictCriterion {
+  const VerdictCriterion({
+    required this.id,
+    required this.key,
+    required this.label,
+    required this.unit,
+    required this.operator,
+    required this.threshold,
+    required this.value,
+    required this.status,
+  });
+
+  factory VerdictCriterion.fromJson(Json j) => VerdictCriterion(
+    id: j['id'] as int,
+    key: j['key'] as String,
+    label: j['label'] as String,
+    unit: CriterionUnit.values.byName(j['unit'] as String),
+    operator: j['operator'] as String,
+    threshold: _double(j['threshold']),
+    value: _doubleOrNull(j['value']),
+    status: VerdictStatus.parse(j['status']),
+  );
+
+  /// 1 to 10, the numbers of D64.
+  final int id;
+  final String key;
+  final String label;
+  final CriterionUnit unit;
+
+  /// `>=`, `>` or `<=`: value [operator] [threshold].
+  final String operator;
+  final double threshold;
+
+  /// Null when it could not be measured.
+  final double? value;
+
+  /// Decided by the backend on the unrounded value.
+  final VerdictStatus status;
+
+  /// The last criterion reads the test, the others the training.
+  ResearchPeriod get period =>
+      key == 'test_expectancy' ? ResearchPeriod.test : ResearchPeriod.train;
+}
+
+/// A set of random draws (D67): the expectancy of each one, in R.
+class RandomDraws {
+  const RandomDraws({
+    required this.draws,
+    required this.beaten,
+    required this.medianR,
+    required this.expectancies,
+  });
+
+  factory RandomDraws.fromJson(Json j) => RandomDraws(
+    draws: j['draws'] as int,
+    beaten: _doubleOrNull(j['beaten']),
+    medianR: _double((j['quantiles_r'] as Json)['p50']),
+    expectancies: [for (final v in j['expectancies_r'] as List<Object?>) _double(v)],
+  );
+
+  final int draws;
+
+  /// Share of the draws strictly under the strategy.
+  final double? beaten;
+  final double medianR;
+  final List<double> expectancies;
+}
+
+/// Result at multiplied costs: pass C replayed, and the trades of the run only repriced.
+class CostStress {
+  const CostStress({
+    required this.multiplier,
+    required this.trades,
+    required this.expectancyR,
+    required this.profitFactor,
+    required this.sameTradesR,
+  });
+
+  factory CostStress.fromJson(Json j) => CostStress(
+    multiplier: _double(j['multiplier']),
+    trades: j['trades'] as int,
+    expectancyR: _doubleOrNull(j['expectancy_r']),
+    profitFactor: _doubleOrNull(j['profit_factor']),
+    sameTradesR: _doubleOrNull((j['same_trades'] as Json)['expectancy_r']),
+  );
+
+  final double multiplier;
+  final int trades;
+  final double? expectancyR;
+  final double? profitFactor;
+
+  /// Expectancy of the same trades, for information.
+  final double? sameTradesR;
+}
+
+/// The longest span of the equity below a previous peak, in calendar days.
+class UnderwaterSpan {
+  const UnderwaterSpan({
+    required this.start,
+    required this.end,
+    required this.recovered,
+    required this.days,
+  });
+
+  factory UnderwaterSpan.fromJson(Json j) => UnderwaterSpan(
+    start: _date(j['start']),
+    end: _date(j['end']),
+    recovered: j['recovered'] as bool,
+    days: j['days'] as int,
+  );
+
+  final DateTime start;
+
+  /// Recovery of the peak, or the end of the training when [recovered] is false.
+  final DateTime end;
+  final bool recovered;
+  final int days;
+}
+
+/// 95 % interval of the expectancy, in R.
+typedef ExpectancyInterval = ({double low, double high});
+
+/// Verdict of a run on the training (`GET /runs/{id}/verdict`), reference profile (D77).
+class RunVerdict {
+  const RunVerdict({
+    required this.runId,
+    required this.strategy,
+    required this.period,
+    required this.capital,
+    required this.profile,
+    required this.seed,
+    required this.criteria,
+    required this.trades,
+    required this.expectancyR,
+    required this.samples,
+    required this.byTrade,
+    required this.byMonth,
+    required this.bestRemovedR,
+    required this.withoutBestR,
+    required this.underwater,
+    required this.stress,
+    required this.stopAtr,
+    required this.validSessions,
+    required this.randomOpen,
+    required this.firstTrigger,
+  });
+
+  factory RunVerdict.fromJson(Json j) {
+    ExpectancyInterval? interval(Object? v) =>
+        v is Json ? (low: _double(v['low']), high: _double(v['high'])) : null;
+    final period = j['period'] as Json;
+    final metrics = j['metrics'] as Json;
+    final intervals = j['interval'] as Json;
+    final best = j['without_best'] as Json;
+    final random = j['random_entry'] as Json;
+    return RunVerdict(
+      runId: j['run_id'] as String,
+      strategy: StrategyRef.partial(j['strategy'] as Json),
+      period: DateRange(_date(period['start']), _date(period['end'])),
+      capital: _double(j['capital']),
+      profile: RunProfile.parse(j['profile'])!,
+      seed: j['seed'] as int,
+      criteria: [
+        for (final c in j['criteria'] as List<Object?>) VerdictCriterion.fromJson(c as Json),
+      ],
+      trades: metrics['trades'] as int,
+      expectancyR: _double(metrics['expectancy_r']),
+      samples: intervals['samples'] as int,
+      byTrade: interval(intervals['by_trade']),
+      byMonth: interval(intervals['by_month']),
+      bestRemovedR: [for (final r in best['removed_r'] as List<Object?>) _double(r)],
+      withoutBestR: _doubleOrNull(best['expectancy_r']),
+      underwater: j['underwater'] == null ? null : UnderwaterSpan.fromJson(j['underwater'] as Json),
+      stress: [for (final s in j['stress'] as List<Object?>) CostStress.fromJson(s as Json)],
+      stopAtr: _double(random['k_atr']),
+      validSessions: random['valid_sessions'] as int,
+      randomOpen: RandomDraws.fromJson(random['random_open'] as Json),
+      firstTrigger: RandomDraws.fromJson(random['first_trigger'] as Json),
+    );
+  }
+
+  final String runId;
+
+  /// Id, name and version.
+  final StrategyRef strategy;
+  final DateRange period;
+  final double capital;
+  final RunProfile profile;
+  final int seed;
+  final List<VerdictCriterion> criteria;
+  final int trades;
+  final double expectancyR;
+
+  /// Draws of the bootstrap behind both intervals.
+  final int samples;
+
+  /// The interval read by criterion 3.
+  final ExpectancyInterval? byTrade;
+
+  /// Whole entry months drawn, for information.
+  final ExpectancyInterval? byMonth;
+
+  /// Results of the best trades left out, highest first.
+  final List<double> bestRemovedR;
+  final double? withoutBestR;
+
+  /// Null when the equity never fell below a peak.
+  final UnderwaterSpan? underwater;
+
+  /// Costs × 1 (the run itself), × 2 and × 3.
+  final List<CostStress> stress;
+
+  /// Stop of the random entries, in ATR14 of D−1 (median of the trades of the run).
+  final double stopAtr;
+
+  /// Length of the window in which the day is drawn.
+  final int validSessions;
+
+  /// Criterion 9: entry at the Open of 09:35 on the day drawn.
+  final RandomDraws randomOpen;
+
+  /// For information: entry at the strategy's first trigger of the day drawn.
+  final RandomDraws firstTrigger;
+
+  VerdictStatus get outcome => VerdictStatus.overall(criteria);
 }

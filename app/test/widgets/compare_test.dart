@@ -47,22 +47,43 @@ void main() {
   testWidgets('indicators side by side with signed gaps', (tester) async {
     await pumpApp(tester, location: '/compare?ids=128,127');
     await _scrollTo(tester, find.text('Espérance'));
-    expect(find.text('Écart #127'), findsOneWidget);
-    expect(find.text('+0,25${Fr.nbsp}R'), findsOneWidget);
-    expect(find.text('+0,22${Fr.nbsp}R'), findsOneWidget);
+    expect(find.text('+0,38${Fr.nbsp}R'), findsOneWidget);
+    expect(find.text('+0,35${Fr.nbsp}R'), findsOneWidget);
     expect(find.text('${Fr.minus}0,03${Fr.nbsp}R'), findsWidgets);
-    expect(find.text('+1,40${Fr.nbsp}\$'), findsOneWidget);
   });
 
-  testWidgets('same signals, so the trades are common; costs ×2 show on each', (tester) async {
+  testWidgets('the runs are compared on the profile chosen (D77)', (tester) async {
+    await pumpApp(tester, location: '/compare?ids=128,127');
+    await tester.tap(find.text('Défensif (comparaison)'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Le verdict ne lit pas'), findsOneWidget);
+    await _scrollTo(tester, find.text('Espérance'));
+    expect(find.text('Écart #127'), findsOneWidget);
+    expect(find.text('+0,43${Fr.nbsp}R'), findsOneWidget);
+    expect(find.text('+0,37${Fr.nbsp}R'), findsOneWidget);
+    expect(find.text('${Fr.minus}0,06${Fr.nbsp}R'), findsWidgets);
+    expect(find.text('+1,15${Fr.nbsp}\$'), findsOneWidget);
+  });
+
+  testWidgets('at constant risk, the same signals give the same trades', (tester) async {
     await pumpApp(tester, location: '/compare?ids=128,127');
     await _scrollTo(tester, find.text('communs · 461'));
     expect(find.text('#128 seul · 0'), findsOneWidget);
+    expect(find.textContaining('Mêmes entrées sur la période commune.'), findsOneWidget);
+  });
+
+  testWidgets('defensive profile: some entries of one run are « à blanc » in the other', (
+    tester,
+  ) async {
+    await pumpApp(tester, location: '/compare?ids=128,127&profile=defensive');
+    await _scrollTo(tester, find.text('communs · 315'));
+    // costs ×2: 4 entries of #128 fail the cost check in #127, played « à blanc » (D76)
+    expect(find.text('#128 seul · 4'), findsOneWidget);
     expect(find.text('#127 seul · 0'), findsOneWidget);
+    expect(find.textContaining('Les 4 trades propres à #128'), findsOneWidget);
     expect(
-      find.text(
-        'Sur les trades communs, #127 fait ${Fr.minus}0,03${Fr.nbsp}R par trade. '
-        'Mêmes entrées sur la période commune.',
+      find.textContaining(
+        'Sur les trades communs, #127 fait ${Fr.minus}0,03${Fr.nbsp}R par trade.',
       ),
       findsOneWidget,
     );
@@ -108,7 +129,7 @@ void main() {
   });
 
   testWidgets('stacks on a phone without overflow', (tester) async {
-    await pumpApp(tester, size: phone, location: '/compare');
+    await pumpApp(tester, size: phone, location: '/compare?profile=defensive');
     await _scrollTo(tester, find.text('Prudence'));
     expect(tester.takeException(), isNull);
   });

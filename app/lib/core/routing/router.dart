@@ -12,6 +12,8 @@ import '../../features/runs/presentation/run_detail_page.dart';
 import '../../features/runs/presentation/runs_page.dart';
 import '../../features/strategies/presentation/strategies_page.dart';
 import '../../features/strategies/presentation/strategy_page.dart';
+import '../../features/verdict/presentation/verdict_page.dart';
+import '../api/models.dart';
 import '../layout/app_shell.dart';
 import '../layout/coming_soon_page.dart';
 
@@ -69,9 +71,18 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
               ),
               GoRoute(
                 path: ':runId',
-                pageBuilder: (context, state) =>
-                    page(state, RunDetailPage(runId: state.pathParameters['runId']!)),
+                pageBuilder: (context, state) => page(
+                  state,
+                  RunDetailPage(
+                    runId: state.pathParameters['runId']!,
+                    profile: RunProfile.parse(state.uri.queryParameters['profile']),
+                  ),
+                ),
                 routes: [
+                  GoRoute(
+                    path: 'verdict',
+                    redirect: (context, state) => '/verdict?run=${state.pathParameters['runId']}',
+                  ),
                   // Screen map of the design system; the menu entry is `/diagnostic`.
                   GoRoute(
                     path: 'diagnostic',
@@ -81,6 +92,11 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
                 ],
               ),
             ],
+          ),
+          GoRoute(
+            path: '/verdict',
+            pageBuilder: (context, state) =>
+                page(state, VerdictPage(runId: state.uri.queryParameters['run'])),
           ),
           GoRoute(
             path: '/diagnostic',
@@ -96,6 +112,7 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
                   for (final id in (state.uri.queryParameters['ids'] ?? '').split(','))
                     if (id.trim().isNotEmpty) id.trim(),
                 ],
+                profile: RunProfile.parse(state.uri.queryParameters['profile']),
               ),
             ),
           ),

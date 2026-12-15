@@ -99,7 +99,7 @@ class RunsTable extends StatelessWidget {
               if (r.headline case final h?) ...[
                 Text(Fr.number(h.trades)),
                 Text(Fr.r(h.expectancyR), style: TextStyle(color: c.signed(h.expectancyR))),
-                Text(Fr.number(h.profitFactor, decimals: 2)),
+                Text(Fr.profitFactor(h.profitFactor)),
                 Text(Fr.percent(h.cagr, signed: true), style: TextStyle(color: c.signed(h.cagr))),
                 Text(Fr.percent(h.maxDrawdown), style: TextStyle(color: c.signed(h.maxDrawdown))),
               ] else ...[

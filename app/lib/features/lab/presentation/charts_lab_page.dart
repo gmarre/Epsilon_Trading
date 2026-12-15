@@ -28,8 +28,8 @@ class ChartsLabPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.noam;
-    final trades = ref.watch(runTradesProvider(_labRunId));
-    final equity = ref.watch(runEquityProvider(_labRunId));
+    final trades = ref.watch(runTradesProvider((runId: _labRunId, profile: null)));
+    final equity = ref.watch(runEquityProvider((runId: _labRunId, profile: null)));
     return PageFrame(
       children: [
         PageHeader(
@@ -44,7 +44,9 @@ class ChartsLabPage extends ConsumerWidget {
         AsyncView(
           value: trades,
           data: (all) {
-            final best = all.reduce((a, b) => a.resultR >= b.resultR ? a : b);
+            final best = all
+                .where((t) => !t.shadow)
+                .reduce((a, b) => a.resultR >= b.resultR ? a : b);
             return _TradeComparison(trade: best);
           },
         ),

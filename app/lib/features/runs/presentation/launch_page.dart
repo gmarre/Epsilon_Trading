@@ -8,6 +8,7 @@ import '../../../core/api/api_providers.dart';
 import '../../../core/api/models.dart';
 import '../../../core/api/noam_api.dart';
 import '../../../core/format/fr_format.dart';
+import '../../../core/settings/settings_store.dart';
 import '../../../core/theme/noam_colors.dart';
 import '../../../core/widgets/date_input.dart';
 import '../../../core/widgets/notice_banner.dart';
@@ -57,6 +58,27 @@ class LaunchPage extends ConsumerWidget {
   }
 }
 
+/// Reference capital of the verdict (D76: about 25 000 €), when the file does not give one.
+const referenceCapitalUsd = 28000;
+
+/// The commissions of `execution.commission`, in French: IBKR Fixed (D76) or per order (D21).
+String commissionLabel(Json? commission) {
+  num? n(String key) => commission?[key] as num?;
+  String usd(num v) => '${Fr.compact(v)}${Fr.nbsp}\$';
+  return switch (commission?['model']) {
+    'ibkr_fixed' => [
+      'IBKR Fixed : ${usd(n('per_share_usd') ?? 0.005)}/action',
+      'min. ${usd(n('min_usd') ?? 1)}',
+      if (n('max_pct_of_value') case final max?) 'max. ${Fr.compact(max)}${Fr.nbsp}%',
+    ].join(', '),
+    'per_order' => '${usd(n('usd') ?? 0)}/ordre',
+    _ => 'commission non décrite',
+  };
+}
+
+/// Key of the EUR/USD rate typed by the user, for display only (D19).
+const eurUsdRateKey = 'fx.eur_usd';
+
 class _LaunchForm extends ConsumerStatefulWidget {
   const _LaunchForm({required this.strategies, required this.initialStrategy, this.initialCosts});
 
@@ -75,6 +97,9 @@ class _LaunchFormState extends ConsumerState<_LaunchForm> {
       : 1.0;
   EngineMode _engine = EngineMode.fast;
   final _capital = TextEditingController();
+  late final _rate = TextEditingController(
+    text: ref.read(settingsStoreProvider).read(eurUsdRateKey) ?? '',
+  );
   bool _includeTest = true;
   bool _unlockValidation = false;
 
@@ -90,16 +115,17 @@ class _LaunchFormState extends ConsumerState<_LaunchForm> {
   @override
   void dispose() {
     _capital.dispose();
+    _rate.dispose();
     super.dispose();
   }
 
-  /// Takes the capital and periods of the strategy file (`research`).
+  /// Takes the capital and periods of the strategy file (`research`); 28 000 USD (D76)
+  /// when the file gives no capital.
   void _applyDefaults(StrategyDetail detail) {
     if (_defaultsOf == detail.summary.id) return;
     _defaultsOf = detail.summary.id;
     final research = detail.document['research'] as Json? ?? const {};
-    final capital = research['initial_capital_usd'] as num? ?? 10000;
-    _capital.text = Fr.compact(capital);
+    _capital.text = Fr.compact(research['initial_capital_usd'] as num? ?? referenceCapitalUsd);
     final periods = research['periods'] as Json? ?? const {};
     DateTime? d(String period, String bound) =>
         DateInput.parse('${(periods[period] as Json?)?[bound]}');
@@ -113,9 +139,35 @@ class _LaunchFormState extends ConsumerState<_LaunchForm> {
     ];
   }
 
-  double? get _capitalValue {
-    final v = double.tryParse(_capital.text.replaceAll(RegExp(r'[\s  ]'), '').replaceAll(',', '.'));
+  static double? _positive(String text) {
+    final v = double.tryParse(text.replaceAll(RegExp(r'[\s  ]'), '').replaceAll(',', '.'));
     return v != null && v > 0 ? v : null;
+  }
+
+  double? get _capitalValue => _positive(_capital.text);
+
+  /// The cost profile of the file: commissions, the fees on sales, the slippage.
+  static String _costsText(StrategyDetail detail) {
+    final execution = detail.document['execution'] as Json? ?? const {};
+    final commission = execution['commission'] as Json?;
+    final slippage = (execution['slippage'] as Json?)?['model'];
+    return [
+      commissionLabel(commission),
+      if (commission?['model'] == 'ibkr_fixed') ', plus frais SEC et FINRA sur les ventes',
+      if (slippage == 'liquidity_tiers') ' ; slippage selon la liquidité',
+      if (slippage == 'fixed_bps') ' ; slippage fixe',
+    ].join();
+  }
+
+  /// Dollars for one euro, as typed; null when empty or invalid.
+  double? get _rateValue => _positive(_rate.text);
+
+  /// The capital in euros at the typed rate (D19, display only), or how to get it.
+  String _capitalInEuros() {
+    final capital = _capitalValue, rate = _rateValue;
+    if (capital == null) return '';
+    if (rate == null) return 'Saisir le taux EUR/USD pour voir l\'équivalent en euros.';
+    return '≈ ${Fr.eur(capital / rate)} au taux saisi (affichage seulement, D19)';
   }
 
   /// Problems that block the launch, in French.
@@ -262,8 +314,30 @@ class _LaunchFormState extends ConsumerState<_LaunchForm> {
                         enabled: !running,
                         textAlign: TextAlign.right,
                         style: context.mono.copyWith(fontSize: 13),
-                        decoration: const InputDecoration(suffixText: '\$'),
+                        decoration: InputDecoration(
+                          suffixText: '\$',
+                          helperText: _capitalInEuros(),
+                          helperMaxLines: 2,
+                        ),
                         onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: w,
+                    child: field(
+                      'Taux EUR/USD (1 € = … \$)',
+                      TextField(
+                        key: const ValueKey('eur_usd'),
+                        controller: _rate,
+                        textAlign: TextAlign.right,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        style: context.mono.copyWith(fontSize: 13),
+                        decoration: const InputDecoration(hintText: 'ex. 1,12', suffixText: '\$'),
+                        onChanged: (v) {
+                          ref.read(settingsStoreProvider).write(eurUsdRateKey, v.trim());
+                          setState(() {});
+                        },
                       ),
                     ),
                   ),
@@ -280,6 +354,10 @@ class _LaunchFormState extends ConsumerState<_LaunchForm> {
                           DropdownMenuItem(value: 3.0, child: Text('Stress ×3')),
                         ],
                         onChanged: running ? null : (v) => setState(() => _costs = v!),
+                        decoration: InputDecoration(
+                          helperText: _costsText(detail),
+                          helperMaxLines: 3,
+                        ),
                       ),
                     ),
                   ),

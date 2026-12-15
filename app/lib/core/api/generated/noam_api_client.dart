@@ -10,6 +10,8 @@ import 'package:http/http.dart' as http;
 abstract final class ApiEnums {
   static const barSeriesPrices = <String>['session', 'adjusted', 'raw'];
   static const barSeriesTf = <String>['1d', '5m', '1m'];
+  static const companionProfileProfile = <String>['constant_risk', 'defensive'];
+  static const equityPointLevel = <String>['START', 'DD1', 'DD2', 'DD3', 'DD4'];
   static const funnelPresenceLevel = <String>['universe', 'watchlist', 'actionable'];
   static const issueOutLevel = <String>['error', 'warning'];
   static const jobProgressStatus = <String>[
@@ -26,6 +28,7 @@ abstract final class ApiEnums {
   static const runCreateEngine = <String>['fast', 'reference'];
   static const runCreateTouched = <String>['train', 'test', 'validation'];
   static const runDetailEngine = <String>['fast', 'reference'];
+  static const runDetailProfile = <String>['constant_risk', 'defensive'];
   static const runDetailStatus = <String>[
     'queued',
     'running',
@@ -44,6 +47,10 @@ abstract final class ApiEnums {
     'failed',
     'cancelled',
   ];
+  static const runVerdictOutcome = <String>['met', 'not_met', 'not_evaluated'];
+  static const verdictCriterionOperator = <String>['>=', '>', '<='];
+  static const verdictCriterionStatus = <String>['met', 'not_met', 'not_evaluated'];
+  static const verdictCriterionUnit = <String>['trades', 'r', 'ratio', 'fraction', 'months'];
 }
 
 /// An answer outside 2xx, with the `detail` of the API when it sent one.
@@ -88,12 +95,24 @@ class NoamApiClient {
       _send('GET', '/runs/${Uri.encodeComponent(runId.toString())}', json: true);
 
   /// `GET /runs/{run_id}/trades`: Get Run Trades.
-  Future<Object?> getRunTrades({required String runId}) =>
-      _send('GET', '/runs/${Uri.encodeComponent(runId.toString())}/trades', json: true);
+  Future<Object?> getRunTrades({required String runId, String? profile}) => _send(
+    'GET',
+    '/runs/${Uri.encodeComponent(runId.toString())}/trades',
+    query: {'profile': profile},
+    json: true,
+  );
 
   /// `GET /runs/{run_id}/equity`: Get Run Equity.
-  Future<Object?> getRunEquity({required String runId}) =>
-      _send('GET', '/runs/${Uri.encodeComponent(runId.toString())}/equity', json: true);
+  Future<Object?> getRunEquity({required String runId, String? profile}) => _send(
+    'GET',
+    '/runs/${Uri.encodeComponent(runId.toString())}/equity',
+    query: {'profile': profile},
+    json: true,
+  );
+
+  /// `GET /runs/{run_id}/verdict`: Get Run Verdict.
+  Future<Object?> getRunVerdict({required String runId}) =>
+      _send('GET', '/runs/${Uri.encodeComponent(runId.toString())}/verdict', json: true);
 
   /// `GET /runs/{run_id}/funnel`: Get Run Funnel.
   Future<Object?> getRunFunnel({required String runId}) =>

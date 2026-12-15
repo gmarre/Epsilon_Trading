@@ -121,6 +121,10 @@ class NoamColors extends ThemeExtension<NoamColors> {
 abstract final class NoamTokens {
   static const fontFamily = 'Inter';
   static const monoFamily = 'JetBrains Mono';
+
+  /// JetBrains Mono has no narrow no-break space (U+202F, between thousands): taken from
+  /// Inter, never from a font downloaded at run time.
+  static const monoFallback = [fontFamily];
   static const radius = 6.0;
   static const borderRadius = BorderRadius.all(Radius.circular(radius));
 
@@ -134,6 +138,7 @@ extension NoamThemeContext on BuildContext {
   /// Monospace style for figures: JetBrains Mono with tabular digits.
   TextStyle get mono => TextStyle(
     fontFamily: NoamTokens.monoFamily,
+    fontFamilyFallback: NoamTokens.monoFallback,
     fontFeatures: const [FontFeature.tabularFigures()],
     color: noam.text,
   );

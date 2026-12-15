@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:noam_app/core/charts/equity_chart.dart';
+import 'package:noam_app/core/charts/ladder_strip.dart';
 import 'package:noam_app/core/format/fr_format.dart';
+import 'package:noam_app/core/theme/noam_colors.dart';
 import 'package:noam_app/core/widgets/progress_line.dart';
 
 import '../helpers/pump_app.dart';
@@ -46,6 +48,10 @@ void main() {
     await tester.scrollUntilVisible(find.text('Trades').last, 400, scrollable: _page.first);
     await tester.pumpAndSettle();
     expect(find.text('50 sur 461 trades'), findsOneWidget);
+    expect(find.text('Slippage (bps)'), findsOneWidget);
+    expect(find.text('Cassure OR'), findsWidgets); // never the identifier of the API
+    expect(find.textContaining('_breakout'), findsNothing);
+    expect(find.byTooltip(RegExp('palier de liquidité')), findsNWidgets(50));
 
     await tester.enterText(find.byType(TextField), 'tsla');
     await tester.pumpAndSettle();
@@ -58,6 +64,65 @@ void main() {
     await tester.tap(find.text('Tout afficher'));
     await tester.pumpAndSettle();
     expect(find.text('461 sur 461 trades'), findsOneWidget);
+  });
+
+  testWidgets('two profiles: the reference first, the defensive one on demand (D77)', (
+    tester,
+  ) async {
+    await pumpApp(tester, location: '/runs/128');
+    expect(find.text('Risque constant (référence du verdict)'), findsOneWidget);
+    expect(find.text('+0,38${Fr.nbsp}R'), findsWidgets);
+    // constant risk: no ladder, nothing played « à blanc »
+    expect(find.byType(LadderStrip), findsNothing);
+    expect(find.text('Trades à blanc'), findsNothing);
+    expect(find.textContaining('Le verdict ne lit pas'), findsNothing);
+
+    await tester.tap(find.text('Défensif (comparaison)'));
+    await tester.pumpAndSettle();
+    expect(find.text('+0,43${Fr.nbsp}R'), findsWidgets);
+    expect(find.byType(LadderStrip), findsOneWidget);
+    expect(find.text('Trades à blanc'), findsOneWidget);
+    expect(find.textContaining('Le verdict ne lit pas'), findsOneWidget);
+
+    await tester.tap(find.text('Risque constant (référence du verdict)'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LadderStrip), findsNothing);
+  });
+
+  testWidgets('drawdown levels over time under the equity (MM-004)', (tester) async {
+    await pumpApp(tester, location: '/runs/128?profile=defensive');
+    expect(find.byType(LadderStrip), findsOneWidget);
+    expect(find.text('Paliers (part des séances)'), findsOneWidget);
+    for (final level in ['START', 'DD1', 'DD2', 'DD3', 'DD4']) {
+      expect(find.textContaining(RegExp('^$level ')), findsOneWidget);
+    }
+    expect(
+      find.bySemanticsLabel(RegExp('^Paliers défensifs dans le temps : START')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('shadow trades are listed apart, marked « à blanc » (D76)', (tester) async {
+    await pumpApp(tester, location: '/runs/128?profile=defensive');
+    await tester.scrollUntilVisible(find.text('Trades à blanc'), 400, scrollable: _page.first);
+    await tester.pumpAndSettle();
+    expect(find.text('142 trades'), findsOneWidget);
+    expect(find.text('à blanc'), findsWidgets);
+    expect(find.textContaining('leur résultat compte pour descendre ou remonter'), findsOneWidget);
+  });
+
+  testWidgets('a « nul » result (±0,1 R) is neither blue nor orange (D76)', (tester) async {
+    await pumpApp(tester, location: '/runs/128');
+    await tester.scrollUntilVisible(find.text('Tout afficher'), 400, scrollable: _page.first);
+    await tester.tap(find.text('Tout afficher'));
+    await tester.pumpAndSettle();
+    final c = tester.element(find.text('Trades').last).noam;
+    Iterable<Color?> colorsOf(Pattern result) =>
+        tester.widgetList<Text>(find.textContaining(result)).map((t) => t.style?.color);
+    final neutral = colorsOf(RegExp('^[+${Fr.minus}]?0,0${Fr.nbsp}R\$'));
+    expect(neutral, isNotEmpty);
+    expect(neutral, everyElement(c.text));
+    expect(colorsOf(RegExp('^${Fr.minus}1,0${Fr.nbsp}R\$')), everyElement(c.loss));
   });
 
   testWidgets('a running run shows its progress, a failed one its error', (tester) async {
@@ -75,8 +140,9 @@ void main() {
   });
 
   testWidgets('results stay usable on a phone', (tester) async {
-    await pumpApp(tester, size: phone, location: '/runs/128');
+    await pumpApp(tester, size: phone, location: '/runs/128?profile=defensive');
     expect(tester.takeException(), isNull);
+    expect(find.text('Défensif (comparaison)'), findsOneWidget);
     expect(find.text('Espérance'), findsWidgets);
     expect(find.text('Par année'), findsOneWidget);
   });

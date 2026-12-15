@@ -16,7 +16,9 @@ import '../../../core/widgets/noam_chip.dart';
 import '../../../core/widgets/page_frame.dart';
 import '../../../core/widgets/panel.dart';
 import '../../../core/widgets/progress_line.dart';
+import '../../verdict/data/verdict_providers.dart';
 import '../data/runs_providers.dart';
+import 'widgets/profile_selector.dart';
 import 'widgets/run_status.dart';
 import 'widgets/trades_panel.dart';
 
@@ -24,14 +26,17 @@ import 'widgets/trades_panel.dart';
 ///
 /// Mock-ups: `docs/design/Main.dc.html` (dark) and `Clair.dc.html` (light).
 class RunDetailPage extends ConsumerWidget {
-  const RunDetailPage({super.key, required this.runId});
+  const RunDetailPage({super.key, required this.runId, this.profile});
 
   final String runId;
+
+  /// `?profile=`: the profile shown (D77), the reference one when null.
+  final RunProfile? profile;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(runDetailProvider(runId));
-    if (detail case AsyncData(:final value)) return _RunDetailView(detail: value);
+    if (detail case AsyncData(:final value)) return _RunDetailView(detail: value, asked: profile);
     return PageFrame(
       children: [
         PageHeader(
@@ -81,15 +86,17 @@ class _Breadcrumb extends ConsumerWidget {
 }
 
 class _RunDetailView extends StatelessWidget {
-  const _RunDetailView({required this.detail});
+  const _RunDetailView({required this.detail, this.asked});
 
   final RunDetail detail;
+  final RunProfile? asked;
 
   @override
   Widget build(BuildContext context) {
     final c = context.noam;
     final s = detail.summary;
-    final m = detail.metrics;
+    // A profile this run does not have (an old link): its reference one.
+    final shown = detail.results(asked) ?? detail.reference;
     final costs = s.costMultiplier == s.costMultiplier.roundToDouble()
         ? Fr.number(s.costMultiplier)
         : Fr.number(s.costMultiplier, decimals: 1);
@@ -126,6 +133,11 @@ class _RunDetailView extends StatelessWidget {
               onPressed: () => context.go('/compare?ids=${s.id}'),
               child: const Text('Comparer'),
             ),
+            if (canHaveVerdict(s))
+              OutlinedButton(
+                onPressed: () => context.go('/verdict?run=${s.id}'),
+                child: const Text('Verdict'),
+              ),
             if (s.status == RunStatus.succeeded)
               OutlinedButton(
                 onPressed: () => context.go('/diagnostic?run=${s.id}'),
@@ -137,17 +149,28 @@ class _RunDetailView extends StatelessWidget {
             ),
           ],
         ),
-        if (m == null) ...[
+        if (shown == null) ...[
           _NotFinished(run: s, notes: detail.notes),
           // a partial run (passes A and B) has its funnel, never a gain metric
           if (s.status == RunStatus.partial) _FunnelPanel(runId: s.id),
         ] else ...[
-          KpiGrid(metrics: m),
+          if (detail.profiles.length > 1)
+            ProfileSelector(
+              profiles: [for (final p in detail.profiles) p.profile],
+              reference: detail.reference!.profile,
+              selected: shown.profile,
+              onChanged: (p) => context.go(
+                p == detail.reference!.profile
+                    ? '/runs/${s.id}'
+                    : '/runs/${s.id}?profile=${p.wire}',
+              ),
+            ),
+          KpiGrid(metrics: shown.metrics),
           ResponsiveRow(
             flex: const [3, 1],
             minWidths: const [560, 280],
             children: [
-              _EquityPanel(runId: s.id),
+              _EquityPanel(profile: (runId: s.id, profile: shown.profile)),
               _FunnelPanel(runId: s.id),
             ],
           ),
@@ -155,11 +178,12 @@ class _RunDetailView extends StatelessWidget {
             flex: const [3, 2],
             minWidths: const [460, 300],
             children: [
-              _YearsPanel(years: detail.byYear),
-              _RegimePanel(regimes: detail.byRegime),
+              _YearsPanel(years: shown.byYear),
+              _RegimePanel(regimes: shown.byRegime),
             ],
           ),
-          TradesPanel(runId: s.id),
+          TradesPanel(profile: (runId: s.id, profile: shown.profile)),
+          ShadowTradesPanel(profile: (runId: s.id, profile: shown.profile)),
         ],
       ],
     );
@@ -217,20 +241,26 @@ class KpiGrid extends StatelessWidget {
       ),
       (
         'Profit factor',
-        Fr.number(m.profitFactor, decimals: 2),
+        Fr.profitFactor(m.profitFactor),
         'perte moyenne ${Fr.r(m.avgLossR, decimals: 1)}',
         null,
       ),
       (
         'CAGR',
         Fr.percent(m.cagr, signed: true),
-        '${m.benchmark.symbol} ${Fr.percent(m.benchmark.cagr, signed: true)}',
+        switch (m.benchmark) {
+          final b? => '${b.symbol} ${Fr.percent(b.cagr, signed: true)}',
+          null => 'indice de référence absent',
+        },
         c.signed(m.cagr),
       ),
       (
         'Drawdown max',
         Fr.percent(m.maxDrawdown),
-        'le ${Fr.date(m.maxDrawdownDate)}',
+        switch (m.maxDrawdownDate) {
+          final d? => 'le ${Fr.date(d)}',
+          null => 'jamais sous un sommet',
+        },
         c.signed(m.maxDrawdown),
       ),
       (
@@ -252,14 +282,14 @@ class KpiGrid extends StatelessWidget {
 }
 
 class _EquityPanel extends ConsumerWidget {
-  const _EquityPanel({required this.runId});
+  const _EquityPanel({required this.profile});
 
-  final String runId;
+  final ProfileKey profile;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.noam;
-    final equity = ref.watch(runEquityProvider(runId));
+    final equity = ref.watch(runEquityProvider(profile));
     return Panel(
       title: 'Courbe d\'equity et drawdown',
       trailing: Wrap(
@@ -271,7 +301,7 @@ class _EquityPanel extends ConsumerWidget {
       ),
       child: AsyncView(
         value: equity,
-        onRetry: () => ref.invalidate(runEquityProvider(runId)),
+        onRetry: () => ref.invalidate(runEquityProvider(profile)),
         data: (points) => EquityChart(points: points),
       ),
     );

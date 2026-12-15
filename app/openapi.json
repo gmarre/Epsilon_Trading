@@ -221,6 +221,7 @@
           "runs"
         ],
         "summary": "Get Run Trades",
+        "description": "Trades of a profile, in the order of entry; those of the defensive profile include\nthe shadow trades (D76), marked `shadow`.",
         "operationId": "get_run_trades",
         "parameters": [
           {
@@ -231,6 +232,28 @@
               "type": "string",
               "title": "Run Id"
             }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "constant_risk",
+                    "defensive"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Profil du run (D77) ; par défaut, le profil de référence, celui du verdict.",
+              "title": "Profile"
+            },
+            "description": "Profil du run (D77) ; par défaut, le profil de référence, celui du verdict."
           }
         ],
         "responses": {
@@ -273,6 +296,7 @@
           "runs"
         ],
         "summary": "Get Run Equity",
+        "description": "Equity of a profile, one point per session; the drawdown level is given for the\ndefensive profile only (D77).",
         "operationId": "get_run_equity",
         "parameters": [
           {
@@ -283,6 +307,28 @@
               "type": "string",
               "title": "Run Id"
             }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "constant_risk",
+                    "defensive"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Profil du run (D77) ; par défaut, le profil de référence, celui du verdict.",
+              "title": "Profile"
+            },
+            "description": "Profil du run (D77) ; par défaut, le profil de référence, celui du verdict."
           }
         ],
         "responses": {
@@ -305,6 +351,49 @@
               }
             },
             "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/runs/{run_id}/verdict": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Get Run Verdict",
+        "description": "The ten criteria of D64 for a run of the training period (`noam verdict`, P1-17).",
+        "operationId": "get_run_verdict",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunVerdict"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -1594,6 +1683,45 @@
         ],
         "title": "Benchmark"
       },
+      "CompanionProfile": {
+        "properties": {
+          "profile": {
+            "type": "string",
+            "enum": [
+              "constant_risk",
+              "defensive"
+            ],
+            "title": "Profile"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/RunMetrics"
+          },
+          "by_year": {
+            "items": {
+              "$ref": "#/components/schemas/YearStats"
+            },
+            "type": "array",
+            "title": "By Year"
+          },
+          "by_regime": {
+            "items": {
+              "$ref": "#/components/schemas/RegimeStats"
+            },
+            "type": "array",
+            "title": "By Regime"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profile",
+          "metrics",
+          "by_year",
+          "by_regime"
+        ],
+        "title": "CompanionProfile",
+        "description": "Defensive profile computed alongside the reference one (D77): comparison only."
+      },
       "CriterionSensitivity": {
         "properties": {
           "id": {
@@ -1810,6 +1938,64 @@
         ],
         "title": "DateRange"
       },
+      "DrawStats": {
+        "properties": {
+          "draws": {
+            "type": "integer",
+            "title": "Draws"
+          },
+          "beaten": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Beaten"
+          },
+          "mean_expectancy_r": {
+            "type": "number",
+            "title": "Mean Expectancy R"
+          },
+          "quantiles_r": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Quantiles R"
+          },
+          "median_trades": {
+            "type": "number",
+            "title": "Median Trades"
+          },
+          "median_entries": {
+            "type": "number",
+            "title": "Median Entries"
+          },
+          "expectancies_r": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Expectancies R"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "draws",
+          "beaten",
+          "mean_expectancy_r",
+          "quantiles_r",
+          "median_trades",
+          "median_entries",
+          "expectancies_r"
+        ],
+        "title": "DrawStats",
+        "description": "Pass C on each random draw; `beaten`: share of the draws under the strategy."
+      },
       "EarningsCount": {
         "properties": {
           "count": {
@@ -1940,6 +2126,24 @@
           "benchmark": {
             "type": "number",
             "title": "Benchmark"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "START",
+                  "DD1",
+                  "DD2",
+                  "DD3",
+                  "DD4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
           }
         },
         "additionalProperties": false,
@@ -2496,6 +2700,25 @@
         ],
         "title": "IntegrityReport"
       },
+      "Interval": {
+        "properties": {
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "low",
+          "high"
+        ],
+        "title": "Interval"
+      },
       "IssueOut": {
         "properties": {
           "level": {
@@ -2947,6 +3170,43 @@
           "values"
         ],
         "title": "PieceCheck"
+      },
+      "RandomEntry": {
+        "properties": {
+          "k_atr": {
+            "type": "number",
+            "title": "K Atr"
+          },
+          "valid_sessions": {
+            "type": "integer",
+            "title": "Valid Sessions"
+          },
+          "windows": {
+            "type": "integer",
+            "title": "Windows"
+          },
+          "possible_entries": {
+            "type": "integer",
+            "title": "Possible Entries"
+          },
+          "random_open": {
+            "$ref": "#/components/schemas/DrawStats"
+          },
+          "first_trigger": {
+            "$ref": "#/components/schemas/DrawStats"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "k_atr",
+          "valid_sessions",
+          "windows",
+          "possible_entries",
+          "random_open",
+          "first_trigger"
+        ],
+        "title": "RandomEntry"
       },
       "RegimeSnapshot": {
         "properties": {
@@ -3480,6 +3740,21 @@
             ],
             "title": "Job Id"
           },
+          "profile": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "constant_risk",
+                  "defensive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
           "metrics": {
             "anyOf": [
               {
@@ -3503,6 +3778,16 @@
             },
             "type": "array",
             "title": "By Regime"
+          },
+          "companion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompanionProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "notes": {
             "items": {
@@ -3945,6 +4230,152 @@
         ],
         "title": "RunSummary"
       },
+      "RunVerdict": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "title": "Schema Version"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "met",
+              "not_met",
+              "not_evaluated"
+            ],
+            "title": "Outcome"
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/VerdictStrategy"
+          },
+          "period": {
+            "$ref": "#/components/schemas/VerdictPeriod"
+          },
+          "capital": {
+            "type": "number",
+            "title": "Capital"
+          },
+          "profile": {
+            "type": "string",
+            "title": "Profile"
+          },
+          "seed": {
+            "type": "integer",
+            "title": "Seed"
+          },
+          "git_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Git Commit"
+          },
+          "data_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Version"
+          },
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/VerdictCriterion"
+            },
+            "type": "array",
+            "title": "Criteria"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/RunMetrics"
+          },
+          "by_year": {
+            "items": {
+              "$ref": "#/components/schemas/YearStats"
+            },
+            "type": "array",
+            "title": "By Year"
+          },
+          "by_regime": {
+            "items": {
+              "$ref": "#/components/schemas/RegimeStats"
+            },
+            "type": "array",
+            "title": "By Regime"
+          },
+          "interval": {
+            "$ref": "#/components/schemas/VerdictInterval"
+          },
+          "without_best": {
+            "$ref": "#/components/schemas/WithoutBest"
+          },
+          "underwater": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnderwaterSpan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stress": {
+            "items": {
+              "$ref": "#/components/schemas/StressRow"
+            },
+            "type": "array",
+            "title": "Stress"
+          },
+          "random_entry": {
+            "$ref": "#/components/schemas/RandomEntry"
+          },
+          "companion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerdictCompanion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "schema_version",
+          "run_id",
+          "outcome",
+          "strategy",
+          "period",
+          "capital",
+          "profile",
+          "seed",
+          "git_commit",
+          "data_version",
+          "criteria",
+          "metrics",
+          "by_year",
+          "by_regime",
+          "interval",
+          "without_best",
+          "underwater",
+          "stress",
+          "random_entry",
+          "companion"
+        ],
+        "title": "RunVerdict"
+      },
       "ScanContribution": {
         "properties": {
           "label": {
@@ -4357,6 +4788,103 @@
         ],
         "title": "StrategySummary"
       },
+      "StressRow": {
+        "properties": {
+          "trades": {
+            "type": "integer",
+            "title": "Trades"
+          },
+          "expectancy_r": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectancy R"
+          },
+          "profit_factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Factor"
+          },
+          "multiplier": {
+            "type": "number",
+            "title": "Multiplier"
+          },
+          "same_trades": {
+            "$ref": "#/components/schemas/StressStats"
+          },
+          "companion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StressStats"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trades",
+          "expectancy_r",
+          "profit_factor",
+          "multiplier",
+          "same_trades",
+          "companion"
+        ],
+        "title": "StressRow",
+        "description": "Pass C replayed at `multiplier` x costs; `same_trades`: the trades of the run repriced."
+      },
+      "StressStats": {
+        "properties": {
+          "trades": {
+            "type": "integer",
+            "title": "Trades"
+          },
+          "expectancy_r": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectancy R"
+          },
+          "profit_factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profit Factor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "trades",
+          "expectancy_r",
+          "profit_factor"
+        ],
+        "title": "StressStats"
+      },
       "TickerSpan": {
         "properties": {
           "symbol": {
@@ -4420,8 +4948,16 @@
             "title": "Exit Time"
           },
           "exit_price": {
-            "type": "number",
-            "title": "Exit Price"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Price",
+            "description": "null pour un trade à blanc (aucune vente)."
           },
           "exit_reason": {
             "type": "string",
@@ -4446,6 +4982,33 @@
           "pnl": {
             "type": "number",
             "title": "Pnl"
+          },
+          "shadow": {
+            "type": "boolean",
+            "title": "Shadow",
+            "default": false
+          },
+          "fill_price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fill Price"
+          },
+          "slippage_bps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slippage Bps"
           }
         },
         "additionalProperties": false,
@@ -4486,6 +5049,37 @@
         ],
         "title": "TradeList"
       },
+      "UnderwaterSpan": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "recovered": {
+            "type": "boolean",
+            "title": "Recovered"
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "recovered",
+          "days"
+        ],
+        "title": "UnderwaterSpan"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -4525,6 +5119,278 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VerdictCompanion": {
+        "properties": {
+          "profile": {
+            "type": "string",
+            "title": "Profile"
+          },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interval": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Interval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "underwater": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnderwaterSpan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shadow_trades": {
+            "type": "integer",
+            "title": "Shadow Trades"
+          },
+          "sessions_by_level": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Sessions By Level"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "profile",
+          "metrics",
+          "interval",
+          "underwater",
+          "shadow_trades",
+          "sessions_by_level"
+        ],
+        "title": "VerdictCompanion"
+      },
+      "VerdictCriterion": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "trades",
+              "r",
+              "ratio",
+              "fraction",
+              "months"
+            ],
+            "title": "Unit"
+          },
+          "operator": {
+            "type": "string",
+            "enum": [
+              ">=",
+              ">",
+              "<="
+            ],
+            "title": "Operator"
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "met",
+              "not_met",
+              "not_evaluated"
+            ],
+            "title": "Status"
+          },
+          "companion_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Companion Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "key",
+          "label",
+          "unit",
+          "operator",
+          "threshold",
+          "value",
+          "status",
+          "companion_value"
+        ],
+        "title": "VerdictCriterion",
+        "description": "One criterion of D64. `value` in `unit`; `companion_value`: defensive profile."
+      },
+      "VerdictInterval": {
+        "properties": {
+          "level": {
+            "type": "number",
+            "title": "Level"
+          },
+          "samples": {
+            "type": "integer",
+            "title": "Samples"
+          },
+          "by_trade": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Interval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "by_month": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Interval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "level",
+          "samples",
+          "by_trade",
+          "by_month"
+        ],
+        "title": "VerdictInterval",
+        "description": "Intervals of the expectancy (R): by trade (criterion 3), by entry month (information)."
+      },
+      "VerdictPeriod": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "VerdictPeriod"
+      },
+      "VerdictStrategy": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "hash": {
+            "type": "string",
+            "title": "Hash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "hash"
+        ],
+        "title": "VerdictStrategy"
+      },
+      "WithoutBest": {
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "title": "Removed"
+          },
+          "removed_r": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Removed R"
+          },
+          "expectancy_r": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectancy R"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "removed",
+          "removed_r",
+          "expectancy_r"
+        ],
+        "title": "WithoutBest"
       },
       "YearQuality": {
         "properties": {

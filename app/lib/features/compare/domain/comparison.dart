@@ -1,7 +1,7 @@
 import '../../../core/api/models.dart';
 import '../../../core/format/fr_format.dart';
 
-/// A succeeded run with what the comparison reads of it.
+/// A succeeded run with what the comparison reads of it, on one of its profiles (D77).
 class ComparedRun {
   const ComparedRun({
     required this.summary,
@@ -124,7 +124,7 @@ final indicators = <Indicator>[
   Indicator(
     'Profit factor',
     (m) => m.profitFactor,
-    (v) => Fr.number(v, decimals: 2),
+    Fr.profitFactor,
     (g) => Fr.number(g, decimals: 2, signed: true),
   ),
   Indicator('CAGR', (m) => m.cagr, (v) => Fr.percent(v, signed: true), _pts),
