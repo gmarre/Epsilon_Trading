@@ -738,14 +738,14 @@
   "name": "pivot3_sig_mfe_r",
   "group": "pivot pivot3",
   "unit": "R",
-  "text": "Meilleur moment du trade (MFE) (premier signal du jour, filtres ignorés)",
+  "text": "Meilleur moment du trade (MFE) ; inconnu si l'exécution est au stop ou dessous (premier signal du jour, filtres ignorés)",
   "known_at": "after"
  },
  {
   "name": "pivot3_sig_mae_r",
   "group": "pivot pivot3",
   "unit": "R",
-  "text": "Pire moment du trade (MAE) (premier signal du jour, filtres ignorés)",
+  "text": "Pire moment du trade (MAE) ; inconnu si l'exécution est au stop ou dessous (premier signal du jour, filtres ignorés)",
   "known_at": "after"
  },
  {
@@ -885,14 +885,14 @@
   "name": "pivot3_ent_mfe_r",
   "group": "pivot pivot3",
   "unit": "R",
-  "text": "Meilleur moment du trade (MFE) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "text": "Meilleur moment du trade (MFE) ; inconnu si l'exécution est au stop ou dessous (premier signal exécuté qui passe ENT-002 et ENT-003)",
   "known_at": "after"
  },
  {
   "name": "pivot3_ent_mae_r",
   "group": "pivot pivot3",
   "unit": "R",
-  "text": "Pire moment du trade (MAE) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "text": "Pire moment du trade (MAE) ; inconnu si l'exécution est au stop ou dessous (premier signal exécuté qui passe ENT-002 et ENT-003)",
   "known_at": "after"
  },
  {
@@ -1046,14 +1046,14 @@
   "name": "pivot5_sig_mfe_r",
   "group": "pivot pivot5",
   "unit": "R",
-  "text": "Meilleur moment du trade (MFE) (premier signal du jour, filtres ignorés)",
+  "text": "Meilleur moment du trade (MFE) ; inconnu si l'exécution est au stop ou dessous (premier signal du jour, filtres ignorés)",
   "known_at": "after"
  },
  {
   "name": "pivot5_sig_mae_r",
   "group": "pivot pivot5",
   "unit": "R",
-  "text": "Pire moment du trade (MAE) (premier signal du jour, filtres ignorés)",
+  "text": "Pire moment du trade (MAE) ; inconnu si l'exécution est au stop ou dessous (premier signal du jour, filtres ignorés)",
   "known_at": "after"
  },
  {
@@ -1193,14 +1193,14 @@
   "name": "pivot5_ent_mfe_r",
   "group": "pivot pivot5",
   "unit": "R",
-  "text": "Meilleur moment du trade (MFE) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "text": "Meilleur moment du trade (MFE) ; inconnu si l'exécution est au stop ou dessous (premier signal exécuté qui passe ENT-002 et ENT-003)",
   "known_at": "after"
  },
  {
   "name": "pivot5_ent_mae_r",
   "group": "pivot pivot5",
   "unit": "R",
-  "text": "Pire moment du trade (MAE) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "text": "Pire moment du trade (MAE) ; inconnu si l'exécution est au stop ou dessous (premier signal exécuté qui passe ENT-002 et ENT-003)",
   "known_at": "after"
  },
  {
@@ -1354,14 +1354,14 @@
   "name": "pivot_base_sig_mfe_r",
   "group": "pivot pivot_base",
   "unit": "R",
-  "text": "Meilleur moment du trade (MFE) (premier signal du jour, filtres ignorés)",
+  "text": "Meilleur moment du trade (MFE) ; inconnu si l'exécution est au stop ou dessous (premier signal du jour, filtres ignorés)",
   "known_at": "after"
  },
  {
   "name": "pivot_base_sig_mae_r",
   "group": "pivot pivot_base",
   "unit": "R",
-  "text": "Pire moment du trade (MAE) (premier signal du jour, filtres ignorés)",
+  "text": "Pire moment du trade (MAE) ; inconnu si l'exécution est au stop ou dessous (premier signal du jour, filtres ignorés)",
   "known_at": "after"
  },
  {
@@ -1501,14 +1501,14 @@
   "name": "pivot_base_ent_mfe_r",
   "group": "pivot pivot_base",
   "unit": "R",
-  "text": "Meilleur moment du trade (MFE) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "text": "Meilleur moment du trade (MFE) ; inconnu si l'exécution est au stop ou dessous (premier signal exécuté qui passe ENT-002 et ENT-003)",
   "known_at": "after"
  },
  {
   "name": "pivot_base_ent_mae_r",
   "group": "pivot pivot_base",
   "unit": "R",
-  "text": "Pire moment du trade (MAE) (premier signal exécuté qui passe ENT-002 et ENT-003)",
+  "text": "Pire moment du trade (MAE) ; inconnu si l'exécution est au stop ou dessous (premier signal exécuté qui passe ENT-002 et ENT-003)",
   "known_at": "after"
  },
  {
