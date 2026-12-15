@@ -268,6 +268,16 @@ def test_pass_c_on_the_paths_of_pass_b(cli: Cli, settings: Path, loose: Path) ->
     text = (out / "stats.md").read_text(encoding="utf-8")
     assert "## Trades par mois" in text and "## Refus par motif" in text
     assert "net" not in text and "R_mon" not in text
+    # D77: constant risk is the reference, the defensive profile is reported next to it
+    assert manifest["profiles"] == {"reference": "constant_risk", "companion": "defensive"}
+    assert (equity.get_column("level") == "START").all()
+    defensive = pl.read_parquet(out / "defensive" / "trades.parquet")
+    assert manifest["companion_rows"]["trades"] == defensive.height
+    assert (out / "defensive" / "equity.parquet").is_file()
+    assert (out / "defensive" / "shadows.parquet").is_file()
+    assert "# Comparaison des profils (D77, EXE-008)" in text
+    assert "risque constant : profil de référence" in text
+    assert "## Paliers défensifs (MM-004)" in text
     # replay: the same pass C gives the same files
     again = cli([*args, "--capital", "10000"])
     assert again.exit_code == 0, again.output

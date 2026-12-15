@@ -8,6 +8,7 @@ from datetime import date
 import pytest
 
 from fixtures import portfolio_kit as kit
+from noam.engine.pass_c import CONSTANT, DEFENSIVE, profiles
 from noam.engine.portfolio import NoteRow, RegimeDay
 from noam.strategy import schema as s
 from noam.strategy.blocks import regime as rb
@@ -236,3 +237,22 @@ def test_shadow_trades_are_off_unless_enabled() -> None:
     c = kit.candidate("A")
     result = kit.run([c], capital=1_000.0, risk=shadow_risk(shadow_trades=False))
     assert result.decisions[0]["motive"] == sz.COST_GATE and result.shadows == []
+
+
+def test_the_reference_profile_is_constant_risk_with_the_ladder_alongside() -> None:
+    """D77: `role: companion` runs the reference at constant risk, the ladder next to it."""
+    st = kit.strategy()
+    assert st.risk.drawdown_ladder.role == "companion"
+    plan = profiles(st)
+    assert [p.name for p in plan] == [CONSTANT, DEFENSIVE]
+    assert plan[0].strategy.risk.drawdown_ladder.enabled is False
+    assert plan[1].strategy is st
+    ladder = st.risk.drawdown_ladder
+    as_reference = ladder.model_copy(update={"role": "reference"})
+    st_ref = st.model_copy(
+        update={"risk": st.risk.model_copy(update={"drawdown_ladder": as_reference})}
+    )
+    assert [p.name for p in profiles(st_ref)] == [DEFENSIVE]
+    off = ladder.model_copy(update={"enabled": False})
+    st_off = st.model_copy(update={"risk": st.risk.model_copy(update={"drawdown_ladder": off})})
+    assert [p.name for p in profiles(st_off)] == [CONSTANT]
