@@ -1,4 +1,4 @@
-Version 1.1 révision 8 | 14 décembre 2026 | SPEC MOM US 001 | Référence fonctionnelle pour développement et backtest
+Version 1.1 révision 9 | 15 décembre 2026 | SPEC MOM US 001 | Référence fonctionnelle pour développement et backtest
 
 # Objet du document
 
@@ -367,7 +367,7 @@ La variante sans hystérésis (sortie systématique après 5 séances sans redé
 
 **Description** Le système **doit** calculer le budget autorisé à partir de l'equity courante avant ordre et du taux du niveau défensif START ou DD. Il **doit** appliquer SA puis le plafond de MM-005. Il **doit** distinguer ce budget, le risque monétaire effectivement engagé, R_prix pour la gestion et le résultat normalisé r de MM-008. Tous les montants sont en USD ; l'interface **peut** afficher une conversion avec un taux saisi.
 
-**Paramètres variables** initial_capital : USD = 10 000 ; start_risk_pct : % = 1 ; equity_basis : equity courante valide ; levier = 1 ; display_fx_rate : saisi, affichage seulement.
+**Paramètres variables** initial_capital : USD = 28 000 (profil de référence ≈ 25 000 €, r9, D76 ; 10 000 et 50 000 en information) ; start_risk_pct : % = 1 ; equity_basis : equity courante valide ; levier = 1 ; display_fx_rate : saisi, affichage seulement.
 
 **Timeframe et évaluation** Avant chaque ordre.
 
@@ -407,9 +407,9 @@ La variante sans hystérésis (sortie systématique après 5 séances sans redé
 
 **Hiérarchie** Money Management > Progressive exposure > États défensifs
 
-**Description** Le système **doit** démarrer à START et utiliser les niveaux START, DD1, DD2, DD3, DD4. Après clôture d'un trade, il **doit** descendre d'un niveau si la dette de pertes atteint 4 R ou après deux trades perdants consécutifs. Dans un niveau DD, il **doit** remonter d'un seul niveau après un cumul net de récupération ≥ 6 R et au moins trois trades gagnants clôturés à ce niveau. La baisse **doit** primer sur la remontée. Au changement ou sur nouveau seuil bas en DD4, il **doit** remettre les compteurs à zéro sans reporter le dépassement. Les taux DU1 DU2 DU3 ne **doivent** pas être utilisés.
+**Description** Le système **doit** démarrer à START et utiliser les niveaux START, DD1, DD2, DD3, DD4. Après clôture d'un trade, il **doit** descendre d'un niveau si la dette de pertes atteint 4 R ou après deux trades perdants consécutifs. Dans un niveau DD, il **doit** remonter d'un seul niveau après un cumul net de récupération ≥ 6 R et au moins trois trades gagnants clôturés à ce niveau. La baisse **doit** primer sur la remontée. Au changement ou sur nouveau seuil bas en DD4, il **doit** remettre les compteurs à zéro sans reporter le dépassement. Les taux DU1 DU2 DU3 ne **doivent** pas être utilisés. **Trades à blanc (r9, D76)** : quand un signal qui a passé toutes les hard rules et tous les filtres de la stratégie est refusé uniquement parce que le budget du niveau courant est insuffisant ou que le contrôle des coûts échoue, il est suivi à blanc (chemin à trois stops, aucun capital engagé, marqué `shadow`) ; son r compte pour les compteurs de MM-004 et MM-008. Les signaux refusés pour une autre raison (hard rule, place, exposition) ne comptent pas.
 
-**Paramètres variables** enabled : vrai (D12) ; rates_pct : START=1 ; DD1=0,5 ; DD2=0,25 ; DD3=0,125 ; DD4=0,0625 ; loss_debt_threshold_R : 4 ; consecutive_losses : 2 ; recovery_R : 6 ; recovery_wins : 3.
+**Paramètres variables** enabled : vrai (D12) ; rates_pct : START=1 ; DD1=0,5 ; DD2=0,25 ; DD3=0,125 ; DD4=0,0625 ; loss_debt_threshold_R : 4 ; consecutive_losses : 2 ; recovery_R : 6 ; recovery_wins : 3 ; shadow_trades_for_counters : vrai (D76).
 
 **Timeframe et évaluation** Après clôture complète ; nouveau niveau applicable à la prochaine entrée.
 
@@ -465,7 +465,7 @@ La variante sans hystérésis (sortie systématique après 5 séances sans redé
 
 **Description** Le système **doit** évaluer un trade après clôture complète. Il **doit** calculer r = PnL réalisé net / R_monétaire initial figé strictement positif. Il ne **doit** pas compter les ventes partielles comme des trades distincts ni inclure apports, retraits ou dividendes dans une série. La dette de pertes **doit** devenir max(0, dette précédente − r). Le cumul de récupération DD **doit** additionner les r depuis l'entrée du niveau. À START, un r positif **doit** incrémenter la série gagnante et son cumul ; un r nul ou négatif **doit** les remettre à zéro. Un résultat positif ou nul **doit** remettre les pertes consécutives à zéro.
 
-**Paramètres variables** result_basis : trade entièrement clos ; result_net : commissions et coûts inclus ; flat_result_breaks_wins : vrai.
+**Paramètres variables** result_basis : trade entièrement clos ; result_net : commissions et coûts inclus ; flat_result_breaks_wins : vrai ; neutral_band_R : 0,1 (r9, D76 : un résultat r compris entre −0,1 et +0,1 est « nul », par exemple une sortie au BE ; la dette de pertes utilise r tel quel).
 
 **Timeframe et évaluation** À chaque clôture ; lots ordonnés par trade_id stable.
 
@@ -1153,7 +1153,7 @@ En V1, les fondamentaux ne sont pas chargés : Quality et Growth valent INCONNU 
 
 **Description** Le système **doit** inclure dans le dimensionnement et les résultats une commission de 1,5 USD par ordre exécuté (chaque sortie partielle et chaque stop exécuté est un ordre ; un ordre annulé sans exécution ne coûte rien) et un slippage par palier de liquidité, sans double compte (le slippage inclut le demi-spread). Il **doit** rejeter un plan si les commissions prévues (entrée + un ordre par stop) dépassent 20 % de son risque initial planifié Σ q × (prix limite − stop), le slippage estimé restant compté dans le budget et dans R_monétaire mais pas dans ce ratio (r8, D75), sans augmenter le risque pour contourner ce rejet. Les fills simulés respectent 1 % du volume de la barre.
 
-**Paramètres variables** commission : USD/ordre = 1,5 ; slippage_tiers : DVOL20 > 100 M$ → 5 pb ; 20–100 M$ → 10 pb ; < 20 M$ → 20 pb ; slippage_min : 0,01 USD ; cost_to_risk_max : 0,20 ; participation_max : 1 % ; stress : ×1, ×2, ×3. Repli si le calcul par palier est trop coûteux : valeur fixe majorante de 10 pb.
+**Paramètres variables** commission (r9, D76, IBKR Fixed) : max(1,00 USD ; 0,005 USD × actions), plafonnée à 1 % de la valeur de l'ordre, plus, sur les ventes, frais SEC (0,0000206 × valeur) et FINRA TAF (0,000195 × actions) ; le contrôle des 20 % utilise la commission prévue de chaque ordre ; slippage_tiers : DVOL20 > 100 M$ → 5 pb ; 20–100 M$ → 10 pb ; < 20 M$ → 20 pb ; slippage_min : 0,01 USD ; cost_to_risk_max : 0,20 ; participation_max : 1 % ; stress : ×1, ×2, ×3. Repli si le calcul par palier est trop coûteux : valeur fixe majorante de 10 pb.
 
 **Source et statut** ARCH chapitres 22 et 23 ; v1.1 : D21, D24. | V
 
@@ -1352,5 +1352,6 @@ Aucun. Tous les points ouverts de la v1.1 sont fermés :
 | r6 | Trois périodes : entraînement, test (runs comptés comme essais), validation verrouillée (D62, remplace D23). |
 | r7 | Exemple de TG-005 corrigé : niveau du palier 8 = 114,04 au cent supérieur (calcul exact 114,0313). |
 | r8 | Membre de watchlist sans transaction = pas en hausse (section 14) ; contrôle des 20 % d'EXE-004 sur les commissions seules (D75). |
+| r9 | Commissions IBKR Fixed (remplace 1,5 USD par ordre) ; capital de référence 28 000 USD ; trades à blanc pour sortir des paliers profonds ; résultat nul entre −0,1 R et +0,1 R (D76). |
 
 Toute nouvelle question de règle passe par le journal des décisions, puis par une nouvelle révision de ce document.
