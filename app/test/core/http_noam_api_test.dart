@@ -250,6 +250,7 @@ void main() {
       expect(ResearchPeriod.values.map((p) => p.name), ApiEnums.runPeriodTouched);
       expect(EngineMode.values.map((e) => e.wire), ApiEnums.runCreateEngine);
       expect(PhaseState.values.map((p) => p.name), ApiEnums.phaseProgressState);
+      expect(DrawdownLevel.values.map((l) => l.wire), ApiEnums.equityPointLevel);
     });
   });
 }

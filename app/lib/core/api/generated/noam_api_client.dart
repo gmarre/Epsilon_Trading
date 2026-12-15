@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 abstract final class ApiEnums {
   static const barSeriesPrices = <String>['session', 'adjusted', 'raw'];
   static const barSeriesTf = <String>['1d', '5m', '1m'];
+  static const equityPointLevel = <String>['START', 'DD1', 'DD2', 'DD3', 'DD4'];
   static const funnelPresenceLevel = <String>['universe', 'watchlist', 'actionable'];
   static const issueOutLevel = <String>['error', 'warning'];
   static const jobProgressStatus = <String>[

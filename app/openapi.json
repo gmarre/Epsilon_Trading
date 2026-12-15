@@ -1940,6 +1940,24 @@
           "benchmark": {
             "type": "number",
             "title": "Benchmark"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "START",
+                  "DD1",
+                  "DD2",
+                  "DD3",
+                  "DD4"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
           }
         },
         "additionalProperties": false,
@@ -4446,6 +4464,11 @@
           "pnl": {
             "type": "number",
             "title": "Pnl"
+          },
+          "shadow": {
+            "type": "boolean",
+            "title": "Shadow",
+            "default": false
           }
         },
         "additionalProperties": false,

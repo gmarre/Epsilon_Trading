@@ -367,6 +367,7 @@ class Trade {
     required this.sizeMultiplier,
     required this.resultR,
     required this.pnl,
+    this.shadow = false,
   });
 
   factory Trade.fromJson(Json j) => Trade(
@@ -385,7 +386,12 @@ class Trade {
     sizeMultiplier: _double(j['size_multiplier']),
     resultR: _double(j['result_r']),
     pnl: _double(j['pnl']),
+    shadow: j['shadow'] as bool? ?? false,
   );
+
+  /// A result within ±[neutralBandR] is « nul » (exit at breakeven): neither a loss
+  /// nor a gain (D76, MM-008).
+  static const neutralBandR = 0.1;
 
   final String tradeId;
   final String instrumentId;
@@ -404,6 +410,28 @@ class Trade {
   final double sizeMultiplier;
   final double resultR;
   final double pnl;
+
+  /// Played « à blanc » (D76): refused only for the budget of the drawdown level or the
+  /// cost check, followed without capital; its result counts for the levels (MM-004).
+  final bool shadow;
+
+  bool get isNeutral => resultR.abs() <= neutralBandR;
+}
+
+/// Defensive level of the drawdown ladder (MM-004), from START down to DD4.
+enum DrawdownLevel {
+  start('START'),
+  dd1('DD1'),
+  dd2('DD2'),
+  dd3('DD3'),
+  dd4('DD4');
+
+  const DrawdownLevel(this.wire);
+
+  final String wire;
+
+  static DrawdownLevel? parse(Object? v) =>
+      v == null ? null : values.firstWhere((l) => l.wire == v);
 }
 
 class EquityPoint {
@@ -412,6 +440,7 @@ class EquityPoint {
     required this.equity,
     required this.drawdown,
     required this.benchmark,
+    this.level,
   });
 
   factory EquityPoint.fromJson(Json j) => EquityPoint(
@@ -419,7 +448,11 @@ class EquityPoint {
     equity: _double(j['equity']),
     drawdown: _double(j['drawdown']),
     benchmark: _double(j['benchmark']),
+    level: DrawdownLevel.parse(j['level']),
   );
+
+  /// Level at the session close; null when the strategy has no ladder.
+  final DrawdownLevel? level;
 
   final DateTime date;
   final double equity;

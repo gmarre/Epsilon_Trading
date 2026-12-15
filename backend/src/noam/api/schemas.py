@@ -17,6 +17,7 @@ RunStatus = Literal["queued", "running", "succeeded", "partial", "failed", "canc
 PeriodName = Literal["train", "test", "validation"]
 EngineMode = Literal["fast", "reference"]
 PhaseState = Literal["waiting", "running", "done"]
+DrawdownLevel = Literal["START", "DD1", "DD2", "DD3", "DD4"]
 
 
 class Model(BaseModel):
@@ -269,6 +270,9 @@ class Trade(Model):
     size_multiplier: float
     result_r: float
     pnl: float
+    # D76: a signal refused only for the budget of the drawdown level (or the cost check)
+    # is followed without capital (shares 0, pnl 0); its r counts for the levels (MM-004).
+    shadow: bool = False
 
 
 class TradeList(Model):
@@ -280,6 +284,8 @@ class EquityPoint(Model):
     equity: float
     drawdown: float
     benchmark: float
+    # Drawdown level (MM-004) at the session close; None when the ladder is disabled.
+    level: DrawdownLevel | None = None
 
 
 class EquityCurve(Model):
