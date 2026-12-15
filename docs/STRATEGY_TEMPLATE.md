@@ -117,6 +117,8 @@ Lecture par la passe A (P1-08) :
 - les `levels` sont lus sur la ligne de D−1 et figés pour la séance D.
 - `context` (facultatif) : expressions daily lues sur la ligne de D−1 et écrites dans `funnel_log` sous `ctx_<nom>`, à l'échelle de D−1. Elles ne filtrent ni ne classent rien. La vue Marché affiche `ctx_base_sessions` et `ctx_base_depth_adr`.
 
+`watchlist: false` sur une branche (vrai par défaut) : ses candidats suivent l'entonnoir comme les autres, mais n'entrent pas dans la watchlist de la note de séance (titres repérés en séance, D79). Une branche `at: open` n'y entre jamais.
+
 `retention` (facultatif dans un étage `union`) : règle de maintien des candidats au-delà de `valid_sessions`. Deux modes : `fixed` (sortie après `valid_sessions` séances sans redétection) ou `hysteresis` (maintien tant qu'une condition plus souple que l'entrée reste vraie). Exemple, profil de référence NOAM (SPEC SCN-006) :
 
 ```yaml
@@ -211,7 +213,7 @@ Lecture par la passe C (P1-11, ADR 0024) :
 - **Trades à blanc** (`shadow_trades`, D76, ADR 0025) : un signal refusé seulement par le budget ou par le contrôle des coûts du palier courant est suivi sans capital sur son chemin à trois stops. Son r compte pour les paliers. Par défaut `false`.
 - **Rôle des paliers** (`role`, D77, ADR 0026) : `reference` (par défaut) : les paliers dimensionnent le portefeuille de référence. `companion` : le portefeuille de référence tourne en risque constant (`base_pct`, paliers désactivés) ; le profil défensif (paliers et trades à blanc) est simulé à côté sur les mêmes signaux, écrit dans `defensive/` et rapporté pour comparaison (EXE-008), jamais utilisé pour le verdict.
 - **MM-009** (`exceptional_permission`) : codée, ses paramètres par défaut sont ceux de la SPEC, désactivée chez Noam (D12).
-- **Tranches** (MM-006) : trois stops si Q ≥ `min_qty_for_tranches`, sinon un stop unique. Si le contrôle des coûts (`execution.max_cost_to_risk`) refuse le montage à trois stops, la passe C essaie 2 puis 1 action sur un stop unique. Avec `tranches.cost_fallback: final_stop` (profil REPLI_STOP_FINAL, MM-007), elle met plutôt toute la quantité sur le stop final.
+- **Tranches** (MM-006) : trois stops si Q ≥ `min_qty_for_tranches`, sinon un stop unique. Si le contrôle des coûts (`execution.max_cost_to_risk`) refuse le montage à trois stops, la passe C essaie 2 puis 1 action sur un stop unique. Avec `tranches.cost_fallback: final_stop` (profil REPLI_STOP_FINAL, MM-007), elle met plutôt toute la quantité sur le stop final. `tranches.merge_equal_stops: true` (D80) : les stops de même prix forment un seul ordre, donc une seule commission (faux par défaut : un ordre par tranche).
 - **Plafonds** (EXP-006) : contrôlés avant chaque nouvel ordre seulement. Le risque agrégé se mesure depuis le prix d'entrée : Σ q × max(0, E − stop). Un trade libre compte 0 (D75).
 - **`priority`** (EXE-005) : ordre des signaux d'un même instant. Liste de noms daily (lus à D−1) avec un `-` pour un ordre décroissant ; une valeur inconnue passe en dernier. `instrument_id` départage toujours en dernier. Ce n'est pas le rang `BONUS` de la passe A.
 
@@ -239,9 +241,10 @@ Règles disponibles :
 |---|---|
 | `move_stops_to_be` | `at_R` (seuil touché par le High, en R_prix) ou `after` (type d'une règle placée avant : dès sa première exécution) ; `tranches` (numéros, 1 = stop le plus proche ; tous si absent) ; `select` : `by_design` (les tranches nommées encore actives, D73) ou `nearest_active` (les n stops actifs les plus hauts) ; `layouts` : `tranches` et/ou `single` ; `from_day`, `to_day` |
 | `partial_at_R` | `at_R`, `pct_of_remaining`, `once` (sinon reposé après une clôture sous le niveau), `through_ticks` (1), `from_day`, `to_day` |
-| `review_on_day` | `day` (4 pour J4), `at_minute` (5 : décision sur la clôture de 09:34, actions à l'Open de 09:35), `actions` : liste ordonnée `{ when, partial_pct, stops_to_be, exit }`, la première dont `when` est vrai s'applique ; une action sans effet garde le trade. `when` est une condition sur `GAIN_R` (gain du dernier prix en R_prix), `GAIN_PCT`, `STOPPED` (un stop du trade a été exécuté) et `DAY` |
+| `review_on_day` | `day` (4 pour J4), `at_minute` (5 : décision sur la clôture de 09:34, actions à l'Open de 09:35), `actions` : liste ordonnée `{ when, partial_pct, stops_to_be, stops_to_day_low, buffer_ticks, exit }`, la première dont `when` est vrai s'applique ; une action sans effet garde le trade. `when` est une condition sur `GAIN_R` (gain du dernier prix en R_prix), `GAIN_PCT`, `STOPPED` (un stop du trade a été exécuté) et `DAY`. `stops_to_day_low` (D79) : stops restants au plus bas de la séance connu au réexamen − `buffer_ticks` ticks, jamais abaissés |
 | `partial_at_extension` | `levels` (croissants, ex. [8, 9, 10, 11]), `pct_of_remaining`, `average` (AVGC50) et `atr` (ATR14) lus à D−1, `through_ticks`, `from_day`. EXT = (P − A) × P / (A × ATR) (DEC 01) ; long seulement |
 | `exit_on_close_condition` | `expression` daily évaluée à la clôture, `execute: next_open` (Open officiel suivant) ou `close`, `from_day` |
+| `opening_range_stop` | `expression` daily lue à la clôture d'un trade free (tous les stops au BE ou au-dessus) ; vraie, elle arme la séance suivante : après les `or_minutes` premières minutes, stop de toute la position à leur plus bas − `buffer_ticks` ticks (au moins les stops en place) jusqu'à la clôture. `managed_by: software` : pas d'ordre chez le courtier (D80) |
 | `trailing_atr` | `atr` (de D−1), `multiple`, `reference` (plus haut ou plus bas depuis l'entrée), recalculé à chaque minute |
 | `time_exit` | `sessions` (J1 compté), `execute` |
 
@@ -332,7 +335,7 @@ Un booléen vaut 1 ou 0 dans une addition : `(SPY.C > SPY.AVGC20) + (QQQ.C > QQQ
 
 ### Fonctions
 
-`sma(x, n)`, `ema(x, n)`, `ref(x, n)`, `max(x, n)`, `min(x, n)`, `slope(x, n)` = x / ref(x, n) − 1, `rank_pct(x)` (percentile sur l'univers du jour), `count(cond, n)`.
+`sma(x, n)`, `ema(x, n)`, `ref(x, n)`, `max(x, n)`, `min(x, n)`, `slope(x, n)` = x / ref(x, n) − 1, `rank_pct(x)` (percentile sur l'univers du jour), `count(cond, n)`, `abs(x)`.
 
 `known(x)` : VRAI quand x a une valeur à la séance, FAUX sinon ; jamais inconnu. Sert à écrire une règle qui s'applique faute de donnée : `known(MKT_CAP) AND MKT_CAP >= 10000000000` vaut FAUX, pas INCONNU, sans capitalisation (D69).
 
@@ -343,6 +346,8 @@ Bases (CON-001, TEC-007) : `base_high`, `base_low`, `base_len`, `base_impulse`, 
 - `max_range_pct` est un nombre, ou une valeur sans dimension lue à la séance évaluée : `base_len(5, 25, least(4 * ADR20, 35))` (variante V1 de D66). Un prix y est refusé.
 - `base_high` en donne le pivot ; `base_len` vaut 0 sans base.
 - `base_updown` est le volume moyen des séances haussières divisé par celui des séances baissières, sur les 20 séances avant la base.
+
+Structure (TEC-001) : `rising_pivots(left, right, window)` est vrai quand, dans les `window` dernières séances, les deux derniers sommets pivots et les deux derniers creux pivots sont strictement croissants ; moins de deux pivots de chaque sorte : faux.
 
 Divergence (TEC-005) : `bear_div(left, right, rsi_delta, max_age)`.
 - Un sommet pivot est un High strictement supérieur aux `left` Highs qui le précèdent et aux `right` qui le suivent ; il n'est utilisable qu'une fois ces `right` séances closes.
