@@ -16,6 +16,7 @@ import '../../../core/widgets/noam_chip.dart';
 import '../../../core/widgets/page_frame.dart';
 import '../../../core/widgets/panel.dart';
 import '../../../core/widgets/progress_line.dart';
+import '../../verdict/data/verdict_providers.dart';
 import '../data/runs_providers.dart';
 import 'widgets/profile_selector.dart';
 import 'widgets/run_status.dart';
@@ -132,6 +133,11 @@ class _RunDetailView extends StatelessWidget {
               onPressed: () => context.go('/compare?ids=${s.id}'),
               child: const Text('Comparer'),
             ),
+            if (canHaveVerdict(s))
+              OutlinedButton(
+                onPressed: () => context.go('/verdict?run=${s.id}'),
+                child: const Text('Verdict'),
+              ),
             if (s.status == RunStatus.succeeded)
               OutlinedButton(
                 onPressed: () => context.go('/diagnostic?run=${s.id}'),

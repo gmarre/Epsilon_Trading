@@ -328,9 +328,7 @@ def get_run_equity(
     return {"points": rp.reference_equity(record.folder, name)}
 
 
-# Hidden from the exported schema: app/openapi.json belongs to the application session, which
-# removes `include_in_schema=False` and runs `noam openapi` in the same commit (ADR 0029).
-@runs.get("/{run_id}/verdict", response_model=s.RunVerdict, include_in_schema=False)
+@runs.get("/{run_id}/verdict", response_model=s.RunVerdict)
 def get_run_verdict(run_id: str, request: Request) -> dict[str, Any]:
     """The ten criteria of D64 for a run of the training period (`noam verdict`, P1-17)."""
     record = _record(_services(request), run_id)

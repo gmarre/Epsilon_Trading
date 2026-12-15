@@ -47,6 +47,10 @@ abstract final class ApiEnums {
     'failed',
     'cancelled',
   ];
+  static const runVerdictOutcome = <String>['met', 'not_met', 'not_evaluated'];
+  static const verdictCriterionOperator = <String>['>=', '>', '<='];
+  static const verdictCriterionStatus = <String>['met', 'not_met', 'not_evaluated'];
+  static const verdictCriterionUnit = <String>['trades', 'r', 'ratio', 'fraction', 'months'];
 }
 
 /// An answer outside 2xx, with the `detail` of the API when it sent one.
@@ -105,6 +109,10 @@ class NoamApiClient {
     query: {'profile': profile},
     json: true,
   );
+
+  /// `GET /runs/{run_id}/verdict`: Get Run Verdict.
+  Future<Object?> getRunVerdict({required String runId}) =>
+      _send('GET', '/runs/${Uri.encodeComponent(runId.toString())}/verdict', json: true);
 
   /// `GET /runs/{run_id}/funnel`: Get Run Funnel.
   Future<Object?> getRunFunnel({required String runId}) =>

@@ -30,6 +30,7 @@ CASES: list[tuple[str, type[BaseModel]]] = [
     ("runs/*.trades.json", s.TradeList),
     ("runs/*.equity.json", s.EquityCurve),
     ("runs/*.funnel.json", s.FunnelStats),
+    ("runs/*.verdict.json", s.RunVerdict),
     ("strategies.json", s.StrategyList),
     ("strategies/*.json", s.StrategyDetail),
     ("strategies/*.sensitivity.json", s.FunnelSensitivity),

@@ -1975,3 +1975,273 @@ class LaunchedVariants {
   /// The family's trials after the launch.
   final FamilyTrials trials;
 }
+
+// --- Verdict (`/verdict`, P1-17, D64, D67, ADR 0029) -------------------------------------
+
+/// The ten criteria of D64, in their order. The verdict needs every one of them.
+const verdictCriteria = [
+  'trades',
+  'expectancy',
+  'interval_low',
+  'profit_factor',
+  'costs_x2',
+  'without_best',
+  'max_drawdown',
+  'underwater',
+  'random_entry',
+  'test_expectancy',
+];
+
+/// Unit of a criterion, for its measured value and its threshold.
+enum CriterionUnit { trades, r, ratio, fraction, months }
+
+/// State of a criterion, and of the whole verdict.
+enum VerdictStatus {
+  met('met', 'Rempli'),
+  notMet('not_met', 'Non rempli'),
+  notEvaluated('not_evaluated', 'Non évalué');
+
+  const VerdictStatus(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static VerdictStatus parse(Object? wire) => values.firstWhere((s) => s.wire == wire);
+
+  /// Met only when the ten criteria are there and all met: a missing one never helps.
+  static VerdictStatus overall(List<VerdictCriterion> criteria) {
+    if (criteria.any((c) => c.status == notMet)) return notMet;
+    final ids = {
+      for (final c in criteria)
+        if (c.status == met) c.key,
+    };
+    return verdictCriteria.every(ids.contains) ? met : notEvaluated;
+  }
+}
+
+/// A criterion of the verdict: a measured value against a threshold fixed beforehand.
+class VerdictCriterion {
+  const VerdictCriterion({
+    required this.id,
+    required this.key,
+    required this.label,
+    required this.unit,
+    required this.operator,
+    required this.threshold,
+    required this.value,
+    required this.status,
+  });
+
+  factory VerdictCriterion.fromJson(Json j) => VerdictCriterion(
+    id: j['id'] as int,
+    key: j['key'] as String,
+    label: j['label'] as String,
+    unit: CriterionUnit.values.byName(j['unit'] as String),
+    operator: j['operator'] as String,
+    threshold: _double(j['threshold']),
+    value: _doubleOrNull(j['value']),
+    status: VerdictStatus.parse(j['status']),
+  );
+
+  /// 1 to 10, the numbers of D64.
+  final int id;
+  final String key;
+  final String label;
+  final CriterionUnit unit;
+
+  /// `>=`, `>` or `<=`: value [operator] [threshold].
+  final String operator;
+  final double threshold;
+
+  /// Null when it could not be measured.
+  final double? value;
+
+  /// Decided by the backend on the unrounded value.
+  final VerdictStatus status;
+
+  /// The last criterion reads the test, the others the training.
+  ResearchPeriod get period =>
+      key == 'test_expectancy' ? ResearchPeriod.test : ResearchPeriod.train;
+}
+
+/// A set of random draws (D67): the expectancy of each one, in R.
+class RandomDraws {
+  const RandomDraws({
+    required this.draws,
+    required this.beaten,
+    required this.medianR,
+    required this.expectancies,
+  });
+
+  factory RandomDraws.fromJson(Json j) => RandomDraws(
+    draws: j['draws'] as int,
+    beaten: _doubleOrNull(j['beaten']),
+    medianR: _double((j['quantiles_r'] as Json)['p50']),
+    expectancies: [for (final v in j['expectancies_r'] as List<Object?>) _double(v)],
+  );
+
+  final int draws;
+
+  /// Share of the draws strictly under the strategy.
+  final double? beaten;
+  final double medianR;
+  final List<double> expectancies;
+}
+
+/// Result at multiplied costs: pass C replayed, and the trades of the run only repriced.
+class CostStress {
+  const CostStress({
+    required this.multiplier,
+    required this.trades,
+    required this.expectancyR,
+    required this.profitFactor,
+    required this.sameTradesR,
+  });
+
+  factory CostStress.fromJson(Json j) => CostStress(
+    multiplier: _double(j['multiplier']),
+    trades: j['trades'] as int,
+    expectancyR: _doubleOrNull(j['expectancy_r']),
+    profitFactor: _doubleOrNull(j['profit_factor']),
+    sameTradesR: _doubleOrNull((j['same_trades'] as Json)['expectancy_r']),
+  );
+
+  final double multiplier;
+  final int trades;
+  final double? expectancyR;
+  final double? profitFactor;
+
+  /// Expectancy of the same trades, for information.
+  final double? sameTradesR;
+}
+
+/// The longest span of the equity below a previous peak, in calendar days.
+class UnderwaterSpan {
+  const UnderwaterSpan({
+    required this.start,
+    required this.end,
+    required this.recovered,
+    required this.days,
+  });
+
+  factory UnderwaterSpan.fromJson(Json j) => UnderwaterSpan(
+    start: _date(j['start']),
+    end: _date(j['end']),
+    recovered: j['recovered'] as bool,
+    days: j['days'] as int,
+  );
+
+  final DateTime start;
+
+  /// Recovery of the peak, or the end of the training when [recovered] is false.
+  final DateTime end;
+  final bool recovered;
+  final int days;
+}
+
+/// 95 % interval of the expectancy, in R.
+typedef ExpectancyInterval = ({double low, double high});
+
+/// Verdict of a run on the training (`GET /runs/{id}/verdict`), reference profile (D77).
+class RunVerdict {
+  const RunVerdict({
+    required this.runId,
+    required this.strategy,
+    required this.period,
+    required this.capital,
+    required this.profile,
+    required this.seed,
+    required this.criteria,
+    required this.trades,
+    required this.expectancyR,
+    required this.samples,
+    required this.byTrade,
+    required this.byMonth,
+    required this.bestRemovedR,
+    required this.withoutBestR,
+    required this.underwater,
+    required this.stress,
+    required this.stopAtr,
+    required this.validSessions,
+    required this.randomOpen,
+    required this.firstTrigger,
+  });
+
+  factory RunVerdict.fromJson(Json j) {
+    ExpectancyInterval? interval(Object? v) =>
+        v is Json ? (low: _double(v['low']), high: _double(v['high'])) : null;
+    final period = j['period'] as Json;
+    final metrics = j['metrics'] as Json;
+    final intervals = j['interval'] as Json;
+    final best = j['without_best'] as Json;
+    final random = j['random_entry'] as Json;
+    return RunVerdict(
+      runId: j['run_id'] as String,
+      strategy: StrategyRef.partial(j['strategy'] as Json),
+      period: DateRange(_date(period['start']), _date(period['end'])),
+      capital: _double(j['capital']),
+      profile: RunProfile.parse(j['profile'])!,
+      seed: j['seed'] as int,
+      criteria: [
+        for (final c in j['criteria'] as List<Object?>) VerdictCriterion.fromJson(c as Json),
+      ],
+      trades: metrics['trades'] as int,
+      expectancyR: _double(metrics['expectancy_r']),
+      samples: intervals['samples'] as int,
+      byTrade: interval(intervals['by_trade']),
+      byMonth: interval(intervals['by_month']),
+      bestRemovedR: [for (final r in best['removed_r'] as List<Object?>) _double(r)],
+      withoutBestR: _doubleOrNull(best['expectancy_r']),
+      underwater: j['underwater'] == null ? null : UnderwaterSpan.fromJson(j['underwater'] as Json),
+      stress: [for (final s in j['stress'] as List<Object?>) CostStress.fromJson(s as Json)],
+      stopAtr: _double(random['k_atr']),
+      validSessions: random['valid_sessions'] as int,
+      randomOpen: RandomDraws.fromJson(random['random_open'] as Json),
+      firstTrigger: RandomDraws.fromJson(random['first_trigger'] as Json),
+    );
+  }
+
+  final String runId;
+
+  /// Id, name and version.
+  final StrategyRef strategy;
+  final DateRange period;
+  final double capital;
+  final RunProfile profile;
+  final int seed;
+  final List<VerdictCriterion> criteria;
+  final int trades;
+  final double expectancyR;
+
+  /// Draws of the bootstrap behind both intervals.
+  final int samples;
+
+  /// The interval read by criterion 3.
+  final ExpectancyInterval? byTrade;
+
+  /// Whole entry months drawn, for information.
+  final ExpectancyInterval? byMonth;
+
+  /// Results of the best trades left out, highest first.
+  final List<double> bestRemovedR;
+  final double? withoutBestR;
+
+  /// Null when the equity never fell below a peak.
+  final UnderwaterSpan? underwater;
+
+  /// Costs × 1 (the run itself), × 2 and × 3.
+  final List<CostStress> stress;
+
+  /// Stop of the random entries, in ATR14 of D−1 (median of the trades of the run).
+  final double stopAtr;
+
+  /// Length of the window in which the day is drawn.
+  final int validSessions;
+
+  /// Criterion 9: entry at the Open of 09:35 on the day drawn.
+  final RandomDraws randomOpen;
+
+  /// For information: entry at the strategy's first trigger of the day drawn.
+  final RandomDraws firstTrigger;
+
+  VerdictStatus get outcome => VerdictStatus.overall(criteria);
+}

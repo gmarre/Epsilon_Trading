@@ -242,6 +242,10 @@ class HttpNoamApi implements NoamApi {
     ),
   );
 
+  @override
+  Future<RunVerdict> getRunVerdict(String runId) =>
+      _guard(() async => RunVerdict.fromJson(await _client.getRunVerdict(runId: runId) as Json));
+
   // The diagnostic is computed after P1-17: the contract is in assets/fixtures/README.md.
   @override
   Future<RunDiagnostic> getRunDiagnostic(String runId) async => throw const NotServedException(

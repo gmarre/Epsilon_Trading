@@ -264,6 +264,16 @@ void main() {
       );
     });
 
+    test('the verdict is read through the generated client', () async {
+      final seen = <http.Request>[];
+      final api = _api({
+        'GET /runs/125/verdict': (200, _fixture('runs/125.verdict.json')),
+      }, seen: seen);
+      final v = await api.getRunVerdict('125');
+      expect(v.criteria, hasLength(10));
+      expect(seen.single.url.path, '/runs/125/verdict');
+    });
+
     test('the diagnostic is not served before P1-18: nothing is sent', () async {
       final seen = <http.Request>[];
       final api = _api(const {}, seen: seen);
@@ -282,6 +292,8 @@ void main() {
       expect(PhaseState.values.map((p) => p.name), ApiEnums.phaseProgressState);
       expect(DrawdownLevel.values.map((l) => l.wire), ApiEnums.equityPointLevel);
       expect(RunProfile.values.map((p) => p.wire), ApiEnums.runDetailProfile);
+      expect(VerdictStatus.values.map((s) => s.wire), ApiEnums.verdictCriterionStatus);
+      expect(CriterionUnit.values.map((u) => u.name), ApiEnums.verdictCriterionUnit);
     });
   });
 }

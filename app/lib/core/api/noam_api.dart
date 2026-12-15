@@ -115,6 +115,10 @@ abstract interface class NoamApi {
   /// `GET /strategies/{id}/sensitivity`: how strict each criterion is (counts only).
   Future<FunnelSensitivity> getFunnelSensitivity(String strategyId);
 
+  /// `GET /runs/{id}/verdict`: the ten criteria of D64, the cost stress and the random
+  /// entries (D67) of a run on the training. Not found until `noam verdict` computed it.
+  Future<RunVerdict> getRunVerdict(String runId);
+
   /// `GET /runs/{id}/diagnostic`: losses, conditions, phantom trades and neighbourhood
   /// of the run, on the training period only (P1-18, D65).
   Future<RunDiagnostic> getRunDiagnostic(String runId);

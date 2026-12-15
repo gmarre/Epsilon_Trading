@@ -292,6 +292,17 @@ class FixtureNoamApi implements NoamApi {
       FunnelSensitivity.fromJson(await _get('strategies/${_id(strategyId)}.sensitivity.json'));
 
   @override
+  Future<RunVerdict> getRunVerdict(String runId) async {
+    try {
+      return RunVerdict.fromJson(await _get('runs/${_id(runId)}.verdict.json'));
+    } on NotFoundException {
+      throw NotFoundException(
+        'Pas de verdict pour le run #$runId (données d\'illustration : run #125 seulement).',
+      );
+    }
+  }
+
+  @override
   Future<RunDiagnostic> getRunDiagnostic(String runId) async {
     final path = 'runs/${_id(runId)}.diagnostic.json';
     try {
