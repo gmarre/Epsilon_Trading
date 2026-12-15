@@ -17,17 +17,19 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 import polars as pl
 
+from noam.engine.path_book import signal_key
 from noam.engine.paths import ENTRY, Path
 from noam.engine.portfolio import (
     Candidate,
     Config,
     PathEvent,
     PathInfo,
+    Trade,
     apply_event,
     merge_stop_sales,
     new_trade,
@@ -37,6 +39,7 @@ from noam.engine.signals import FILLED, EntryPlan, session_signals
 from noam.lab.columns import ENTERED, FIRST
 from noam.strategy import schema as s
 from noam.strategy.blocks import sizing as sz
+from noam.strategy.blocks.management import slippage_bps
 
 KEY = ["ticker", "minute"]
 FILTERS = ("ENT-002", "ENT-003")
@@ -124,6 +127,49 @@ def plan_alone(limit: float, stop: float, bps: float, config: Config) -> sz.Plan
     return sz.plan_for(1, limit, stop, config.fractions, config.min_qty, costs)
 
 
+def trade_request(
+    day: date,
+    pivot: str,
+    which: str,
+    r: Mapping[str, Any],
+    ts: datetime,
+    slippage: s.SlippageTiers | s.SlippageFixed,
+    config: Config,
+) -> tuple[Request, dict[str, Any]]:
+    """Trade of a signal filled at `ts` (a row of `pivot_signals`), and the row that opens its
+    path (`PathBook.open_paths`)."""
+    iid, minute = str(r["instrument_id"]), int(r["minute"])
+    candidate = Candidate(
+        signal_id=signal_key(day, iid, minute),
+        session=day,
+        instrument_id=iid,
+        ticker=str(r["ticker"]),
+        minute=minute,
+        ts=ts,
+        limit=float(r["free_limit"]),
+        stop=float(r["stop"]),
+        next_volume=None,
+        flagged=bool(r["flagged"]),
+        order=0,
+        paths={},
+    )
+    bps = slippage_bps(slippage, r["D1.DVOL20"])
+    plan = plan_alone(candidate.limit, candidate.stop, bps, config)
+    opening = {
+        "instrument_id": iid,
+        "ticker": r["ticker"],
+        "minute": minute,
+        "stop": r["stop"],
+        "fill_price": r["free_fill"],
+        "D1.DVOL20": r["D1.DVOL20"],
+        # shared between pivots: the flag of the threshold stays with the signal
+        "flagged": bool(r["flag_signal_bar"] or r["flag_stop"]),
+        "outcome": FILLED,
+        "layouts": [plan.layout],
+    }
+    return Request((day, iid), pivot, which, candidate, plan), opening
+
+
 def path_events(path: Path, *, merge: bool) -> list[PathEvent]:
     """Events of a closed path as pass C reads them (D80: equal stops are one order)."""
     events = [
@@ -157,10 +203,8 @@ def path_info(path: Path) -> PathInfo:
     )
 
 
-def net_r(
-    request: Request, info: PathInfo, events: Sequence[PathEvent], config: Config
-) -> float | None:
-    """R net of one trade alone, through the trade accounting of pass C."""
+def open_trade(request: Request, info: PathInfo, config: Config) -> Trade:
+    """The trade at its fill, on the fixed budget of the dataset."""
     record: Mapping[str, Any] = {
         "level": "START",
         "rate_pct": config.sizing.base_pct,
@@ -169,7 +213,14 @@ def net_r(
         "budget": budget_of(config),
         "equity": config.capital,
     }
-    trade = new_trade(1, request.candidate, info, request.plan, config, record)
+    return new_trade(1, request.candidate, info, request.plan, config, record)
+
+
+def net_r(
+    request: Request, info: PathInfo, events: Sequence[PathEvent], config: Config
+) -> float | None:
+    """R net of one trade alone, through the trade accounting of pass C."""
+    trade = open_trade(request, info, config)
     for e in events:
         if e.kind == ENTRY:
             continue

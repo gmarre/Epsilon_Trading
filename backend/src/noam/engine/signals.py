@@ -146,7 +146,7 @@ def _float(value: Any) -> float | None:
     return None if value is None else float(value)
 
 
-def _thresholds(cands: pl.DataFrame, state: pl.DataFrame, entry: EntryPlan) -> pl.DataFrame | None:
+def thresholds(cands: pl.DataFrame, state: pl.DataFrame, entry: EntryPlan) -> pl.DataFrame | None:
     ranges = {
         n: {r["ticker"]: r for r in opening_range(state, n).iter_rows(named=True)}
         for n in {tg.or_minutes(t) for t in entry.triggers} - {None}
@@ -255,7 +255,7 @@ def session_signals(
     status column `f:<filter id>` per entry filter and one column `r:<filter id>` per filter
     with notes: the id of its first note that is TRUE when the filter is FALSE, else null.
     """
-    th = _thresholds(cands, state, entry)
+    th = thresholds(cands, state, entry)
     status_cols = [f"f:{fid}" for fid in entry.filter_ids]
     note_cols = entry.note_columns
     if th is None:

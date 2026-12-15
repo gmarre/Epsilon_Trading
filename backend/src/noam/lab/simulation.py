@@ -20,8 +20,8 @@ from noam.data.base.quality import load_quality
 from noam.data.ingest.runlog import human_duration
 from noam.engine.pass_b import NoteWatchlist, management_of, sessions_minutes
 from noam.engine.pass_c import config_of
-from noam.engine.path_book import PathBook, earnings_reviews, path_context, signal_key
-from noam.engine.portfolio import Candidate, Config
+from noam.engine.path_book import PathBook, earnings_reviews, path_context
+from noam.engine.portfolio import Config
 from noam.engine.session_note import note_rows, spy_gaps
 from noam.engine.signals import FILLED, EntryPlan
 from noam.features.intraday import session_state
@@ -36,10 +36,9 @@ from noam.lab.trades import (
     path_events,
     path_info,
     pivot_signals,
-    plan_alone,
+    trade_request,
 )
 from noam.strategy.blocks import regime as rb
-from noam.strategy.blocks.management import slippage_bps
 from noam.strategy.validate import Loaded
 
 Log = Callable[[str], None]
@@ -223,41 +222,13 @@ class Simulation:
             values["note"], values["sa"] = notes.get(minute + 1, (None, None))
             if self.earnings is not None:
                 values["hr04"] = self.earnings.check(iid, ts, day).blocked
-            candidate = Candidate(
-                signal_id=signal_key(day, iid, minute),
-                session=day,
-                instrument_id=iid,
-                ticker=str(r["ticker"]),
-                minute=minute,
-                ts=ts,
-                limit=float(r["free_limit"]),
-                stop=float(r["stop"]),
-                next_volume=None,
-                flagged=bool(r["flagged"]),
-                order=0,
-                paths={},
+            request, opening = trade_request(
+                day, pivot, which, r, ts, self.strategy.execution.slippage, self.config
             )
-            bps = slippage_bps(self.strategy.execution.slippage, r["D1.DVOL20"])
-            plan = plan_alone(candidate.limit, candidate.stop, bps, self.config)
-            request = Request((day, iid), pivot, which, candidate, plan)
             self.waiting.setdefault(request.path_id, []).append(request)
-            path = opened.setdefault(
-                candidate.signal_id,
-                {
-                    "instrument_id": iid,
-                    "ticker": r["ticker"],
-                    "minute": minute,
-                    "stop": r["stop"],
-                    "fill_price": r["free_fill"],
-                    "D1.DVOL20": r["D1.DVOL20"],
-                    # shared between pivots: the flag of the threshold stays with the signal
-                    "flagged": bool(r["flag_signal_bar"] or r["flag_stop"]),
-                    "outcome": FILLED,
-                    "layouts": [],
-                },
-            )
-            if plan.layout not in path["layouts"]:
-                path["layouts"].append(plan.layout)
+            path = opened.setdefault(request.candidate.signal_id, opening)
+            if request.plan.layout not in path["layouts"]:
+                path["layouts"].append(request.plan.layout)
         self._row((day, iid)).update({f"{pivot}_{which}_{k}": v for k, v in values.items()})
 
     def _settle(self) -> None:
