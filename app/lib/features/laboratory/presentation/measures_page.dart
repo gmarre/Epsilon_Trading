@@ -251,7 +251,8 @@ class _Result extends StatelessWidget {
                       Text(
                         'Déciles calculés sur tout l\'entraînement : un décile est la même plage '
                         'de valeurs quel que soit le filtre. Barres pâles : moins de $fewTrades '
-                        'trades.',
+                        'trades. La marge suppose des trades indépendants ; deux trades du même '
+                        'titre peuvent se chevaucher, elle est donc un peu trop étroite.',
                         style: muted,
                       ),
                     ],
