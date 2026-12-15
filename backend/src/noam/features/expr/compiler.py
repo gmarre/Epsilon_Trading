@@ -104,7 +104,12 @@ _PARAM = re.compile(r"(ATR|ADR|RSI|NR)(\d+)")
 TIME_SERIES = {"sma", "ema", "ref", "max", "min", "slope", "count"}
 BASE_FUNCS = {"base_high", "base_low", "base_len", "base_impulse", "base_updown"}
 HORIZONTAL = {"least", "greatest"}  # smallest or largest of values of the same session
-FUNCTIONS = TIME_SERIES | BASE_FUNCS | HORIZONTAL | {"rank_pct", "bear_div", "known"}
+FUNCTIONS = (
+    TIME_SERIES
+    | BASE_FUNCS
+    | HORIZONTAL
+    | {"rank_pct", "bear_div", "rising_pivots", "known", "abs"}
+)
 BASE_DEFAULTS = (20.0, 15.0)  # CON-001: impulse_window, impulse_return_min (%)
 
 Scale = tuple[tuple[str, int], ...]
@@ -393,6 +398,10 @@ class _Compiler:
             return self.horizontal(node)
         if func == "known":
             return self.known(node)
+        if func == "abs":
+            self.arity(node, 1, 1)
+            value = self.number(self.compile(node.args[0]))
+            return Value(value.expr.abs(), "num", value.scale, value.at_t, value.constant)
         if self.space == "intraday":
             raise self.fail(
                 f"« {func}( » : fonction daily, à calculer dans un étage daily du funnel "
@@ -405,6 +414,10 @@ class _Compiler:
             return self.rank(node)
         if func in BASE_FUNCS:
             return self.base(node)
+        if func == "rising_pivots":
+            self.arity(node, 3, 3)
+            left, right, window = (int(self.literal(node, i)) for i in range(3))
+            return Value(lib.rising_pivots(left, right, window), "bool")
         return self.divergence(node)
 
     def literal(self, node: Call, index: int, *, integer: bool = True, minimum: float = 1) -> float:

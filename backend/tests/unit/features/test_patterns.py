@@ -140,7 +140,9 @@ def test_bearish_divergence_matches_a_plain_loop() -> None:
     assert hits > 0
 
 
-@pytest.mark.parametrize("expr", ["bear_div(2, 2, 3, 10)", "base_high(5, 20, 15)"])
+@pytest.mark.parametrize(
+    "expr", ["bear_div(2, 2, 3, 10)", "base_high(5, 20, 15)", "rising_pivots(2, 2, 30)"]
+)
 def test_patterns_are_causal(expr: str) -> None:
     # Truncating the data never changes an earlier value: a pivot is used only once its
     # right side has closed, a base ends at the evaluated session.
@@ -191,3 +193,90 @@ def test_a_price_is_refused_as_the_maximal_range_of_a_base() -> None:
         compile_expression("base_len(5, 20, least(C, 15))")
     with pytest.raises(ExpressionError, match="amplitude maximale"):
         compile_expression("base_len(5, 20, ADR20 > 4)")
+
+
+# --- TEC-001: HH / HL structure, TEC-006 and abs (D79) ------------------------------------
+
+
+def _naive_rising(df: pl.DataFrame, t: int, window: int) -> bool | None:
+    if t < window - 1:
+        return None
+
+    def rising(x: list[float], above: bool) -> bool:
+        sign = 1 if above else -1
+        pivots = [
+            p for p in range(2, t - 1) if all(sign * x[p] > sign * x[p + k] for k in (-2, -1, 1, 2))
+        ][-2:]
+        return len(pivots) == 2 and t - pivots[0] < window and x[pivots[1]] > x[pivots[0]]
+
+    return rising(_column(df, "high"), True) and rising(_column(df, "low"), False)
+
+
+def test_rising_pivots_match_a_plain_loop() -> None:
+    hits = misses = 0
+    for seed in (3, 4, 5):
+        df = _walk(seed, 200)
+        for window in (12, 60):
+            out = evaluate(df, {"up": compile_expression(f"rising_pivots(2, 2, {window})")})
+            for t in range(out.height):
+                expected = _naive_rising(df, t, window)
+                assert out["up"][t] == expected, (seed, window, t)
+                hits += expected is True
+                misses += expected is False
+    assert hits > 20 and misses > 20
+
+
+def test_equal_lows_are_not_a_rising_structure() -> None:
+    # highs 12 then 13, lows 8 then 8 (TEC-001: an equality is not rising), then 8 and 8.5
+    def structure(second_low: float) -> bool | None:
+        low = [10, 9, 8, 9, 10, 10, 9, second_low, 9, 10, 10]
+        high = [11, 11, 11, 11.5, 12, 11.5, 11, 11.5, 13, 12, 11]
+        close = [(a + b) / 2 for a, b in zip(low, high, strict=True)]
+        df = frame(bars("A", close, high=high, low=low))
+        return evaluate(df, {"x": compile_expression("rising_pivots(2, 2, 11)")})["x"][-1]
+
+    assert structure(8.5) is True
+    assert structure(8.0) is False
+
+
+def test_abs_keeps_the_scale_and_the_unknown() -> None:
+    df = frame(bars("A", [10.0, 8.0, 9.0], open_=[9.0, 10.0, 9.0]))
+    out = evaluate(
+        df,
+        {
+            "body": compile_expression("abs(C - O)"),
+            "mean": compile_expression("sma(abs(C - O), 2)"),
+            "gap": compile_expression("abs(C / C1 - 1) <= 0.2"),
+        },
+    )
+    assert out["body"].to_list() == [1.0, 2.0, 0.0]
+    assert out["mean"].to_list() == [None, 1.5, 1.0]
+    assert out["gap"].to_list() == [None, True, True]
+
+
+CANDLE = (
+    "count(C > O AND (C - O >= 0.8 * (H - L) OR C - O >= ATR14 "
+    "OR (C1 < O1 AND O <= C1 AND C >= O1)), 5) >= 1"
+)
+
+
+@pytest.mark.parametrize(
+    ("bar", "expected"),
+    [
+        ((10.0, 11.0, 9.9, 10.9), True),  # marubozu: body 0.9 of a range of 1.1
+        ((10.0, 11.0, 9.5, 10.4), False),  # body 0.4 of a range of 1.5
+        ((9.7, 10.6, 9.0, 10.15), True),  # engulfs the red body 10.1 -> 9.8
+        ((9.85, 10.6, 9.0, 10.15), False),  # opens above the close of the red candle
+        ((9.7, 11.6, 9.0, 11.3), True),  # impulse: body 1.6 above the ATR
+    ],
+)
+def test_a_bullish_candle_of_the_last_five_sessions(
+    bar: tuple[float, float, float, float], expected: bool
+) -> None:
+    flat = (10.1, 10.6, 9.4, 9.8)  # red candle, body 0.3 of a range of 1.2
+    rows = [flat] * 20 + [bar] + [flat] * 5
+    o, h, low, c = (list(x) for x in zip(*rows, strict=True))
+    out = evaluate(frame(bars("A", c, high=h, low=low, open_=o)), {"x": compile_expression(CANDLE)})
+    assert out["x"][20] is expected
+    assert out["x"][24] is expected  # still in the window of five sessions
+    assert out["x"][25] is False

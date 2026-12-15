@@ -194,7 +194,38 @@ def _updown(base_len: int, window: int) -> pl.Expr:
     return pl.when((up_n > 0) & (down_n > 0)).then((up_v / up_n) / (down_v / down_n))
 
 
-# --- Divergence (TEC-001, TEC-005) ----------------------------------------------------------
+# --- Pivots (TEC-001) and divergence (TEC-005) ------------------------------------------------
+
+
+def _pivot(x: pl.Expr, left: int, right: int) -> tuple[pl.Expr, pl.Expr]:
+    """(confirmed at the evaluated session, value of the pivot): x strictly above its `left`
+    previous and `right` following values; a tie breaks the pivot (D61)."""
+    centre = x.shift(right)
+    sides = [centre > x.shift(right + k) for k in range(1, left + 1)]
+    sides += [centre > x.shift(right - k) for k in range(1, right + 1)]
+    return pl.all_horizontal(sides).fill_null(False), centre
+
+
+def rising_pivots(left: int, right: int, window: int) -> pl.Expr:
+    """HH / HL structure (TEC-001): the last two confirmed pivot highs and the last two
+    confirmed pivot lows are each strictly rising, the four pivots being sessions of the last
+    `window` ones. A pivot is usable only once its `right` sessions have closed. Fewer than
+    two pivots of a kind in the window: false; a window that is not full: null."""
+    idx = row_index()
+
+    def rising(x: pl.Expr, sign: float) -> pl.Expr:
+        confirmed, centre = _pivot(sign * x, left, right)
+        value = pl.when(confirmed).then(sign * centre)
+        at = pl.when(confirmed).then(idx - right)
+
+        def previous(y: pl.Expr) -> pl.Expr:
+            return pl.when(confirmed).then(y.forward_fill().shift(1)).forward_fill()
+
+        recent = idx - previous(at) < window
+        return (recent & (value.forward_fill() > previous(value))).fill_null(False)
+
+    ok = rising(pl.col(HIGH), 1.0) & rising(pl.col(LOW), -1.0)
+    return pl.when(idx >= window - 1).then(ok)
 
 
 def bearish_divergence(
@@ -211,11 +242,7 @@ def bearish_divergence(
     # A tie with a neighbouring High breaks the pivot: strict on both sides (D61).
     # TODO(RULE?): TEC-005 does not say whether the age of the divergence counts from the pivot
     # session or from its confirmation `right` sessions later (here: from the pivot session).
-    h = pl.col(HIGH)
-    centre = h.shift(right)  # candidate pivot, confirmed at the evaluated session
-    sides = [centre > h.shift(right + k) for k in range(1, left + 1)]
-    sides += [centre > h.shift(right - k) for k in range(1, right + 1)]
-    confirmed = pl.all_horizontal(sides).fill_null(False)
+    confirmed, centre = _pivot(pl.col(HIGH), left, right)
     idx = row_index()
     pivot_high = pl.when(confirmed).then(centre)
     pivot_rsi = pl.when(confirmed).then(rsi(rsi_period).shift(right))
