@@ -347,6 +347,8 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
   - stress des coûts en passe C (`cost_multiplier`), entrée au hasard (`research/random_entry.py`, chemins en cache), dix critères (`research/verdict.py`), page HTML (`research/verdict_html.py`) ;
   - commande `noam verdict <run_id>` (entraînement seulement) et route `GET /runs/{id}/verdict` (hors du schéma OpenAPI jusqu'à la mise à jour de l'app) ;
   - lectures des critères fixées et commitées avant le premier calcul.
+  - premier verdict calculé sur l'entraînement (run 2, 2018–2022, 28 000 USD, V2, risque constant, commit `1caafe3`, graine `20261215`) : 236 trades, 200 tirages, rejeu identique à l'octet près. Résultats dans `DATA_ROOT/runs/2/` (`verdict.html`, `verdict.json`), à lire avec le propriétaire ; aucun gain n'est recopié ici (dépôt public).
+- Reste : confirmer les trois lectures `TODO(RULE?)` de l'ADR 0029 ; décision du propriétaire sur la suite. Aucun run sur le test avant cette décision.
 
 ### P1-18 Diagnostic d'un run 🟢
 - Écran et rapport (D65), après le premier verdict. Toutes les analyses portent sur l'**entraînement seulement**.
