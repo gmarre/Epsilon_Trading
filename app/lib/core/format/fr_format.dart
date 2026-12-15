@@ -52,6 +52,9 @@ abstract final class Fr {
   /// Amount in US dollars: `10 000 $`.
   static String usd(num value, {int decimals = 0}) => '${number(value, decimals: decimals)}$nbsp\$';
 
+  /// Amount in euros: `25 000 €`.
+  static String eur(num value, {int decimals = 0}) => '${number(value, decimals: decimals)}$nbsp€';
+
   /// A price: `84,12`.
   static String price(num value) => number(value, decimals: 2);
 

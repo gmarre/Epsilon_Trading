@@ -8,6 +8,7 @@ import '../../../core/api/api_providers.dart';
 import '../../../core/api/models.dart';
 import '../../../core/api/noam_api.dart';
 import '../../../core/format/fr_format.dart';
+import '../../../core/settings/settings_store.dart';
 import '../../../core/theme/noam_colors.dart';
 import '../../../core/widgets/date_input.dart';
 import '../../../core/widgets/notice_banner.dart';
@@ -57,6 +58,15 @@ class LaunchPage extends ConsumerWidget {
   }
 }
 
+/// Reference capital of the verdict (D76: about 25 000 €, the owner's account profile).
+const referenceCapitalUsd = 28000;
+
+/// Commissions of the owner's IBKR plan (D76), shown with the cost profile.
+const ibkrFixedLabel = 'IBKR Fixed : 0,005 \$/action, min. 1 \$, max. 1 %';
+
+/// Key of the EUR/USD rate typed by the user, for display only (D19).
+const eurUsdRateKey = 'fx.eur_usd';
+
 class _LaunchForm extends ConsumerStatefulWidget {
   const _LaunchForm({required this.strategies, required this.initialStrategy, this.initialCosts});
 
@@ -75,6 +85,9 @@ class _LaunchFormState extends ConsumerState<_LaunchForm> {
       : 1.0;
   EngineMode _engine = EngineMode.fast;
   final _capital = TextEditingController();
+  late final _rate = TextEditingController(
+    text: ref.read(settingsStoreProvider).read(eurUsdRateKey) ?? '',
+  );
   bool _includeTest = true;
   bool _unlockValidation = false;
 
@@ -90,16 +103,16 @@ class _LaunchFormState extends ConsumerState<_LaunchForm> {
   @override
   void dispose() {
     _capital.dispose();
+    _rate.dispose();
     super.dispose();
   }
 
-  /// Takes the capital and periods of the strategy file (`research`).
+  /// The reference capital (D76) and the periods of the strategy file (`research`).
   void _applyDefaults(StrategyDetail detail) {
     if (_defaultsOf == detail.summary.id) return;
     _defaultsOf = detail.summary.id;
     final research = detail.document['research'] as Json? ?? const {};
-    final capital = research['initial_capital_usd'] as num? ?? 10000;
-    _capital.text = Fr.compact(capital);
+    _capital.text = Fr.compact(referenceCapitalUsd);
     final periods = research['periods'] as Json? ?? const {};
     DateTime? d(String period, String bound) =>
         DateInput.parse('${(periods[period] as Json?)?[bound]}');
@@ -113,9 +126,22 @@ class _LaunchFormState extends ConsumerState<_LaunchForm> {
     ];
   }
 
-  double? get _capitalValue {
-    final v = double.tryParse(_capital.text.replaceAll(RegExp(r'[\s  ]'), '').replaceAll(',', '.'));
+  static double? _positive(String text) {
+    final v = double.tryParse(text.replaceAll(RegExp(r'[\s  ]'), '').replaceAll(',', '.'));
     return v != null && v > 0 ? v : null;
+  }
+
+  double? get _capitalValue => _positive(_capital.text);
+
+  /// Dollars for one euro, as typed; null when empty or invalid.
+  double? get _rateValue => _positive(_rate.text);
+
+  /// The capital in euros at the typed rate (D19, display only), or how to get it.
+  String _capitalInEuros() {
+    final capital = _capitalValue, rate = _rateValue;
+    if (capital == null) return '';
+    if (rate == null) return 'Saisir le taux EUR/USD pour voir l\'équivalent en euros.';
+    return '≈ ${Fr.eur(capital / rate)} au taux saisi (affichage seulement, D19)';
   }
 
   /// Problems that block the launch, in French.
@@ -262,8 +288,30 @@ class _LaunchFormState extends ConsumerState<_LaunchForm> {
                         enabled: !running,
                         textAlign: TextAlign.right,
                         style: context.mono.copyWith(fontSize: 13),
-                        decoration: const InputDecoration(suffixText: '\$'),
+                        decoration: InputDecoration(
+                          suffixText: '\$',
+                          helperText: _capitalInEuros(),
+                          helperMaxLines: 2,
+                        ),
                         onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: w,
+                    child: field(
+                      'Taux EUR/USD (1 € = … \$)',
+                      TextField(
+                        key: const ValueKey('eur_usd'),
+                        controller: _rate,
+                        textAlign: TextAlign.right,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        style: context.mono.copyWith(fontSize: 13),
+                        decoration: const InputDecoration(hintText: 'ex. 1,12', suffixText: '\$'),
+                        onChanged: (v) {
+                          ref.read(settingsStoreProvider).write(eurUsdRateKey, v.trim());
+                          setState(() {});
+                        },
                       ),
                     ),
                   ),
@@ -280,6 +328,12 @@ class _LaunchFormState extends ConsumerState<_LaunchForm> {
                           DropdownMenuItem(value: 3.0, child: Text('Stress ×3')),
                         ],
                         onChanged: running ? null : (v) => setState(() => _costs = v!),
+                        decoration: const InputDecoration(
+                          helperText:
+                              '$ibkrFixedLabel, plus frais SEC et FINRA sur les ventes ; '
+                              'slippage selon la liquidité (D76)',
+                          helperMaxLines: 3,
+                        ),
                       ),
                     ),
                   ),
