@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 from noam.api.app import ApiConfig, create_app
 from noam.api.jobs import JobStore
-from noam.api.worker import Worker, passes_ab_runner
+from noam.api.worker import Worker, backtest_runner
 from noam.cli_support import fail
 from noam.core.clock import SystemClock
 from noam.research.registry import Registry, default_db_url, open_engine
@@ -61,7 +61,7 @@ def run_worker(poll: float) -> None:
     worker = Worker(
         Registry(engine, config.data_root, clock),
         JobStore(engine, clock),
-        passes_ab_runner(config.data_root),
+        backtest_runner(config.data_root),
         clock,
     )
     recovered = worker.recover()

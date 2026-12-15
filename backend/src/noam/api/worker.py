@@ -1,8 +1,10 @@
 """Job worker (`noam worker`, started by `noam serve`; ADR 0019).
 
 The worker claims the queued jobs one at a time and runs the engine through a `Runner`.
-The runner of P1-14 plays passes A and B: passes C and the metrics are not written yet
-(P1-10, P1-11, P1-13), so its runs end `partial`: no gain metric, never a trial (D62).
+`backtest_runner` (P1-13, the default) runs the whole backtest (`noam.research.backtest`):
+its runs end `succeeded` with their metrics and count as a trial on the test period (D62).
+`passes_ab_runner` (P1-14) stops after passes A and B: its runs end `partial`, without any
+gain metric, never a trial.
 """
 
 from __future__ import annotations
@@ -212,6 +214,50 @@ def passes_ab_runner(data_root: Path) -> Runner:
             },
             note="passe C absente",
         )
+
+    return run
+
+
+def backtest_runner(data_root: Path) -> Runner:
+    """The complete backtest of the run (passes A, B and C, or the reference mode), its
+    metrics and report written to the run folder (P1-13)."""
+
+    def run(prepared: PreparedRun, record: RunRecord, progress: Progress) -> Outcome:
+        from noam.research.backtest import run_backtest
+
+        progress.phase("a", "running", progress=0.0, detail="magasin de features")
+        store = strategy_store(data_root, prepared.plan)
+        years = sorted(store.inputs.daily)
+        stage = {"name": "a"}
+
+        def log(line: str) -> None:
+            text = line.strip()
+            step = store_progress(text, years)
+            if step is not None:
+                progress.phase("a", "running", progress=step[0], detail=step[1])
+            if text.startswith("Passe A :"):
+                progress.phase("a", "done", detail="entonnoir calculé")
+                progress.phase("b", "running", progress=0.0, detail="barres minute des candidats")
+                stage["name"] = "b"
+            if text.startswith("Passe B réutilisée"):
+                progress.phase("a", "done", detail="entonnoir calculé")
+                progress.phase("b", "done", detail="chemins réutilisés")
+                stage["name"] = "c"
+            m = _SESSIONS.search(text)
+            if m and stage["name"] == "b":
+                i, n = int(m.group(1)), int(m.group(2))
+                progress.phase("b", "running", progress=i / max(n, 1), detail=f"séance {i} / {n}")
+            if text.startswith("Passe C ("):
+                progress.phase("b", "done", detail="chemins calculés")
+                progress.phase("c", "done", detail="portefeuille calculé")
+            progress.log(text)
+
+        done = run_backtest(data_root, prepared, record, log=log)
+        progress.phase("a", "done")
+        progress.phase("b", "done")
+        progress.phase("c", "done", detail="métriques écrites")
+        progress.counters(trades=done.trades, decisions=done.decisions, refused=done.refused)
+        return Outcome(status="succeeded", outputs=done.outputs, headline=done.headline)
 
     return run
 

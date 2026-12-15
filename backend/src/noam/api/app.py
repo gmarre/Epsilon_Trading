@@ -62,8 +62,8 @@ from noam.strategy.validate import Issue, load_strategy
 
 LOCAL_ORIGINS = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
 
-# the engine only computes passes A and B for now (P1-10, P1-11 and P1-13 to come)
-PRODUCES_RESULTS = False
+# the worker runs the whole backtest (P1-13): its runs produce numeric results
+PRODUCES_RESULTS = True
 
 
 @dataclass(frozen=True)

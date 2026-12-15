@@ -7,6 +7,7 @@ strategy loader, applied by the server.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import shutil
 from collections.abc import Iterator
@@ -105,7 +106,13 @@ def test_the_list_of_runs_starts_empty_and_shows_a_created_run(client: TestClien
     assert run["headline"] is None and run["job_id"] == "1"
 
 
-def test_a_partial_run_shows_no_gain_metric_and_never_counts(client: TestClient) -> None:
+def test_a_partial_run_shows_no_gain_metric_and_never_counts(config: ApiConfig) -> None:
+    # an engine that stops after passes A and B (the runner of P1-14)
+    with TestClient(create_app(dataclasses.replace(config, produces_results=False))) as client:
+        _check_partial_run(client)
+
+
+def _check_partial_run(client: TestClient) -> None:
     r = client.post("/runs", json=_body(touched=["train", "test"]))
     launched = r.json()
     # passes A and B only: touching the test period does not make it a trial (D62)
