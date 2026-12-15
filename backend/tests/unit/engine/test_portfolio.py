@@ -5,11 +5,13 @@ from __future__ import annotations
 import dataclasses
 from datetime import date
 
+import polars as pl
 import pytest
 
 from fixtures import portfolio_kit as kit
 from noam.engine.pass_c import CONSTANT, DEFENSIVE, profiles
 from noam.engine.portfolio import NoteRow, RegimeDay
+from noam.research.stress import reprice
 from noam.strategy import schema as s
 from noam.strategy.blocks import regime as rb
 from noam.strategy.blocks import sizing as sz
@@ -256,3 +258,73 @@ def test_the_reference_profile_is_constant_risk_with_the_ladder_alongside() -> N
     off = ladder.model_copy(update={"enabled": False})
     st_off = st.model_copy(update={"risk": st.risk.model_copy(update={"drawdown_ladder": off})})
     assert [p.name for p in profiles(st_off)] == [CONSTANT]
+
+
+def stressed(multiplier: float) -> dict[str, object]:
+    """Overrides of the configuration as `pass_c.config_of` builds them."""
+    return {
+        "cost_multiplier": multiplier,
+        "commission": sz.Commission(per_order_usd=1.5, multiplier=multiplier),
+        "min_usd": 0.01 * multiplier,
+    }
+
+
+def test_the_cost_stress_multiplies_commissions_and_slippage_only() -> None:
+    """EXE-004: the prices, the stops and the instants of the path never move."""
+    c = kit.candidate("A", entry=100.10, stop=97.0, limit=100.1, bps=10.0, fill=100.0)
+    pid = c.paths["tranches"].path_id
+    events = {
+        pid: [
+            kit.event(pid, 0, "target_r", pct=30.0, price=109.0, minute=40),
+            kit.event(pid, 1, "period_end", pct=100.0, price=105.0, minute=60, day=2),
+        ]
+    }
+    base = kit.run([c], events=events, **stressed(1.0))
+    double = kit.run([c], events=events, **stressed(2.0))
+    assert [f["price"] for f in double.fills] == [f["price"] for f in base.fills]
+    assert [f["ts"] for f in double.fills] == [f["ts"] for f in base.fills]
+    assert base.trades[0]["entry_price"] == pytest.approx(100.10)
+    assert double.trades[0]["entry_price"] == pytest.approx(100.20)  # fill + 2 x 10 bps
+    assert double.fills[0]["commission"] == pytest.approx(2 * base.fills[0]["commission"])
+    assert base.fills[1]["exec_price"] == pytest.approx(108.89)
+    assert double.fills[1]["exec_price"] == pytest.approx(108.78)  # 109 - 0.218, down
+    assert double.trades[0]["tranche_stops"] == base.trades[0]["tranche_stops"]
+    assert double.trades[0]["r"] < base.trades[0]["r"]
+    net = sum(
+        (f["exec_price"] if f["kind"] != "entry" else -f["exec_price"]) * f["qty"] - f["commission"]
+        for f in double.fills
+    )
+    assert double.trades[0]["net"] == pytest.approx(net)
+    assert double.equity[-1]["equity"] == pytest.approx(100_000.0 + net)
+
+
+def test_the_cost_gate_reads_the_stressed_commissions() -> None:
+    """20 shares (cap per symbol), risk near 40 USD, four orders at 1.5 USD: 6 USD pass the
+    gate of 20 %, 12 USD do not."""
+    c = kit.candidate("A", entry=100.0, stop=97.0, fill=99.99)
+    assert kit.run([c], capital=10_000.0, **stressed(1.0)).trades[0]["qty"] == 20
+    refused = kit.run([c], capital=10_000.0, **stressed(2.0))
+    assert not refused.trades and refused.decisions[0]["motive"] == "cost_gate"
+
+
+def test_the_trades_of_a_run_are_repriced_without_changing_them() -> None:
+    c = kit.candidate("A", entry=100.10, stop=97.0, limit=100.1, bps=10.0, fill=100.0)
+    pid = c.paths["tranches"].path_id
+    events = {
+        pid: [
+            kit.event(pid, 0, "target_r", pct=30.0, price=109.0, minute=40),
+            kit.event(pid, 1, "period_end", pct=100.0, price=210.0, day=2, scale=2.0),
+        ]
+    }
+    base = kit.run([c], events=events, **stressed(1.0))
+    trades, fills = pl.DataFrame(base.trades), pl.DataFrame(base.fills)
+    same = reprice(trades, fills, kit.config(**stressed(1.0)))
+    assert same.get_column("net")[0] == pytest.approx(base.trades[0]["net"])
+    assert same.get_column("r")[0] == pytest.approx(base.trades[0]["r"])
+    dear = reprice(trades, fills, kit.config(**stressed(2.0)))
+    q = base.trades[0]["qty"]
+    extra = base.trades[0]["net"] - dear.get_column("net")[0]
+    assert extra > base.trades[0]["commissions"] + 0.10 * q  # fees again, entry slippage again
+    assert dear.get_column("r")[0] == pytest.approx(
+        dear.get_column("net")[0] / base.trades[0]["r_money"]
+    )

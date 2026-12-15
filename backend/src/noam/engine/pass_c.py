@@ -84,9 +84,18 @@ class PortfolioError(ValueError):
     """The strategy cannot run in pass C."""
 
 
-def portfolio_dir(data_root: Path, loaded: Loaded, start: date, end: date, capital: float) -> Path:
+def portfolio_dir(
+    data_root: Path,
+    loaded: Loaded,
+    start: date,
+    end: date,
+    capital: float,
+    cost_multiplier: float = 1.0,
+) -> Path:
     assert loaded.strategy is not None
     name = f"{start.isoformat()}_{end.isoformat()}_{loaded.content_hash[:12]}_{capital:g}usd"
+    if cost_multiplier != 1.0:
+        name += f"_x{cost_multiplier:g}"
     return data_root / "runs" / "portfolio" / loaded.strategy.meta.id / name
 
 
@@ -127,7 +136,9 @@ class PassC:
     companion: PassC | None = None
 
 
-def config_of(strategy: s.Strategy, capital: float) -> Config:
+def config_of(strategy: s.Strategy, capital: float, cost_multiplier: float = 1.0) -> Config:
+    """Configuration of the portfolio. `cost_multiplier` (EXE-004: 1, 2, 3) multiplies the
+    commissions and the slippage of pass C, never the paths of pass B (ADR 0029)."""
     if strategy.meta.direction != "long":
         raise PortfolioError("passe C : seules les stratégies long sont prises en charge en P1")
     overrides = strategy.account_rules.overrides() if strategy.account_rules.enabled else {}
@@ -145,12 +156,13 @@ def config_of(strategy: s.Strategy, capital: float) -> Config:
         fractions=tuple(strategy.risk.tranches.stops),
         min_qty=strategy.risk.tranches.min_qty_for_tranches,
         caps=strategy.risk.portfolio_caps,
-        commission=commission_of(ex.commission),
-        min_usd=ex.slippage.min_usd,
+        commission=replace(commission_of(ex.commission), multiplier=cost_multiplier),
+        min_usd=ex.slippage.min_usd * cost_multiplier,
         max_cost_to_risk=ex.max_cost_to_risk,
         participation_pct=ex.participation_max_pct,
         sa=sa,
         rules=entry_rules(load_hard_rules(), overrides),
+        cost_multiplier=cost_multiplier,
     )
 
 
@@ -365,6 +377,7 @@ def run_pass_c(
     use: PeriodUse,
     capital: float,
     *,
+    cost_multiplier: float = 1.0,
     log: Log = print,
 ) -> PassC:
     assert loaded.strategy is not None
@@ -380,11 +393,12 @@ def run_pass_c(
     inputs = build_inputs(
         folder, data_root, strategy, config_of(plan[0].strategy, capital), calendar, start, end
     )
-    out = portfolio_dir(data_root, loaded, start, end, capital)
+    out = portfolio_dir(data_root, loaded, start, end, capital, cost_multiplier)
     runs: list[tuple[Profile, Result, dict[str, pl.DataFrame], float]] = []
     for profile in plan:
         t0 = time.perf_counter()
-        result = simulate(inputs, config_of(profile.strategy, capital), calendar)
+        config = config_of(profile.strategy, capital, cost_multiplier)
+        result = simulate(inputs, config, calendar)
         frames = {
             "trades": rows_frame(result.trades),
             "fills": rows_frame(result.fills),
@@ -445,6 +459,7 @@ def run_pass_c(
         "periods_touched": list(use.touched),
         "validation_unlocked": use.unlocks_validation,
         "initial_capital_usd": capital,
+        "cost_multiplier": cost_multiplier,
         "signals_run": str(folder),
         "hard_rules_version": load_hard_rules().version,
         "macro_calendar": inputs.macro is not None,
@@ -460,7 +475,8 @@ def run_pass_c(
     (out / "manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
     )
-    log(f"Passe C ({capital:g} USD) : {human_duration(seconds)}, sorties dans {out}")
+    stress = "" if cost_multiplier == 1.0 else f", coûts multipliés par {cost_multiplier:g}"
+    log(f"Passe C ({capital:g} USD{stress}) : {human_duration(seconds)}, sorties dans {out}")
     done = [
         PassC(result, f["trades"], f["decisions"], f["equity"], out, spent, profile.name)
         for profile, result, f, spent in runs

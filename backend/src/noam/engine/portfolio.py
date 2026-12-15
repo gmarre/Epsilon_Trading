@@ -62,7 +62,7 @@ from noam.guards.entry import EarningsIndex, EntryRules
 from noam.strategy import schema as s
 from noam.strategy.blocks import regime as rb
 from noam.strategy.blocks import sizing as sz
-from noam.strategy.blocks.management import floor_tick
+from noam.strategy.blocks.management import ceil_tick, floor_tick
 from noam.strategy.blocks.progressive import Exceptional, ExceptionalRule, Ladder
 
 TRADE_EVENT, ENTRY_DECISION, SESSION_CLOSE = 0, 1, 2
@@ -162,6 +162,9 @@ class Config:
     participation_pct: float | None
     sa: Mapping[str, float] | None  # SA parameters, None when the regime is not the SA
     rules: EntryRules
+    # cost stress (EXE-004): `commission` and `min_usd` already carry it (`pass_c.config_of`),
+    # the slippage tier of the path is multiplied here
+    cost_multiplier: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -181,7 +184,8 @@ class Trade:
     trade_id: int
     candidate: Candidate
     path: PathInfo
-    entry: float
+    entry: float  # E of the path: geometry of the stops and of the risk
+    paid: float  # price paid per share: E, or the fill + the stressed slippage
     quantities: list[int]
     stops: list[float]
     qty0: int
@@ -460,7 +464,8 @@ class Portfolio:
             if cfg.participation_pct is not None and c.next_volume is not None
             else None
         )
-        costs = sz.Costs(cfg.commission, path.slippage_bps, cfg.min_usd, cfg.max_cost_to_risk)
+        bps = path.slippage_bps * cfg.cost_multiplier
+        costs = sz.Costs(cfg.commission, bps, cfg.min_usd, cfg.max_cost_to_risk)
         limits = sz.Limits(
             budget=budget,
             cash=self.cash,
@@ -529,11 +534,13 @@ class Portfolio:
         if len(stops) != len(quantities):
             raise ValueError(f"{path.path_id} : {len(stops)} stops pour {len(quantities)} tranches")
         risk = sum(q * max(0.0, entry - st) for q, st in zip(quantities, stops, strict=True))
+        paid = entry_paid(path, self.cfg.min_usd, self.cfg.cost_multiplier)
         trade = Trade(
             trade_id=len(self.trades) + 1,
             candidate=c,
             path=path,
             entry=entry,
+            paid=paid,
             quantities=quantities,
             stops=stops,
             qty0=plan.qty,
@@ -556,11 +563,11 @@ class Portfolio:
         self.new_today += 1
         if exceptional:
             self.exceptional.consume()
-        fee = self.cfg.commission.order(plan.qty, entry, sell=False)
-        self.cash -= plan.qty * entry + fee
+        fee = self.cfg.commission.order(plan.qty, paid, sell=False)
+        self.cash -= plan.qty * paid + fee
         trade.commissions += fee
         trade.orders += 1
-        self._fill(trade, c.ts, c.session, ENTRY, plan.qty, 1.0, entry, entry, c.next_volume, fee)
+        self._fill(trade, c.ts, c.session, ENTRY, plan.qty, 1.0, entry, paid, c.next_volume, fee)
         for event in self.inputs.events.get(path.path_id, ()):
             if event.kind == ENTRY:
                 continue
@@ -578,6 +585,7 @@ class Portfolio:
             candidate=c,
             path=path,
             entry=entry,
+            paid=entry_paid(path, self.cfg.min_usd, self.cfg.cost_multiplier),
             quantities=quantities,
             stops=stops,
             qty0=SHADOW_QTY,
@@ -631,7 +639,8 @@ class Portfolio:
         trade.last_price = e.price
         if qty == 0:
             return
-        exec_price = _sell_price(e.price, e.scale, trade.path.slippage_bps, self.cfg.min_usd)
+        bps = trade.path.slippage_bps * self.cfg.cost_multiplier
+        exec_price = sell_price(e.price, e.scale, bps, self.cfg.min_usd)
         trade.quantities = [h - x for h, x in zip(held, sold, strict=True)]
         trade.proceeds += qty * exec_price
         trade.slippage += qty * (e.price - exec_price)
@@ -691,7 +700,7 @@ class Portfolio:
         trade.exit_ts = e.ts
         trade.exit_session = e.session
         trade.exit_type = e.kind
-        trade.net = trade.proceeds - trade.qty0 * trade.entry - trade.commissions
+        trade.net = trade.proceeds - trade.qty0 * trade.paid - trade.commissions
         trade.r = trade.net / trade.r_money if trade.r_money > 0 else None
         del self.open[trade.candidate.instrument_id]
         r = trade.r if trade.r is not None else 0.0
@@ -723,7 +732,7 @@ class Portfolio:
         trade.exit_ts = e.ts
         trade.exit_session = e.session
         trade.exit_type = e.kind
-        trade.net = trade.proceeds - trade.qty0 * trade.entry
+        trade.net = trade.proceeds - trade.qty0 * trade.paid
         trade.r = trade.net / trade.r_money if trade.r_money > 0 else None
         del self.shadow_open[trade.candidate.instrument_id]
         assert self.ladder is not None
@@ -763,7 +772,19 @@ class Portfolio:
         )
 
 
-def _sell_price(price: float, scale: float, bps: float, min_usd: float) -> float:
+def entry_paid(path: PathInfo, min_usd: float, multiplier: float) -> float:
+    """Price paid per share at the entry. The path holds E = fill + slippage x 1 (its stops
+    and levels never move); under a cost stress the fill pays the multiplied slippage.
+    `min_usd` is already multiplied."""
+    if multiplier == 1.0:
+        return path.entry_price
+    if path.fill_price is None:
+        raise ValueError(f"{path.path_id} : fill_price absent, stress des coûts impossible")
+    slip = sz.slip_per_share(path.fill_price, path.slippage_bps * multiplier, min_usd)
+    return ceil_tick(path.fill_price + slip)
+
+
+def sell_price(price: float, scale: float, bps: float, min_usd: float) -> float:
     """Sell price after slippage, rounded down to the cent at the scale of the session."""
     real = price / scale
     slipped = floor_tick(real - sz.slip_per_share(real, bps, min_usd))
@@ -787,7 +808,8 @@ def _trade_row(t: Trade) -> dict[str, Any]:
         "tranche_stops": list(t.path.tranche_stops),
         "limit": c.limit,
         "fill_price": t.path.fill_price,
-        "entry_price": t.entry,
+        "entry_price": t.paid,
+        "slippage_bps": t.path.slippage_bps,
         "initial_stop": c.stop,
         "planned_risk": t.planned_risk,
         "est_costs": t.est_costs,
@@ -827,7 +849,7 @@ def _shadow_row(t: Trade) -> dict[str, Any]:
         "instrument_id": c.instrument_id,
         "ticker": c.ticker,
         "entry_ts": c.ts,
-        "entry_price": t.entry,
+        "entry_price": t.paid,
         "initial_stop": c.stop,
         "level": t.level,
         "sa": t.sa,

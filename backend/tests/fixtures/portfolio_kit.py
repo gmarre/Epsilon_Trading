@@ -74,6 +74,7 @@ def candidate(
     next_volume: float | None = 1e6,
     bps: float = 0.0,
     factor: float = 1.0,
+    fill: float | None = None,
 ) -> Candidate:
     signal_id = f"{session(day).isoformat()}:{instrument_id}:{minute}"
     paths = {
@@ -84,6 +85,7 @@ def candidate(
             tranche_stops=tuple(tranche_stops(entry, stop, THIRDS)),
             j1_factor=factor,
             slippage_bps=bps,
+            fill_price=fill,
         ),
         "single": PathInfo(
             path_id=f"{signal_id}:single",
@@ -92,6 +94,7 @@ def candidate(
             tranche_stops=(stop,),
             j1_factor=factor,
             slippage_bps=bps,
+            fill_price=fill,
         ),
     }
     return Candidate(
@@ -173,7 +176,7 @@ def config(**overrides: Any) -> Config:
     return dataclasses.replace(base, **overrides)
 
 
-def run(
+def inputs(
     candidates: Sequence[Candidate],
     *,
     events: Mapping[str, Sequence[PathEvent]] | None = None,
@@ -184,8 +187,7 @@ def run(
     macro: Mapping[date, str] | None = None,
     n_sessions: int = 5,
     macro_missing: bool = False,
-    **overrides: Any,
-) -> Result:
+) -> Inputs:
     by_path: dict[str, list[PathEvent]] = {}
     for c in candidates:
         for info in c.paths.values():
@@ -196,7 +198,7 @@ def run(
                 else [period_end(info.path_id, info.entry_price, n_sessions)]
             )
     days = sessions(n_sessions)
-    inputs = Inputs(
+    return Inputs(
         candidates=list(candidates),
         events=by_path,
         regime=regime if regime is not None else {d: RegimeDay(0, 3, False, None) for d in days},
@@ -206,4 +208,10 @@ def run(
         earnings=None,
         sessions=days,
     )
-    return simulate(inputs, config(**overrides), calendar())
+
+
+def run(candidates: Sequence[Candidate], **given: Any) -> Result:
+    """`simulate` on `inputs(...)`; the other keywords override the configuration."""
+    names = ("events", "regime", "note", "marks", "macro", "n_sessions", "macro_missing")
+    built = inputs(candidates, **{k: given.pop(k) for k in names if k in given})
+    return simulate(built, config(**given), calendar())

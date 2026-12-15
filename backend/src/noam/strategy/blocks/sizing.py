@@ -62,6 +62,7 @@ class Commission:
     of the order's value when set; a sell also pays sec_fee_rate x value and
     finra_taf_per_share x shares. IBKR Fixed (D76): per_share 0.005, min 1.00, cap 1 %, SEC
     0.0000206, FINRA TAF 0.000195. Flat (D21, replaced): per_order 1.5. Not rounded.
+    `multiplier`: cost stress (EXE-004, ADR 0029), applied to the whole fee.
     """
 
     per_order_usd: float = 0.0
@@ -70,6 +71,7 @@ class Commission:
     max_pct_of_value: float | None = None
     sec_fee_rate: float = 0.0
     finra_taf_per_share: float = 0.0
+    multiplier: float = 1.0
 
     @classmethod
     def flat(cls, usd: float) -> Commission:
@@ -85,7 +87,7 @@ class Commission:
             fee = min(fee, value * self.max_pct_of_value / 100.0)
         if sell:
             fee += self.sec_fee_rate * value + self.finra_taf_per_share * shares
-        return fee
+        return fee * self.multiplier
 
 
 @dataclass(frozen=True)
