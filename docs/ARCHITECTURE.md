@@ -107,7 +107,7 @@ Passe B  Chemins de trades (intraday, parallélisable par séance)
 Passe C  Portefeuille (séquentielle, rapide, sur la liste d'événements triés)
          régime intraday (SA) → hard rules → sizing (risque % × SA × palier DD, plafonds)
          → quantités entières et tranches → coûts → PnL, R_monétaire, r, paliers DD, equity
-         sortie : trades, fills, equity quotidienne, journal des décisions, paliers DD,
+         sortie : trades, fills, equity quotidienne, journal des décisions, paliers DD, trades à blanc,
          stats.md (comptes seulement) ; runs/portfolio/<id>/<période>_<hash>_<capital>usd (ADR 0024)
 ```
 
@@ -134,7 +134,7 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
 - **Slippage** (D24) : par palier de dollar-volume 20 j : > 100 M$ 5 pb ; 20–100 M$ 10 pb ; < 20 M$ 20 pb ; minimum 1 cent. Paramétrable dans `config/costs.yaml` ou dans la stratégie.
 - **Stops** : franchissement → fill au stop moins le slippage ; gap à travers le stop → fill à l'ouverture.
 - **Même barre stop + objectif** : scénario défavorable (stop d'abord), signalé.
-- **Commission** : 1,5 USD par ordre (D21), y compris chaque sortie partielle. Frais d'emprunt pour le short : taux annualisé paramétrable.
+- **Commission** : IBKR Fixed (D76, ADR 0025), par ordre exécuté, y compris chaque sortie partielle : max(1,00 ; 0,005 × actions), plafonnée à 1 % de la valeur de l'ordre ; les ventes ajoutent les frais SEC et FINRA TAF. Elle remplace 1,5 USD par ordre (D21). Frais d'emprunt pour le short : taux annualisé paramétrable.
 - **Rejet coût/risque** (EXE-004) : plan rejeté si coûts estimés > 20 % du risque initial.
 
 ## 5. Garde-fous (`guards/`)

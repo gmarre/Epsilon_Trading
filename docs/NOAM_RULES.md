@@ -40,13 +40,13 @@ Passe C, ADR 0024.
 
 | SPEC | YAML `noam_breakout_long` | Lecture retenue |
 |---|---|---|
-| MM-001 | `risk.sizing.base_pct: 1` | sizing au prix limite ; R_monétaire = Σ q × (E − stop) au fill + coûts estimés du plan, figé au fill |
+| MM-001 | `risk.sizing.base_pct: 1`, `research.initial_capital_usd: 28000` | capital de référence 28 000 USD (D76) ; sizing au prix limite ; R_monétaire = Σ q × (E − stop) au fill + coûts estimés du plan, figé au fill |
 | Section 14, MM-002, MM-003 | `regime` (partie daily en passe A, note de séance en passe B, Holdings en passe C) | VIX = clôture de D−1 (écart avec le live : ADR 0024) ; un membre de la watchlist sans trade depuis l'ouverture compte « pas en hausse » ; note inconnue (entrées bloquées) si la watchlist est vide ou sans aucun prix (D75) |
-| MM-004 | `risk.drawdown_ladder` activé | taux 1 / 0,5 / 0,25 / 0,125 / 0,0625 % ; descente après 2 pertes de suite ou une dette ≥ 4 R ; remontée après 6 R et 3 gains au palier |
+| MM-004 | `risk.drawdown_ladder` activé, `shadow_trades: true` | taux 1 / 0,5 / 0,25 / 0,125 / 0,0625 % ; descente après 2 pertes de suite ou une dette ≥ 4 R ; remontée après 6 R et 3 gains au palier ; refus par budget ou coûts suivis à blanc, leur r compte (D76, ADR 0025) |
 | MM-005 | `risk.sizing.cap_pct: 2.5`, `apply_regime_multiplier: true` | budget = equity × min(taux × SA, 2,5 %) ; risque + coûts estimés (commissions et slippage) ≤ budget |
 | MM-006 | `risk.tranches` | trois stops si Q ≥ 3, sinon stop unique ; si le contrôle des coûts refuse trois stops : 2 puis 1 action sur stop unique |
-| MM-007, EXE-004 | `execution.commission`, `execution.max_cost_to_risk: 0.20` | commissions prévues (entrée + un ordre par stop) ≤ 20 % de Σ q × (limite − stop) ; le slippage n'entre pas dans ce ratio (D75) |
-| MM-008 | (moteur) | r = PnL net / R_monétaire, compté à la clôture complète du trade |
+| MM-007, EXE-004 | `execution.commission: ibkr_fixed`, `execution.max_cost_to_risk: 0.20` | IBKR Fixed (D76) : max(1 ; 0,005 × actions) par ordre, plafond 1 % de la valeur, ventes + SEC et FINRA TAF ; commissions prévues (entrée + un ordre par stop) ≤ 20 % de Σ q × (limite − stop) ; le slippage n'entre pas dans ce ratio (D75) |
+| MM-008 | `risk.drawdown_ladder.neutral_band_R: 0.1` | r = PnL net / R_monétaire, compté à la clôture complète du trade ; r entre −0,1 et +0,1 = résultat nul (D76) |
 | MM-009 | `risk.exceptional_permission.enabled: false` | codée avec les paramètres de la SPEC, désactivée (D12) |
 | EXP-006 | `risk.portfolio_caps` | contrôlés avant chaque nouvel ordre ; risque agrégé depuis E : Σ q × max(0, E − stop), un trade libre compte 0 (D75) |
 | EXE-004 (volume) | `execution.participation_max_pct: 1` | Q plafonnée à 1 % du volume de la minute du fill, reste annulé, tranches et coûts recalculés ; < 1 action : refus ; sorties non plafonnées, dépassements comptés (D75) |
