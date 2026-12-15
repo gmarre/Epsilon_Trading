@@ -17,6 +17,7 @@ import '../../../core/widgets/panel.dart';
 import '../../../core/widgets/progress_line.dart';
 import '../../runs/data/launch_providers.dart';
 import '../../runs/data/runs_providers.dart';
+import '../../runs/presentation/widgets/run_picker.dart';
 import '../data/diagnostic_providers.dart';
 
 /// Guards of D65, as the motifs of a refused proposal phrase them.
@@ -159,26 +160,11 @@ class _DiagnosticViewState extends ConsumerState<_DiagnosticView> {
       for (final r in widget.runs)
         if (r.status == RunStatus.succeeded) r,
     ];
-    final picker = PopupMenuButton<String>(
-      enabled: candidates.length > 1,
+    final picker = RunPicker(
+      runs: candidates,
+      runId: widget.runId,
       tooltip: 'Choisir le run à diagnostiquer',
       onSelected: (id) => context.go('/diagnostic?run=$id'),
-      itemBuilder: (_) => [
-        for (final r in candidates)
-          PopupMenuItem(
-            value: r.id,
-            child: Text(
-              '#${r.id} · v${r.strategy.version} · ${Fr.date(r.period.start)} → '
-              '${Fr.date(r.period.end)}',
-            ),
-          ),
-      ],
-      child: IgnorePointer(
-        child: OutlinedButton(
-          onPressed: candidates.length > 1 ? () {} : null,
-          child: const Text('Autre run'),
-        ),
-      ),
     );
     // No diagnostic for this run, or not served yet: say so and keep the picker.
     if (diagnostic.error case final NoamApiException e

@@ -14,6 +14,7 @@ import '../../../core/widgets/notice_banner.dart';
 import '../../../core/widgets/page_frame.dart';
 import '../../../core/widgets/panel.dart';
 import '../../runs/data/runs_providers.dart';
+import '../../runs/presentation/widgets/run_picker.dart';
 import '../../strategies/data/strategies_providers.dart';
 import '../data/verdict_providers.dart';
 import '../domain/verdict_format.dart';
@@ -80,26 +81,11 @@ class _VerdictView extends ConsumerWidget {
         onPressed: () => context.go('/runs/$runId'),
         child: const Text('Voir les résultats'),
       ),
-      PopupMenuButton<String>(
-        enabled: candidates.any((r) => r.id != runId),
+      RunPicker(
+        runs: candidates,
+        runId: runId,
         tooltip: 'Choisir le run à juger',
         onSelected: (id) => context.go('/verdict?run=$id'),
-        itemBuilder: (_) => [
-          for (final r in candidates)
-            PopupMenuItem(
-              value: r.id,
-              child: Text(
-                '#${r.id} · v${r.strategy.version} · ${Fr.date(r.period.start)} → '
-                '${Fr.date(r.period.end)}',
-              ),
-            ),
-        ],
-        child: IgnorePointer(
-          child: OutlinedButton(
-            onPressed: candidates.any((r) => r.id != runId) ? () {} : null,
-            child: const Text('Autre run'),
-          ),
-        ),
       ),
     ];
     final run = runs.where((r) => r.id == runId).firstOrNull;
