@@ -55,6 +55,20 @@ def test_a_trade_sells_its_tranches_and_pays_its_costs() -> None:
     assert last["open_trades"] == 0 and last["equity"] == pytest.approx(100_000.0 + net)
 
 
+def test_a_fill_through_the_stop_leaves_at_once_as_one_order() -> None:
+    # the signal is sized on three tranches, then the next Open is under the stop: pass B
+    # gives a path with one stop, sold at its fill (EXE-001)
+    c = kit.candidate("A", entry=96.0, stop=97.0, limit=100.0)
+    info = dataclasses.replace(c.paths["tranches"], tranche_stops=(97.0,))
+    c = dataclasses.replace(c, paths={**c.paths, "tranches": info})
+    out = kit.event(info.path_id, 1, "stop_initial", pct=100.0, price=96.0, minute=5)
+    t = kit.run([c], events={info.path_id: [out]}).trades[0]
+    assert t["layout"] == "tranches" and t["qty"] > 3
+    assert list(t["tranche_qty"]) == [t["qty"]]
+    assert t["exit_type"] == "stop_initial"
+    assert t["net"] == pytest.approx(-t["commissions"] - 0.01 * t["qty"])  # minimum slippage
+
+
 def test_hr01_counts_risky_trades_and_free_trades_do_not() -> None:
     cands = [kit.candidate(x, minute=4 + i, order=i) for i, x in enumerate("ABC")]
     pid = cands[0].paths["tranches"].path_id

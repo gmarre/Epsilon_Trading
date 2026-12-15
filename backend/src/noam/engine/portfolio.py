@@ -774,6 +774,8 @@ def new_trade(
     entry = path.entry_price
     stops = list(path.tranche_stops)
     quantities = list(plan.quantities)
+    if len(stops) == 1:  # `single`, or filled through the stop: one order, out at once (EXE-001)
+        quantities = [plan.qty]
     if len(stops) != len(quantities):
         raise ValueError(f"{path.path_id} : {len(stops)} stops pour {len(quantities)} tranches")
     risk = sum(q * max(0.0, entry - st) for q, st in zip(quantities, stops, strict=True))
