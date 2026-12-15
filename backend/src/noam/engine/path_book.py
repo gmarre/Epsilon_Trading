@@ -156,6 +156,7 @@ class PathBook:
         self.done: list[tuple[Path, dict[str, Any]]] = []
         self.meta: dict[int, dict[str, Any]] = {}
         self.j1: dict[int, date] = {}
+        self.today: list[tuple[Path, str, Day | None]] = []  # paths of the current session
 
     # --- tickers to read ------------------------------------------------------------------
 
@@ -238,6 +239,15 @@ class PathBook:
                 opened += 1
         return opened
 
+    def add(self, path: Path, instrument_id: str, meta: dict[str, Any], day: date) -> None:
+        """Follow a path already started at its fill on `day` (reference mode, P1-12)."""
+        if path.closed:
+            self.done.append((path, meta))
+            return
+        self.open.append((path, instrument_id))
+        self.meta[id(path)] = meta
+        self.j1[id(path)] = day
+
     def advance(self, day: date, state: pl.DataFrame | None) -> None:
         """Run every open path through `day` (its own bars; the fill day from the fill)."""
         if not self.open:
@@ -245,30 +255,53 @@ class PathBook:
         ctx = self._rows(day, [iid for _, iid in self.open])
         tickers = {str(r["ticker"]) for r in ctx.values() if r.get("ticker") is not None}
         bars = _bars_by_ticker(state, tickers)
+        first = {t: float(b.open[0]) for t, b in bars.items() if len(b)}
+        for path, day_info, ticker in self.begin_day(day, first):
+            series = None if ticker is None else bars.get(ticker)
+            if series is not None and len(series):
+                path.run_bars(day_info, series)
+        self.end_day(day)
+
+    def begin_day(
+        self, day: date, first_open: Mapping[str, float]
+    ) -> list[tuple[Path, Day, str | None]]:
+        """Open of `day` for every open path: (path, its Day, its ticker) of the paths that
+        run this session; `first_open`: raw Open of the first bar of each ticker."""
+        self.today = []
+        if not self.open:
+            return []
+        ctx = self._rows(day, [iid for _, iid in self.open])
         open_ts = self.calendar.session_open(day)
         close_ts = self.calendar.session_close(day)
         minutes = self.calendar.session_minutes(day)
-        still: list[tuple[Path, str]] = []
+        running: list[tuple[Path, Day, str | None]] = []
         for path, iid in self.open:
             number = self._day_number(path, day)
             row = ctx.get(iid)
+            info: Day | None = None
+            ticker: str | None = None
             if row is None:
                 last = self.last_row.get(iid)
                 if last is not None and last < day:
                     path.end_of_data(last)
                 elif day == self.end:
-                    path.run_day(
-                        self._day(day, None, iid, open_ts, close_ts, minutes),
-                        None,
-                        day_number=number,
-                    )
+                    info = self._day(day, None, iid, open_ts, close_ts, minutes)
             else:
-                ticker = row.get("ticker")
-                path.run_day(
-                    self._day(day, row, iid, open_ts, close_ts, minutes),
-                    None if ticker is None else bars.get(str(ticker)),
-                    day_number=number,
-                )
+                info = self._day(day, row, iid, open_ts, close_ts, minutes)
+                ticker = None if row.get("ticker") is None else str(row["ticker"])
+            if info is not None:
+                first = None if ticker is None else first_open.get(ticker)
+                if path.begin_day(info, first, day_number=number):
+                    running.append((path, info, ticker))
+            self.today.append((path, iid, info))
+        return running
+
+    def end_day(self, day: date) -> None:
+        """Close of `day`: end of the session of each path, end of data, closed paths out."""
+        still: list[tuple[Path, str]] = []
+        for path, iid, info in self.today:
+            if info is not None:
+                path.end_day(info)
                 if not path.closed and self.last_row.get(iid) == day and day < self.end:
                     path.end_of_data(day)
             if path.closed:
@@ -276,6 +309,7 @@ class PathBook:
             else:
                 still.append((path, iid))
         self.open = still
+        self.today = []
 
     def _day_number(self, path: Path, day: date) -> int:
         j1 = self.j1[id(path)]

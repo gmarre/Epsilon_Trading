@@ -100,13 +100,13 @@ def test_one_trade_per_symbol_and_a_reentry_after_the_close() -> None:
 def test_the_session_note_sets_the_sa_and_an_unknown_note_blocks() -> None:
     sa = rb.sa_params({})
     c = kit.candidate("A")
-    note = {(kit.session(1), 4): NoteRow(0.6, 50, 50, 1.0, 1.0)}
+    note = {(kit.session(1), 5): NoteRow(0.6, 50, 50, 1.0, 1.0)}  # fill minute
     result = kit.run([c], note=note, sa=sa)
     d = result.decisions[0]
     # gap +1, watchlist 1, Top10 1, Holdings 0.5 without position: note 3.5, SA 1.5
     assert d["note"] == pytest.approx(3.5) and d["sa"] == 1.5
     assert d["risk_pct"] == pytest.approx(1.5)
-    unknown = kit.run([c], note={(kit.session(1), 4): NoteRow(0.6, 0, 0, None, None)}, sa=sa)
+    unknown = kit.run([c], note={(kit.session(1), 5): NoteRow(0.6, 0, 0, None, None)}, sa=sa)
     assert unknown.decisions[0]["motive"] == "sa_unknown"
     missing_daily = kit.run(
         [c], note=note, sa=sa, regime={kit.session(1): RegimeDay(None, None, True, None)}
@@ -119,11 +119,11 @@ def test_holdings_read_the_marks_of_the_lines_held() -> None:
     a = kit.candidate("A", minute=4, order=0)
     b = kit.candidate("B", minute=10, order=1)
     note = {
-        (kit.session(1), 4): NoteRow(0.0, 10, 10, 0.5, 0.5),
-        (kit.session(1), 10): NoteRow(0.0, 10, 10, 0.5, 0.5),
+        (kit.session(1), 5): NoteRow(0.0, 10, 10, 0.5, 0.5),
+        (kit.session(1), 11): NoteRow(0.0, 10, 10, 0.5, 0.5),
     }
     marks: dict[tuple[date, int | None], dict[str, tuple[float | None, float | None]]] = {
-        (kit.session(1), 10): {"A": (101.0, 99.0)}  # A is up on the session
+        (kit.session(1), 11): {"A": (101.0, 99.0)}  # A is up at B's fill (minute 11)
     }
     result = kit.run([a, b], note=note, marks=marks, sa=sa)
     assert result.decisions[1]["holdings"] == 1.0

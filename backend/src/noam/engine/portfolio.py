@@ -45,7 +45,7 @@ from __future__ import annotations
 
 import heapq
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
@@ -120,6 +120,11 @@ class Candidate:
     flagged: bool  # D63
     order: int  # rank among the candidates (EXE-005)
     paths: Mapping[str, PathInfo]
+
+    @property
+    def decision_minute(self) -> int:
+        """Minute of the fill (the Open of minute + 1): key of the session note and marks."""
+        return self.minute + 1
 
 
 @dataclass(frozen=True)
@@ -256,15 +261,37 @@ class Portfolio:
         self.result = Result()
         self.queue: list[tuple[Any, ...]] = []
         self.counter = 0
+        # reference mode (P1-12): called when a trade or a shadow opens, so that its path is
+        # followed bar by bar and its events pushed as they come (`push_event`)
+        self.on_open: Callable[[Trade], None] | None = None
 
     # --- loop ------------------------------------------------------------------------------
 
     def run(self) -> Result:
+        """Pass C: every candidate and session close at once, then the whole queue."""
         for c in self.inputs.candidates:
-            self._push(c.ts, ENTRY_DECISION, c.order, c)
+            self.push_candidate(c)
         for day in self.inputs.sessions:
-            self._push(self.calendar.session_close(day), SESSION_CLOSE, 0, day)
-        while self.queue:
+            self.push_close(day)
+        self.run_until(None)
+        return self.finish()
+
+    # The same loop step by step (reference mode, P1-12): push what is known at an instant,
+    # then `run_until` that instant; the queue keeps the order of EXE-005.
+
+    def push_candidate(self, c: Candidate) -> None:
+        self._push(c.ts, ENTRY_DECISION, c.order, c)
+
+    def push_close(self, day: date) -> None:
+        self._push(self.calendar.session_close(day), SESSION_CLOSE, 0, day)
+
+    def push_event(self, trade: Trade, event: PathEvent) -> None:
+        key = SHADOW_KEY + trade.trade_id if trade.shadow else trade.trade_id
+        self._push(event.ts, TRADE_EVENT, key, (trade, event))
+
+    def run_until(self, ts: datetime | None) -> None:
+        """Process the queue up to the instant `ts` included (None: all of it)."""
+        while self.queue and (ts is None or self.queue[0][0] <= ts):
             _, cls, _, _, item = heapq.heappop(self.queue)
             if cls == TRADE_EVENT:
                 trade, event = item
@@ -273,6 +300,9 @@ class Portfolio:
                 self._decide(item)
             else:
                 self._close_session(item)
+
+    def finish(self) -> Result:
+        assert not self.queue, "events left in the queue"
         assert not self.open, "trades still open after the last session"
         assert not self.shadow_open, "shadow trades still open after the last session"
         self.result.trades = [_trade_row(t) for t in self.trades]
@@ -329,7 +359,7 @@ class Portfolio:
         params = self.cfg.sa
         if params is None:
             return (regime.multiplier if regime.multiplier is not None else 1.0), None, info
-        note_row = self.inputs.note.get((c.session, c.minute))
+        note_row = self.inputs.note.get((c.session, c.decision_minute))
         holdings = rb.holdings_state(up, held)
         gap = rb.gap_component(
             None if note_row is None else note_row.spy_gap_pct, params["gap_pct"]
@@ -387,7 +417,7 @@ class Portfolio:
                 failed.append(HR04)
                 record["earnings"] = check.detail
         record["earnings_unknown"] = unknown
-        marks = self.inputs.marks.get((c.session, c.minute), {})
+        marks = self.inputs.marks.get((c.session, c.decision_minute), {})
         equity, gross, up, held = self._valuation(marks)
         self.peak = max(self.peak, equity)
         sa, sa_motive, sa_info = self._sa(c, up, held)
@@ -533,7 +563,9 @@ class Portfolio:
         for event in self.inputs.events.get(path.path_id, ()):
             if event.kind == ENTRY:
                 continue
-            self._push(event.ts, TRADE_EVENT, trade.trade_id, (trade, event))
+            self.push_event(trade, event)
+        if self.on_open is not None:
+            self.on_open(trade)
 
     def _open_shadow(self, c: Candidate, path: PathInfo, record: Mapping[str, Any]) -> None:
         entry = path.entry_price
@@ -568,7 +600,9 @@ class Portfolio:
         for event in self.inputs.events.get(path.path_id, ()):
             if event.kind == ENTRY:
                 continue
-            self._push(event.ts, TRADE_EVENT, SHADOW_KEY + trade.trade_id, (trade, event))
+            self.push_event(trade, event)
+        if self.on_open is not None:
+            self.on_open(trade)
 
     # --- trade events ----------------------------------------------------------------------
 

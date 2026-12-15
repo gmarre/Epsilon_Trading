@@ -217,7 +217,8 @@ def test_pass_b_end_to_end_on_minute_bars(cli: Cli, settings: Path, loose: Path)
     # P1-11: SA inputs at each decision minute, marks of the instruments held
     note = pl.read_parquet(out / "session_note.parquet")
     marks = pl.read_parquet(out / "marks.parquet")
-    decisions = filled.select("session", "minute").unique()
+    # decisions at the fill minute (signal minute + 1, ADR 0024)
+    decisions = filled.select("session", pl.col("minute") + 1).unique()
     assert (
         note.select("session", "minute")
         .sort("session", "minute")

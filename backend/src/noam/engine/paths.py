@@ -400,8 +400,27 @@ class Path:
 
     def run_day(self, day: Day, bars: Bars | None, *, day_number: int) -> None:
         """Advance the path through one session (J`day_number`)."""
-        if self.closed:
+        first = float(bars.open[0]) if bars is not None and len(bars) else None
+        if not self.begin_day(day, first, day_number=day_number):
             return
+        if bars is not None and len(bars):
+            self.run_bars(day, bars)
+        self.end_day(day)
+
+    def run_bars(self, day: Day, bars: Bars) -> None:
+        """Every bar of the session at once, skipping those where nothing can happen."""
+        if not self.closed:
+            self._run_bars(day, bars, self.scale)
+
+    # The same session bar by bar (reference mode, P1-12): `begin_day`, `on_bar` for each
+    # bar as it arrives, `end_day`. Equivalent to `run_day`, which only skips the bars where
+    # nothing can happen.
+
+    def begin_day(self, day: Day, first_open: float | None, *, day_number: int) -> bool:
+        """Open of J`day_number`: an exit decided the day before is sold at the official Open
+        (else `first_open`, raw Open of the first bar). False when the path is closed."""
+        if self.closed:
+            return False
         self.day = day_number
         ratio = day.factor / self.signal.factor
         self.scale = ratio
@@ -409,14 +428,31 @@ class Path:
         if self.pending_exit is not None:
             kind, detail = self.pending_exit
             price = None if day.open is None else self.sign * day.open / f1
-            if price is None and bars is not None and len(bars):
-                price = self.sign * float(bars.open[0]) * ratio
+            if price is None and first_open is not None:
+                price = self.sign * first_open * ratio
             if price is not None:
                 self._exit_all(price, day.open_ts, day.session, kind, "open", detail)
-                return
+                return False
         self._prepare_day(day)
-        if bars is not None and len(bars):
-            self._run_bars(day, bars, ratio)
+        return True
+
+    def on_bar(self, day: Day, bars: Bars, k: int) -> None:
+        """Bar `k` of `bars` (the session's bars known so far); J1 starts at the fill minute."""
+        if self.closed:
+            return
+        if self.day == 1 and int(bars.minute[k]) < self.signal.minute + 1:
+            return
+        ratio = self.scale
+        if self.sign > 0:
+            o, h, lo, c = bars.open[k], bars.high[k], bars.low[k], bars.close[k]
+        else:
+            o, h, lo, c = -bars.open[k], -bars.low[k], -bars.high[k], -bars.close[k]
+        self._bar(
+            day, bars, k, float(o * ratio), float(h * ratio), float(lo * ratio), float(c * ratio)
+        )
+
+    def end_day(self, day: Day) -> None:
+        """Close of the session: reviews without a bar, exits at the close, end of period."""
         if not self.closed:
             self._end_of_day(day)
 

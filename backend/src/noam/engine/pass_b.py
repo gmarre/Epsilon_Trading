@@ -402,11 +402,12 @@ def run_pass_b(
 
 
 def _decision_minutes(signals: pl.DataFrame) -> list[int]:
-    """Minutes of the filled ACTIONNABLE signals (entry decisions of pass C)."""
+    """Fill minutes (signal minute + 1) of the filled ACTIONNABLE signals: the entry
+    decisions of pass C, taken at the Open of the fill minute (ADR 0024, P1-12)."""
     if signals.height == 0 or "outcome" not in signals.columns:
         return []
     rows = signals.filter((pl.col("kind") == ACTIONABLE) & (pl.col("outcome") == FILLED))
-    return sorted({int(m) for m in rows.get_column("minute").to_list()})
+    return sorted({int(m) + 1 for m in rows.get_column("minute").to_list()})
 
 
 def _table(df: pl.DataFrame) -> str:
