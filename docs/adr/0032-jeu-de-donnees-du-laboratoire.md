@@ -68,6 +68,7 @@ D83 garde l'entonnoir de Noam (univers, tendance, momentum de la V2), son entré
 - Dès qu'un signal est exécuté, son trade est simulé avec les règles de gestion du YAML (D71 à D81) et le code des passes B et C (`engine.paths`, `engine.portfolio`).
 - **Aucune contrainte de portefeuille** : budget fixe de 1 % de 28 000 USD (SA = 1), sans limite d'espèces, d'exposition ni de participation, sans refus pour coûts, au moins une action. HR-03 et HR-04 sont des colonnes, pas des refus. HR-05 fait partie de la gestion.
 - `r_net` = résultat net (commissions IBKR Fixed et slippage) / (risque à l'exécution + coûts prévus), comme en passe C (D75). `mfe_r`, `mae_r`, `exit_type`, `exit_session` et `days` viennent du chemin.
+- **Exécution au stop ou dessous** (l'Open de la minute suivante saute sous le stop) : le trade sort aussitôt, en un seul ordre (EXE-001). Le risque à l'exécution est nul : `r_net` ne divise alors que par les coûts prévus (D75 appliquée à la lettre), `mfe_r` et `mae_r` sont inconnus. Ces lignes se repèrent par `mfe_r` inconnu et `exit_type` connu ; le rapport les compte. `TODO(RULE?)` : faut-il les garder, et avec quel risque ?
 - Un trade encore ouvert à la fin de la période est clos à la dernière clôture (`period_end`) : aucune donnée de 2023 n'est lue.
 
 ### Sorties

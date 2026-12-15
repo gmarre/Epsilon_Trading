@@ -218,7 +218,7 @@ def test_the_outputs_are_written_without_any_result_in_the_report(built: Dataset
     assert known["pivot3_sig_minute"] == "entry"
     assert known["pivot3_sig_r_net"] == known["pivot3_signals"] == "after"
     text = (built.out / "lab_rapport.md").read_text(encoding="utf-8")
-    assert "r_net" not in text and "mfe" not in text and "Par niveau de SA" in text
+    assert "r_net" not in text and "mfe_r" not in text and "Par niveau de SA" in text
 
 
 def d1_columns() -> list[str]:

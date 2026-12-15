@@ -376,8 +376,9 @@ def report_text(
         "",
         "## Premier signal de la séance",
         "",
-        "| pivot | pivot connu | signaux | ENT-002 vrai | ENT-003 vrai | les deux | exécutés |",
-        "|---|---|---|---|---|---|---|",
+        "| pivot | pivot connu | signaux | ENT-002 vrai | ENT-003 vrai | les deux | exécutés | "
+        "exécutés au stop ou dessous |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for p in pivots:
         seen = table.filter(pl.col(f"{p}_signals") > 0)
@@ -386,7 +387,9 @@ def report_text(
             pl.col(f"{p}_{FIRST}_ent003") == "TRUE",
         )
         filled = pl.col(f"{p}_{FIRST}_outcome") == FILLED
-        counts = [seen.filter(e).height for e in (rvol, near, rvol & near, filled)]
+        # filled at the stop or under it: no R_prix (EXE-001). TODO(RULE?): which risk for them?
+        through = filled & pl.col(f"{p}_{FIRST}_mfe_r").is_null()
+        counts = [seen.filter(e).height for e in (rvol, near, rvol & near, filled, through)]
         cells = [p, table.get_column(p).count(), seen.height, *counts]
         lines.append("| " + " | ".join(str(c) for c in cells) + " |")
     lines += ["", "## Mesures inconnues", ""]
