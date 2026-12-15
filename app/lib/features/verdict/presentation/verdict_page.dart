@@ -495,12 +495,12 @@ class _SensitivityPanel extends StatelessWidget {
         spacing: 10,
         children: [
           DataGrid(
-            minWidth: 340,
+            minWidth: 300,
             columns: const [
-              GridColumn('Cas', flex: 30),
+              GridColumn('Cas', flex: 28),
               GridColumn('Trades', flex: 20, numeric: true),
-              GridColumn('Espérance', flex: 24, numeric: true),
-              GridColumn('Profit factor', flex: 28, numeric: true),
+              GridColumn('Espérance', flex: 28, numeric: true),
+              GridColumn('PF', flex: 20, numeric: true),
             ],
             rows: [
               for (final s in v.stress)
@@ -516,7 +516,7 @@ class _SensitivityPanel extends StatelessWidget {
           ),
           Text(
             [
-              'Coûts multipliés : le portefeuille est rejoué avec ces coûts.',
+              'PF : profit factor. Coûts multipliés : le portefeuille est rejoué avec ces coûts.',
               if (repriced.isNotEmpty)
                 'Pour information, mêmes trades et coûts recalculés : ${repriced.join(', ')}.',
               'Sans top $removed : sans les $removed meilleurs trades'
