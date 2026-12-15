@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:noam_app/app.dart';
 import 'package:noam_app/core/api/api_providers.dart';
 import 'package:noam_app/core/api/fixture_noam_api.dart';
+import 'package:noam_app/core/api/noam_api.dart';
 import 'package:noam_app/core/routing/router.dart';
 import 'package:noam_app/core/settings/settings_store.dart';
 
@@ -18,6 +19,7 @@ Future<void> pumpApp(
   Size size = desktop,
   String location = '/runs',
   SettingsStore? settings,
+  NoamApi? api,
 }) async {
   tester.view
     ..physicalSize = size
@@ -29,7 +31,7 @@ Future<void> pumpApp(
     ProviderScope(
       retry: noamRetry,
       overrides: [
-        noamApiProvider.overrideWithValue(FixtureNoamApi()),
+        noamApiProvider.overrideWithValue(api ?? FixtureNoamApi()),
         routerProvider.overrideWithValue(router),
         settingsStoreProvider.overrideWithValue(settings ?? MemorySettingsStore()),
       ],

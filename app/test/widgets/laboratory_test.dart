@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:noam_app/core/api/fixture_noam_api.dart';
 import 'package:noam_app/features/laboratory/presentation/correlation_heatmap.dart';
 import 'package:noam_app/features/laboratory/presentation/day_chart.dart';
 import 'package:noam_app/features/laboratory/presentation/month_bars.dart';
@@ -23,6 +26,24 @@ Future<void> _choose(WidgetTester tester, String field, String item) async {
 /// not know: any other character stands for it.
 Future<void> _keyAt(WidgetTester tester, PhysicalKeyboardKey key, LogicalKeyboardKey logical) =>
     tester.sendKeyEvent(logical, physicalKey: key);
+
+/// The fixtures with three times the charts of each review: several pages of them, as in the
+/// real sessions.
+class _LongReviews extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    final data = await rootBundle.load(key);
+    if (!key.contains('/lab/review/')) return data;
+    final json = jsonDecode(utf8.decode(data.buffer.asUint8List())) as Map<String, Object?>;
+    final items = json['items']! as List<Object?>;
+    json['items'] = [
+      for (var i = 0; i < 3; i++)
+        for (final x in items.cast<Map<String, Object?>>())
+          {...x, 'instrument_id': '${x['instrument_id']}:$i'},
+    ];
+    return ByteData.sublistView(utf8.encode(jsonEncode(json)));
+  }
+}
 
 void main() {
   group('explorer of the measures', () {
@@ -194,6 +215,17 @@ void main() {
       expect(find.text('Titre × jour'), findsWidgets);
       expect(find.byType(DayChart), findsOneWidget);
     });
+  });
+
+  testWidgets('a review of several pages fits a phone', (tester) async {
+    final api = FixtureNoamApi(bundle: _LongReviews());
+    await pumpApp(tester, location: '/labo/revue', size: phone, api: api);
+    await tester.scrollUntilVisible(
+      find.text('Page suivante'),
+      900,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   for (final page in ['mesures', 'titre', 'revue', 'regime']) {

@@ -338,9 +338,11 @@ class _BoardState extends ConsumerState<_Board> {
             },
           ),
           if (pages > 1)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 12,
+              runSpacing: 8,
               children: [
                 OutlinedButton(
                   onPressed: _page == 0 ? null : () => _select((_page - 1) * _pageSize),
