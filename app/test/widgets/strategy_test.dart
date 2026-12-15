@@ -94,9 +94,9 @@ void main() {
 
     expect(find.textContaining('1 paramètre modifié', findRichText: true), findsOneWidget);
     expect(find.text('était : 20'), findsOneWidget);
-    expect(find.text('Enregistrer en v0.7.0'), findsOneWidget);
+    expect(find.text('Enregistrer en v0.8.0'), findsOneWidget);
     expect(
-      find.text('NOAM — Breakout momentum long v0.6.0 → v0.7.0', findRichText: true),
+      find.text('NOAM — Breakout momentum long v0.7.1 → v0.8.0', findRichText: true),
       findsOneWidget,
     );
     expect(find.textContaining('+   params: { vix_max: 25'), findsOneWidget);
@@ -106,10 +106,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Télécharger le YAML'));
     await tester.pumpAndSettle();
-    final yaml = saver.saved['noam_breakout_long-v0.7.0.strategy.yaml']!;
-    expect(yaml, contains('version: 0.7.0'));
+    final yaml = saver.saved['noam_breakout_long-v0.8.0.strategy.yaml']!;
+    expect(yaml, contains('version: 0.8.0'));
     expect(yaml, contains('vix_max: 25'));
-    expect(find.text('noam_breakout_long-v0.7.0.strategy.yaml téléchargé.'), findsOneWidget);
+    expect(find.text('noam_breakout_long-v0.8.0.strategy.yaml téléchargé.'), findsOneWidget);
 
     await tester.ensureVisible(find.text('Annuler les modifications'));
     await tester.pumpAndSettle();

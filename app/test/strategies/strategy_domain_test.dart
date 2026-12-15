@@ -85,7 +85,7 @@ void main() {
     test('counts modified leaves, bumps the minor version, resets', () {
       final draft = StrategyDraft(schema: schema, original: document);
       expect(draft.isModified, isFalse);
-      expect(draft.targetVersion, '0.6.0');
+      expect(draft.targetVersion, '0.7.1');
 
       draft.set(['regime', 'params', 'vix_max'], 25);
       draft.set(['risk', 'sizing', 'base_pct'], 0.75);
@@ -93,14 +93,14 @@ void main() {
       expect(draft.isModifiedAt(['risk']), isTrue);
       expect(draft.modifiedCountAt(['regime']), 1);
       expect(draft.originalAt(['regime', 'params', 'vix_max']), 20);
-      expect(draft.targetVersion, '0.7.0');
-      expect(draft.outputYaml, contains('version: 0.7.0'));
+      expect(draft.targetVersion, '0.8.0');
+      expect(draft.outputYaml, contains('version: 0.8.0'));
       expect(document['regime'], isNot(same(draft.current['regime'])));
       expect(((document['regime']! as Json)['params']! as Json)['vix_max'], 20);
 
       final diff = diffLines(draft.originalYaml, draft.outputYaml);
       expect(diff.where((l) => l.kind == DiffKind.added).map((l) => l.text.trim()), [
-        'version: 0.7.0',
+        'version: 0.8.0',
         'params: { vix_max: 25, participation_min: 2, extension_max: 5 }',
         'base_pct: 0.75',
       ]);

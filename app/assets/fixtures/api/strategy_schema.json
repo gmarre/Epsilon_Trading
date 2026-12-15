@@ -82,6 +82,11 @@
           ],
           "default": null,
           "title": "At"
+        },
+        "watchlist": {
+          "default": true,
+          "title": "Watchlist",
+          "type": "boolean"
         }
       },
       "required": [
@@ -962,6 +967,7 @@
               "mapping": {
                 "exit_on_close_condition": "#/$defs/ExitOnCloseCondition",
                 "move_stops_to_be": "#/$defs/MoveStopsToBe",
+                "opening_range_stop": "#/$defs/OpeningRangeStop",
                 "partial_at_R": "#/$defs/PartialAtR",
                 "partial_at_extension": "#/$defs/PartialAtExtension",
                 "review_on_day": "#/$defs/ReviewOnDay",
@@ -985,6 +991,9 @@
               },
               {
                 "$ref": "#/$defs/ExitOnCloseCondition"
+              },
+              {
+                "$ref": "#/$defs/OpeningRangeStop"
               },
               {
                 "$ref": "#/$defs/TrailingAtr"
@@ -1290,6 +1299,46 @@
         "or_minutes"
       ],
       "title": "OpeningRangeBreakout",
+      "type": "object"
+    },
+    "OpeningRangeStop": {
+      "additionalProperties": false,
+      "description": "D80: software stop of a free trade (every remaining stop at or above BE). A close where\n`expression` is TRUE arms the next session only: once the first `or_minutes` minutes are\nover, the stop of the whole position is max(stops in place, their low - `buffer_ticks`\nticks) until the close; touched, everything is sold. The stops in place at the broker\nnever move, so the position is back on them at the close, where `expression` is read\nagain. No bar in the opening range: no software stop that session.",
+      "properties": {
+        "type": {
+          "const": "opening_range_stop",
+          "title": "Type",
+          "type": "string"
+        },
+        "expression": {
+          "minLength": 1,
+          "title": "Expression",
+          "type": "string"
+        },
+        "or_minutes": {
+          "default": 5,
+          "minimum": 1,
+          "title": "Or Minutes",
+          "type": "integer"
+        },
+        "buffer_ticks": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Buffer Ticks",
+          "type": "integer"
+        },
+        "managed_by": {
+          "const": "software",
+          "default": "software",
+          "title": "Managed By",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "expression"
+      ],
+      "title": "OpeningRangeStop",
       "type": "object"
     },
     "Outcome": {
@@ -1689,6 +1738,24 @@
           "default": true,
           "title": "Block Entries If Unknown",
           "type": "boolean"
+        },
+        "note_watchlist": {
+          "default": "actionable",
+          "enum": [
+            "actionable",
+            "scans"
+          ],
+          "title": "Note Watchlist",
+          "type": "string"
+        },
+        "empty_watchlist": {
+          "default": "unknown",
+          "enum": [
+            "unknown",
+            "neutral"
+          ],
+          "title": "Empty Watchlist",
+          "type": "string"
         }
       },
       "required": [
@@ -1821,6 +1888,17 @@
           "default": false,
           "title": "Stops To Be",
           "type": "boolean"
+        },
+        "stops_to_day_low": {
+          "default": false,
+          "title": "Stops To Day Low",
+          "type": "boolean"
+        },
+        "buffer_ticks": {
+          "default": 1,
+          "minimum": 0,
+          "title": "Buffer Ticks",
+          "type": "integer"
         },
         "exit": {
           "default": false,
@@ -2280,6 +2358,11 @@
           ],
           "title": "Cost Fallback",
           "type": "string"
+        },
+        "merge_equal_stops": {
+          "default": false,
+          "title": "Merge Equal Stops",
+          "type": "boolean"
         }
       },
       "required": [
