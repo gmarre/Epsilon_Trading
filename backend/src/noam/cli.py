@@ -30,11 +30,6 @@ app.add_typer(strategy_app, name="strategy")
 app.add_typer(runs_app, name="runs")
 
 
-def _not_implemented(task: str) -> None:
-    typer.echo(f"Pas encore implémenté (tâche {task}).", err=True)
-    raise typer.Exit(code=1)
-
-
 def _version_callback(value: bool) -> None:
     if value:
         typer.echo(f"noam {__version__}")
@@ -150,9 +145,45 @@ def reference(
 
 
 @app.command(cls=FrenchCommand)
-def backtest() -> None:
+def backtest(
+    strategy: str = typer.Option(
+        ..., "--strategy", help="Identifiant (strategies/<id>) ou dossier de la stratégie."
+    ),
+    start: str = typer.Option(..., "--from", help="Première séance (AAAA-MM-JJ)."),
+    end: str = typer.Option(..., "--to", help="Dernière séance (AAAA-MM-JJ)."),
+    capital: float | None = typer.Option(
+        None, "--capital", help="Capital initial en USD ; défaut : research.initial_capital_usd."
+    ),
+    engine: str = typer.Option(
+        "fast", "--engine", help="fast (passes A, B, C) ou reference (minute par minute, P1-12)."
+    ),
+    seed: int | None = typer.Option(None, "--seed", help="Graine du run (défaut : horloge)."),
+    unlock_validation: bool = typer.Option(
+        False,
+        "--unlock-validation",
+        help="Autorise un run qui touche la période de validation (déverrouillage journalisé).",
+    ),
+) -> None:
     """Lance un backtest complet et enregistre le run (P1-13)."""
-    _not_implemented("P1-13")
+    from noam.research.cli import run_backtest_command
+
+    run_backtest_command(
+        strategy,
+        start,
+        end,
+        capital=capital,
+        engine=engine,
+        seed=seed,
+        unlock_validation=unlock_validation,
+    )
+
+
+@runs_app.command("list", cls=FrenchCommand)
+def runs_list() -> None:
+    """Liste les runs du registre, du plus récent au plus ancien, sans résultat chiffré."""
+    from noam.research.cli import run_runs_command
+
+    run_runs_command()
 
 
 @app.command(cls=FrenchCommand)

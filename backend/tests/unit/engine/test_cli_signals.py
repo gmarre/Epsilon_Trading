@@ -314,3 +314,64 @@ def test_the_reference_mode_matches_passes_b_and_c(cli: Cli, settings: Path, loo
         )
     text = (out / "equivalence.md").read_text(encoding="utf-8")
     assert "ÉQUIVALENTS" in text and "net" not in text
+
+
+def test_backtest_registers_a_complete_run(cli: Cli, settings: Path, loose: Path) -> None:
+    """P1-13: one command, a registered run, its files in the API contract, a replay with
+    the same files, a trial counted on the test period, the version and validation checks."""
+    from noam.api.schemas import EquityPoint, RegimeStats, RunMetrics, Trade, YearStats
+
+    args = ["backtest", "--strategy", str(loose), "--from", START, "--to", END]
+    first = cli([*args, "--capital", "50000"])
+    assert first.exit_code == 0, first.output
+    assert "Essai : oui" in first.output  # November 2024 is in the test period (D62)
+    runs = sorted((settings / "runs").glob("[0-9]*"), key=lambda p: int(p.name))
+    out = runs[-1]
+    metrics = json.loads((out / "metrics.json").read_text(encoding="utf-8"))
+    m = RunMetrics.model_validate(metrics["metrics"])
+    assert m.trades > 0
+    for y in metrics["by_year"]:
+        YearStats.model_validate(y)
+    for r in metrics["by_regime"]:
+        RegimeStats.model_validate(r)
+    items = json.loads((out / "trades.json").read_text(encoding="utf-8"))["items"]
+    assert len(items) == m.trades and all(Trade.model_validate(t) for t in items)
+    points = json.loads((out / "equity.json").read_text(encoding="utf-8"))["points"]
+    assert [EquityPoint.model_validate(p).date.isoformat() for p in points][-1] == "2024-11-29"
+    assert (out / "report.html").is_file() and (out / "metrics_defensive.json").is_file()
+    assert pl.read_parquet(out / "defensive" / "trades.parquet").height >= 0
+    assert (settings / "runs" / str(out.name) / "_strategy" / "strategy.yaml").is_file()
+    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["status"] == "succeeded" and manifest["data_quality_version"]
+    assert set(manifest["outputs"]) >= {"funnel", "signals", "portfolio", "metrics", "report"}
+    # the console shows counts, never a result
+    assert "expectancy" not in first.output and "CAGR" not in first.output
+
+    # replay: same files, one more trial for the family
+    second = cli([*args, "--capital", "50000"])
+    assert second.exit_code == 0, second.output
+    again = sorted((settings / "runs").glob("[0-9]*"), key=lambda p: int(p.name))[-1]
+    assert again != out
+    for name in ("metrics.json", "trades.json", "equity.json", "report.html", "trades.parquet"):
+        assert (again / name).read_bytes() == (out / name).read_bytes(), name
+    listing = cli(["runs", "list"])
+    assert listing.exit_code == 0 and f"{again.name}  succeeded" in listing.output.replace(
+        " " * 2, "  "
+    )
+    assert "famille noam_breakout_long : 2" in listing.output
+
+    # a new content under the same meta.version is refused (STRATEGY_TEMPLATE §5.7)
+    doc = yaml.safe_load((loose / "strategy.yaml").read_text(encoding="utf-8"))
+    doc["research"]["max_trials"] = 19
+    changed = loose.parent.parent / "changed" / "noam_breakout_long"
+    changed.mkdir(parents=True, exist_ok=True)
+    (changed / "strategy.yaml").write_text(
+        yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8"
+    )
+    refused = cli(["backtest", "--strategy", str(changed), "--from", START, "--to", END])
+    assert refused.exit_code == 1 and "meta.version" in refused.output
+    # the validation period stays locked
+    locked = cli(
+        ["backtest", "--strategy", str(loose), "--from", "2025-01-02", "--to", "2025-01-31"]
+    )
+    assert locked.exit_code == 1 and "verrouillée" in locked.output

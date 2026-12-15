@@ -14,6 +14,8 @@ SUBCOMMANDS = (
     "strategy",
     "funnel",
     "signals",
+    "portfolio",
+    "reference",
     "backtest",
     "runs",
     "serve",
@@ -21,7 +23,6 @@ SUBCOMMANDS = (
     "openapi",
 )
 GROUPS = ("data", "features", "strategy", "runs")
-STUBS = ("backtest",)
 
 
 def test_help_lists_every_subcommand(cli: Cli) -> None:
@@ -50,11 +51,10 @@ def test_subcommand_help(cli: Cli, name: str) -> None:
     assert result.exit_code == 0, result.output
 
 
-@pytest.mark.parametrize("name", STUBS)
-def test_stub_commands_fail_explicitly(cli: Cli, name: str) -> None:
-    result = cli([name])
-    assert result.exit_code == 1
-    assert "Pas encore implémenté" in result.output
+def test_backtest_needs_a_strategy_and_a_period(cli: Cli) -> None:
+    result = cli(["backtest"])
+    assert result.exit_code == USAGE_ERROR
+    assert "--strategy" in result.output
 
 
 @pytest.mark.parametrize("name", GROUPS)
