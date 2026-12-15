@@ -44,6 +44,7 @@ Numérotation (D74) : la session moteur tient la suite principale ; les ADR de l
 | [0101](0101-deux-profils-par-run-dans-l-api-et-les-ecrans.md) | Deux profils par run dans l'API et les écrans | Acceptée |
 | [0102](0102-ecran-du-verdict.md) | Écran du verdict | Acceptée |
 | [0103](0103-rejeu-d-un-trade-et-regime-dans-le-temps.md) | Rejeu d'un trade en bougies et régime dans le temps | Proposée |
+| [0104](0104-laboratoire-dans-l-application.md) | Le laboratoire dans l'application | Proposée (étiquettes servies) |
 
 ## Modèle
 
