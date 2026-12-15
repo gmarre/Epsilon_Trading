@@ -20,15 +20,20 @@ import 'lab_page_frame.dart';
 /// Explorer of the measures (`/labo/mesures?mesure=chan10_width_adr&an=2021&sa=1`): what each
 /// tenth of a measure gave, and which measures say the same thing (plan v2, screen 7).
 class MeasuresPage extends StatelessWidget {
-  const MeasuresPage({super.key, this.measure, this.year, this.sa, this.pivot, this.signal});
+  const MeasuresPage({
+    super.key,
+    this.measure,
+    this.year,
+    this.sa,
+    this.reading = (pivot: null, signal: null, d63: null),
+  });
 
   static const path = '/labo/mesures';
 
   final String? measure;
   final int? year;
   final double? sa;
-  final String? pivot;
-  final String? signal;
+  final ReadingQuery reading;
 
   @override
   Widget build(BuildContext context) => LabPageFrame(
@@ -46,7 +51,7 @@ class MeasuresPage extends StatelessWidget {
               orElse: () => measures.first,
             ),
           ),
-          reading: readingOf(dataset, pivot: pivot, signal: signal),
+          reading: readingOf(dataset, reading),
           year: dataset.years.contains(year) ? year : null,
           sa: regimeSizes.contains(sa) ? sa : null,
         ),
@@ -84,8 +89,7 @@ class _Explorer extends ConsumerWidget {
         'mesure': key ?? measure.key,
         'an': y?.toString(),
         'sa': s?.toString(),
-        'pivot': r.pivot,
-        'signal': r.signal.wire,
+        ...readingParameters(r),
       }),
     );
   }
@@ -159,7 +163,7 @@ class _Explorer extends ConsumerWidget {
         LabView(
           value: profile,
           onRetry: () => ref.invalidate(labMeasureProvider(key)),
-          data: (p) => _Result(measure: measure, profile: p),
+          data: (p) => _Result(measure: measure, profile: p, reading: reading),
         ),
         NoticeBanner(
           info: true,
@@ -182,10 +186,11 @@ class _Explorer extends ConsumerWidget {
 }
 
 class _Result extends StatelessWidget {
-  const _Result({required this.measure, required this.profile});
+  const _Result({required this.measure, required this.profile, required this.reading});
 
   final LabMeasure measure;
   final MeasureProfile profile;
+  final TradeReading reading;
 
   @override
   Widget build(BuildContext context) {
@@ -216,6 +221,15 @@ class _Result extends StatelessWidget {
               value: all.winRate == null ? '—' : Fr.percent(all.winRate!),
             ),
             KpiTile(
+              label: 'Écartés de ces résultats',
+              value: Fr.number(p.setAside.total),
+              sub: [
+                if (reading.signal == EntrySignal.entered) '${p.setAside.hardRules} HR-03 ou HR-04',
+                '${p.setAside.atStop} au stop',
+                if (reading.excludeFlagged) '${p.setAside.flagged} D63',
+              ].join(', '),
+            ),
+            KpiTile(
               label: 'Écart du plus haut au plus bas décile',
               value: gap == null ? '—' : Fr.r(gap.value),
               sub: gap == null
@@ -237,6 +251,7 @@ class _Result extends StatelessWidget {
                           'écartés ici.'}',
                 style: muted,
               ),
+              Text(setAsideNote(reading, flagged: p.flagged), style: muted),
               ResponsiveRow(
                 flex: const [1, 1],
                 minWidths: const [400, 540],

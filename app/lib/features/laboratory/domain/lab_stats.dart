@@ -20,8 +20,12 @@ class LabSummary {
     );
   }
 
+  /// Over the trades that the results count.
   factory LabSummary.ofTrades(Iterable<LabCandidate> candidates) {
-    final results = [for (final c in candidates) ?c.resultR];
+    final results = [
+      for (final c in candidates)
+        if (c.counted) c.resultR!,
+    ];
     final n = results.length;
     return LabSummary(
       trades: n,

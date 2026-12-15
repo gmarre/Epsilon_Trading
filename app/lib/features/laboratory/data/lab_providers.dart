@@ -47,6 +47,10 @@ final labReviewProvider = FutureProvider.autoDispose.family<List<SetupChart>, Da
   (ref, session) => ref.watch(labApiProvider).getReview(session),
 );
 
+/// Charts whose measures have been in sight, by session and instrument: a later answer is
+/// never blind, even after the label was taken back. Lasts as long as the application.
+final seenSetupsProvider = Provider<Set<(DateTime, String)>>((ref) => {});
+
 /// Every label, to count the progress of each session.
 final labLabelsProvider = FutureProvider.autoDispose<List<SetupLabel>>(
   (ref) => ref.watch(labApiProvider).listLabels(),

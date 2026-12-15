@@ -73,8 +73,48 @@ enum EntrySignal {
   static EntrySignal? parse(String? v) => values.where((x) => x.wire == v).firstOrNull;
 }
 
-/// Which simulated trade is read: the dataset has one per pivot and signal.
-typedef TradeReading = ({String pivot, EntrySignal signal});
+/// Which simulated trades are read: the dataset has one per pivot and signal. Those on a
+/// corrected bar (D63) count in the results unless [excludeFlagged].
+typedef TradeReading = ({String pivot, EntrySignal signal, bool excludeFlagged});
+
+/// What marks a simulated trade.
+enum TradeMark {
+  /// Refused by a hard rule: out of the results of the accepted signal.
+  hr03('hr03', 'HR-03', 'veille d\'un événement macro'),
+  hr04('hr04', 'HR-04', 'annonce de résultats trop proche'),
+
+  /// Filled at its stop or under it: its R has no meaning, always out of the results.
+  atStop('at_stop', 'au stop', 'exécuté au stop ou en dessous'),
+
+  /// On a corrected or exempted bar: the reader chooses.
+  flagged('flagged', 'D63', 'barre corrigée ou exemptée');
+
+  const TradeMark(this.wire, this.label, this.help);
+  final String wire;
+  final String label;
+  final String help;
+
+  static TradeMark parse(Object? v) => values.firstWhere((x) => x.wire == v);
+}
+
+/// Trades left out of the results, each counted once, in this order.
+class SetAside {
+  const SetAside({required this.hardRules, required this.atStop, required this.flagged});
+
+  factory SetAside.fromJson(Json j) => SetAside(
+    hardRules: j['hard_rules'] as int,
+    atStop: j['at_stop'] as int,
+    flagged: j['flagged'] as int,
+  );
+
+  final int hardRules;
+  final int atStop;
+
+  /// Zero unless they are excluded on demand.
+  final int flagged;
+
+  int get total => hardRules + atStop + flagged;
+}
 
 /// `GET /lab/dataset`: manifest and dictionary of the file.
 class LabDataset {
@@ -113,8 +153,11 @@ class LabDataset {
   List<int> get years => [for (var y = start.year; y <= end.year; y++) y];
 
   /// The level the strategy breaks (provisional in breakout_lab 0.1.0), with its filters.
-  TradeReading get defaultReading =>
-      (pivot: pivots.contains('pivot5') ? 'pivot5' : pivots.first, signal: EntrySignal.entered);
+  TradeReading get defaultReading => (
+    pivot: pivots.contains('pivot5') ? 'pivot5' : pivots.first,
+    signal: EntrySignal.entered,
+    excludeFlagged: false,
+  );
 }
 
 /// A tenth of the candidates, by increasing value of a measure.
@@ -159,14 +202,22 @@ class MeasureBin {
   double? get margin => standardError == null ? null : 1.96 * standardError!;
 }
 
-/// `GET /lab/measures/{key}?pivot=&signal=&year=&sa=`.
+/// `GET /lab/measures/{key}?pivot=&signal=&exclude_flagged=&year=&sa=`.
 class MeasureProfile {
-  const MeasureProfile({required this.key, required this.missing, required this.bins});
+  const MeasureProfile({
+    required this.key,
+    required this.missing,
+    required this.bins,
+    required this.setAside,
+    required this.flagged,
+  });
 
   factory MeasureProfile.fromJson(Json j) => MeasureProfile(
     key: j['key'] as String,
     missing: j['missing'] as int,
     bins: _list(j['bins'], MeasureBin.fromJson),
+    setAside: SetAside.fromJson(j['set_aside'] as Json),
+    flagged: j['flagged'] as int,
   );
 
   final String key;
@@ -177,6 +228,12 @@ class MeasureProfile {
   /// Ten at most. The bounds are those of the whole training, whatever the filter: a decile
   /// is the same range of values every year.
   final List<MeasureBin> bins;
+
+  /// Simulated trades of these candidates that the bins do not count.
+  final SetAside setAside;
+
+  /// Trades the bins count although they touch a corrected bar (D63).
+  final int flagged;
 
   int get trades => bins.fold(0, (s, b) => s + b.trades);
   int get candidates => bins.fold(0, (s, b) => s + b.candidates);
@@ -231,6 +288,8 @@ class LabCandidate {
     required this.sa,
     required this.status,
     required this.resultR,
+    required this.marks,
+    required this.counted,
   });
 
   factory LabCandidate.fromJson(Json j) => LabCandidate(
@@ -240,6 +299,8 @@ class LabCandidate {
     sa: _number(j['sa_d1']),
     status: CandidateStatus.parse(j['status']),
     resultR: _number(j['r_net']),
+    marks: [for (final m in j['marks'] as List<Object?>) TradeMark.parse(m)],
+    counted: j['counted'] as bool,
   );
 
   final String instrumentId;
@@ -250,6 +311,10 @@ class LabCandidate {
   final double? sa;
   final CandidateStatus status;
   final double? resultR;
+  final List<TradeMark> marks;
+
+  /// Whether the results count its trade; false without a trade.
+  final bool counted;
 }
 
 /// A month of `GET /lab/regime`.
@@ -259,6 +324,7 @@ class LabMonth {
     required this.sessionsBySize,
     required this.blocked,
     required this.trades,
+    required this.setAside,
     required this.expectancyR,
   });
 
@@ -269,6 +335,7 @@ class LabMonth {
     },
     blocked: j['blocked'] as int,
     trades: j['trades'] as int,
+    setAside: j['set_aside'] as int,
     expectancyR: _number(j['expectancy_r']),
   );
 
@@ -278,7 +345,10 @@ class LabMonth {
 
   /// Sessions without a known size.
   final int blocked;
+
+  /// Trades in the expectancy, then those left out of it.
   final int trades;
+  final int setAside;
   final double? expectancyR;
 }
 
@@ -403,12 +473,27 @@ class SetupLabel {
   final String symbol;
   final SetupAnswer answer;
 
-  /// The rules were in sight at an answer: not a blind label.
+  /// The measures and verdicts had been seen before an answer: not a blind label.
   final bool rulesShown;
 }
 
 /// Daily bar of a chart to label, with its moving averages.
 typedef SetupBar = ({Bar bar, double? ma10, double? ma20, double? ma50});
+
+/// What an earlier definition of the base says of a chart.
+class BaseVerdict {
+  const BaseVerdict({required this.label, required this.verdict, required this.checks});
+
+  factory BaseVerdict.fromJson(Json j) => BaseVerdict(
+    label: j['label'] as String,
+    verdict: Verdict.parse(j['verdict']),
+    checks: _list(j['checks'], RuleCheck.fromJson),
+  );
+
+  final String label;
+  final Verdict verdict;
+  final List<RuleCheck> checks;
+}
 
 /// A chart to label. It never holds the session itself, nor what came next.
 class SetupChart {
@@ -418,7 +503,8 @@ class SetupChart {
     required this.session,
     required this.bars,
     required this.pivot,
-    required this.rules,
+    required this.measures,
+    required this.verdicts,
   });
 
   factory SetupChart.fromJson(Json j) {
@@ -439,7 +525,14 @@ class SetupChart {
             ),
       ],
       pivot: _number(j['pivot']),
-      rules: _list(j['rules'], RuleCheck.fromJson),
+      measures: {
+        for (final e in (j['measures'] as Json).entries)
+          e.key: switch (e.value) {
+            final bool b => b ? 1 : 0,
+            final v => _number(v),
+          },
+      },
+      verdicts: _list(j['verdicts'], BaseVerdict.fromJson),
     );
   }
 
@@ -450,7 +543,12 @@ class SetupChart {
   final DateTime session;
   final List<SetupBar> bars;
 
-  /// Hidden with the rules.
+  /// Hidden until the answer, like all that follows.
   final double? pivot;
-  final List<RuleCheck> rules;
+
+  /// By column of the dataset (impulse, channel, tightening, volume); a flag is 0 or 1.
+  final Map<String, double?> measures;
+
+  /// The base of V2 and version 0.7.1, for comparison.
+  final List<BaseVerdict> verdicts;
 }

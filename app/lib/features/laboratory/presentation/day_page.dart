@@ -22,23 +22,24 @@ import 'lab_page_frame.dart';
 /// A stock on a day (`/labo/titre?date=2022-11-18&id=…`): 5-minute bars, the prices that
 /// trigger the entry, every signal with its filters, and the simulated trade (plan v2).
 class DayPage extends StatelessWidget {
-  const DayPage({super.key, this.instrumentId, this.session, this.pivot, this.signal});
+  const DayPage({
+    super.key,
+    this.instrumentId,
+    this.session,
+    this.reading = (pivot: null, signal: null, d63: null),
+  });
 
   static const path = '/labo/titre';
 
   /// Location of the day of a candidate.
-  static String of(String instrumentId, DateTime session, [TradeReading? reading]) =>
-      labLocation(path, {
-        'date': isoDate(session),
-        'id': instrumentId,
-        'pivot': reading?.pivot,
-        'signal': reading?.signal.wire,
-      });
+  static String of(String instrumentId, DateTime session, [TradeReading? reading]) => labLocation(
+    path,
+    {'date': isoDate(session), 'id': instrumentId, ...readingParameters(reading)},
+  );
 
   final String? instrumentId;
   final DateTime? session;
-  final String? pivot;
-  final String? signal;
+  final ReadingQuery reading;
 
   @override
   Widget build(BuildContext context) => LabPageFrame(
@@ -49,7 +50,7 @@ class DayPage extends StatelessWidget {
         dataset: dataset,
         session: session ?? dataset.reviewedSessions.lastOrNull ?? dataset.end,
         instrumentId: instrumentId,
-        reading: readingOf(dataset, pivot: pivot, signal: signal),
+        reading: readingOf(dataset, reading),
       ),
     ],
   );
@@ -105,8 +106,7 @@ class _Day extends ConsumerWidget {
                             context.go(
                               labLocation(DayPage.path, {
                                 'date': isoDate(d),
-                                'pivot': reading.pivot,
-                                'signal': reading.signal.wire,
+                                ...readingParameters(reading),
                               }),
                             );
                           }
@@ -130,12 +130,12 @@ class _Day extends ConsumerWidget {
                     ReadingPickers(
                       dataset: dataset,
                       reading: reading,
+                      results: false,
                       onChanged: (r) => context.go(
                         labLocation(DayPage.path, {
                           'date': isoDate(session),
                           'id': selected?.instrumentId,
-                          'pivot': r.pivot,
-                          'signal': r.signal.wire,
+                          ...readingParameters(r),
                         }),
                       ),
                     ),
@@ -191,6 +191,8 @@ class _DayView extends ConsumerWidget {
               NoamChip('Trade simulé : ${Fr.r(r)}', color: c.signed(r))
             else
               NoamChip(x.status.label),
+            for (final m in x.marks) Tooltip(message: m.help, child: NoamChip(m.label)),
+            if (x.resultR != null && !x.counted) const NoamChip('écarté de l\'espérance'),
           ],
         ),
         LabView(

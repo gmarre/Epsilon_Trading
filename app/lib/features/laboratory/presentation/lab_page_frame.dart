@@ -148,11 +148,25 @@ String _shortUnit(String unit) => switch (unit) {
   final u => u,
 };
 
-/// The trade read, from the URL (`?pivot=pivot3&signal=sig`); the default one otherwise.
-TradeReading readingOf(LabDataset d, {String? pivot, String? signal}) => (
-  pivot: d.pivots.contains(pivot) ? pivot! : d.defaultReading.pivot,
-  signal: EntrySignal.parse(signal) ?? d.defaultReading.signal,
+/// The trades read, as given by the URL (`?pivot=pivot3&signal=sig&d63=exclu`).
+typedef ReadingQuery = ({String? pivot, String? signal, String? d63});
+
+ReadingQuery readingQuery(Map<String, String> query) =>
+    (pivot: query['pivot'], signal: query['signal'], d63: query['d63']);
+
+/// The default reading stands for what the URL leaves out, or gets wrong.
+TradeReading readingOf(LabDataset d, ReadingQuery q) => (
+  pivot: d.pivots.contains(q.pivot) ? q.pivot! : d.defaultReading.pivot,
+  signal: EntrySignal.parse(q.signal) ?? d.defaultReading.signal,
+  excludeFlagged: q.d63 == 'exclu',
 );
+
+/// The parameters of a reading in a location.
+Map<String, String?> readingParameters(TradeReading? r) => {
+  'pivot': r?.pivot,
+  'signal': r?.signal.wire,
+  'd63': r?.excludeFlagged ?? false ? 'exclu' : null,
+};
 
 /// Location of a page of the laboratory; null parameters are left out.
 String labLocation(String path, Map<String, String?> parameters) {
@@ -165,39 +179,96 @@ String labLocation(String path, Map<String, String?> parameters) {
 
 String isoDate(DateTime d) => d.toIso8601String().substring(0, 10);
 
-/// Which simulated trade is read: the pivot broken, and the signal taken.
+/// Which simulated trades are read: the pivot broken, the signal taken and, where results are
+/// added up, whether those on a corrected bar count.
 class ReadingPickers extends StatelessWidget {
   const ReadingPickers({
     super.key,
     required this.dataset,
     required this.reading,
     required this.onChanged,
+    this.results = true,
   });
 
   final LabDataset dataset;
   final TradeReading reading;
   final ValueChanged<TradeReading> onChanged;
 
+  /// Shows the choice on the trades marked D63.
+  final bool results;
+
   @override
   Widget build(BuildContext context) => Wrap(
     spacing: 10,
     runSpacing: 10,
+    crossAxisAlignment: WrapCrossAlignment.center,
     children: [
       LabSelect<String>(
         label: 'Pivot cassé',
         width: 250,
         value: reading.pivot,
         items: [for (final p in dataset.pivots) (p, pivotLabel(p))],
-        onChanged: (p) => onChanged((pivot: p, signal: reading.signal)),
+        onChanged: (p) =>
+            onChanged((pivot: p, signal: reading.signal, excludeFlagged: reading.excludeFlagged)),
       ),
       LabSelect<EntrySignal>(
         label: 'Signal',
         width: 220,
         value: reading.signal,
         items: [for (final s in EntrySignal.values) (s, s.label)],
-        onChanged: (s) => onChanged((pivot: reading.pivot, signal: s)),
+        onChanged: (s) =>
+            onChanged((pivot: reading.pivot, signal: s, excludeFlagged: reading.excludeFlagged)),
       ),
+      if (results)
+        LabCheckbox(
+          label: 'Exclure les trades marqués D63',
+          value: reading.excludeFlagged,
+          onChanged: (v) =>
+              onChanged((pivot: reading.pivot, signal: reading.signal, excludeFlagged: v)),
+        ),
     ],
+  );
+}
+
+/// What the results count and leave out; [flagged] trades marked D63 among those counted.
+String setAsideNote(TradeReading r, {required int flagged}) => [
+  'Les trades exécutés au stop ou en dessous ne comptent pas : leur R n\'a pas de sens.',
+  if (r.signal == EntrySignal.entered)
+    'Ceux que HR-03 ou HR-04 aurait refusés non plus.'
+  else
+    'Sans filtre, ceux que HR-03 ou HR-04 aurait refusés comptent.',
+  if (r.excludeFlagged)
+    'Les trades marqués D63 (barre corrigée ou exemptée) sont exclus à votre demande.'
+  else if (flagged > 0)
+    '${Fr.number(flagged)} trade${flagged > 1 ? 's' : ''} marqué${flagged > 1 ? 's' : ''} D63 '
+        '(barre corrigée ou exemptée) compte${flagged > 1 ? 'nt' : ''}.',
+].join(' ');
+
+/// A check box and its label, both a target.
+class LabCheckbox extends StatelessWidget {
+  const LabCheckbox({super.key, required this.label, required this.value, required this.onChanged});
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+    child: InkWell(
+      onTap: () => onChanged(!value),
+      borderRadius: NoamTokens.borderRadius,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: NoamTokens.tapTarget),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Checkbox(value: value, onChanged: (v) => onChanged(v ?? false)),
+            Flexible(child: Text(label, style: const TextStyle(fontSize: 13))),
+            const SizedBox(width: 8),
+          ],
+        ),
+      ),
+    ),
   );
 }
 

@@ -325,7 +325,8 @@ void main() {
       session: DateTime.utc(2022, 11, 14),
       bars: const [],
       pivot: null,
-      rules: const [],
+      measures: const {},
+      verdicts: const [],
     );
     expect((await lab.listLabels()).single.answer, SetupAnswer.maybe);
     await lab.saveLabel(chart, SetupAnswer.maybe, rulesShown: false);

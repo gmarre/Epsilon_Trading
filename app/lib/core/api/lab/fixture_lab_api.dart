@@ -20,7 +20,7 @@ class FixtureLabApi implements LabApi {
 
   static String _date(DateTime d) => d.toIso8601String().substring(0, 10);
 
-  static const _drawn = 'Données d\'illustration : seules les séances du 14 au 18/11/2022 ont';
+  static const _drawn = 'Données d\'illustration : seules les séances à étiqueter ont';
 
   @override
   Future<LabDataset> getDataset() async => LabDataset.fromJson((await _table).dataset());
@@ -65,7 +65,7 @@ class FixtureLabApi implements LabApi {
 
   @override
   Future<LabDay> getDay(String instrumentId, DateTime session, TradeReading reading) async {
-    if (reading != (pivot: 'pivot5', signal: EntrySignal.entered)) {
+    if (reading.pivot != 'pivot5' || reading.signal != EntrySignal.entered) {
       throw NotFoundException(
         'Données d\'illustration : les journées sont dessinées pour le pivot '
         '« ${pivotLabel('pivot5')} » et le premier signal accepté seulement.',

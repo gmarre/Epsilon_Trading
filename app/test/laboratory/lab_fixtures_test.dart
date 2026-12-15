@@ -39,7 +39,13 @@ void main() {
 
   test('the review holds no bar of D nor after, and the pivot is the 5-day high', () async {
     final d = await lab.getDataset();
-    expect(d.reviewedSessions, hasLength(5));
+    // One session a year, two of them at least with a situational awareness of 1 or more.
+    expect([for (final s in d.reviewedSessions) s.year], [2018, 2019, 2020, 2021, 2022]);
+    final awareness = [
+      for (final s in d.reviewedSessions)
+        (await lab.listCandidates(d.defaultReading, session: s)).first.sa,
+    ];
+    expect(awareness.where((sa) => sa! >= 1).length, greaterThanOrEqualTo(2));
     for (final session in d.reviewedSessions) {
       final charts = await lab.getReview(session);
       expect(charts, hasLength(9));
@@ -49,6 +55,13 @@ void main() {
         expect(x.bars.last.bar.time.isBefore(session), isTrue);
         final top = x.bars.skip(65).map((b) => b.bar.high).reduce((a, b) => a > b ? a : b);
         expect(x.pivot, top);
+        expect(x.verdicts.map((v) => v.label), ['Base de la V2', 'Version 0.7.1']);
+        // Impulse, channel, tightening and volume on five windows, three flags.
+        final shown = {
+          for (final m in d.measures)
+            if (const {'impulsion', 'canal', 'resserrement', 'volume'}.contains(m.group)) m.key,
+        };
+        expect(x.measures.keys.toSet(), shown);
       }
     }
   });
@@ -71,9 +84,11 @@ void main() {
       'session': '2022-11-14',
       'daily': [bar('2022-11-11'), bar('2022-11-14'), bar('2022-11-15')],
       'pivot': null,
-      'rules': <Object?>[],
+      'measures': {'nr7': true, 'chan5_width_adr': null},
+      'verdicts': <Object?>[],
     });
     expect(chart.bars.single.bar.time, DateTime.utc(2022, 11, 11));
+    expect(chart.measures, {'nr7': 1.0, 'chan5_width_adr': null});
   });
 
   test('a drawn day agrees with its row and its simulated trade', () async {
@@ -92,15 +107,16 @@ void main() {
         }
         expect(day.replay?.trade.resultR, c.resultR);
         // The whole trade stays within the training.
-        expect(day.replay?.trade.exitTime.year ?? 2022, 2022);
+        expect(day.replay?.trade.exitTime.isAfter(d.end) ?? false, isFalse);
       }
     }
   });
 
   test('a day without bars says which ones have some', () async {
     final d = await lab.getDataset();
-    final other = (pivot: 'pivot3', signal: EntrySignal.first);
+    const other = (pivot: 'pivot3', signal: EntrySignal.first, excludeFlagged: false);
     final c = (await lab.listCandidates(d.defaultReading)).first;
+    expect(d.reviewedSessions, isNot(contains(c.session)));
     for (final reading in [d.defaultReading, other]) {
       await expectLater(
         lab.getDay(c.instrumentId, c.session, reading),
@@ -111,9 +127,9 @@ void main() {
     }
   });
 
-  test('a label seen with its rules never becomes blind again', () async {
+  test('a label given with the details in sight never becomes blind again', () async {
     final lab = FixtureNoamApi().lab;
-    final chart = (await lab.getReview(DateTime.utc(2022, 11, 14))).first;
+    final chart = (await lab.getReview((await lab.getDataset()).reviewedSessions.first)).first;
     expect((await lab.saveLabel(chart, SetupAnswer.yes, rulesShown: true)).rulesShown, isTrue);
     final again = await lab.saveLabel(chart, SetupAnswer.no, rulesShown: false);
     expect((again.answer, again.rulesShown), (SetupAnswer.no, true));

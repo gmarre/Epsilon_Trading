@@ -11,18 +11,20 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:noam_app/core/time/new_york.dart';
+
 import 'src/trade_replay.dart';
 
 const _root = 'assets/fixtures/api/lab';
 const _windows = [3, 5, 10, 15, 20];
 const _pivots = ['pivot3', 'pivot5', 'pivot_base'];
-const _rows = 1800;
+const _rows = 1500;
 const _perSession = 9;
 const _capital = 28000.0;
 const _tick = 0.01;
 
-/// Five sessions reviewed and drawn bar by bar, at the end of the training.
-final _reviewed = [for (var d = 14; d <= 18; d++) DateTime.utc(2022, 11, d)];
+/// Sessions before a reviewed one: its history. Sessions after it: its simulated trade.
+const _historyLength = 120, _room = 20;
 
 /// What each chart of a session looks like, and what its day does. The order is drawn.
 const _setups = [
@@ -46,9 +48,12 @@ enum _Shape { flag, flat, triangle, wide, rounded, extended }
 
 enum _Outcome { trade, rejected, none }
 
-/// Result of a pivot: signals of the day, then R of the first signal that passes the filters
-/// (`ent`) and of the first signal whatever they say (`sig`).
-typedef _Pivot = ({int signals, double? ent, double? sig});
+/// Trade simulated on a signal: net R, and what may set it aside.
+typedef _Trade = ({double r, bool hr04, bool flagged, double? mfe});
+
+/// Result of a pivot: signals of the day, then the trade of the first signal that passes the
+/// filters (`ent`) and of the first signal whatever they say (`sig`).
+typedef _Pivot = ({int signals, _Trade? ent, _Trade? sig});
 
 const _Pivot _quiet = (signals: 0, ent: null, sig: null);
 
@@ -74,9 +79,32 @@ String _date(DateTime d) => d.toIso8601String().substring(0, 10);
 String _iso(DateTime d) => '${d.toIso8601String().substring(0, 19)}Z';
 String _instrument(String symbol) => 'tkr:$symbol:2018-01-31';
 
-/// 09:30 in New York, UTC, for the sessions drawn here (winter time after 2022-11-06).
-DateTime _open(DateTime d) =>
-    d.add(Duration(hours: d.isBefore(DateTime.utc(2022, 11, 6)) ? 13 : 14, minutes: 30));
+/// 09:30 in New York, UTC.
+DateTime _open(DateTime d) {
+  final summer = d.add(const Duration(hours: 13, minutes: 30));
+  return newYorkWallClock(summer).hour == 9 ? summer : summer.add(const Duration(hours: 1));
+}
+
+/// Stands for the draw of the engine: one session a year, from a fixed seed, two of them at
+/// least with a situational awareness of 1 or more.
+List<DateTime> _drawReviewed(List<DateTime> sessions, List<Map<String, Object?>> market) {
+  final rnd = Random(83);
+  while (true) {
+    final picked = [
+      for (var year = 2018; year <= 2022; year++)
+        () {
+          final all = [
+            for (var i = _historyLength; i < sessions.length - _room; i++)
+              if (sessions[i].year == year) i,
+          ];
+          return all[rnd.nextInt(all.length)];
+        }(),
+    ];
+    if (picked.where((i) => (market[i]['sa_d1']! as double) >= 1).length >= 2) {
+      return [for (final i in picked) sessions[i]];
+    }
+  }
+}
 
 void main() {
   final dictionary = (jsonDecode(
@@ -85,16 +113,20 @@ void main() {
   final regime = jsonDecode(
     File('assets/fixtures/api/runs/125.regime.json').readAsStringSync(),
   ) as Map<String, Object?>;
-  final points = (regime['points']! as List<Object?>).cast<Map<String, Object?>>();
+  // The regime fixture has every weekday: the fixed holidays are no session.
+  final points = [
+    for (final p in (regime['points']! as List<Object?>).cast<Map<String, Object?>>())
+      if (!const ['-01-01', '-07-04', '-12-25'].any((p['session']! as String).endsWith)) p,
+  ];
   final sessions = [for (final p in points) DateTime.parse('${p['session']}T00:00:00Z')];
   final market = _market(points);
-  final last = sessions.indexOf(_reviewed.last);
+  final reviewed = _drawReviewed(sessions, market);
 
   final folder = Directory(_root);
   if (folder.existsSync()) folder.deleteSync(recursive: true);
 
-  final candidates = _drawn(sessions, market, sessions.indexOf(_reviewed.first));
-  for (final (n, session) in _reviewed.indexed) {
+  final candidates = _drawn(sessions, market, reviewed.toSet());
+  for (final (n, session) in reviewed.indexed) {
     candidates.addAll(_reviewSession(n, sessions, sessions.indexOf(session), market));
   }
   candidates.sort((a, b) {
@@ -111,23 +143,30 @@ void main() {
         d['name']! as String: [for (final c in candidates) _short(_known(c.measures, d['name']!))],
     for (final p in _pivots) ...{
       '${p}_signals': [for (final c in candidates) c.pivots[p]?.signals ?? 0],
-      '${p}_sig_r_net': [for (final c in candidates) c.pivots[p]?.sig],
-      '${p}_ent_r_net': [for (final c in candidates) c.pivots[p]?.ent],
+      for (final (w, trade) in [
+        ('sig', (_Pivot? x) => x?.sig),
+        ('ent', (_Pivot? x) => x?.ent),
+      ]) ...{
+        '${p}_${w}_hr04': [for (final c in candidates) trade(c.pivots[p])?.hr04],
+        '${p}_${w}_flagged': [for (final c in candidates) trade(c.pivots[p])?.flagged],
+        '${p}_${w}_r_net': [for (final c in candidates) trade(c.pivots[p])?.r],
+        '${p}_${w}_mfe_r': [for (final c in candidates) trade(c.pivots[p])?.mfe],
+      },
     },
   };
   _write('candidates_v1.json', {
     'version': 'candidates_v1',
-    'period': {'from': _date(sessions.first), 'to': _date(_reviewed.last)},
+    'period': {'from': _date(sessions.first), 'to': _date(sessions.last)},
     'pivots': _pivots,
-    'reviewed_sessions': [for (final d in _reviewed) _date(d)],
+    'reviewed_sessions': [for (final d in reviewed) _date(d)],
     // The file of the engine has more columns: prices, filters, exits.
     'dictionary': [
       for (final d in dictionary)
         if (columns.containsKey(d['name'])) d,
     ],
     'sessions': {
-      'session': [for (final d in sessions.take(last + 1)) _date(d)],
-      'sa_d1': [for (final m in market.take(last + 1)) m['sa_d1']],
+      'session': [for (final d in sessions) _date(d)],
+      'sa_d1': [for (final m in market) m['sa_d1']],
     },
     'columns': columns,
   });
@@ -192,8 +231,13 @@ List<Map<String, Object?>> _market(List<Map<String, Object?>> points) {
 
 // --- candidates drawn as rows only ---------------------------------------------------------
 
-/// Net result of a trade whose setup has the quality [edge].
-double _result(double edge, Random rnd) {
+/// Trade whose setup has the quality [edge].
+_Trade _result(double edge, Random rnd) {
+  final hr04 = rnd.nextDouble() < 0.04, flagged = rnd.nextDouble() < 0.03;
+  // Filled at the stop or under it: the result is divided by the costs alone.
+  if (rnd.nextDouble() < 0.015) {
+    return (r: _cents(-2 - 5 * rnd.nextDouble()), hr04: hr04, flagged: flagged, mfe: null);
+  }
   final win = rnd.nextDouble() < 1 / (1 + exp(1.4 - 0.6 * edge));
   final r = win
       ? 0.5 + -log(1 - rnd.nextDouble()) * (1.9 + 0.35 * edge)
@@ -202,15 +246,22 @@ double _result(double edge, Random rnd) {
           < 0.34 => -0.36 + 0.05 * _gauss(rnd),
           _ => -1.0 + 0.06 * _gauss(rnd),
         };
-  return _cents(min(r, 14));
+  final result = _cents(min(r, 14));
+  final best = (max(result, 0) + 0.2 + 0.8 * rnd.nextDouble()).toStringAsFixed(1);
+  return (r: result, hr04: hr04, flagged: flagged, mfe: double.parse(best));
 }
 
-List<_Candidate> _drawn(List<DateTime> sessions, List<Map<String, Object?>> market, int before) {
+List<_Candidate> _drawn(
+  List<DateTime> sessions,
+  List<Map<String, Object?>> market,
+  Set<DateTime> reviewed,
+) {
   final rnd = Random(4101);
   final out = <_Candidate>[];
   final seen = <String>{};
   while (out.length < _rows) {
-    final i = rnd.nextInt(before);
+    final i = rnd.nextInt(sessions.length);
+    if (reviewed.contains(sessions[i])) continue;
     final symbol = _symbols[rnd.nextInt(_symbols.length)];
     if (!seen.add('$i $symbol')) continue;
     // Latent qualities of the setup; the measures read them with noise.
@@ -286,12 +337,12 @@ List<_Candidate> _drawn(List<DateTime> sessions, List<Map<String, Object?>> mark
   return out;
 }
 
-double? _maybe(double edge, double chance, Random rnd) =>
+_Trade? _maybe(double edge, double chance, Random rnd) =>
     rnd.nextDouble() < chance ? _result(edge, rnd) : null;
 
 /// The day of a pivot that broke: [ent] is the accepted entry, if any. The first signal is
 /// often the same trade, and a refused one does a little worse.
-_Pivot _entry(double? ent, double edge, Random rnd) {
+_Pivot _entry(_Trade? ent, double edge, Random rnd) {
   final same = ent != null && rnd.nextDouble() < 0.75;
   return (
     signals: same ? 1 + rnd.nextInt(2) : 1 + rnd.nextInt(3) + (ent == null ? 0 : 1),
@@ -344,43 +395,51 @@ List<_Candidate> _reviewSession(
       'pivot': {'key': 'pivot5', 'price': pivot},
       ...day.json,
     });
+    final base = _baseLength(bars, 25, min(2.5 * measures['adr20']!, 35));
+    final columns = <String, Object?>{
+      ...market[index],
+      ...measures,
+      'nr4': _narrow(bars, 4),
+      'nr7': _narrow(bars, 7),
+      'inside_bar':
+          bars.last.high <= bars[bars.length - 2].high &&
+          bars.last.low >= bars[bars.length - 2].low,
+      'base_len': base,
+      'gap_pct': (day.open / bars.last.close - 1) * 100,
+    };
     review.add({
       'instrument_id': _instrument(symbol),
       'ticker': symbol,
       'session': _date(session),
       'daily': _daily(history),
       'pivot': pivot,
-      'rules': _rules(measures),
+      'measures': {
+        for (final name in [...measures.keys, 'nr4', 'nr7', 'inside_bar'])
+          if (_reviewGroups.hasMatch(name)) name: _short(columns[name]),
+      },
+      'verdicts': _verdicts(bars, measures['adr20']!),
     });
-    final base = switch (shape) {
-      _Shape.flag => 8,
-      _Shape.flat => 15,
-      _Shape.triangle => 13,
-      _ => 0,
-    };
+    final result = day.result;
+    final _Trade? trade = result == null
+        ? null
+        : (
+            r: result,
+            hr04: false,
+            flagged: false,
+            mfe: double.parse((max(result, 0) + 0.5).toStringAsFixed(1)),
+          );
     // Only pivot5 is drawn bar by bar: the others share its day.
     final _Pivot entry = (
       signals: (day.json['signals']! as List<Object?>).length,
-      ent: day.result,
-      sig: day.result,
+      ent: trade,
+      sig: trade,
     );
     out.add(
-      _Candidate(
-        symbol,
-        session,
-        {
-          ...market[index],
-          ...measures,
-          'nr4': _narrow(bars, 4),
-          'nr7': _narrow(bars, 7),
-          'inside_bar':
-              bars.last.high <= bars[bars.length - 2].high &&
-              bars.last.low >= bars[bars.length - 2].low,
-          'base_len': base,
-          'gap_pct': (day.open / bars.last.close - 1) * 100,
-        },
-        {'pivot3': entry, 'pivot5': entry, 'pivot_base': base == 0 ? null : entry},
-      ),
+      _Candidate(symbol, session, columns, {
+        'pivot3': entry,
+        'pivot5': entry,
+        'pivot_base': base == 0 ? null : entry,
+      }),
     );
   }
   _write('review/${_date(session)}.json', {'session': _date(session), 'items': review});
@@ -573,23 +632,62 @@ Map<String, double?> _measure(List<DayBar> bars, Random rnd) {
   return out;
 }
 
-/// Example rules: the real ones come from the strategy of the laboratory, not written yet.
-List<Map<String, Object?>> _rules(Map<String, double?> m) {
-  Map<String, Object?> rule(String id, String label, String key, double limit, String unit) => {
+/// The measures shown with the answer: impulse, channel, tightening, volume.
+final _reviewGroups = RegExp(r'^(imp|chan|range|body|vol)\d+_|^nr|^inside');
+
+/// Longest run of 5 to [most] sessions up to D-1 whose range stays within [limit] %; 0 without.
+/// A short version of `base_len`, enough for drawn bars.
+int _baseLength(List<DayBar> bars, int most, double limit) {
+  for (var n = most; n >= 5; n--) {
+    final tail = bars.sublist(bars.length - n);
+    final top = tail.map((b) => b.high).reduce(max), low = tail.map((b) => b.low).reduce(min);
+    if (100 * (top / low - 1) <= limit) return n;
+  }
+  return 0;
+}
+
+/// What the two earlier definitions of a base say of this chart, on their main rules only.
+List<Map<String, Object?>> _verdicts(List<DayBar> bars, double adr) {
+  Map<String, Object?> check(String id, String label, Object? value, String unit, bool? ok) => {
     'id': id,
     'label': label,
-    'verdict': switch (m[key]) {
+    'verdict': switch (ok) {
       null => 'UNKNOWN',
-      final v => v <= limit ? 'TRUE' : 'FALSE',
+      true => 'TRUE',
+      false => 'FALSE',
     },
-    'value': _short(m[key]),
+    'value': _short(value),
     'unit': unit,
   };
+  Map<String, Object?> verdict(String key, String label, List<Map<String, Object?>> checks) => {
+    'key': key,
+    'label': label,
+    'verdict': checks.any((c) => c['verdict'] == 'FALSE')
+        ? 'FALSE'
+        : (checks.any((c) => c['verdict'] == 'UNKNOWN') ? 'UNKNOWN' : 'TRUE'),
+    'checks': checks,
+  };
+  final wide = _baseLength(bars, 25, min(2.5 * adr, 35)), strict = _baseLength(bars, 20, 15);
+  double? ratio(double Function(DayBar) of) {
+    if (strict == 0) return null;
+    final start = bars.length - strict;
+    return _mean(bars.sublist(start).map(of)) / _mean(bars.sublist(start - 20, start).map(of));
+  }
+
+  final range = ratio((b) => b.high - b.low), volume = ratio((b) => b.volume.toDouble());
   return [
-    rule('LAB-1', 'Largeur du canal, 10 séances ≤ 0,5 ADR', 'chan10_width_adr', 0.5, 'ADR'),
-    rule('LAB-2', 'Amplitude / impulsion, 5 séances ≤ 0,8', 'range5_to_imp', 0.8, 'rapport'),
-    rule('LAB-3', 'Volume / impulsion, 5 séances ≤ 0,7', 'vol5_to_imp', 0.7, 'rapport'),
-    rule('LAB-4', 'Plus haut de 5 séances à 1,5 ADR au plus', 'high5_dist_adr', 1.5, 'ADR'),
+    verdict('v2_base', 'Base de la V2', [check('CON-001', 'Base', wide, 'séances', wide >= 5)]),
+    verdict('v0.7.1', 'Version 0.7.1', [
+      check('CON-001', 'Base', strict, 'séances', strict >= 5),
+      check('CON-002', 'Contraction', range, 'rapport', range == null ? null : range <= 0.75),
+      check(
+        'CON-003',
+        'Assèchement du volume',
+        volume,
+        'rapport',
+        volume == null ? null : volume <= 0.7,
+      ),
+    ]),
   ];
 }
 

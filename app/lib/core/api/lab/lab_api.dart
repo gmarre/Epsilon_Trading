@@ -5,16 +5,17 @@ abstract interface class LabApi {
   /// `GET /lab/dataset`: manifest and dictionary of the dataset.
   Future<LabDataset> getDataset();
 
-  /// `GET /lab/measures/{key}?pivot=&signal=&year=&sa=`: results by decile of a measure.
+  /// `GET /lab/measures/{key}?pivot=&signal=&exclude_flagged=&year=&sa=`: results by decile of a measure.
   Future<MeasureProfile> getMeasure(String key, TradeReading reading, {int? year, double? sa});
 
   /// `GET /lab/correlations`: rank correlations between the measures.
   Future<MeasureCorrelations> getCorrelations();
 
-  /// `GET /lab/regime?pivot=&signal=`: one point per month.
+  /// `GET /lab/regime?pivot=&signal=&exclude_flagged=`: one point per month.
   Future<List<LabMonth>> getMonths(TradeReading reading);
 
-  /// `GET /lab/candidates?pivot=&signal=&session=&month=&status=`, by session then ticker.
+  /// `GET /lab/candidates?pivot=&signal=&exclude_flagged=&session=&month=&status=`, by session
+  /// then ticker. Trades left out of the results are listed too, marked.
   Future<List<LabCandidate>> listCandidates(
     TradeReading reading, {
     DateTime? session,

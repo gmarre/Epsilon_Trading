@@ -13,14 +13,15 @@ import '../../../core/theme/noam_colors.dart';
 import '../../../core/widgets/notice_banner.dart';
 import '../../../core/widgets/panel.dart';
 import '../../../core/widgets/progress_line.dart';
-import '../../../core/widgets/verdict_text.dart';
 import '../data/lab_providers.dart';
 import 'day_page.dart';
 import 'lab_page_frame.dart';
 import 'setup_chart.dart';
+import 'setup_details.dart';
 
-/// Review of the setups (`/labo/revue?date=2022-11-14`): label daily charts that stop at D−1,
-/// without seeing the rules nor what came next (plan v2, screen 3).
+/// Review of the setups (`/labo/revue?date=2020-10-01`), on the sessions the engine drew: label
+/// daily charts that stop at D−1. The pivot, the measures, the verdicts and what came next stay
+/// hidden until the answer (plan v2, screen 3).
 class ReviewPage extends StatelessWidget {
   const ReviewPage({super.key, this.session});
 
@@ -37,20 +38,21 @@ class ReviewPage extends StatelessWidget {
     builder: (context, dataset) {
       final sessions = dataset.reviewedSessions;
       if (sessions.isEmpty) return const [Text('Aucune séance à étiqueter.')];
-      final shown = session ?? sessions.first;
-      return [_Review(key: ValueKey(shown), sessions: sessions, session: shown)];
+      final shown = sessions.contains(session) ? session! : sessions.first;
+      return [_Review(key: ValueKey(shown), dataset: dataset, session: shown)];
     },
   );
 }
 
 class _Review extends ConsumerWidget {
-  const _Review({super.key, required this.sessions, required this.session});
+  const _Review({super.key, required this.dataset, required this.session});
 
-  final List<DateTime> sessions;
+  final LabDataset dataset;
   final DateTime session;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final sessions = dataset.reviewedSessions;
     final charts = ref.watch(labReviewProvider(session));
     final labels = ref.watch(labLabelsProvider);
     // A refresh after each answer keeps the last list in sight.
@@ -64,10 +66,10 @@ class _Review extends ConsumerWidget {
           alignment: Alignment.centerLeft,
           child: LabSelect<DateTime>(
             label: 'Séance D',
-            width: 260,
+            width: 300,
             value: session,
             items: [
-              for (final d in {...sessions, session})
+              for (final d in sessions)
                 (
                   d,
                   '${Fr.shortDay(d)}/${d.year} · ${switch (count(d)) {
@@ -91,6 +93,7 @@ class _Review extends ConsumerWidget {
                 )
               : _Board(
                   charts: all,
+                  measures: dataset.measures,
                   labels: {
                     for (final l in known)
                       if (l.session == session) l.instrumentId: l,
@@ -104,9 +107,15 @@ class _Review extends ConsumerWidget {
 }
 
 class _Board extends ConsumerStatefulWidget {
-  const _Board({required this.charts, required this.labels, required this.next});
+  const _Board({
+    required this.charts,
+    required this.measures,
+    required this.labels,
+    required this.next,
+  });
 
   final List<SetupChart> charts;
+  final List<LabMeasure> measures;
 
   /// Answers of the session, by instrument.
   final Map<String, SetupLabel> labels;
@@ -125,10 +134,6 @@ class _BoardState extends ConsumerState<_Board> {
   late int _selected = math.max(0, _charts.indexWhere((x) => !_labels.containsKey(x.instrumentId)));
   final _keys = <int, GlobalKey>{};
   int _columns = 1;
-  bool _rules = false;
-
-  /// Charts whose rules were in sight: their label is never blind again.
-  final _seen = <String>{};
   String? _error;
 
   List<SetupChart> get _charts => widget.charts;
@@ -140,21 +145,25 @@ class _BoardState extends ConsumerState<_Board> {
   );
 
   @override
+  void didUpdateWidget(_Board old) {
+    super.didUpdateWidget(old);
+    // The details of an answer push the next chart down.
+    if (old.labels.length != widget.labels.length) _reveal();
+  }
+
+  @override
   void dispose() {
     _focus.dispose();
     super.dispose();
   }
 
-  void _note() {
-    if (_rules) _seen.addAll([for (final i in _shown) _charts[i].instrumentId]);
-  }
-
   void _select(int index) {
     if (_charts.isEmpty) return;
-    setState(() {
-      _selected = index.clamp(0, _charts.length - 1);
-      _note();
-    });
+    setState(() => _selected = index.clamp(0, _charts.length - 1));
+    _reveal();
+  }
+
+  void _reveal() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final card = _keys[_selected]?.currentContext;
       if (card != null && card.mounted) {
@@ -174,7 +183,9 @@ class _BoardState extends ConsumerState<_Board> {
     final chart = _charts[index], api = ref.read(labApiProvider);
     final held = _labels[chart.instrumentId];
     if (answer == null && held == null) return;
-    final rules = _seen.contains(chart.instrumentId) || (held?.rulesShown ?? false);
+    // Details are in sight from the first answer on.
+    final seen = ref.read(seenSetupsProvider), id = (chart.session, chart.instrumentId);
+    if (held != null) seen.add(id);
     // The next chart without an answer, after this one first.
     final waiting = [for (var k = 1; k < _charts.length; k++) (index + k) % _charts.length]
         .where((i) => !_labels.containsKey(_charts[i].instrumentId));
@@ -187,7 +198,7 @@ class _BoardState extends ConsumerState<_Board> {
       if (answer == null) {
         await api.deleteLabel(chart);
       } else {
-        await api.saveLabel(chart, answer, rulesShown: rules);
+        await api.saveLabel(chart, answer, rulesShown: seen.contains(id));
       }
       if (mounted) setState(() => _error = null);
     } on NoamApiException catch (e) {
@@ -267,34 +278,17 @@ class _BoardState extends ConsumerState<_Board> {
                       '$done graphiques jugés sur ${_charts.length}${done == 0 ? '' : ' : $counts'}',
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
-                    MergeSemantics(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 8,
-                        children: [
-                          const Text('Montrer les règles', style: TextStyle(fontSize: 13)),
-                          Switch(
-                            value: _rules,
-                            onChanged: (v) {
-                              setState(() {
-                                _rules = v;
-                                _note();
-                              });
-                              _focus.requestFocus();
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
                   ],
                 ),
                 ProgressLine(value: done / _charts.length),
                 Text(
-                  _rules
-                      ? 'Règles visibles : les réponses données ici ne compteront plus comme un '
-                            'avis à l\'aveugle.'
-                      : 'Clavier : 1 = oui, 2 = non, 3 = bof, flèches pour changer de graphique, '
-                            'retour arrière pour effacer.',
+                  'Le pivot, les mesures et les verdicts des bases V2 et 0.7.1 apparaissent après la '
+                  'réponse. La changer ensuite reste possible, mais elle n\'est plus à l\'aveugle.',
+                  style: muted,
+                ),
+                Text(
+                  'Clavier : 1 = oui, 2 = non, 3 = bof, flèches pour changer de graphique, retour '
+                  'arrière pour effacer.',
                   style: muted,
                 ),
                 Wrap(
@@ -304,30 +298,13 @@ class _BoardState extends ConsumerState<_Board> {
                     LegendDash(color: c.text, label: 'MM10'),
                     LegendDash(color: c.muted, label: 'MM20'),
                     LegendDash(color: c.muted, label: 'MM50', dashed: true),
-                    if (_rules) LegendDash(color: c.accent, label: 'Pivot', dashed: true),
+                    if (done > 0) LegendDash(color: c.accent, label: 'Pivot', dashed: true),
                   ],
                 ),
               ],
             ),
           ),
           if (_error case final message?) NoticeBanner(child: Text(message)),
-          if (done == _charts.length)
-            NoticeBanner(
-              info: true,
-              icon: Icons.check_circle_outline,
-              child: Wrap(
-                spacing: 12,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text('Séance terminée : $counts.'),
-                  if (widget.next case final d?)
-                    TextButton(
-                      onPressed: () => context.go(ReviewPage.of(d)),
-                      child: Text('Passer au ${Fr.date(d)}'),
-                    ),
-                ],
-              ),
-            ),
           LayoutBuilder(
             builder: (context, constraints) {
               _columns = math.max(1, (constraints.maxWidth + _gap) ~/ (_minimumWidth + _gap));
@@ -345,7 +322,7 @@ class _BoardState extends ConsumerState<_Board> {
                         position: '${i + 1}/${_charts.length}',
                         label: _labels[_charts[i].instrumentId],
                         selected: i == _selected,
-                        rules: _rules,
+                        measures: widget.measures,
                         onSelect: () {
                           _focus.requestFocus();
                           _select(i);
@@ -376,6 +353,24 @@ class _BoardState extends ConsumerState<_Board> {
                 ),
               ],
             ),
+          // At the end of the page, where the last answer is given.
+          if (done == _charts.length)
+            NoticeBanner(
+              info: true,
+              icon: Icons.check_circle_outline,
+              child: Wrap(
+                spacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('Séance terminée : $counts.'),
+                  if (widget.next case final d?)
+                    TextButton(
+                      onPressed: () => context.go(ReviewPage.of(d)),
+                      child: Text('Passer au ${Fr.date(d)}'),
+                    ),
+                ],
+              ),
+            ),
         ],
       ),
     );
@@ -388,7 +383,7 @@ class _Card extends StatelessWidget {
     required this.position,
     required this.label,
     required this.selected,
-    required this.rules,
+    required this.measures,
     required this.onSelect,
     required this.onAnswer,
   });
@@ -397,7 +392,7 @@ class _Card extends StatelessWidget {
   final String position;
   final SetupLabel? label;
   final bool selected;
-  final bool rules;
+  final List<LabMeasure> measures;
   final VoidCallback onSelect;
   final ValueChanged<SetupAnswer?> onAnswer;
 
@@ -432,10 +427,10 @@ class _Card extends StatelessWidget {
                 children: [
                   Text(chart.symbol, style: const TextStyle(fontWeight: FontWeight.w600)),
                   Expanded(child: Text(position, style: muted)),
-                  if (held?.rulesShown ?? false) Text('règles vues', style: muted),
+                  if (held?.rulesShown ?? false) Text('changée après coup', style: muted),
                 ],
               ),
-              SetupChartView(bars: chart.bars, pivot: rules ? chart.pivot : null),
+              SetupChartView(bars: chart.bars, pivot: held == null ? null : chart.pivot),
               Row(
                 spacing: 8,
                 children: [
@@ -451,18 +446,9 @@ class _Card extends StatelessWidget {
                     ),
                 ],
               ),
-              if (rules)
-                for (final r in chart.rules)
-                  Row(
-                    spacing: 8,
-                    children: [
-                      Expanded(child: Text(r.label, style: const TextStyle(fontSize: 12))),
-                      Text(checkValue(r), style: context.mono.copyWith(fontSize: 12)),
-                      SizedBox(width: 80, child: VerdictText(r.verdict)),
-                    ],
-                  ),
-              // What came next would give the answer away: only once it is given.
-              if (held != null)
+              // All of it would give the answer away: only once it is given.
+              if (held != null) ...[
+                SetupDetails(chart: chart, measures: measures),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton(
@@ -470,6 +456,7 @@ class _Card extends StatelessWidget {
                     child: const Text('Voir ce qui s\'est passé à D'),
                   ),
                 ),
+              ],
             ],
           ),
         ),

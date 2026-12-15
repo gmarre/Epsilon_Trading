@@ -3,8 +3,9 @@ import 'package:noam_app/core/api/lab/candidate_table.dart';
 import 'package:noam_app/core/api/lab/lab_models.dart';
 import 'package:noam_app/features/laboratory/domain/lab_stats.dart';
 
-const _entered = (pivot: 'pivot5', signal: EntrySignal.entered);
-const _first = (pivot: 'pivot5', signal: EntrySignal.first);
+const _entered = (pivot: 'pivot5', signal: EntrySignal.entered, excludeFlagged: false);
+const _first = (pivot: 'pivot5', signal: EntrySignal.first, excludeFlagged: false);
+const _clean = (pivot: 'pivot5', signal: EntrySignal.entered, excludeFlagged: true);
 
 Map<String, Object?> _column(String name, {String group = 'canal', String unit = 'ADR'}) => {
   'name': name,
@@ -16,7 +17,14 @@ Map<String, Object?> _column(String name, {String group = 'canal', String unit =
 
 /// 100 candidates whose measure `a` grows from 0 to 99, `b` is its opposite, `flag` is true on
 /// the last quarter. The result is +1 R from 50 on, −1 R below; one row in five has no entry.
-CandidateTable _table() {
+/// The rows of the sets carry a mark.
+CandidateTable _table({
+  Set<int> hr03 = const {},
+  Set<int> macroUnknown = const {},
+  Set<int> hr04 = const {},
+  Set<int> atStop = const {},
+  Set<int> flagged = const {},
+}) {
   const n = 100;
   String session(int i) => i.isEven ? '2020-03-02' : '2021-06-01';
   double? result(int i) => i % 5 == 0 ? null : (i >= 50 ? 1.0 : -1.0);
@@ -44,6 +52,12 @@ CandidateTable _table() {
       'chan5_a': [for (var i = 0; i < n; i++) i == 99 ? null : i],
       'chan5_b': [for (var i = 0; i < n; i++) -i],
       'flag': [for (var i = 0; i < n; i++) i >= 75],
+      'hr03': [for (var i = 0; i < n; i++) macroUnknown.contains(i) ? null : hr03.contains(i)],
+      for (final w in ['ent', 'sig']) ...{
+        'pivot5_${w}_hr04': [for (var i = 0; i < n; i++) hr04.contains(i)],
+        'pivot5_${w}_flagged': [for (var i = 0; i < n; i++) flagged.contains(i)],
+        'pivot5_${w}_mfe_r': [for (var i = 0; i < n; i++) atStop.contains(i) ? null : 1.5],
+      },
       'pivot5_signals': [for (var i = 0; i < n; i++) i % 10 == 0 ? 0 : 1],
       'pivot5_ent_r_net': [for (var i = 0; i < n; i++) result(i)],
       'pivot5_sig_r_net': [for (var i = 0; i < n; i++) i % 10 == 0 ? null : 0.5],
@@ -103,6 +117,59 @@ void main() {
     expect(items[7].status, CandidateStatus.trade);
     final month = _table().candidates(_entered, month: '2021-06', status: 'trade');
     expect(month['items'], hasLength(40));
+  });
+
+  group('what the results leave out', () {
+    // Row 4 carries two marks and is counted once, for the hard rule.
+    final table = _table(hr03: {1}, macroUnknown: {2}, hr04: {3, 4}, atStop: {4, 6}, flagged: {7});
+    MeasureProfile profile(TradeReading r) => MeasureProfile.fromJson(table.measure('chan5_b', r));
+    (int, int, int) out(MeasureProfile p) =>
+        (p.setAside.hardRules, p.setAside.atStop, p.setAside.flagged);
+
+    test('accepted signal: hard rules, an unknown calendar and fills at the stop', () {
+      final p = profile(_entered);
+      expect(out(p), (4, 1, 0));
+      expect(p.setAside.total, 5);
+      expect((p.trades, p.flagged), (75, 1)); // 80 trades, the one marked D63 counts
+      expect(p.candidates, 100);
+    });
+
+    test('marked D63: out on demand only', () {
+      final p = profile(_clean);
+      expect(out(p), (4, 1, 1));
+      expect((p.trades, p.flagged), (74, 0));
+    });
+
+    test('signal without filter: the hard rules keep their trades', () {
+      final p = profile(_first);
+      expect(out(p), (0, 2, 0));
+      expect(p.trades, 88);
+    });
+
+    test('they stay in the list, marked, and out of the sums', () {
+      final items = [
+        for (final c in table.candidates(_entered, status: 'trade')['items'] as List<Object?>)
+          LabCandidate.fromJson(c as Map<String, Object?>),
+      ];
+      expect(items, hasLength(80));
+      LabCandidate at(int i) => items.singleWhere((c) => c.symbol == 'S$i');
+      expect(at(4).marks, [TradeMark.hr04, TradeMark.atStop]);
+      expect(at(7).marks, [TradeMark.flagged]);
+      expect(at(8).marks, isEmpty);
+      expect(
+        [
+          for (final i in [4, 7, 8]) at(i).counted,
+        ],
+        [false, true, true],
+      );
+      expect(LabSummary.ofTrades(items).trades, 75);
+      final months = [
+        for (final m in table.months(_entered)['months'] as List<Object?>)
+          LabMonth.fromJson(m as Map<String, Object?>),
+      ];
+      expect(months.fold(0, (s, m) => s + m.trades), 75);
+      expect(months.fold(0, (s, m) => s + m.setAside), 5);
+    });
   });
 
   test('rank correlations', () {

@@ -7,6 +7,7 @@ import '../../features/data/presentation/data_page.dart';
 import '../../features/diagnostic/presentation/diagnostic_page.dart';
 import '../../features/lab/presentation/charts_lab_page.dart';
 import '../../features/laboratory/presentation/day_page.dart';
+import '../../features/laboratory/presentation/lab_page_frame.dart' show readingQuery;
 import '../../features/laboratory/presentation/measures_page.dart';
 import '../../features/laboratory/presentation/months_page.dart';
 import '../../features/laboratory/presentation/review_page.dart';
@@ -157,8 +158,7 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
                   measure: q['mesure'],
                   year: int.tryParse(q['an'] ?? ''),
                   sa: double.tryParse(q['sa'] ?? ''),
-                  pivot: q['pivot'],
-                  signal: q['signal'],
+                  reading: readingQuery(q),
                 ),
               );
             },
@@ -172,8 +172,7 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
                 DayPage(
                   instrumentId: q['id'],
                   session: DateTime.tryParse('${q['date']}T00:00:00Z'),
-                  pivot: q['pivot'],
-                  signal: q['signal'],
+                  reading: readingQuery(q),
                 ),
               );
             },
@@ -195,8 +194,7 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
                 state,
                 MonthsPage(
                   month: DateTime.tryParse('${q['mois']}-01T00:00:00Z'),
-                  pivot: q['pivot'],
-                  signal: q['signal'],
+                  reading: readingQuery(q),
                 ),
               );
             },

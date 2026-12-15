@@ -5,6 +5,7 @@ import 'package:noam_app/features/laboratory/presentation/correlation_heatmap.da
 import 'package:noam_app/features/laboratory/presentation/day_chart.dart';
 import 'package:noam_app/features/laboratory/presentation/month_bars.dart';
 import 'package:noam_app/features/laboratory/presentation/setup_chart.dart';
+import 'package:noam_app/features/laboratory/presentation/setup_details.dart';
 import 'package:noam_app/features/replay/presentation/replay_view.dart';
 
 import '../helpers/pump_app.dart';
@@ -31,14 +32,28 @@ void main() {
       expect(find.text('Espérance par décile, en R'), findsOneWidget);
       expect(find.text('Taux de réussite'), findsWidgets);
       expect(find.text('Nombre de trades'), findsOneWidget);
-      expect(find.text('sur 1 845 candidats'), findsOneWidget);
+      expect(find.text('sur 1 545 candidats'), findsOneWidget);
+      expect(find.text('Écartés de ces résultats'), findsOneWidget);
+      expect(find.textContaining('HR-03 ou HR-04, '), findsOneWidget);
       expect(find.textContaining('fabriqués'), findsOneWidget);
 
       await _choose(tester, 'Année', '2021');
-      expect(find.text('sur 1 845 candidats'), findsNothing);
+      expect(find.text('sur 1 545 candidats'), findsNothing);
       await _choose(tester, 'SA à D−1', '×1');
       expect(find.text('2021'), findsWidgets);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the trades marked D63 count until the box is ticked', (tester) async {
+      await pumpApp(tester, location: '/labo/mesures', size: _tall);
+      expect(find.textContaining('(barre corrigée ou exemptée) comptent.'), findsOneWidget);
+      await tester.tap(find.text('Exclure les trades marqués D63'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('sont exclus à votre demande'), findsOneWidget);
+      // The other filters keep the choice; the accepted signal alone drops the hard rules.
+      await _choose(tester, 'Signal', 'premier, sans filtre');
+      expect(find.textContaining('sont exclus à votre demande'), findsOneWidget);
+      expect(find.textContaining('HR-03 ou HR-04, '), findsNothing);
     });
 
     testWidgets('another base keeps the window; a flag has two bars', (tester) async {
@@ -66,7 +81,7 @@ void main() {
   group('stock and day', () {
     testWidgets('the last reviewed session, on a candidate with a trade', (tester) async {
       await pumpApp(tester, location: '/labo/titre', size: _tall);
-      expect(find.text('vendredi 18 novembre 2022'), findsOneWidget);
+      expect(find.text('vendredi 22 avril 2022'), findsOneWidget);
       expect(find.byType(DayChart), findsOneWidget);
       expect(find.text('ENT-002 · RVOL du jour selon l\'heure'), findsOneWidget);
       expect(find.textContaining('Trade simulé : '), findsOneWidget);
@@ -74,7 +89,7 @@ void main() {
     });
 
     testWidgets('a day without drawn bars, and a session out of the training', (tester) async {
-      await pumpApp(tester, location: '/labo/titre?date=2022-11-18&pivot=pivot3', size: _tall);
+      await pumpApp(tester, location: '/labo/titre?date=2022-04-22&pivot=pivot3', size: _tall);
       expect(find.textContaining('les journées sont dessinées pour'), findsOneWidget);
       await pumpApp(tester, location: '/labo/titre?date=2024-03-01', size: _tall);
       expect(find.textContaining('hors de l\'entraînement'), findsOneWidget);
@@ -106,19 +121,35 @@ void main() {
       expect(find.text('2 graphiques jugés sur 9 : 1 oui, 1 non, 0 bof'), findsOneWidget);
     });
 
-    testWidgets('rules are hidden, and an answer given with them says so', (tester) async {
+    testWidgets('pivot, measures and verdicts wait for the answer', (tester) async {
       await pumpApp(tester, location: '/labo/revue', size: const Size(1440, 4000));
-      expect(find.textContaining('Largeur du canal, 10 séances'), findsNothing);
+      Iterable<double?> pivots() =>
+          tester.widgetList<SetupChartView>(find.byType(SetupChartView)).map((x) => x.pivot);
+      expect(find.byType(SetupDetails), findsNothing);
       expect(find.text('Pivot'), findsNothing);
-      await tester.tap(find.byType(Switch));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Largeur du canal, 10 séances'), findsNWidgets(9));
-      // Hidden again, they were seen all the same.
-      await tester.tap(find.byType(Switch));
-      await tester.pumpAndSettle();
+      expect(pivots().nonNulls, isEmpty);
+
       await tester.tap(find.textContaining('Non  2').first);
       await tester.pumpAndSettle();
-      expect(find.text('règles vues'), findsOneWidget);
+      expect(find.byType(SetupDetails), findsOneWidget);
+      expect(find.text('Largeur du canal, ADR'), findsOneWidget);
+      expect(find.text('Base de la V2'), findsOneWidget);
+      expect(find.text('Version 0.7.1'), findsOneWidget);
+      expect(pivots().nonNulls, hasLength(1));
+      expect(find.text('changée après coup'), findsNothing);
+
+      // Taken back, the details are hidden but were seen: the next answer is not blind.
+      await tester.tap(find.textContaining('Non  2').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(SetupDetails), findsNothing);
+      await tester.tap(find.textContaining('Oui  1').first);
+      await tester.pumpAndSettle();
+      expect(find.text('changée après coup'), findsOneWidget);
+    });
+
+    testWidgets('only the sessions of the engine can be labelled', (tester) async {
+      await pumpApp(tester, location: '/labo/revue?date=2022-11-14', size: _tall);
+      expect(find.textContaining('2018 · à faire'), findsOneWidget);
     });
 
     testWidgets('a finished session leads to the next one', (tester) async {
@@ -128,7 +159,8 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(find.text('Séance terminée : 0 oui, 9 non, 0 bof.'), findsOneWidget);
-      await tester.tap(find.text('Passer au 15/11/2022'));
+      await tester.ensureVisible(find.textContaining('Passer au '));
+      await tester.tap(find.textContaining('Passer au '));
       await tester.pumpAndSettle();
       expect(find.text('0 graphiques jugés sur 9'), findsOneWidget);
     });
@@ -148,9 +180,16 @@ void main() {
       expect(find.textContaining('Trades simulés : tout l\'entraînement'), findsOneWidget);
     });
 
+    testWidgets('a trade left out is listed, marked', (tester) async {
+      await pumpApp(tester, location: '/labo/regime', size: _tall);
+      expect(find.textContaining('Résultat barré : écarté de l\'espérance'), findsOneWidget);
+      expect(find.textContaining('HR-03'), findsWidgets);
+      expect(find.textContaining(' trades écartés. '), findsOneWidget);
+    });
+
     testWidgets('a trade leads to its day', (tester) async {
-      await pumpApp(tester, location: '/labo/regime?mois=2022-11', size: _tall);
-      await tester.tap(find.text('18/11/2022').first);
+      await pumpApp(tester, location: '/labo/regime?mois=2022-04', size: _tall);
+      await tester.tap(find.text('22/04/2022').first);
       await tester.pumpAndSettle();
       expect(find.text('Titre × jour'), findsWidgets);
       expect(find.byType(DayChart), findsOneWidget);

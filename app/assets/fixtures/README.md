@@ -73,8 +73,8 @@ uv run noam strategy schema -o ../app/assets/fixtures/api/strategy_schema.json
 | `GET /runs/{id}/trades/{trade_id}/replay?profile=` (proposé) | `api/runs/{id}.trade_{trade_id}.replay.json` (runs 125 et 128 ; trades 0013, 0026, 0035, 0042 ; risque constant) |
 | `GET /runs/{id}/regime` (proposé) | `api/runs/{id}.regime.json` (runs 125 et 128) |
 | `GET /lab/dataset`, `/lab/measures/{key}`, `/lab/correlations`, `/lab/regime`, `/lab/candidates` (proposés) | calculés par l'API factice à partir de `api/lab/candidates_v1.json` |
-| `GET /lab/days/{instrument_id}/{session}` (proposé) | `api/lab/days/{session}_{ticker}.json` (14 au 18/11/2022, `pivot5`, `ent`) |
-| `GET /lab/review/{session}` (proposé) | `api/lab/review/{session}.json` (14 au 18/11/2022) |
+| `GET /lab/days/{instrument_id}/{session}` (proposé) | `api/lab/days/{session}_{ticker}.json` (séances à étiqueter, `pivot5`, `ent`) |
+| `GET /lab/review/{session}` (proposé) | `api/lab/review/{session}.json` (séances à étiqueter) |
 | `GET`, `PUT`, `DELETE /lab/labels` | en mémoire dans l'API factice |
 
 ## Contrat provisoire
@@ -367,35 +367,49 @@ Contrat **proposé**. SPY, VIX et participation des fixtures sont simulés.
 
 Les colonnes sont celles de `candidates_v1.parquet` (ADR 0032) ; le dictionnaire du moteur est
 dans `tool/src/candidates_v1_colonnes.json`. La fixture n'en porte qu'une partie : identité,
-mesures, et pour chaque pivot `_signals`, `_sig_r_net` et `_ent_r_net`. Candidats, barres et
+mesures, et pour chaque pivot `_signals` puis, par signal, `_hr04`, `_flagged`, `_r_net` et `_mfe_r`. Candidats, barres et
 résultats sont **tirés au hasard**, avec des liens plantés : ils ne disent rien du marché.
 
 Tout se lit sur l'entraînement (D62). `pivot` (`pivot3 | pivot5 | pivot_base`) et `signal`
-(`ent | sig`) choisissent le trade simulé lu. Les contrats qui suivent sont **proposés**, sauf
+(`ent | sig`) choisissent le trade simulé lu.
+
+**Trades écartés des résultats** (ADR 0104, point 5), chacun compté une fois, dans cet ordre :
+`hard_rules` (`hr03` ou `_hr04` vrai ou inconnu, pour `ent` seulement), `at_stop` (`_mfe_r`
+inconnu avec un `_r_net`), `flagged` (D63, avec `exclude_flagged=true` seulement). Ils restent
+dans les listes, marqués.
+
+Les contrats qui suivent sont **proposés**, sauf
 les étiquettes.
 
 - **`GET /lab/dataset`** : `version`, `period` (`from`, `to`), `rows`, `pivots[]`,
-  `reviewed_sessions[]` (séances à étiqueter), `dictionary[]` (`name`, `group`, `unit`, `text`,
+  `reviewed_sessions[]` (séances à étiqueter, tirées par le moteur : une par an de 2018 à 2022,
+  graine fixe, au moins deux à `sa_d1` ≥ 1), `dictionary[]` (`name`, `group`, `unit`, `text`,
   `known_at`, tels quels).
-- **`GET /lab/measures/{key}?pivot=&signal=&year=&sa=`** : `missing` (candidats du filtre sans
-  valeur) et `bins[]`, dix au plus : `rank`, `from`, `to` (bornes de tout l'entraînement, une
+- **`GET /lab/measures/{key}?pivot=&signal=&exclude_flagged=&year=&sa=`** : `missing`
+  (candidats du filtre sans valeur), `set_aside` (`hard_rules`, `at_stop`, `flagged` : trades
+  écartés parmi les candidats qui ont une valeur), `flagged` (trades D63 comptés) et `bins[]`, dix au plus : `rank`, `from`, `to` (bornes de tout l'entraînement, une
   valeur sur une borne va au-dessus), `candidates`, `trades`, `win_rate` (R > 0),
   `expectancy_r`, `expectancy_se` (erreur type, `null` sous deux trades). Une mesure vrai/faux
   vaut 0 ou 1.
 - **`GET /lab/correlations`** : `method` (`spearman`), `candidates` (lignes complètes), `keys[]`,
   `matrix[][]` (`null` pour une colonne constante).
-- **`GET /lab/regime?pivot=&signal=`** : `months[]` : `month` (`AAAA-MM`), `sessions_by_size`
-  (séances par `sa_d1`), `blocked` (SA inconnu), `trades`, `expectancy_r`.
-- **`GET /lab/candidates?pivot=&signal=&session=&month=&status=`** : `items[]` : `instrument_id`,
-  `ticker`, `session`, `sa_d1`, `r_net`, `status` : `trade` (un résultat), `rejected` (signal sans
-  entrée) ou `no_breakout` (aucun signal).
+- **`GET /lab/regime?pivot=&signal=&exclude_flagged=`** : `months[]` : `month` (`AAAA-MM`), `sessions_by_size`
+  (séances par `sa_d1`), `blocked` (SA inconnu), `trades` (comptés),
+  `set_aside` (écartés), `expectancy_r`.
+- **`GET /lab/candidates?pivot=&signal=&exclude_flagged=&session=&month=&status=`** : `items[]` :
+  `instrument_id`, `ticker`, `session`, `sa_d1`, `r_net`, `status` : `trade` (un résultat), `rejected` (signal sans
+  entrée) ou `no_breakout` (aucun signal) ; `marks[]` (`hr03 | hr04 | at_stop | flagged`) et
+  `counted` (le trade compte dans les résultats).
 - **`GET /lab/days/{instrument_id}/{session}?pivot=&signal=`** : `instrument_id`, `ticker`,
   `session`, `sa_d1`, `status`, `pivot` (`key`, `price`), `opening_range` (`minutes`, `high`,
   `low`), `threshold`, `intraday_tf`, `intraday[]`, `signals[]` (`time`, `price`, `entered`,
   `filters[]` : `id`, `label`, `verdict`, `value`, `unit`, `when`) et `replay` : la réponse du
   rejeu d'un trade, sans `run_id` ni `profile`, ou `null`.
 - **`GET /lab/review/{session}`** : `items[]` : `instrument_id`, `ticker`, `session`, `daily[]`
-  (70 barres **jusqu'à D−1**, avec `ma10`, `ma20`, `ma50`), `pivot`, `rules[]`. Ni résultat, ni
-  barre de D ou après.
+  (70 barres **jusqu'à D−1**, avec `ma10`, `ma20`, `ma50`), `pivot`, `measures` (colonne →
+  valeur : groupes impulsion, canal, resserrement et volume) et `verdicts[]` : `key` (`v2_base`,
+  `v0.7.1`), `label`, `verdict`, `checks[]` (`id`, `label`, `verdict`, `value`, `unit`).
+  L'application cache ces trois champs jusqu'à la réponse. Ni résultat, ni barre de D ou après.
+  Les verdicts des fixtures sont une version courte des vraies règles.
 - **`GET /lab/labels?session=`**, **`PUT`** et **`DELETE /lab/labels/{session}/{instrument_id}`** :
   servis, voir `app/openapi.json`.

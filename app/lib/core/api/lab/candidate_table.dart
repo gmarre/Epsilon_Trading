@@ -26,6 +26,38 @@ class CandidateTable {
   /// Net R of the simulated trades of a reading; null without a trade.
   List<num?> _results(TradeReading r) => _column('${r.pivot}_${r.signal.wire}_r_net');
 
+  /// Marks of the trades of a reading, none without a trade.
+  List<List<TradeMark>> _marks(TradeReading r) {
+    final trade = '${r.pivot}_${r.signal.wire}', results = _results(r);
+    final macro = _column<bool?>('hr03'), earnings = _column<bool?>('${trade}_hr04');
+    final best = _column<num?>('${trade}_mfe_r'), flagged = _column<bool?>('${trade}_flagged');
+    return [
+      for (var i = 0; i < length; i++)
+        [
+          if (results[i] != null) ...[
+            // An unknown hard rule blocks the entry (config/hard_rules.yaml).
+            if (macro[i] ?? true) TradeMark.hr03,
+            if (earnings[i] ?? true) TradeMark.hr04,
+            if (best[i] == null) TradeMark.atStop,
+            if (flagged[i] ?? false) TradeMark.flagged,
+          ],
+        ],
+    ];
+  }
+
+  /// Why the results leave a trade out; null when they count it.
+  static TradeMark? _reason(TradeReading r, List<TradeMark> marks) {
+    for (final m in marks) {
+      final out = switch (m) {
+        TradeMark.hr03 || TradeMark.hr04 => r.signal == EntrySignal.entered,
+        TradeMark.atStop => true,
+        TradeMark.flagged => r.excludeFlagged,
+      };
+      if (out) return m;
+    }
+    return null;
+  }
+
   /// A measure as numbers: false is 0, true is 1.
   List<double?> _values(String key) => [
     for (final v in _columns[key] as List<Object?>)
@@ -46,7 +78,7 @@ class CandidateTable {
   /// Ten bins of equal count over all the candidates; equal bounds are merged. A value on a
   /// bound belongs to the bin above it.
   Json measure(String key, TradeReading reading, {int? year, double? sa}) {
-    final values = _values(key), resultsOf = _results(reading);
+    final values = _values(key), resultsOf = _results(reading), marks = _marks(reading);
     final sorted = values.nonNulls.toList()..sort();
     final bounds = <double>[];
     for (var k = 1; k < 10; k++) {
@@ -55,7 +87,8 @@ class CandidateTable {
     }
     final candidates = List.filled(bounds.length + 1, 0);
     final results = [for (var i = 0; i <= bounds.length; i++) <double>[]];
-    var missing = 0;
+    var missing = 0, flagged = 0;
+    final setAside = {'hard_rules': 0, 'at_stop': 0, 'flagged': 0};
     for (var i = 0; i < length; i++) {
       if (year != null && !_sessions[i].startsWith('$year-')) continue;
       if (sa != null && _sa[i] != sa) continue;
@@ -66,13 +99,25 @@ class CandidateTable {
       }
       final bin = bounds.where((b) => v >= b).length;
       candidates[bin]++;
-      if (resultsOf[i] case final r?) results[bin].add(r.toDouble());
+      final r = resultsOf[i];
+      if (r == null) continue;
+      if (_reason(reading, marks[i]) case final reason?) {
+        setAside.update(switch (reason) {
+          TradeMark.hr03 || TradeMark.hr04 => 'hard_rules',
+          _ => reason.wire,
+        }, (n) => n + 1);
+        continue;
+      }
+      results[bin].add(r.toDouble());
+      if (marks[i].contains(TradeMark.flagged)) flagged++;
     }
     return {
       'key': key,
       'year': year,
       'sa': sa,
       'missing': missing,
+      'set_aside': setAside,
+      'flagged': flagged,
       'bins': [
         for (final (i, rs) in results.indexed)
           {
@@ -114,7 +159,7 @@ class CandidateTable {
   }
 
   Json months(TradeReading reading) {
-    final resultsOf = _results(reading);
+    final resultsOf = _results(reading), marks = _marks(reading);
     final sessions = json['sessions'] as Json;
     final days = [...sessions['session'] as List<Object?>].cast<String>();
     final sizes = [...sessions['sa_d1'] as List<Object?>].cast<num?>();
@@ -129,9 +174,14 @@ class CandidateTable {
       }
     }
     final results = <String, List<double>>{};
+    final setAside = <String, int>{};
     for (var i = 0; i < length; i++) {
-      if (resultsOf[i] case final r?) {
-        results.putIfAbsent(_sessions[i].substring(0, 7), () => []).add(r.toDouble());
+      final r = resultsOf[i], month = _sessions[i].substring(0, 7);
+      if (r == null) continue;
+      if (_reason(reading, marks[i]) == null) {
+        results.putIfAbsent(month, () => []).add(r.toDouble());
+      } else {
+        setAside.update(month, (n) => n + 1, ifAbsent: () => 1);
       }
     }
     return {
@@ -142,6 +192,7 @@ class CandidateTable {
             'sessions_by_size': bySize[m],
             'blocked': blocked[m] ?? 0,
             'trades': results[m]?.length ?? 0,
+            'set_aside': setAside[m] ?? 0,
             'expectancy_r': results[m] == null ? null : _mean(results[m]!),
           },
       ],
@@ -151,6 +202,7 @@ class CandidateTable {
   Json candidates(TradeReading reading, {String? session, String? month, String? status}) {
     final ids = _column<String>('instrument_id'), tickers = _column<String>('ticker');
     final signals = _column<int>('${reading.pivot}_signals'), resultsOf = _results(reading);
+    final marks = _marks(reading);
     String statusOf(int i) =>
         resultsOf[i] != null ? 'trade' : (signals[i] > 0 ? 'rejected' : 'no_breakout');
     return {
@@ -166,6 +218,8 @@ class CandidateTable {
               'sa_d1': _sa[i],
               'status': statusOf(i),
               'r_net': resultsOf[i],
+              'marks': [for (final m in marks[i]) m.wire],
+              'counted': resultsOf[i] != null && _reason(reading, marks[i]) == null,
             },
       ],
     };

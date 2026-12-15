@@ -17,25 +17,20 @@ import 'month_bars.dart';
 /// The regime month by month (`/labo/regime?mois=2021-03`): sessions at each size of the
 /// situational awareness, trades and expectancy; a month filters the list (plan v2, screen 6).
 class MonthsPage extends StatelessWidget {
-  const MonthsPage({super.key, this.month, this.pivot, this.signal});
+  const MonthsPage({super.key, this.month, this.reading = (pivot: null, signal: null, d63: null)});
 
   static const path = '/labo/regime';
 
   /// First day of the month that filters the trades; null for the whole training.
   final DateTime? month;
-  final String? pivot;
-  final String? signal;
+  final ReadingQuery reading;
 
   @override
   Widget build(BuildContext context) => LabPageFrame(
     title: 'Régime par mois',
     subtitle: 'Ce que la situational awareness permettait, et ce que les trades ont donné.',
     builder: (context, dataset) => [
-      _Months(
-        dataset: dataset,
-        month: month,
-        reading: readingOf(dataset, pivot: pivot, signal: signal),
-      ),
+      _Months(dataset: dataset, month: month, reading: readingOf(dataset, reading)),
     ],
   );
 }
@@ -52,8 +47,7 @@ class _Months extends ConsumerWidget {
     context.go(
       labLocation(MonthsPage.path, {
         'mois': m == null ? null : isoDate(m).substring(0, 7),
-        'pivot': r.pivot,
-        'signal': r.signal.wire,
+        ...readingParameters(r),
       }),
     );
   }
@@ -172,8 +166,11 @@ class _ChartsPanel extends StatelessWidget {
               for (final m in months) [(value: m.trades.toDouble(), color: c.muted)],
             ],
             format: (v) => Fr.number(v),
-            describe: (i) => '${months[i].trades} trades',
-            title: 'Nombre de trades',
+            describe: (i) => [
+              '${months[i].trades} trades',
+              if (months[i].setAside > 0) '${months[i].setAside} écartés',
+            ].join(', '),
+            title: 'Nombre de trades comptés',
             selected: selected,
             onSelected: onSelected,
           ),
@@ -257,12 +254,13 @@ class _TradesState extends ConsumerState<_Trades> {
       spacing: 10,
       children: [
         DataGrid(
-          minWidth: 320,
+          minWidth: 420,
           columns: const [
             GridColumn('Séance', flex: 15),
             GridColumn('Titre', flex: 11),
-            GridColumn('SA', flex: 11, numeric: true),
+            GridColumn('SA', flex: 9, numeric: true),
             GridColumn('Résultat', flex: 15, numeric: true),
+            GridColumn('Marques', flex: 17),
           ],
           rows: [
             for (final t in latest)
@@ -273,11 +271,26 @@ class _TradesState extends ConsumerState<_Trades> {
                   Text(Fr.date(t.session)),
                   Text(t.symbol, style: const TextStyle(fontWeight: FontWeight.w600)),
                   Text(t.sa == null ? '—' : sizeLabel(t.sa)),
-                  Text(Fr.r(t.resultR!), style: TextStyle(color: c.signed(t.resultR))),
+                  Text(
+                    Fr.r(t.resultR!),
+                    style: t.counted
+                        ? TextStyle(color: c.signed(t.resultR))
+                        : TextStyle(color: c.muted, decoration: TextDecoration.lineThrough),
+                  ),
+                  Text(
+                    t.marks.map((m) => m.label).join(', '),
+                    style: TextStyle(fontSize: 12, color: c.muted),
+                  ),
                 ],
               ),
           ],
         ),
+        if (all.any((t) => t.marks.isNotEmpty))
+          Text(
+            'Résultat barré : écarté de l\'espérance. Marques : '
+            '${[for (final m in TradeMark.values) '${m.label} = ${m.help}'].join(', ')}.',
+            style: TextStyle(fontSize: 12, color: c.muted),
+          ),
         if (all.length > _shown)
           OutlinedButton(
             onPressed: () => setState(() => _shown += _step),
@@ -317,6 +330,11 @@ class _TradesState extends ConsumerState<_Trades> {
               row(sizeLabel(s), LabSummary.ofTrades(all.where((t) => t.sa == s))),
             row('Tous', LabSummary.ofTrades(all)),
           ],
+        ),
+        Text(
+          '${Fr.number(all.where((t) => !t.counted).length)} trades écartés. '
+          '${setAsideNote(widget.reading, flagged: all.where((t) => t.counted && t.marks.contains(TradeMark.flagged)).length)}',
+          style: TextStyle(fontSize: 12, color: c.muted),
         ),
         Text(
           'Résultat en R, la taille du trade n\'y change rien. En gris : moins de $fewTrades trades.',
