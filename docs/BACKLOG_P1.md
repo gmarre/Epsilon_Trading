@@ -349,7 +349,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
   - lectures des critères fixées et commitées avant le premier calcul.
   - premier verdict calculé sur l'entraînement (run 2, 2018–2022, 28 000 USD, V2, risque constant, commit `1caafe3`, graine `20261215`) : 236 trades, 200 tirages, rejeu identique à l'octet près. Résultats dans `DATA_ROOT/runs/2/` (`verdict.html`, `verdict.json`), à lire avec le propriétaire ; aucun gain n'est recopié ici (dépôt public).
 - Lectures de l'ADR 0029 validées (D78) : verdict négatif pour la V2.
-- **Version fidèle au plan (D79, D80, ADR 0030)** : `noam_breakout_long` 0.7.0, comptée sur l'entraînement sans lire aucun gain. Reste : réponses aux `TODO(RULE?)` de l'ADR 0030, puis décision du propriétaire avant tout verdict. Aucun run sur le test avant cette décision.
+- **Version fidèle au plan (D79 à D81, ADR 0030 et 0031)** : `noam_breakout_long` 0.7.0 (2 trades en 5 ans), puis 0.7.1 (impulsion et base jugées séparément), comptées sur l'entraînement sans lire aucun gain. Reste : vérification à l'œil de titres-jours par le propriétaire, réponses aux `TODO(RULE?)` de l'ADR 0031, puis décision avant tout verdict. Aucun run sur le test avant cette décision.
 
 ### P1-18 Diagnostic d'un run 🟢
 - Écran et rapport (D65), après le premier verdict. Toutes les analyses portent sur l'**entraînement seulement**.

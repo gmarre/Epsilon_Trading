@@ -21,25 +21,29 @@ Ordre de priorité en cas de conflit : journal des décisions > SPEC v1.1 > tout
 
 La section 20 de la SPEC liste les rares points appliqués par défaut en attente de confirmation.
 
-## Version 0.7.0, fidèle au plan (D79, D80, ADR 0030)
+## Version 0.7.1, fidèle au plan (D79 à D81, ADR 0030 et 0031)
 
 Source primaire : le plan de trading de Noam, document privé hors du dépôt (`DATA_ROOT/docs/`, D81). La V2 (0.6.0, premier verdict, D78) est dans `strategies/_drafts/noam_breakout_long_v2/`.
 
-| Règle | 0.7.0 | V2 |
+| Règle | 0.7.1 | V2 |
 |---|---|---|
-| Scans 1M, 3M, 6M | top 5 % | top 10 % |
+| Scans 1M, 3M, 6M | top 5 %, sans la condition MOM top 10 % | top 10 % |
 | Scan momentum TradingView | `tv_momentum` (hebdomadaire) | — |
 | Titres repérés en séance hors watchlist | `live_rvol` : tout titre négociable qui passe les critères à D−1 | — |
-| TEC-001, TEC-006, TEC-007, CON-002, CON-003, pentes des MM, RS > MM50 montante | obligatoires | bonus ou absents |
+| Impulsion, 20 séances avant la base : TEC-001, TEC-006, TEC-007 | obligatoires ; pivots confirmés avant la base | bonus ou absents |
+| Base : CON-002, CON-003 | obligatoires ; moyenne de la base contre moyenne de l'impulsion | bonus ou absents |
+| Pentes des MM, RS > MM50 montante | obligatoires | absents |
 | Base CON-001 | 5 à 20 séances, amplitude ≤ 15 % | 5 à 25 séances, ≤ min(4 × ADR20, 35 %) |
 | ENT-004 (VWAP) | retiré (facultatif) | filtre |
 | TG-004, partiellement stoppé et perdant | stops au plus bas de J4 − 1 tick, jamais abaissés | stops conservés |
+| 2R → stops au BE | sans limite de jour | J1 à J3 |
+| Note de séance (SA) | watchlist des scans (Weekly et Power), parts neutres à 0,5 si elle est vide | liste ACTIONNABLE, note inconnue si elle est vide |
 | TG-006 | remplacée par `opening_range_stop` sur `C < AVGC10` (stop logiciel) | `C < AVGC20`, sortie à l'Open suivant |
 | Stops de même prix | un seul ordre (`merge_equal_stops`) | un ordre par tranche |
 
 ## Gestion des trades (P1-10, D71, D73)
 
-Les lignes TG-004 et TG-006 décrivent la V2 ; la 0.7.0 les modifie comme ci-dessus.
+Les lignes TG-004 et TG-006 décrivent la V2 ; la 0.7.1 les modifie comme ci-dessus.
 
 | SPEC | YAML `noam_breakout_long` | Lecture retenue |
 |---|---|---|

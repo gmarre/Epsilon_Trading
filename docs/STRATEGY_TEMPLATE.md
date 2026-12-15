@@ -61,7 +61,7 @@ meta:
 
 Calcule, pour chaque instant de décision, un **multiplicateur de taille** et les **sens autorisés**.
 
-- `type: noam_situational_awareness` — formule SA de la SPEC (section 14) ; paramètres : seuil VIX, proxys, extension, note.
+- `type: noam_situational_awareness` — formule SA de la SPEC (section 14) ; paramètres : seuil VIX, proxys, extension, note. Hors `params` : `note_watchlist` (`actionable`, ou `scans` : tous les candidats des scans, D81) et `empty_watchlist` (`unknown`, ou `neutral` : parts à 0,5).
 - `type: rules` — générique, deux modes :
   - `mode: count` : des `conditions` défavorables nommées et une table `outcomes` qui associe leur nombre (`"0"`, `"1"`, `"2+"`) à `{ size_multiplier, allow_long, allow_short }` ;
   - `mode: activation` : des `conditions` nommées, une expression `activation` qui les combine, et deux `outcomes` : `active` et `inactive`.
@@ -346,6 +346,7 @@ Bases (CON-001, TEC-007) : `base_high`, `base_low`, `base_len`, `base_impulse`, 
 - `max_range_pct` est un nombre, ou une valeur sans dimension lue à la séance évaluée : `base_len(5, 25, least(4 * ADR20, 35))` (variante V1 de D66). Un prix y est refusé.
 - `base_high` en donne le pivot ; `base_len` vaut 0 sans base.
 - `base_updown` est le volume moyen des séances haussières divisé par celui des séances baissières, sur les 20 séances avant la base.
+- `base_mean(x, min_len, max_len, max_range_pct[, …])` est la moyenne de `x` sur toutes les séances de la base ; `base_before(x, …)` est la valeur de `x` à la dernière séance avant la base. Exemple (D81) : `base_mean(V, 5, 20, 15) <= 0.70 * base_before(sma(V, 20), 5, 20, 15)`. Inconnu sans base.
 
 Structure (TEC-001) : `rising_pivots(left, right, window)` est vrai quand, dans les `window` dernières séances, les deux derniers sommets pivots et les deux derniers creux pivots sont strictement croissants ; moins de deux pivots de chaque sorte : faux.
 

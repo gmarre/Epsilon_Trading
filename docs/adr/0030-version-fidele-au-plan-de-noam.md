@@ -1,6 +1,6 @@
 # 0030 — Version fidèle au plan de Noam (0.7.0)
 
-- Statut : Acceptée (cinq lectures à confirmer par le propriétaire, marquées TODO(RULE?))
+- Statut : Acceptée ; questions ouvertes tranchées par D81 (ADR 0031)
 - Date : 2026-12-15
 - Exigences : SPEC v1.1 TEC-001 à TEC-007, CON-001 à CON-003, ENT-004, TG-004, TG-006, EXE-001 ; décisions D39, D72, D75, D78, D79, D80 ; source : plan de trading de Noam (document privé, hors du dépôt)
 
@@ -40,7 +40,7 @@ Le premier verdict (D78) portait sur la V2, dont plusieurs règles s'écartent d
 - `funnel_log` contient environ 1 600 candidats par séance au lieu d'une centaine. La fiche d'un titre n'affiche « watchlist » que pour un candidat d'un vrai scan.
 - L'entrée au hasard du verdict (D67) tire un jour dans la fenêtre de validité du candidat. Avec `live_rvol`, tout titre négociable est candidat chaque jour : cette fenêtre devra être redéfinie avant un verdict de la 0.7.0.
 
-## Questions ouvertes (TODO(RULE?))
+## Questions ouvertes (tranchées par D81)
 
 1. **Trade jamais remonté au BE après J3.** Les règles 1R et 2R s'arrêtent à J3. Un trade perdant à J4 (stops au plus bas de J4), ou jamais stoppé et déjà ≥ 3R à J4 sans être passé par 2R avant, ne devient plus jamais free. Le suivi MM10 ne s'active alors pas, et la sortie MM20 n'existe plus.
 2. **Note de séance sans watchlist.** La liste ACTIONNABLE est presque toujours vide ou formée du seul titre `live_rvol`. La note est alors inconnue et bloque l'entrée (D75).

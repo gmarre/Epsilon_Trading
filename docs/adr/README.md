@@ -37,7 +37,8 @@ Numérotation (D74) : la session moteur tient la suite principale ; les ADR de l
 | [0027](0027-mode-de-reference-et-equivalence.md) | Mode de référence minute par minute et équivalence avec les passes B + C | Acceptée |
 | [0028](0028-backtest-metriques-et-registre.md) | `noam backtest`, métriques du run et contrôle de version | Acceptée (stress des coûts ajouté par 0029) |
 | [0029](0029-verdict-stress-des-couts-et-entree-au-hasard.md) | Verdict : stress des coûts, entrée au hasard et lecture des dix critères | Acceptée |
-| [0030](0030-version-fidele-au-plan-de-noam.md) | Version fidèle au plan de Noam (0.7.0) : critères obligatoires, stop suiveur MM10, stops fusionnés | Acceptée (lectures à confirmer) |
+| [0030](0030-version-fidele-au-plan-de-noam.md) | Version fidèle au plan de Noam (0.7.0) : critères obligatoires, stop suiveur MM10, stops fusionnés | Acceptée (questions tranchées par D81, voir 0031) |
+| [0031](0031-deux-phases-impulsion-puis-base.md) | Deux phases, impulsion puis base (0.7.1) ; note de séance sur la watchlist des scans | Acceptée (deux lectures à confirmer) |
 | [0100](0100-affichage-des-paliers-et-des-trades-a-blanc.md) | Affichage des paliers, des trades à blanc et du résultat nul | Acceptée |
 | [0101](0101-deux-profils-par-run-dans-l-api-et-les-ecrans.md) | Deux profils par run dans l'API et les écrans | Acceptée |
 | [0102](0102-ecran-du-verdict.md) | Écran du verdict | Acceptée |
