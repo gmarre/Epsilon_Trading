@@ -128,6 +128,131 @@ class RunDetail(RunSummary):
     notes: list[str] = Field(default_factory=lambda: list[str]())
 
 
+# --- verdict (P1-17, D64, ADR 0029) --------------------------------------------------------
+
+CriterionStatus = Literal["met", "not_met", "not_evaluated"]
+
+
+class VerdictStrategy(Model):
+    id: str
+    name: str
+    version: str
+    hash: str
+
+
+class VerdictPeriod(Model):
+    start: date
+    end: date
+
+
+class VerdictCriterion(Model):
+    """One criterion of D64. `value` in `unit`; `companion_value`: defensive profile."""
+
+    id: int
+    key: str
+    label: str
+    unit: Literal["trades", "r", "ratio", "fraction", "months"]
+    operator: Literal[">=", ">", "<="]
+    threshold: float
+    value: float | None
+    status: CriterionStatus
+    companion_value: float | None
+
+
+class Interval(Model):
+    low: float
+    high: float
+
+
+class VerdictInterval(Model):
+    """Intervals of the expectancy (R): by trade (criterion 3), by entry month (information)."""
+
+    level: float
+    samples: int
+    by_trade: Interval | None
+    by_month: Interval | None
+
+
+class WithoutBest(Model):
+    removed: int
+    removed_r: list[float]
+    expectancy_r: float | None
+
+
+class UnderwaterSpan(Model):
+    start: date
+    end: date
+    recovered: bool
+    days: int
+
+
+class StressStats(Model):
+    trades: int
+    expectancy_r: float | None
+    profit_factor: float | None
+
+
+class StressRow(StressStats):
+    """Pass C replayed at `multiplier` x costs; `same_trades`: the trades of the run repriced."""
+
+    multiplier: float
+    same_trades: StressStats
+    companion: StressStats | None
+
+
+class DrawStats(Model):
+    """Pass C on each random draw; `beaten`: share of the draws under the strategy."""
+
+    draws: int
+    beaten: float | None
+    mean_expectancy_r: float
+    quantiles_r: dict[str, float]  # p5, p25, p50, p75, p90, p95
+    median_trades: float
+    median_entries: float
+    expectancies_r: list[float]
+
+
+class RandomEntry(Model):
+    k_atr: float
+    valid_sessions: int
+    windows: int
+    possible_entries: int
+    random_open: DrawStats  # criterion 9
+    first_trigger: DrawStats  # information
+
+
+class VerdictCompanion(Model):
+    profile: str
+    metrics: RunMetrics | None
+    interval: Interval | None
+    underwater: UnderwaterSpan | None
+    shadow_trades: int
+    sessions_by_level: dict[str, int]
+
+
+class RunVerdict(Model):
+    schema_version: int
+    run_id: str
+    outcome: CriterionStatus
+    strategy: VerdictStrategy
+    period: VerdictPeriod
+    capital: float
+    profile: str
+    seed: int
+    git_commit: str | None
+    data_version: str | None
+    criteria: list[VerdictCriterion]
+    metrics: RunMetrics
+    by_year: list[YearStats]
+    by_regime: list[RegimeStats]
+    interval: VerdictInterval
+    without_best: WithoutBest
+    underwater: UnderwaterSpan | None
+    stress: list[StressRow]
+    random_entry: RandomEntry
+    companion: VerdictCompanion | None
+
+
 class Trade(Model):
     trade_id: str
     instrument_id: str

@@ -375,3 +375,102 @@ def test_backtest_registers_a_complete_run(cli: Cli, settings: Path, loose: Path
         ["backtest", "--strategy", str(loose), "--from", "2025-01-02", "--to", "2025-01-31"]
     )
     assert locked.exit_code == 1 and "verrouillée" in locked.output
+
+
+@pytest.fixture(scope="module")
+def trained(loose: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The loose strategy with November 2024 in its training period, in a family of its own."""
+    doc = yaml.safe_load((loose / "strategy.yaml").read_text(encoding="utf-8"))
+    doc["meta"]["id"] = doc["meta"]["family"] = "noam_verdict"
+    doc["research"]["periods"]["train"] = {"from": "2024-06-03", "to": "2024-11-29"}
+    doc["research"]["periods"]["test"] = {"from": "2024-12-02", "to": "2024-12-31"}
+    folder = tmp_path_factory.mktemp("trained") / "noam_verdict"
+    folder.mkdir()
+    text = yaml.safe_dump(doc, sort_keys=False, allow_unicode=True)
+    (folder / "strategy.yaml").write_text(text, encoding="utf-8")
+    return folder
+
+
+def _last_run(root: Path) -> Path:
+    return max((root / "runs").glob("[0-9]*"), key=lambda p: int(p.name))
+
+
+def test_the_verdict_of_a_training_run(cli: Cli, settings: Path, trained: Path) -> None:
+    """P1-17: ten criteria, cost stress, 200 random draws; replayed byte for byte."""
+    from fastapi.testclient import TestClient
+
+    from noam.api.app import ApiConfig, create_app
+    from noam.api.schemas import RunVerdict
+
+    args = ["backtest", "--strategy", str(trained), "--from", START, "--to", END]
+    args += ["--capital", "50000", "--seed", "67"]
+    first = cli(args)
+    assert first.exit_code == 0, first.output
+    assert "Essai : non" in first.output
+    run = _last_run(settings)
+    before = {p.name: p.read_bytes() for p in run.glob("*.parquet")}
+    result = cli(["verdict", run.name])
+    assert result.exit_code == 0, result.output
+    assert "9 critères évalués sur 10" in result.output
+    assert "Espérance" not in result.output  # the console gives no result
+    verdict = RunVerdict.model_validate_json((run / "verdict.json").read_text(encoding="utf-8"))
+    assert [c.id for c in verdict.criteria] == list(range(1, 11))
+    assert verdict.criteria[9].status == "not_evaluated"
+    assert verdict.profile == "constant_risk" and verdict.seed == 67
+    assert verdict.companion is not None and verdict.companion.profile == "defensive"
+    base = verdict.stress[0]
+    assert [s.multiplier for s in verdict.stress] == [1.0, 2.0, 3.0]
+    assert base.expectancy_r == pytest.approx(verdict.metrics.expectancy_r)
+    assert base.same_trades.expectancy_r == pytest.approx(base.expectancy_r)
+    same = [s.same_trades.expectancy_r or 0.0 for s in verdict.stress]
+    assert same[0] > same[1] > same[2]  # the same trades, only dearer
+    drawn = verdict.random_entry.random_open
+    assert drawn.draws == 200 and len(drawn.expectancies_r) == 200
+    assert verdict.random_entry.possible_entries > 0 and drawn.median_trades > 0
+    cache = next((settings / "runs" / "random_entry" / "noam_verdict").iterdir())
+    signals = pl.read_parquet(cache / "signals.parquet")
+    assert set(signals.get_column("minute").to_list()) == {4}  # filled at 09:35
+    page = (run / "verdict.html").read_text(encoding="utf-8")
+    assert "Les dix critères de D64" in page and "nan" not in page.lower().replace("finance", "")
+    # the files of the run are not touched
+    assert before == {p.name: p.read_bytes() for p in run.glob("*.parquet")}
+
+    # same run, same seed: same files, whatever the run id
+    assert cli(args).exit_code == 0
+    again = _last_run(settings)
+    assert again != run and cli(["verdict", again.name]).exit_code == 0
+    a = json.loads((run / "verdict.json").read_text(encoding="utf-8"))
+    b = json.loads((again / "verdict.json").read_text(encoding="utf-8"))
+    assert a.pop("run_id") != b.pop("run_id") and a == b
+    for name in ("trades_x2.parquet", "random_entry.parquet", "random_trigger.parquet"):
+        assert (run / "verdict" / name).read_bytes() == (again / "verdict" / name).read_bytes()
+
+    # the page alone
+    (run / "verdict.html").unlink()
+    assert cli(["verdict", run.name, "--html-only"]).exit_code == 0
+    assert (run / "verdict.html").read_text(encoding="utf-8") == page
+
+    # the API
+    config = ApiConfig(data_root=settings, db_url=f"sqlite:///{settings / 'db' / 'noam.sqlite'}")
+    with TestClient(create_app(config)) as client:
+        served = client.get(f"/runs/{run.name}/verdict")
+        assert served.status_code == 200
+        assert len(served.json()["criteria"]) == 10
+        assert client.get("/runs/9999/verdict").status_code == 404
+
+
+def test_the_verdict_refuses_any_run_outside_the_training_period(
+    cli: Cli, settings: Path, trained: Path, loose: Path
+) -> None:
+    args = ["--from", START, "--to", END, "--capital", "50000"]
+    done = cli(["backtest", "--strategy", str(loose), *args])  # November 2024: test period
+    assert done.exit_code == 0, done.output
+    refused = cli(["verdict", _last_run(settings).name])
+    assert refused.exit_code == 1 and "entraînement seulement" in refused.output
+    # nor a run at stressed costs
+    dear = cli(["backtest", "--strategy", str(trained), *args, "--costs", "2"])
+    assert dear.exit_code == 0, dear.output
+    refused = cli(["verdict", _last_run(settings).name])
+    assert refused.exit_code == 1 and "coûts normaux" in refused.output
+    missing = cli(["verdict", "9999"])
+    assert missing.exit_code == 1 and "introuvable" in missing.output

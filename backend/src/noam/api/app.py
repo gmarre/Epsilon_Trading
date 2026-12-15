@@ -279,6 +279,18 @@ def get_run_equity(run_id: str, request: Request) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8")) if path else {"points": []}
 
 
+# Hidden from the exported schema: app/openapi.json belongs to the application session, which
+# removes `include_in_schema=False` and runs `noam openapi` in the same commit (ADR 0029).
+@runs.get("/{run_id}/verdict", response_model=s.RunVerdict, include_in_schema=False)
+def get_run_verdict(run_id: str, request: Request) -> dict[str, Any]:
+    """The ten criteria of D64 for a run of the training period (`noam verdict`, P1-17)."""
+    record = _record(_services(request), run_id)
+    path = _results_file(record, "verdict.json")
+    if path is None:
+        raise HTTPException(404, f"verdict non calculé pour le run {run_id} (`noam verdict`)")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 _STEP_LABELS = {"universe": "Univers", "actionable": "ACTIONNABLE"}
 
 
