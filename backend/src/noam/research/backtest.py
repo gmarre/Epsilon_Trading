@@ -108,7 +108,7 @@ def non_executions(signals: pl.DataFrame, start: date, end: date) -> int:
     ).height
 
 
-def _reusable(folder: Path, data_root: Path) -> bool:
+def reusable_pass_b(folder: Path, data_root: Path) -> bool:
     """A pass B folder of the same strategy content and period, computed by the same code
     on the same data quality corrections (cache of the paths, P1-10)."""
     manifest = folder / "manifest.json"
@@ -164,10 +164,8 @@ def run_backtest(
     log: Log = print,
 ) -> Backtest:
     began = time.perf_counter()
-    if record.cost_multiplier != 1.0:
-        raise RunRefused(
-            "stress des coûts (multiplicateur 2 ou 3) : pas encore pris en charge (EXE-008)"
-        )
+    if record.cost_multiplier != 1.0 and record.engine_mode != "fast":
+        raise RunRefused("stress des coûts (EXE-004) : moteur fast seulement")
     strategy = prepared.strategy
     loaded = prepared.loaded
     try:
@@ -184,7 +182,7 @@ def run_backtest(
     setups: dict[str, str] = {}
     if record.engine_mode == "fast":
         signals_folder = signals_dir(data_root, loaded, start, end)
-        if _reusable(signals_folder, data_root):
+        if reusable_pass_b(signals_folder, data_root):
             log(f"Passe B réutilisée : {signals_folder}")
         else:
             run_pass_b(
@@ -201,7 +199,10 @@ def run_backtest(
             )
             setups = dict(keyed.iter_rows())
         unfilled = non_executions(signals, start, end)
-        done = run_pass_c(data_root, loaded, calendar, start, end, prepared.use, capital, log=log)
+        done = run_pass_c(
+            data_root, loaded, calendar, start, end, prepared.use, capital,
+            cost_multiplier=record.cost_multiplier, log=log,
+        )  # fmt: skip
         for sub in (None, DEFENSIVE):
             source = done.out if sub is None else done.out / sub
             if not source.is_dir():
@@ -275,6 +276,7 @@ def run_backtest(
     report = report_html(
         strategy.meta.id, strategy.meta.version, loaded.content_hash, start, end, capital,
         record.engine_mode, profiles, computed, companion_metrics, decisions, flagged,
+        record.cost_multiplier,
     )  # fmt: skip
     (folder / "report.html").write_text(report, encoding="utf-8", newline="\n")
     outputs |= {
@@ -349,6 +351,7 @@ def report_html(
     companion: dict[str, Any] | None,
     decisions: pl.DataFrame,
     flagged: int,
+    cost_multiplier: float = 1.0,
 ) -> str:
     """A simple self-contained HTML report (French), the same for two identical runs."""
     m = computed["metrics"]
@@ -409,7 +412,9 @@ def report_html(
         "th:first-child,td:first-child{text-align:left}</style></head><body>",
         f"<h1>Backtest {html.escape(strategy_id)} v{html.escape(version)}</h1>",
         f"<p>Hash {html.escape(content_hash[:12])} · {start} → {end} · capital "
-        f"{capital:,.0f} USD · moteur {html.escape(engine)}</p>".replace(",", " "),
+        f"{capital:,.0f} USD · moteur {html.escape(engine)}".replace(",", " ")
+        + ("" if cost_multiplier == 1.0 else f" · coûts multipliés par {cost_multiplier:g}")
+        + "</p>",
         "<p>Le verdict porte sur le profil de référence (D77) ; le profil défensif est "
         "rapporté pour comparaison (EXE-008).</p>",
         "<h2>Mesures</h2>",

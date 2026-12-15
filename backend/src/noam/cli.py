@@ -157,6 +157,9 @@ def backtest(
     engine: str = typer.Option(
         "fast", "--engine", help="fast (passes A, B, C) ou reference (minute par minute, P1-12)."
     ),
+    costs: float = typer.Option(
+        1.0, "--costs", help="Multiplicateur des commissions et du slippage (stress : 2, 3)."
+    ),
     seed: int | None = typer.Option(None, "--seed", help="Graine du run (défaut : horloge)."),
     unlock_validation: bool = typer.Option(
         False,
@@ -172,10 +175,24 @@ def backtest(
         start,
         end,
         capital=capital,
+        cost_multiplier=costs,
         engine=engine,
         seed=seed,
         unlock_validation=unlock_validation,
     )
+
+
+@app.command(cls=FrenchCommand)
+def verdict(
+    run_id: int = typer.Argument(..., help="Identifiant d'un run terminé sur l'entraînement."),
+    html_only: bool = typer.Option(
+        False, "--html-only", help="Régénère seulement verdict.html depuis verdict.json."
+    ),
+) -> None:
+    """Verdict d'un run d'entraînement : les dix critères de D64 (P1-17)."""
+    from noam.research.cli import run_verdict_command
+
+    run_verdict_command(run_id, html_only=html_only)
 
 
 @runs_app.command("list", cls=FrenchCommand)

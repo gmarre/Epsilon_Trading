@@ -17,6 +17,7 @@ SUBCOMMANDS = (
     "portfolio",
     "reference",
     "backtest",
+    "verdict",
     "runs",
     "serve",
     "worker",

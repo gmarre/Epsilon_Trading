@@ -27,6 +27,7 @@ from noam.research.registry import (
     default_db_url,
     open_engine,
 )
+from noam.research.verdict import VerdictError, compute_verdict, write_report
 from noam.settings import get_settings
 from noam.strategy.validate import load_strategy
 
@@ -42,6 +43,7 @@ def run_backtest_command(
     end_text: str,
     *,
     capital: float | None,
+    cost_multiplier: float = 1.0,
     engine: str,
     seed: int | None,
     unlock_validation: bool,
@@ -62,6 +64,7 @@ def run_backtest_command(
         start=start,
         end=end,
         capital=amount,
+        cost_multiplier=cost_multiplier,
         engine_mode=mode,
         unlock_validation=unlock_validation,
         seed=seed,
@@ -114,6 +117,31 @@ def run_backtest_command(
             f"{final.family} : {final.family_trial_count}"
         )
         log.info(f"Résultats (métriques, rapport) : {record.folder}")
+
+
+def run_verdict_command(run_id: int, *, html_only: bool) -> None:
+    """Verdict of a finished run of the training period (P1-17, D64)."""
+    data_root = _data_root()
+    registry = open_registry(data_root)
+    record = registry.get(run_id)
+    if record is None:
+        fail(f"run {run_id} introuvable")
+    with run_logger("verdict", data_root / "logs", SystemClock()) as log:
+        try:
+            if html_only:
+                log.info(f"Rapport : {write_report(record.folder)}")
+                return
+            prepared = registry.reload(record)
+            log.info(
+                f"Verdict du run {record.id} : {record.strategy_id} v{record.strategy_version}, "
+                f"{record.start} → {record.end}, {record.capital:g} USD, graine {record.seed}"
+            )
+            result = compute_verdict(data_root, prepared, record, log=log.info)
+        except (VerdictError, RunRefused, PortfolioError, EarningsMissing) as exc:
+            fail(str(exc))
+        judged = [c for c in result["criteria"] if c["status"] != "not_evaluated"]
+        log.info(f"Verdict calculé : {len(judged)} critères évalués sur {len(result['criteria'])}")
+        log.info(f"Résultats (verdict.json, verdict.html) : {record.folder}")
 
 
 def run_runs_command() -> None:

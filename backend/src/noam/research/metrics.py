@@ -91,6 +91,39 @@ def longest_underwater(values: Sequence[float]) -> int:
     return best
 
 
+@dataclass(frozen=True)
+class Underwater:
+    """A span below the previous peak, from the date of the peak."""
+
+    start: date
+    end: date  # recovery, or the last date known
+    recovered: bool
+
+    @property
+    def days(self) -> int:
+        return (self.end - self.start).days
+
+
+def longest_underwater_span(points: Sequence[tuple[date, float]]) -> Underwater | None:
+    """The longest span (calendar days) below a peak of the dated equity; None if never."""
+    best: Underwater | None = None
+    peak = -math.inf
+    peak_date: date | None = None
+    below = False
+    for d, v in points:
+        if v < peak:
+            below = True
+            continue
+        if below and peak_date is not None:
+            span = Underwater(peak_date, d, True)
+            best = span if best is None or span.days > best.days else best
+        peak, peak_date, below = v, d, False
+    if below and peak_date is not None:
+        span = Underwater(peak_date, points[-1][0], False)
+        best = span if best is None or span.days > best.days else best
+    return best
+
+
 def cagr(first: float, last: float, start: date, end: date) -> float:
     days = (end - start).days
     if first <= 0 or last <= 0 or days <= 0:
