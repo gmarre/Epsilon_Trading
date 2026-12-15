@@ -7,13 +7,13 @@
 // engine, not market data.
 import 'dart:math';
 
-const _barsPerSession = 78; // 09:30 to 16:00 by 5 minutes
+const barsPerSession = 78; // 09:30 to 16:00 by 5 minutes
 const _tick = 0.01;
 const _averageLength = 10;
 
 /// A session in R: price at the open, way points (bar, close) and bounds of the bars.
-class _Session {
-  const _Session(
+class SessionPath {
+  const SessionPath(
     this.open,
     this.points, {
     this.floor = double.negativeInfinity,
@@ -53,7 +53,8 @@ double _down(double v) => ((v * 100 + 1e-7).floorToDouble()) / 100;
 String _iso(DateTime d) => '${d.toIso8601String().substring(0, 19)}Z';
 
 /// [sessions]: the sessions of the run; the trade enters at [entryIndex] and leaves at
-/// [exitIndex]. [open] gives the UTC instant of 09:30 in New York.
+/// [exitIndex]. [open] gives the UTC instant of 09:30 in New York. [history]: the daily bars
+/// before the entry, when the caller has drawn them; a run up and a base otherwise.
 Replay buildReplay({
   required ReplayScenario scenario,
   required double entry,
@@ -65,6 +66,7 @@ Replay buildReplay({
   required int entryIndex,
   required int exitIndex,
   required DateTime Function(DateTime session) open,
+  List<(DateTime, DayBar)>? history,
 }) {
   final rnd = Random(700 + scenario.index);
   final d = entry - stop;
@@ -93,17 +95,17 @@ Replay buildReplay({
   final e = entryBar;
   final path = switch (scenario) {
     ReplayScenario.movingAverage => [
-      _Session(-0.9, [(10, -0.5), (e - 1, -0.15), (e, 0.15), (40, 0.7), (60, 1.2), (77, 1.05)]),
-      const _Session(1.15, [(20, 1.5), (50, 2.2), (77, 2.0)], floor: 0.8),
-      const _Session(2.15, [(30, 2.7), (55, 3.25), (77, 3.2)], floor: 1.8),
-      const _Session(3.35, [(40, 3.8), (77, 4.0)], floor: 3.15),
-      const _Session(4.1, [(50, 4.7), (77, 4.6)], floor: 3.8),
-      const _Session(4.7, [(30, 5.2), (77, 5.0)], floor: 4.4),
-      const _Session(5.05, [(30, 5.3), (77, 4.8)], floor: 4.6),
-      const _Session(4.6, [(40, 3.2), (77, 2.1)], floor: 1.95),
-      const _Session(2.25, [(6, 2.4), (77, 3.9)], floor: 2.15, firstLow: 2.02),
-      const _Session(3.95, [(50, 3.5), (77, 3.25)], floor: 3.1),
-      _Session(last + 0.28, [
+      SessionPath(-0.9, [(10, -0.5), (e - 1, -0.15), (e, 0.15), (40, 0.7), (60, 1.2), (77, 1.05)]),
+      const SessionPath(1.15, [(20, 1.5), (50, 2.2), (77, 2.0)], floor: 0.8),
+      const SessionPath(2.15, [(30, 2.7), (55, 3.25), (77, 3.2)], floor: 1.8),
+      const SessionPath(3.35, [(40, 3.8), (77, 4.0)], floor: 3.15),
+      const SessionPath(4.1, [(50, 4.7), (77, 4.6)], floor: 3.8),
+      const SessionPath(4.7, [(30, 5.2), (77, 5.0)], floor: 4.4),
+      const SessionPath(5.05, [(30, 5.3), (77, 4.8)], floor: 4.6),
+      const SessionPath(4.6, [(40, 3.2), (77, 2.1)], floor: 1.95),
+      const SessionPath(2.25, [(6, 2.4), (77, 3.9)], floor: 2.15, firstLow: 2.02),
+      const SessionPath(3.95, [(50, 3.5), (77, 3.25)], floor: 3.1),
+      SessionPath(last + 0.28, [
         (0, last + 0.2),
         (5, last + 0.3),
         (14, last + 0.12),
@@ -112,74 +114,59 @@ Replay buildReplay({
       ], firstLow: last + _tick / d),
     ],
     ReplayScenario.stairs => [
-      _Session(-0.5, [(e - 1, -0.1), (e, 0.1), (15, 0.35), (40, -0.1), (60, -0.45), (77, -0.4)]),
-      const _Session(-0.35, [(20, -0.2), (50, -0.78), (77, -0.7)], floor: -0.9, ceil: 0.5),
-      _Session(last, [(30, last - 0.3), (77, last + 0.1)]),
+      SessionPath(-0.5, [(e - 1, -0.1), (e, 0.1), (15, 0.35), (40, -0.1), (60, -0.45), (77, -0.4)]),
+      const SessionPath(-0.35, [(20, -0.2), (50, -0.78), (77, -0.7)], floor: -0.9, ceil: 0.5),
+      SessionPath(last, [(30, last - 0.3), (77, last + 0.1)]),
     ],
     ReplayScenario.breakeven => [
-      _Session(-0.4, [(e - 1, -0.05), (e, 0.1), (40, 1.2), (77, 1.5)]),
-      const _Session(1.6, [(10, 2.2), (40, 0.6), (50, -0.15), (77, -0.5)], ceil: 2.6),
+      SessionPath(-0.4, [(e - 1, -0.05), (e, 0.1), (40, 1.2), (77, 1.5)]),
+      const SessionPath(1.6, [(10, 2.2), (40, 0.6), (50, -0.15), (77, -0.5)], ceil: 2.6),
     ],
     ReplayScenario.reviewLow => [
-      _Session(-0.5, [(e - 1, -0.05), (e, 0.1), (45, 0.5), (77, 0.15)]),
-      const _Session(0.1, [(40, -0.42), (77, -0.25)], floor: -0.55, ceil: 0.8),
-      const _Session(-0.2, [(40, -0.1), (77, -0.3)], floor: -0.5, ceil: 0.4),
-      const _Session(-0.32, [(0, -0.4), (40, -0.1), (77, -0.2)], floor: -0.45, firstLow: -0.48),
-      _Session(last, [(30, last - 0.25), (77, last + 0.15)]),
+      SessionPath(-0.5, [(e - 1, -0.05), (e, 0.1), (45, 0.5), (77, 0.15)]),
+      const SessionPath(0.1, [(40, -0.42), (77, -0.25)], floor: -0.55, ceil: 0.8),
+      const SessionPath(-0.2, [(40, -0.1), (77, -0.3)], floor: -0.5, ceil: 0.4),
+      const SessionPath(-0.32, [(0, -0.4), (40, -0.1), (77, -0.2)], floor: -0.45, firstLow: -0.48),
+      SessionPath(last, [(30, last - 0.25), (77, last + 0.15)]),
     ],
   };
   if (path.length != held.length) throw StateError('$scenario: ${held.length} sessions held');
 
   // --- 5-minute bars ------------------------------------------------------------------------
-  final bars = <List<_Bar>>[];
+  final bars = <List<DayBar>>[];
   for (final (i, s) in path.indexed) {
-    final day = <_Bar>[];
-    var previous = (-1, s.open);
-    var open = s.open;
-    for (var b = 0; b < _barsPerSession; b++) {
-      final next = s.points.firstWhere((p) => p.$1 >= b);
-      while (previous.$1 < b - 1 && s.points.any((p) => p.$1 < b && p.$1 > previous.$1)) {
-        previous = s.points.lastWhere((p) => p.$1 < b);
-      }
-      final target =
-          previous.$2 + (next.$2 - previous.$2) * (b - previous.$1) / (next.$1 - previous.$1);
-      var close = target + (b == next.$1 ? 0 : (rnd.nextDouble() - 0.5) * 0.12);
-      var high = max(open, close) + rnd.nextDouble() * 0.06;
-      var low = min(open, close) - rnd.nextDouble() * 0.06;
-      var floor = s.floor, ceil = s.ceil;
-      if (i == 0) b < e ? ceil = -0.03 : floor = scenario == ReplayScenario.stairs ? -0.55 : -0.25;
-      if (b == 0 && s.firstLow != null) floor = s.firstLow!;
-      close = close.clamp(floor, ceil);
-      high = min(high, ceil);
-      low = max(low, floor);
-      if (b == 0 && s.firstLow != null) low = s.firstLow!;
-      final edge = b < 6 || b > 71 ? 3.0 : 1.0;
-      day.add(
-        _Bar(
-          _cents(entry + open * d),
-          _cents(entry + high * d),
-          _cents(entry + low * d),
-          _cents(entry + close * d),
-          (edge * (6000 + rnd.nextInt(14000)) * (i == 0 && b >= e && b < e + 6 ? 3 : 1)).round(),
-        ),
-      );
-      open = close;
-    }
-    bars.add(day);
+    bars.add(
+      sessionBars(
+        s,
+        price: entry,
+        unit: d,
+        rnd: rnd,
+        bounds: (b) => i > 0
+            ? null
+            : b < e
+            ? (s.floor, -0.03)
+            : (scenario == ReplayScenario.stairs ? -0.55 : -0.25, s.ceil),
+        busy: (b) => i == 0 && b >= e && b < e + 6,
+      ),
+    );
   }
 
   // --- daily bars: a run up, a base, the trade, then what came next -------------------------
   final from = max(0, entryIndex - 60);
   final to = min(sessions.length - 1, exitIndex + 10);
-  final daily = <(DateTime, _Bar)>[];
+  final daily = <(DateTime, DayBar)>[];
   var close = entry - 9 * d;
   final lead = entryIndex - from;
-  for (var i = from - _averageLength; i <= to; i++) {
+  if (history != null) {
+    daily.addAll(history);
+    close = history.last.$2.close;
+  }
+  for (var i = history == null ? from - _averageLength : entryIndex; i <= to; i++) {
     if (i >= entryIndex && i <= exitIndex) {
       final day = bars[i - entryIndex];
       daily.add((
         sessions[i],
-        _Bar(
+        DayBar(
           day.first.open,
           day.map((b) => b.high).reduce(max),
           day.map((b) => b.low).reduce(min),
@@ -201,7 +188,7 @@ Replay buildReplay({
     final start = i == exitIndex + 1 ? close : close + (rnd.nextDouble() - 0.5) * 0.2 * d;
     final end = target + (rnd.nextDouble() - 0.5) * 0.5 * d;
     final limit = i < entryIndex ? entry - 0.15 * d : double.infinity;
-    final bar = _Bar(
+    final bar = DayBar(
       _cents(min(start, limit)),
       _cents(min(max(start, end) + rnd.nextDouble() * 0.35 * d, limit)),
       _cents(min(start, end) - rnd.nextDouble() * 0.35 * d),
@@ -341,10 +328,10 @@ Replay buildReplay({
   event(entryTime, 'entry', shares: shares, price: entry, tranches: [1, 2, 3]);
   place(entryTime);
   for (final (i, session) in held.indexed) {
-    final start = open(session), end = start.add(const Duration(minutes: 5 * _barsPerSession));
+    final start = open(session), end = start.add(const Duration(minutes: 5 * barsPerSession));
     final day = i + 1;
     if (armed != null) follow.add(armed);
-    for (var b = i == 0 ? e + 1 : 0; b < _barsPerSession && exit == null; b++) {
+    for (var b = i == 0 ? e + 1 : 0; b < barsPerSession && exit == null; b++) {
       final bar = bars[i][b];
       final at = start.add(Duration(minutes: 5 * b));
       if (b == 1) {
@@ -450,7 +437,7 @@ Replay buildReplay({
   }
   finalSale['price'] = double.parse(exact.toStringAsFixed(4));
 
-  Map<String, Object?> bar(Object time, _Bar b) => {
+  Map<String, Object?> bar(Object time, DayBar b) => {
     'time': time,
     'open': b.open,
     'high': b.high,
@@ -481,9 +468,53 @@ Replay buildReplay({
   });
 }
 
-class _Bar {
-  const _Bar(this.open, this.high, this.low, this.close, this.volume);
+class DayBar {
+  const DayBar(this.open, this.high, this.low, this.close, this.volume);
 
   final double open, high, low, close;
   final int volume;
+}
+
+/// The 5-minute bars of a session that follows [s], a path in multiples of [unit] around
+/// [price]. [bounds]: floor and ceiling of a bar, those of the path when null.
+List<DayBar> sessionBars(
+  SessionPath s, {
+  required double price,
+  required double unit,
+  required Random rnd,
+  required (double, double)? Function(int bar) bounds,
+  required bool Function(int bar) busy,
+}) {
+  final day = <DayBar>[];
+  var previous = (-1, s.open);
+  var open = s.open;
+  for (var b = 0; b < barsPerSession; b++) {
+    final next = s.points.firstWhere((p) => p.$1 >= b);
+    while (previous.$1 < b - 1 && s.points.any((p) => p.$1 < b && p.$1 > previous.$1)) {
+      previous = s.points.lastWhere((p) => p.$1 < b);
+    }
+    final target =
+        previous.$2 + (next.$2 - previous.$2) * (b - previous.$1) / (next.$1 - previous.$1);
+    var close = target + (b == next.$1 ? 0 : (rnd.nextDouble() - 0.5) * 0.12);
+    var high = max(open, close) + rnd.nextDouble() * 0.06;
+    var low = min(open, close) - rnd.nextDouble() * 0.06;
+    var (floor, ceil) = bounds(b) ?? (s.floor, s.ceil);
+    if (b == 0 && s.firstLow != null) floor = s.firstLow!;
+    close = close.clamp(floor, ceil);
+    high = min(high, ceil);
+    low = max(low, floor);
+    if (b == 0 && s.firstLow != null) low = s.firstLow!;
+    final edge = b < 6 || b > 71 ? 3.0 : 1.0;
+    day.add(
+      DayBar(
+        _cents(price + open * unit),
+        _cents(price + high * unit),
+        _cents(price + low * unit),
+        _cents(price + close * unit),
+        (edge * (6000 + rnd.nextInt(14000)) * (busy(b) ? 3 : 1)).round(),
+      ),
+    );
+    open = close;
+  }
+  return day;
 }
