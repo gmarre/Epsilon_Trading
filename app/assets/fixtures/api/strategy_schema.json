@@ -92,8 +92,63 @@
       "title": "Branch",
       "type": "object"
     },
-    "Commission": {
+    "CommissionIbkrFixed": {
       "additionalProperties": false,
+      "description": "IBKR Fixed (D76): max(min_usd, per_share_usd x shares) per order, capped at\nmax_pct_of_value % of the order's value; sells add SEC and FINRA TAF fees.",
+      "properties": {
+        "model": {
+          "const": "ibkr_fixed",
+          "title": "Model",
+          "type": "string"
+        },
+        "per_share_usd": {
+          "default": 0.005,
+          "minimum": 0,
+          "title": "Per Share Usd",
+          "type": "number"
+        },
+        "min_usd": {
+          "default": 1.0,
+          "minimum": 0,
+          "title": "Min Usd",
+          "type": "number"
+        },
+        "max_pct_of_value": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 1.0,
+          "title": "Max Pct Of Value"
+        },
+        "sec_fee_rate": {
+          "default": 2.06e-05,
+          "minimum": 0,
+          "title": "Sec Fee Rate",
+          "type": "number"
+        },
+        "finra_taf_per_share": {
+          "default": 0.000195,
+          "minimum": 0,
+          "title": "Finra Taf Per Share",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "title": "CommissionIbkrFixed",
+      "type": "object"
+    },
+    "CommissionPerOrder": {
+      "additionalProperties": false,
+      "description": "A flat fee per executed order (D21, replaced by D76 for Noam).",
       "properties": {
         "model": {
           "const": "per_order",
@@ -110,7 +165,7 @@
         "model",
         "usd"
       ],
-      "title": "Commission",
+      "title": "CommissionPerOrder",
       "type": "object"
     },
     "Criterion": {
@@ -291,6 +346,17 @@
           ],
           "default": null,
           "title": "Up Min Wins"
+        },
+        "neutral_band_R": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Neutral Band R",
+          "type": "number"
+        },
+        "shadow_trades": {
+          "default": false,
+          "title": "Shadow Trades",
+          "type": "boolean"
         }
       },
       "required": [
@@ -545,7 +611,22 @@
           "title": "Slippage"
         },
         "commission": {
-          "$ref": "#/$defs/Commission"
+          "discriminator": {
+            "mapping": {
+              "ibkr_fixed": "#/$defs/CommissionIbkrFixed",
+              "per_order": "#/$defs/CommissionPerOrder"
+            },
+            "propertyName": "model"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CommissionPerOrder"
+            },
+            {
+              "$ref": "#/$defs/CommissionIbkrFixed"
+            }
+          ],
+          "title": "Commission"
         },
         "borrow_fee_annual_pct": {
           "default": 0,
@@ -2181,6 +2262,15 @@
           "minimum": 1,
           "title": "Min Qty For Tranches",
           "type": "integer"
+        },
+        "cost_fallback": {
+          "default": "one_or_two_shares",
+          "enum": [
+            "one_or_two_shares",
+            "final_stop"
+          ],
+          "title": "Cost Fallback",
+          "type": "string"
         }
       },
       "required": [
