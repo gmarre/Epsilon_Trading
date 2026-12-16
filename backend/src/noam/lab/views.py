@@ -3,8 +3,8 @@
 The application never loads the table: it reads these views. The rules are those of
 `app/lib/core/api/lab/candidate_table.dart`, which serves the fixtures:
 
-- a measure is a column of the dictionary known before the entry, out of the identity and of
-  the groups of the pivots;
+- a measure is a column of numbers or booleans known before the entry (D-1, open or 09:35),
+  out of the identity and of the groups of the pivots;
 - a reading is a pivot and a signal (`ent` or `sig`); its trade is left out of the results for
   one reason at most, in this order: `hard_rules` (HR-03 or HR-04 true or unknown, for `ent`
   only), `at_stop` (filled at its stop or under it: no R), `flagged` (D63, on demand);
@@ -26,7 +26,7 @@ from typing import Any, Literal, cast
 import numpy as np
 import polars as pl
 
-from noam.lab.columns import ENTERED, FIRST
+from noam.lab.columns import BEFORE_ENTRY, ENTERED, FIRST
 
 Status = Literal["trade", "rejected", "no_breakout"]
 SIGNALS = (ENTERED, FIRST)
@@ -69,7 +69,9 @@ class LabTable:
         self.path = folder / f"{name}.parquet"
         manifest, columns = folder / f"{name}_manifest.json", folder / f"{name}_colonnes.json"
         if not all(p.is_file() for p in (self.path, manifest, columns)):
-            raise LabNotFound("jeu de données absent : lancez `noam lab dataset`")
+            raise LabNotFound(
+                f"jeu de données {name} absent : lancez `noam lab dataset --name {name}`"
+            )
         self.manifest = cast(dict[str, Any], json.loads(manifest.read_text(encoding="utf-8")))
         if self.manifest.get("periods_touched") != ["train"]:
             raise LabNotFound("jeu de données refusé : il ne porte pas sur l'entraînement seul")
@@ -86,10 +88,14 @@ class LabTable:
 
     @cached_property
     def measures(self) -> list[str]:
+        schema = self.rows.schema
         return [
             c["name"]
             for c in self.dictionary
-            if c["group"] != "identité" and not c["group"].startswith("pivot ")
+            if c["group"] != "identité"
+            and not c["group"].startswith("pivot ")
+            and c["known_at"] in BEFORE_ENTRY
+            and (schema[c["name"]].is_numeric() or schema[c["name"]] == pl.Boolean)
         ]
 
     def check(self, reading: Reading) -> None:

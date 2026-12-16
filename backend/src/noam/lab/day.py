@@ -48,6 +48,7 @@ from noam.engine.signals import FILLED, EntryPlan, compile_entry, thresholds
 from noam.features.expr.compiler import Program
 from noam.features.intraday import opening_range, session_state
 from noam.features.store import bucket_of
+from noam.lab.columns import LINE_PIVOTS
 from noam.lab.trades import (
     Request,
     chosen,
@@ -132,7 +133,9 @@ class DayBuilder:
             raise LabNotFound(f"valeurs de D-1 absentes pour {iid} le {d1}")
         context = daily_context(self.data_root, self.calendar, values)
         keys = ["session", "instrument_id"]
-        return to_session_scale(values.join(context, on=keys, how="left"), self.plan)
+        scaled = to_session_scale(values.join(context, on=keys, how="left"), self.plan)
+        # the lines of the laboratory are not in the store: the table holds their value at D
+        return scaled.with_columns(pl.lit(row.get(p), pl.Float64).alias(p) for p in LINE_PIVOTS)
 
     # --- the day ----------------------------------------------------------------------------
 

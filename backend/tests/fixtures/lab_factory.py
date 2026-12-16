@@ -25,7 +25,10 @@ from noam.strategy.validate import Loaded
 
 COUNT = 300  # sessions from 2024-01-02 to early 2025
 START, END = date(2024, 11, 1), date(2024, 11, 29)
-PIVOTS = ["pivot3", "pivot5", "pivot_base"]
+JUMPY = ("S07", "S08")
+MINUTES_FROM = date(2024, 10, 1)  # more than 20 sessions before START (volume of 09:30-09:35)
+LEVELS = ["pivot3", "pivot5", "pivot_base", "pivot_body3", "pivot_body5"]
+PIVOTS = [*LEVELS, "pivot_line5", "pivot_line10"]
 NAME = "candidates_v1"  # the name the API reads
 
 
@@ -50,21 +53,23 @@ def daily_market(root: Path) -> pl.DataFrame:
 
 
 def write_events(root: Path, instruments: list[str]) -> None:
+    """Two announcements after the close: 2024-08-21 and 2024-11-20."""
     rows = [
         {
             "instrument_id": iid,
             "cik": "0000000001",
-            "session": date(2024, 11, 20),
-            "reaction_session": date(2024, 11, 21),
+            "session": day,
+            "reaction_session": xnys().next_session(day),
             "timing": "after_close",
-            "accepted_at": datetime(2024, 11, 20, 21, 30, tzinfo=UTC),
-            "filing_date": date(2024, 11, 20),
+            "accepted_at": datetime(day.year, day.month, day.day, 21, 30, tzinfo=UTC),
+            "filing_date": day,
             "form": "8-K",
-            "accession": f"0000000001-24-{i:06d}",
+            "accession": f"0000000001-24-{day.month:02d}{i:04d}",
             "source": "8k_202",
             "proxy": False,
         }
         for i, iid in enumerate(instruments)
+        for day in (date(2024, 8, 21), date(2024, 11, 20))
     ]
     path = earnings_path(root)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -73,11 +78,18 @@ def write_events(root: Path, instruments: list[str]) -> None:
     shutil.copyfile(repo_macro_calendar(), macro_calendar_path(root))
 
 
+def slot_bar_volume(day: date) -> float:
+    """Volume of each of the first five minute bars of a session."""
+    return 60_000.0 + 1_000.0 * day.day
+
+
 def write_minutes(root: Path, daily: pl.DataFrame) -> None:
     """Each session rises by 8 % of its close, one bar a minute, from 98 % of it, or from 100 %
-    on even days: the low of the day is then close enough to the pivots for ENT-003."""
+    on even days: the low of the day is then close enough to the pivots for ENT-003. After
+    09:35 the stocks of JUMPY gain 0.4 % more a minute for a while: the Open that follows their
+    signal is above the limit of the order."""
     calendar = xnys()
-    rows = daily.filter(pl.col("session").is_between(START, END))
+    rows = daily.filter(pl.col("session").is_between(MINUTES_FROM, END))
     for part in rows.partition_by("session"):
         day = part.item(0, "session")
         opening, n = calendar.session_open(day), calendar.session_minutes(day)
@@ -85,6 +97,8 @@ def write_minutes(root: Path, daily: pl.DataFrame) -> None:
         frames: list[pl.DataFrame] = []
         for ticker, close in part.select("instrument_id", "close").iter_rows():
             path = [close * (start + 0.08 * m / n) for m in range(n)]
+            if ticker in JUMPY:
+                path = [p * (1 + 0.004 * min(max(m - 4, 0), 15)) for m, p in enumerate(path)]
             frames.append(
                 pl.DataFrame(
                     {
@@ -94,7 +108,7 @@ def write_minutes(root: Path, daily: pl.DataFrame) -> None:
                         "high": [p * 1.001 for p in path],
                         "low": [p * 0.999 for p in path],
                         "close": path,
-                        "volume": [60_000.0] * n,
+                        "volume": [slot_bar_volume(day)] * 5 + [60_000.0] * (n - 5),
                         "transactions": [10] * n,
                         "is_close_bar": [False] * n,
                     }

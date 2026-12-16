@@ -1,12 +1,17 @@
 """Simulated trades of the dataset, without any portfolio constraint (D83, ADR 0032).
 
-For each candidate and each pivot (the levels of the strategy), two trades at most:
+For each candidate and each pivot (the levels of the strategy, then the resistance lines of
+`lab.lines`), three trades at most:
 
 - `sig`: the first signal of the day, whatever ENT-002 and ENT-003 say;
-- `ent`: the first filled signal that passes both, the entry the strategy would take.
+- `ent`: the first filled signal that passes both, the entry the strategy would take;
+- `mkt`: the signal of `sig` bought at the market, at the Open of the next minute whatever its
+  price. Its size is the one planned for the limit order: when `sig` is filled, both are the
+  same trade, and the two differ only on the signals that the limit leaves out.
 
-Both are filled by the rule of EXE-003 (Open of the next minute within the limit) and managed by
-the rules of the strategy, with the code of passes B and C (`engine.paths`, `engine.portfolio`).
+`sig` and `ent` are filled by the rule of EXE-003 (Open of the next minute within the limit).
+All are managed by the rules of the strategy, with the code of passes B and C (`engine.paths`,
+`engine.portfolio`).
 The size is that of a single trade on a fixed budget, capital x START rate with SA = 1, without
 cash, exposure or participation limit and without the cost gate, whose ratio is kept in a
 column. R net = net result / (risk at the fill + estimated costs), as in pass C (D75).
@@ -35,8 +40,9 @@ from noam.engine.portfolio import (
     new_trade,
     settle,
 )
-from noam.engine.signals import FILLED, EntryPlan, session_signals
-from noam.lab.columns import ENTERED, FIRST
+from noam.engine.signals import FILLED, NOT_FILLED, EntryPlan, session_signals
+from noam.lab.columns import ENTERED, FIRST, LINE_PIVOTS, MARKET
+from noam.lab.opening import OPENING_MINUTES
 from noam.strategy import schema as s
 from noam.strategy.blocks import sizing as sz
 from noam.strategy.blocks.management import slippage_bps
@@ -50,7 +56,8 @@ class LabError(ValueError):
 
 
 def pivot_entries(entry: EntryPlan) -> dict[str, EntryPlan]:
-    """The entry of the strategy, once per level: its trigger breaks this level."""
+    """The entry of the strategy, once per pivot: its trigger breaks this level. The lines of
+    the laboratory (LINE_PIVOTS) are columns of the candidates, like the levels."""
     if len(entry.triggers) != 1 or not isinstance(entry.triggers[0], s.OpeningRangeBreakout):
         raise LabError("jeu de données : un seul déclencheur opening_range_breakout est attendu")
     if not entry.levels:
@@ -58,9 +65,16 @@ def pivot_entries(entry: EntryPlan) -> dict[str, EntryPlan]:
     if tuple(entry.filter_ids) != FILTERS:
         raise LabError(f"jeu de données : les filtres attendus sont {', '.join(FILTERS)}")
     trigger = entry.triggers[0]
+    if trigger.or_minutes != OPENING_MINUTES or entry.first_minute < OPENING_MINUTES:
+        raise LabError("jeu de données : opening range de 5 minutes et entrée dès 09:35 attendus")
+    levels = (*entry.levels, *LINE_PIVOTS)
     return {
-        name: replace(entry, triggers=(trigger.model_copy(update={"above_level": name}),))
-        for name in entry.levels
+        name: replace(
+            entry,
+            triggers=(trigger.model_copy(update={"above_level": name}),),
+            levels=levels,
+        )
+        for name in levels
     }
 
 
@@ -84,12 +98,34 @@ def pivot_signals(
 
 
 def chosen(signals: pl.DataFrame) -> dict[str, pl.DataFrame]:
-    """The signals kept per stock: the first one, and the first one filled with both filters."""
+    """The signals kept per stock: the first one, the first one filled with both filters, and
+    the first one at the market."""
 
     def first(frame: pl.DataFrame) -> pl.DataFrame:
         return frame.unique(subset="ticker", keep="first", maintain_order=True)
 
-    return {FIRST: first(signals), ENTERED: first(signals.filter(pl.col("outcome") == FILLED))}
+    opening = first(signals)
+    return {
+        FIRST: opening,
+        ENTERED: first(signals.filter(pl.col("outcome") == FILLED)),
+        MARKET: at_market(opening),
+    }
+
+
+def at_market(signals: pl.DataFrame) -> pl.DataFrame:
+    """The same signals without the limit price: filled at the Open of the next minute when it
+    has a bar. Without order (stop on the wrong side of the threshold), still no order."""
+    ordered = pl.col("free_limit").is_not_null()
+    price = pl.when(ordered).then(pl.col("next_open"))
+    return signals.with_columns(
+        price.alias("free_fill"),
+        pl.when(~ordered)
+        .then(pl.col("free_outcome"))
+        .when(price.is_null())
+        .then(pl.lit(NOT_FILLED))
+        .otherwise(pl.lit(FILLED))
+        .alias("free_outcome"),
+    )
 
 
 @dataclass(frozen=True)

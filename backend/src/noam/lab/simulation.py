@@ -24,10 +24,11 @@ from noam.engine.path_book import PathBook, earnings_reviews, path_context
 from noam.engine.portfolio import Config
 from noam.engine.session_note import note_rows, spy_gaps
 from noam.engine.signals import FILLED, EntryPlan
-from noam.features.intraday import session_state
+from noam.features.intraday import opening_range, session_state
 from noam.guards.entry import EarningsIndex
-from noam.lab.columns import result_schema
+from noam.lab.columns import fields_of, result_schema
 from noam.lab.market import HOLDINGS_NEUTRAL
+from noam.lab.opening import OPENING_MINUTES, OR_RANGE
 from noam.lab.trades import (
     Request,
     chosen,
@@ -84,7 +85,7 @@ class Simulation:
         self.waiting: dict[str, list[Request]] = {}  # path id -> trades that follow this path
 
     def run(self, cands: pl.DataFrame, log: Log) -> pl.DataFrame:
-        """Result columns of each candidate with a signal."""
+        """Opening range and result columns of the candidates (none without minute bars)."""
         calendar, root = self.calendar, self.data_root
         self.book = PathBook(
             self.management,
@@ -139,13 +140,18 @@ class Simulation:
         assert not self.waiting, "trades without a closed path"
         return pl.DataFrame(
             [{"session": d, "instrument_id": iid, **v} for (d, iid), v in self.rows.items()],
-            schema=result_schema(list(self.entries)),
+            schema=result_schema(list(self.entries)) | {OR_RANGE.name: pl.Float64},
         )
 
     def _row(self, key: Row) -> dict[str, Any]:
         return self.rows.setdefault(key, {})
 
     def _session(self, day: date, cands: pl.DataFrame, state: pl.DataFrame) -> None:
+        ranges = cands.join(opening_range(state, OPENING_MINUTES), on="ticker", how="inner")
+        for iid, high, low, atr in ranges.select(
+            "instrument_id", "or_high", "or_low", "D1.ATR14"
+        ).iter_rows():
+            self._row((day, iid))[OR_RANGE.name] = (high - low) / atr if atr else None
         kept: list[tuple[str, str, dict[str, Any]]] = []  # pivot, which, signal
         minutes = self.calendar.session_minutes(day)
         for pivot, entry in self.entries.items():
@@ -229,7 +235,10 @@ class Simulation:
             path = opened.setdefault(request.candidate.signal_id, opening)
             if request.plan.layout not in path["layouts"]:
                 path["layouts"].append(request.plan.layout)
-        self._row((day, iid)).update({f"{pivot}_{which}_{k}": v for k, v in values.items()})
+        wanted = {f.name for f in fields_of(which)}
+        self._row((day, iid)).update(
+            {f"{pivot}_{which}_{k}": v for k, v in values.items() if k in wanted}
+        )
 
     def _settle(self) -> None:
         """Results of the trades whose path closed."""

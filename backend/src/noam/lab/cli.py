@@ -21,7 +21,7 @@ def dataset(
     ),
     start: str = typer.Option("2018-01-01", "--from", help="Première séance (AAAA-MM-JJ)."),
     end: str = typer.Option("2022-12-31", "--to", help="Dernière séance (AAAA-MM-JJ)."),
-    name: str = typer.Option("candidates_v1", "--name", help="Nom des fichiers de sortie."),
+    name: str = typer.Option("candidates_v2", "--name", help="Nom des fichiers de sortie."),
 ) -> None:
     """Mesures à D-1, signaux et trades simulés des candidats (entraînement seulement)."""
     from noam.core.calendar import xnys

@@ -1,7 +1,8 @@
 """Columns of the dataset and their dictionary (D83, ADR 0032).
 
 `known_at` says when a value is known: `D-1` (close of D-1), `open` (official open of D),
-`entry` (signal or fill) or `after` (a result: never an input of a model).
+`09:35` (end of the opening range, before any signal), `entry` (signal or fill) or `after` (a
+result, or a date observed afterwards: never an input of a model).
 """
 
 from __future__ import annotations
@@ -12,13 +13,22 @@ from typing import Any, Literal
 
 import polars as pl
 
-KnownAt = Literal["D-1", "open", "entry", "after"]
-KNOWN_FR = {"D-1": "D-1", "open": "ouverture de D", "entry": "entrée", "after": "après (résultat)"}
+KnownAt = Literal["D-1", "open", "09:35", "entry", "after"]
+KNOWN_FR = {
+    "D-1": "D-1",
+    "open": "ouverture de D",
+    "09:35": "09:35 de D",
+    "entry": "entrée",
+    "after": "après (jamais une entrée)",
+}
+BEFORE_ENTRY: tuple[KnownAt, ...] = ("D-1", "open", "09:35")
 
-FIRST, ENTERED = "sig", "ent"
+FIRST, ENTERED, MARKET = "sig", "ent", "mkt"
 WHICH_FR = {
     FIRST: "premier signal du jour, filtres ignorés",
     ENTERED: "premier signal exécuté qui passe ENT-002 et ENT-003",
+    MARKET: "premier signal du jour, filtres ignorés, exécuté au marché : Open de la minute "
+    "suivante, sans limite de prix",
 }
 
 
@@ -33,7 +43,7 @@ class Column:
 
 @dataclass(frozen=True)
 class Field:
-    """One column per pivot and kept signal: `<pivot>_<sig | ent>_<name>`."""
+    """One column per pivot and kept signal: `<pivot>_<sig | ent | mkt>_<name>`."""
 
     name: str
     dtype: Any
@@ -62,7 +72,8 @@ FIELDS = (
         "outcome",
         pl.String,
         "statut",
-        "Ordre sans les filtres (EXE-003) : filled, not_filled ou no_order",
+        "Ordre sans les filtres : filled, not_filled (Open au-dessus de la limite EXE-003, ou "
+        "aucune barre) ou no_order",
     ),
     Field("fill", pl.Float64, "USD", "Open de la minute suivante, si l'ordre est exécuté"),
     Field("note", pl.Float64, "points", "Note de séance à l'exécution (Holdings neutre)"),
@@ -112,6 +123,25 @@ FIELDS = (
     Field("days", pl.Int32, "séances", "Durée du trade, séance d'entrée comprise", "after"),
 )
 
+# the columns of `mkt` start at the order: its signal is the one of `sig`
+SIGNAL_FIELDS = (
+    "minute",
+    "threshold",
+    "stop",
+    "stop_atr",
+    "rvol",
+    "ent002",
+    "ent002_note",
+    "ent003",
+)
+
+
+def fields_of(which: str) -> tuple[Field, ...]:
+    if which != MARKET:
+        return FIELDS
+    return tuple(f for f in FIELDS if f.name not in SIGNAL_FIELDS)
+
+
 IDENTITY = (
     Column("session", "identité", "date", "Séance D, celle où l'entrée est possible"),
     Column("d1", "identité", "date", "Séance D-1 : les mesures sont prises à sa clôture"),
@@ -133,10 +163,24 @@ SESSION = (
         "gap_pct", "séance D", "%", "Gap de D : ouverture officielle / clôture de D-1 - 1", "open"
     ),
 )
+LINE_SCALES = (5, 10)  # impulse scales of the resistance line (D84, ADR 0033)
+
+
+def line_pivot(scale: int) -> str:
+    return f"pivot_line{scale}"
+
+
+LINE_PIVOTS = tuple(line_pivot(n) for n in LINE_SCALES)
 PIVOT_FR = {
     "pivot3": "plus haut des 3 dernières séances",
     "pivot5": "plus haut des 5 dernières séances",
     "pivot_base": "plus haut de la base CON-001 de la V2, inconnu sans base",
+    "pivot_body3": "plus haut des corps, max(Open, Close), des 3 dernières séances",
+    "pivot_body5": "plus haut des corps, max(Open, Close), des 5 dernières séances",
+} | {
+    line_pivot(n): "valeur à D de la droite de résistance sur les corps, depuis le sommet de "
+    f"l'impulsion d'échelle {n} (ADR 0033)"
+    for n in LINE_SCALES
 }
 
 
@@ -145,7 +189,7 @@ def result_schema(pivots: Sequence[str]) -> dict[str, Any]:
     for p in pivots:
         out[f"{p}_signals"] = pl.Int32
         for which in WHICH_FR:
-            out |= {f"{p}_{which}_{f.name}": f.dtype for f in FIELDS}
+            out |= {f"{p}_{which}_{f.name}": f.dtype for f in fields_of(which)}
     return out
 
 
@@ -159,7 +203,7 @@ def pivot_columns(pivot: str) -> list[Column]:
     for which, text in WHICH_FR.items():
         out += [
             Column(f"{pivot}_{which}_{f.name}", group, f.unit, f"{f.text} ({text})", f.known_at)
-            for f in FIELDS
+            for f in fields_of(which)
         ]
     return out
 
@@ -168,8 +212,9 @@ def dictionary_text(columns: Sequence[Column], name: str) -> str:
     lines = [
         f"# Dictionnaire des colonnes de `{name}.parquet`",
         "",
-        "Une ligne = un titre et une séance D. « Connu à » : D-1, ouverture de D, entrée, ou "
-        "après (résultat : jamais une entrée d'un modèle). 1 ADR = ADR20 de D-1. "
+        "Une ligne = un titre et une séance D. « Connu à » : D-1, ouverture de D, 09:35, entrée, "
+        "ou après (résultat ou date constatée : jamais une entrée d'un modèle). "
+        "1 ADR = ADR20 de D-1. "
         "Définitions : ADR 0032.",
     ]
     for group in dict.fromkeys(c.group for c in columns):

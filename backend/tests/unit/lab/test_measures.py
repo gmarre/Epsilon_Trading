@@ -10,12 +10,11 @@ import polars as pl
 import pytest
 
 from fixtures.features_factory import bars, frame
+from fixtures.lab_series import leg_rows, noisy
 from noam.features import library as lib
-from noam.lab.measures import WINDOWS, measure_columns, with_daily_measures
+from noam.lab.measures import WINDOWS, daily_measures, with_daily_measures
 
-DAILY = [
-    c.name for c in measure_columns() if c.name not in ("rs25", "ext50", "adr20", "mom_rating")
-]
+DAILY = [m.column.name for m in daily_measures()]
 
 
 def last(rows: pl.DataFrame) -> dict[str, float]:
@@ -63,26 +62,6 @@ def test_the_channel_matches_least_squares() -> None:
         width = math.sqrt(sum(r * r for r in residuals) / n)
         assert got[f"chan{n}_slope_adr"] == pytest.approx(slope / unit)
         assert got[f"chan{n}_width_adr"] == pytest.approx(width / unit)
-
-
-def leg_rows() -> pl.DataFrame:
-    """20 flat sessions drifting down to a low of 88 (session 24), a rise of ten sessions to a
-    high of 122 (session 34), then six calmer sessions."""
-    close = [100 - 0.1 * i for i in range(20)] + [97, 95, 93, 92, 90]
-    close += [93, 96, 99, 102, 105, 108, 111, 114, 117, 120]
-    close += [118, 117, 117.5, 117, 116.5, 117]
-    volume = [1e6] * 25 + [3e6] * 10 + [1.5e6] * 6
-    half = [2.0] * 35 + [1.0] * 6
-    return frame(
-        bars(
-            "A",
-            close,
-            high=[c + h for c, h in zip(close, half, strict=True)],
-            low=[c - h for c, h in zip(close, half, strict=True)],
-            open_=[c - h for c, h in zip(close, half, strict=True)],
-            volume=volume,
-        )
-    )
 
 
 @pytest.mark.parametrize("n", [3, 5, 10, 15, 20])
@@ -142,29 +121,39 @@ def test_narrow_ranges_and_inside_bar() -> None:
     assert got["inside_bar"] is True
 
 
-def noisy(n: int, *, split_at: int | None = None) -> pl.DataFrame:
-    """Random walk; with `split_at`, the adjustment factor doubles from this session on, as a
-    reverse split after it would rescale the history."""
-    rng = random.Random(3)
-    close = [50.0]
-    for _ in range(n - 1):
-        close.append(close[-1] * math.exp(rng.gauss(0.002, 0.03)))
-    open_ = [c * math.exp(rng.gauss(0, 0.01)) for c in close]
-    high = [max(o, c) * (1 + abs(rng.gauss(0, 0.02))) for o, c in zip(open_, close, strict=True)]
-    low = [min(o, c) * (1 - abs(rng.gauss(0, 0.02))) for o, c in zip(open_, close, strict=True)]
-    volume = [rng.uniform(5e5, 5e6) for _ in range(n)]
-    factor = [1.0] * n if split_at is None else [1.0 if i >= split_at else 0.25 for i in range(n)]
-    return frame(
-        bars(
-            "A",
-            [c * f for c, f in zip(close, factor, strict=True)],
-            open_=[c * f for c, f in zip(open_, factor, strict=True)],
-            high=[c * f for c, f in zip(high, factor, strict=True)],
-            low=[c * f for c, f in zip(low, factor, strict=True)],
-            volume=[v / f for v, f in zip(volume, factor, strict=True)],
-            factor=factor,
+def test_the_52_week_high_needs_252_sessions() -> None:
+    high = [102.0] * 3 + [150.0] + [102.0] * 251
+    rows = frame(bars("A", flat(255), high=high, low=flat(255, 98.0)))
+    got = with_daily_measures(rows).get_column("high252_dist_adr").to_list()
+    assert got[250] is None
+    assert got[251] == pytest.approx(50 / adr(rows.head(252)))
+    assert got[254] == pytest.approx(50 / adr(rows))  # the high is the first of the 252
+
+
+def test_the_slope_of_a_moving_average_is_in_adr_per_session() -> None:
+    rows = series([100.0 + 0.5 * i for i in range(70)])
+    got, unit = last(rows), adr(rows)
+    for n in (20, 50):
+        average = 100 + 0.5 * (69 - (n - 1) / 2)
+        assert got[f"sma{n}_slope_adr"] == pytest.approx(
+            100 * (average / (average - 2.5) - 1) / 5 / unit
         )
-    )
+
+
+def test_the_close_position_is_a_mean_of_five_sessions() -> None:
+    close = [*flat(30), 102.0, 98.0, 100.0, 101.0, 99.0]
+    rows = frame(bars("A", close, high=flat(35, 102.0), low=flat(35, 98.0)))
+    assert last(rows)["close_pos5"] == pytest.approx((1 + 0 + 0.5 + 0.75 + 0.25) / 5)
+    empty = frame(bars("A", close, high=[*flat(34, 102.0), 99.0], low=[*flat(34, 98.0), 99.0]))
+    assert last(empty)["close_pos5"] is None  # H = L: no position
+
+
+def test_up_and_down_volumes_compare_means() -> None:
+    # over the last 20 sessions: 5 up at 4M, 10 down at 1M, 5 unchanged that do not count
+    open_ = [*flat(20), *flat(5, 99.0), *flat(10, 101.0), *flat(5)]
+    volume = [9e6] * 20 + [4e6] * 5 + [1e6] * 10 + [8e6] * 5
+    assert last(series(flat(40), open_=open_, volume=volume))["updown20_vol"] == pytest.approx(4)
+    assert last(series(flat(40), open_=flat(40, 99.0)))["updown20_vol"] is None
 
 
 def assert_same(a: dict[str, object], b: dict[str, object]) -> None:
@@ -178,21 +167,21 @@ def assert_same(a: dict[str, object], b: dict[str, object]) -> None:
 
 def test_no_measure_reads_a_row_after_d1() -> None:
     """Causality: dropping every row after D-1 leaves the measures of D-1 unchanged."""
-    rows = noisy(160)
+    rows = noisy(300)
     whole = with_daily_measures(rows)
-    for i in range(60, 160, 7):
+    for i in range(60, 300, 13):
         assert_same(
             with_daily_measures(rows.head(i + 1)).row(i, named=True), whole.row(i, named=True)
         )
 
 
 def test_a_later_split_does_not_change_a_measure() -> None:
-    whole = with_daily_measures(noisy(160, split_at=130))
-    plain = with_daily_measures(noisy(160))
-    for i in (80, 100, 129):
+    whole = with_daily_measures(noisy(300, split_at=280))
+    plain = with_daily_measures(noisy(300))
+    for i in (80, 100, 279):
         assert_same(whole.row(i, named=True), plain.row(i, named=True))
 
 
 def test_every_measure_gets_a_value_on_a_long_series() -> None:
-    row = with_daily_measures(noisy(160)).row(-1, named=True)
+    row = with_daily_measures(noisy(300)).row(-1, named=True)
     assert [n for n in DAILY if row[n] is None] == []

@@ -26,8 +26,12 @@ from noam.lab.columns import Column
 WINDOWS = (3, 5, 10, 15, 20)
 CONFIRMATION = 2  # sessions after a pivot before it is known (TEC-001)
 REFERENCE_SCALE = 10  # impulse the ranges, bodies and volumes of the windows are compared to
-HIGH_WINDOWS = (3, 5, 20)
+HIGH_WINDOWS = (3, 5, 20, 252)  # 252: 52 weeks
 SMA_WINDOWS = (10, 20, 50)
+TREND_WINDOWS = (20, 50)  # moving averages whose slope is measured
+TREND_SESSIONS = 5
+CLOSE_SESSIONS = 5
+UPDOWN_SESSIONS = 20
 
 
 @dataclass(frozen=True)
@@ -53,6 +57,12 @@ def range_pct() -> pl.Expr:
 def body_pct() -> pl.Expr:
     o = pl.col(lib.OPEN)
     return pl.when(o > 0).then(100.0 * (pl.col(lib.CLOSE) / o - 1.0).abs())
+
+
+def close_position() -> pl.Expr:
+    """(C - L) / (H - L) of each session: 1 at its high; null when H = L."""
+    high, low = pl.col(lib.HIGH), pl.col(lib.LOW)
+    return pl.when(high > low).then((pl.col(lib.CLOSE) - low) / (high - low))
 
 
 def regression(values: Sequence[pl.Expr]) -> tuple[pl.Expr, pl.Expr]:
@@ -253,6 +263,14 @@ def daily_measures() -> list[Measure]:
             f"Volume moyen des {n} dernières séances / AVGV50",
             _ratio(mean, lib.sma(volume, 50)),
         )
+    add(
+        f"updown{UPDOWN_SESSIONS}_vol",
+        group,
+        "rapport",
+        f"Volume moyen des séances en hausse (C > O) / celui des séances en baisse (C < O), "
+        f"{UPDOWN_SESSIONS} dernières séances (définition de TEC-007)",
+        lib.updown(UPDOWN_SESSIONS),
+    )
 
     group = "position"
     for n in HIGH_WINDOWS:
@@ -271,6 +289,24 @@ def daily_measures() -> list[Measure]:
             f"Distance de la clôture à sa SMA{n} ; positive si la clôture est au-dessus",
             _pct_in_adr(100.0 * (close / lib.sma(close, n) - 1.0)),
         )
+    for n in TREND_WINDOWS:
+        average = lib.sma(close, n)
+        add(
+            f"sma{n}_slope_adr",
+            group,
+            "ADR par séance",
+            f"Pente de la SMA{n} sur {TREND_SESSIONS} séances : sa variation depuis "
+            f"{TREND_SESSIONS} séances, divisée par {TREND_SESSIONS}",
+            _pct_in_adr(100.0 * (average / average.shift(TREND_SESSIONS) - 1.0)) / TREND_SESSIONS,
+        )
+    add(
+        f"close_pos{CLOSE_SESSIONS}",
+        group,
+        "part",
+        "Position de la clôture dans la bougie, (C - L) / (H - L), en moyenne sur "
+        f"{CLOSE_SESSIONS} séances ; 1 = au plus haut",
+        lib.sma(close_position(), CLOSE_SESSIONS),
+    )
     return out
 
 
@@ -292,6 +328,22 @@ LANGUAGE_MEASURES: tuple[tuple[Column, str], ...] = (
     (
         Column("mom_rating", "contexte", "percentile", "Rating de momentum 1-3-6 mois (MOM-002)"),
         "MOM_RATING",
+    ),
+    (Column("rsi14", "contexte", "points", "RSI14 de Wilder (TEC-004)"), "RSI14"),
+    (Column("close_d1", "contexte", "USD", "Clôture de D-1, prix coté ce jour-là"), "C"),
+    (
+        Column("dvol20", "contexte", "USD", "Volume en dollars moyen sur 20 séances (MAR-002)"),
+        "DVOL20",
+    ),
+    (
+        Column(
+            "mkt_cap",
+            "contexte",
+            "USD",
+            "Capitalisation (D69) : actions du dernier dépôt EDGAR connu à D-1 x clôture de D-1 ; "
+            "inconnue sans dépôt récent",
+        ),
+        "MKT_CAP",
     ),
 )
 

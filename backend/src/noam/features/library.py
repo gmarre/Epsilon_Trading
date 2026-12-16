@@ -172,7 +172,7 @@ def base(
             case "impulse":
                 return impulse
             case "updown":
-                return _updown(length, updown_window)
+                return updown(updown_window, length)
             case _:
                 raise ValueError(f"unknown base output: {what}")
 
@@ -202,14 +202,17 @@ def base_value(
     return result
 
 
-def _updown(base_len: int, window: int) -> pl.Expr:
+def updown(window: int, before: int = 0) -> pl.Expr:
+    """TEC-007: mean volume of the up sessions (C > O) divided by the mean volume of the down
+    sessions (C < O), over the `window` sessions that end `before` sessions earlier; null when
+    one of the groups is empty."""
     o, c, v = pl.col(OPEN), pl.col(CLOSE), pl.col(VOLUME)
     up = (c > o).cast(pl.Float64)
     down = (c < o).cast(pl.Float64)
-    up_n = rolling_sum(up, window).shift(base_len)
-    down_n = rolling_sum(down, window).shift(base_len)
-    up_v = rolling_sum(up * v, window).shift(base_len)
-    down_v = rolling_sum(down * v, window).shift(base_len)
+    up_n = rolling_sum(up, window).shift(before)
+    down_n = rolling_sum(down, window).shift(before)
+    up_v = rolling_sum(up * v, window).shift(before)
+    down_v = rolling_sum(down * v, window).shift(before)
     return pl.when((up_n > 0) & (down_n > 0)).then((up_v / up_n) / (down_v / down_n))
 
 

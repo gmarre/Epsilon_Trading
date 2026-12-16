@@ -15,11 +15,12 @@ Après une impulsion, un titre en forte tendance et en tête du momentum dont le
 | Gardé | Revu |
 |---|---|
 | Univers, tendance et momentum de la V2 | Détection de la consolidation : apprise sur l'entraînement |
-| Entrée : RVOL (ENT-002), cassure de l'opening range de 5 min au-dessus du pivot, distance au stop (ENT-003), stop au plus bas du jour, 3 stops | Pivot : plus haut des 3 ou 5 dernières séances, ou de la base |
+| Entrée : RVOL (ENT-002), cassure de l'opening range de 5 min au-dessus du pivot, distance au stop (ENT-003), stop au plus bas du jour, 3 stops | Pivot : plus haut des 3 ou 5 dernières séances (mèches ou corps), de la base, ou droite de résistance sur les corps (D84, ADR 0033) |
 | Gestion (D71 à D81), coûts IBKR Fixed, hard rules | |
 
 ## État
 
+- **0.2.0** : pivots sur les corps (`pivot_body3`, `pivot_body5`, D84). L'entonnoir, l'entrée et la gestion ne changent pas.
 - **0.1.0** : pas encore une stratégie à juger. Aucun critère de consolidation n'est écrit, et le pivot du YAML (`pivot5`) est provisoire. Le fichier sert à construire le jeu de données (`noam lab dataset`).
 
 ## Essais
