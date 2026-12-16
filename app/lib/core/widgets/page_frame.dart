@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/noam_api.dart';
 import '../layout/breakpoints.dart';
 import '../theme/noam_colors.dart';
+import 'scroll_area.dart';
 
 /// Scrollable page body: margins of 32 px on a wide screen, 16 px below 900 px,
 /// 16 px between panels (design system §4).
@@ -15,14 +16,12 @@ class PageFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final narrow = MediaQuery.sizeOf(context).width < Breakpoints.wide;
-    return Scrollbar(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(narrow ? 16 : 32, 24, narrow ? 16 : 32, 40),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 16,
-          children: children,
-        ),
+    return ScrollArea(
+      padding: EdgeInsets.fromLTRB(narrow ? 16 : 32, 24, narrow ? 16 : 32, 40),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 16,
+        children: children,
       ),
     );
   }
