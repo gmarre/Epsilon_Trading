@@ -1,7 +1,7 @@
 # 0032 — Jeu de données du laboratoire breakout
 
 - Statut : Acceptée (choix confirmés par le propriétaire le 2026-12-15, voir « Choix confirmés »)
-- Date : 2026-12-15
+- Date : 2026-12-15 ; complétée le 2026-12-16 (version 2, voir « Version 2 »)
 - Décision du propriétaire : D83 ; plan : `docs/PLAN_V2.md`, phase 1
 - Code : `backend/src/noam/lab/`, `strategies/breakout_lab/`
 
@@ -73,11 +73,46 @@ D83 garde l'entonnoir de Noam (univers, tendance, momentum de la V2), son entré
 
 ### Sorties
 
-Dans `DATA_ROOT/dataset/` (régénérable) : `candidates_v1.parquet`, `candidates_v1_colonnes.md` et `.json` (dictionnaire), `candidates_v1_rapport.md` (comptes seulement), `candidates_v1_manifest.json` (hash de la stratégie, commit, versions des données), `_candidates_v1_strategie/` (copie du YAML, pour recalculer une journée à l'identique, ADR 0104). Le dictionnaire dit pour chaque colonne quand elle est connue : `D-1`, `open`, `entry` ou `after`. Une colonne `after` est un résultat, jamais une entrée d'un modèle.
+Dans `DATA_ROOT/dataset/` (régénérable) : `candidates_v1.parquet`, `candidates_v1_colonnes.md` et `.json` (dictionnaire), `candidates_v1_rapport.md` (comptes seulement), `candidates_v1_manifest.json` (hash de la stratégie, commit, versions des données), `_candidates_v1_strategie/` (copie du YAML, pour recalculer une journée à l'identique, ADR 0104). Le dictionnaire dit pour chaque colonne quand elle est connue : `D-1`, `open`, `09:35`, `entry` ou `after`. Une colonne `after` est un résultat, ou une date constatée après coup : jamais une entrée d'un modèle.
 
 ### Causalité
 
 Les tests remplacent par du bruit, ou retirent, toutes les données postérieures à une date : aucune colonne connue à D-1 ne change jusqu'à cette date. Ils vérifient aussi qu'un split postérieur ne change rien et que deux calculs donnent le même fichier à l'octet près.
+
+## Version 2 (`candidates_v2`)
+
+Demande du propriétaire, 2026-12-16, avant la phase 3 (D84). Mêmes lignes que `candidates_v1`, mêmes valeurs dans les colonnes communes, des colonnes en plus et quatre pivots en plus, avec les mêmes résultats que les trois premiers.
+
+| Colonnes | Connu à | Définition |
+|---|---|---|
+| `or_range_atr` | 09:35 | (High - Low) de 09:30-09:35 / ATR14 de D-1, sur les barres corrigées qui donnent le seuil |
+| `or_vol_to_avg20` | 09:35 | Volume de 09:30-09:35 / moyenne du même créneau sur les 20 séances précédentes du titre, ajusté des splits |
+| `earn_last_sessions`, `earn_last_type` | D-1 | Séances depuis la première séance qui réagit à la dernière annonce connue (0 = D-1) ; type de la date |
+| `earn_next_sessions`, `earn_next_type` | après | Séances de D-1 à la première séance qui réagit à la prochaine annonce (1 = D) ; type de la date |
+| `close_d1`, `dvol20`, `mkt_cap` | D-1 | Clôture cotée à D-1 (sans ajustement postérieur), DVOL20, capitalisation D69 |
+| `close_pos5` | D-1 | Moyenne de (C - L) / (H - L) sur 5 séances ; inconnue si H = L un de ces jours |
+| `updown20_vol` | D-1 | Volume moyen des séances en hausse / celui des séances en baisse, 20 séances |
+| `high252_dist_adr` | D-1 | Distance de la clôture au plus haut de 252 séances, en ADR ; inconnue avec moins de 252 séances |
+| `sma20_slope_adr`, `sma50_slope_adr` | D-1 | Variation de la moyenne sur 5 séances, divisée par 5, en ADR par séance |
+| `rsi14` | D-1 | RSI de Wilder (TEC-004) |
+| `pivot_body3`, `pivot_body5` | D-1 | Plus haut des corps, max(Open, Close), des 3 et 5 dernières séances (D84) |
+| `pivot_line5`, `pivot_line10` | D-1 | Droite de résistance sur les corps, prolongée jusqu'à D (ADR 0033) |
+| `line{n}_slope_adr`, `line{n}_touches` | D-1 | Pente de cette droite et nombre de corps qui la touchent |
+| `<pivot>_mkt_*` | entrée, après | Premier signal exécuté au marché |
+
+**Dates de résultats.** Les dates sont celles des dépôts EDGAR, de types `8k_202`, `6k_exhibit` et `10q_proxy` (approchée). Une annonce après la clôture de D-1 est donc la prochaine, à 1 séance. Les 6-K gardent leur date de dépôt, sans l'avance d'une séance des garde-fous (D59).
+- Une date approchée n'est gardée par `noam data events` que si aucun 8-K 2.02 ne la suit dans les 5 jours. Elle ne compte comme dernière annonce qu'après ce délai : sinon D-1 saurait qu'aucun 8-K ne viendra.
+- **La prochaine date n'est pas connue à D-1** : c'est la date constatée, comme pour HR-04 (D31). Ses deux colonnes sont marquées `after`. `TODO(RULE?)` : un modèle peut-il la lire ? Pour les lignes de la fin de 2022, la date peut tomber en 2023 ; aucun prix de 2023 n'est lu.
+
+**Séances en hausse et en baisse.** Définition de TEC-007, déjà dans le moteur : C > O et C < O, rapport des volumes moyens. Une séance C = O ne compte pas.
+
+**Volume du créneau.** Une séance cotée sans transaction de 09:30 à 09:35 compte pour zéro. Une séance sans aucune barre minute du titre, ou moins de 20 séances de cotation, rend le rapport inconnu.
+
+**Signal au marché (`mkt`).** Le signal est celui de `sig` : le premier du jour, filtres ignorés. L'achat se fait à l'Open de la minute suivante, quel que soit son prix ; sans barre dans cette minute, il n'a pas lieu. Stop, gestion, coûts et slippage sont ceux de `sig`. La quantité est celle prévue pour l'ordre à cours limité, car le prix d'exécution n'est pas connu à l'envoi ; R est rapporté au risque à l'exécution. Quand la limite est respectée, les deux trades sont donc identiques : ils ne diffèrent que sur les signaux laissés par la limite. Les colonnes du signal (minute, seuil, stop, filtres) se lisent dans `sig`.
+
+**Contrôles ajoutés.** Changer toutes les barres minute à partir de 09:35 ne change aucune colonne connue à 09:35 ou avant. Retirer les annonces déposées après une date ne change aucune colonne connue à D-1 jusqu'à cette date. `noam lab dataset` refuse d'écrire sur un fichier d'une autre version.
+
+L'application lit toujours `candidates_v1`.
 
 ## Choix confirmés
 

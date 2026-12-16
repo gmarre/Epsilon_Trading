@@ -39,6 +39,7 @@ Le plan v2 fait de l'application un laboratoire : regarder ce que donne chaque m
 - **Version 0.7.1** : verdict des étages `base`, `impulsion` et `consolidation` du fichier actuel `strategies/noam_breakout_long`. La réponse porte le numéro de version lu dans ce fichier.
 - **Pivot d'un graphique de revue** : `pivot5`, à l'échelle de D, comme les bougies.
 - **Tirage** : `noam lab sessions` écrit `DATA_ROOT/review/sessions.json` (graine 20261215). On tire une séance par an parmi celles du tableau, et on recommence les cinq tirages tant que moins de deux sont à SA ≥ 1 à D−1. Le fichier n'est jamais remplacé : les étiquettes en dépendent.
+- **Droite de résistance et traits** (D84) : `/lab/lines` et `/lab/drawn-lines`, voir l'ADR 0033. Les écrans ne les lisent pas encore.
 - **Vitesse** : les barres minute sont dans un fichier par séance. À froid, une journée demande environ 0,7 s par séance tenue sur le disque USB ; elle est ensuite en mémoire.
 
 ## Conséquences
