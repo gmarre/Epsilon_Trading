@@ -13,6 +13,9 @@ Registre des défauts de données relevés, avec leur impact estimé et leur tra
 | 7 | VIX absent du magasin de features | À brancher en P1-08 | Bloque les régimes à base de VIX |
 | 8 | Barres entièrement fausses (corps compris) | Pas de règle (D63) | Inconnu, non mesuré |
 | 9 | Nombre d'actions des sociétés à plusieurs catégories d'actions | Aucun (D70) : limite notée | Faible sur le seuil de 10 Md$ ; voir § 9 |
+| 10 | Nombres d'actions EDGAR aberrants (× 1 000) | Aucun : à décider | 82 lignes sur 39 584 de `candidates_v2` ; voir § 10 |
+| 11 | Dépôts d'une ancienne société encore lus après son remplacement | Aucun : à décider | 163 lignes ; voir § 11 |
+| 12 | Titre rattaché au CIK d'une autre société | Aucun : à décider | Au moins 5 titres, 115 lignes ; voir § 12 |
 
 ## 1. Bad ticks minute (D63)
 
@@ -87,3 +90,35 @@ Le filtre (b) ne corrige que les mèches. Une barre dont le corps est faux n'est
 Le fait `dei:EntityCommonStockSharesOutstanding` des companyfacts est publié sans dimension de catégorie d'actions. Pour une société qui en a plusieurs (GOOGL et GOOG, BRK.A et BRK.B, META avant la conversion de ses actions B, etc.), la valeur retenue peut être le total ou une seule catégorie, selon la façon dont la société remplit sa page de garde. La capitalisation `MKT_CAP` (clôture × nombre d'actions) est alors juste, sous-estimée ou surestimée.
 
 Traitement : aucun (D70). Impact : faible, le nombre ne sert qu'au seuil de 10 Md$ d'ENT-002 et ces sociétés sont presque toutes bien au-dessus ou bien au-dessous. Une erreur ne fait que basculer un titre entre « dispensé du RVOL » et « RVOL exigé ».
+
+## 10. Nombres d'actions aberrants dans EDGAR (D69)
+
+Quelques sociétés ont publié sur leur page de garde un nombre d'actions 1 000 fois trop grand (erreur d'échelle du dépôt). `MKT_CAP` est alors 1 000 fois trop grande, jusqu'au dépôt suivant. Relevé dans `candidates_v2` (2018 à 2022) : BNTX (62 lignes), WTW (9), VSLR (7), WWD (3), CCL (1).
+
+AZPN (12 lignes, 2022) est le cas inverse : le premier dépôt de la nouvelle société déclare 1 000 actions, celles de la coquille d'avant la fusion.
+
+Traitement : aucun. Impact sur ENT-002 (seuil de 10 Md$) : WTW, VSLR et WWD, soit 19 lignes, sont dispensées à tort du RVOL. Un modèle qui lirait `mkt_cap` verrait ces valeurs telles quelles.
+
+## 11. Dépôts d'une ancienne société encore lus
+
+`attach_shares` relie un dépôt à tout instrument qui a porté son CIK, sans regarder jusqu'à quand. Quand un titre change de société (création d'une holding, fusion inversée), les dépôts de l'ancienne restent lus si elle continue d'en faire ou tant qu'ils ne sont pas trop vieux. Cas le plus net : APA depuis 2021, dont la filiale Apache déclare 1 000 actions.
+
+Relevé dans `candidates_v2` : 163 lignes, 6 titres (APA 90, NNDM 22, ANGI 17, OCGN 16, MBOT 11, LLIT 7). Une partie est normale : la nouvelle société n'a pas encore déposé. Les dates de résultats utilisent les mêmes liens et n'ont pas été contrôlées sur ce point.
+
+Traitement : aucun. Correction possible : ne lire un dépôt que pendant les mois où l'instrument porte ce CIK. Elle change `MKT_CAP`, donc les features et les runs.
+
+## 12. Titre rattaché au CIK d'une autre société
+
+Les instantanés de référence donnent parfois le CIK d'une société sans rapport. Le nombre d'actions et les dates de résultats sont alors ceux de cette autre société. Trouvé en comparant le nom du titre à celui de la société dans companyfacts, sur les titres de `candidates_v2` :
+
+| Titre | Société du CIK | Lignes |
+|---|---|---|
+| ARRY (Array BioPharma) | Gadsden Properties | 74 |
+| NNDM (Nano Dimension, jusqu'en 2019) | American Superconductor | 22 |
+| MDSO (Medidata) | ICF International | 11 |
+| WRD (WildHorse Resource) | Weingarten Realty | 7 |
+| ARQL (ArQule) | Pfizer | 1 |
+
+La comparaison des noms ne voit pas tout : deux noms proches passent, et 22 liens n'ont pas de fichier companyfacts. Les autres titres de l'univers n'ont pas été contrôlés.
+
+Traitement : aucun. Correction possible : une table de corrections titre → CIK, comme pour les splits.
