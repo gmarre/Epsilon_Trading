@@ -324,7 +324,6 @@ void main() {
       symbol: 'CRWD',
       session: DateTime.utc(2022, 11, 14),
       bars: const [],
-      pivot: null,
       measures: const {},
       verdicts: const [],
     );
@@ -333,6 +332,90 @@ void main() {
     expect(jsonDecode(seen.last.body), {'symbol': 'CRWD', 'answer': 'maybe', 'rules_shown': false});
     await lab.deleteLabel(chart);
     expect(seen.last.method, 'DELETE');
+  });
+
+  test('the notes and the drawn lines go to the backend, by chart', () async {
+    final seen = <http.Request>[];
+    const at = '2019-01-08/tkr%3ACROX%3A2018-01-31', id = 'tkr:CROX:2018-01-31';
+    final d = DateTime.utc(2019, 1, 8);
+    final line = {
+      'session': '2019-01-08',
+      'instrument_id': id,
+      'symbol': 'CROX',
+      'start': {'date': '2019-01-03', 'price': 25.4},
+      'end': {'date': '2019-01-07', 'price': 24.9},
+      'drawn_at': '2026-12-16T10:00:00Z',
+    };
+    final note = {
+      'session': '2019-01-08',
+      'instrument_id': id,
+      'symbol': 'CROX',
+      'comment': 'net',
+      'tags': ['descending_flag'],
+      'timing': {'seen': 'too_late', 'sessions': 2},
+      'noted_at': '2026-12-16T10:00:00Z',
+    };
+    final lab = _api({
+      'GET /lab/drawn-lines': (
+        200,
+        {
+          'items': [line],
+        },
+      ),
+      'PUT /lab/drawn-lines/$at': (200, line),
+      'DELETE /lab/drawn-lines/$at': (204, ''),
+      'GET /lab/notes': (
+        200,
+        {
+          'items': [note],
+        },
+      ),
+      'PUT /lab/notes/$at': (200, note),
+      'DELETE /lab/notes/$at': (204, ''),
+    }, seen: seen).lab;
+
+    final drawn = (await lab.listDrawnLines()).single;
+    expect(drawn.start, (session: DateTime.utc(2019, 1, 3), price: 25.4));
+    await lab.saveDrawnLine(drawn);
+    expect(jsonDecode(seen.last.body), {
+      'symbol': 'CROX',
+      'points': [line['start'], line['end']],
+    });
+    await lab.deleteDrawnLine(d, id);
+
+    final read = (await lab.listNotes()).single;
+    expect(read.tags, {SetupTag.descendingFlag});
+    await lab.saveNote(read);
+    expect(jsonDecode(seen.last.body), {
+      for (final k in ['symbol', 'comment', 'tags', 'timing']) k: note[k],
+    });
+    await lab.deleteNote(d, id);
+    expect(seen.map((r) => r.method), ['GET', 'PUT', 'DELETE', 'GET', 'PUT', 'DELETE']);
+  });
+
+  test('the lines of the engine and the other days are read by stock and session', () async {
+    final stock = (_fixture('lab/charts/2018-10-29.json')['items']! as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .first;
+    final day = (stock['days']! as List<Object?>).last as Map<String, Object?>;
+    const id = 'tkr:CRWD:2018-01-31', at = 'tkr%3ACRWD%3A2018-01-31/2018-11-01';
+    final lab = _api({
+      'GET /lab/charts/$at': (
+        200,
+        {...day, 'instrument_id': id, 'ticker': 'CRWD', 'daily': stock['daily']},
+      ),
+      'GET /lab/lines/$at': (
+        200,
+        {
+          'instrument_id': id,
+          'session': '2018-11-01',
+          'lines': (stock['lines']! as Map<String, Object?>)['2018-11-01'],
+        },
+      ),
+    }).lab;
+    final d = DateTime.utc(2018, 11, 1);
+    expect((await lab.getSetupChart(id, d)).nextSession, DateTime.utc(2018, 11, 2));
+    expect((await lab.getPivotLines(id, d)).map((l) => l.scale), [5, 10]);
   });
 
   test('the seven reads of the laboratory carry the pivot, the signal and the filters', () async {

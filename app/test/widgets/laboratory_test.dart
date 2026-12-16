@@ -144,11 +144,12 @@ void main() {
 
     testWidgets('pivot, measures and verdicts wait for the answer', (tester) async {
       await pumpApp(tester, location: '/labo/revue', size: const Size(1440, 4000));
-      Iterable<double?> pivots() =>
-          tester.widgetList<SetupChartView>(find.byType(SetupChartView)).map((x) => x.pivot);
+      Iterable<SetupChartView> lined() => tester
+          .widgetList<SetupChartView>(find.byType(SetupChartView))
+          .where((x) => x.levels.isNotEmpty || x.lines.isNotEmpty);
       expect(find.byType(SetupDetails), findsNothing);
-      expect(find.text('Pivot'), findsNothing);
-      expect(pivots().nonNulls, isEmpty);
+      expect(find.textContaining('Droite, impulsion'), findsNothing);
+      expect(lined(), isEmpty);
 
       await tester.tap(find.textContaining('Non  2').first);
       await tester.pumpAndSettle();
@@ -156,8 +157,9 @@ void main() {
       expect(find.text('Largeur du canal, ADR'), findsOneWidget);
       expect(find.text('Base de la V2'), findsOneWidget);
       expect(find.text('Version 0.7.1'), findsOneWidget);
-      expect(pivots().nonNulls, hasLength(1));
-      expect(find.text('changée après coup'), findsNothing);
+      expect(lined().single.levels, hasLength(4));
+      expect(lined().single.lines, hasLength(2));
+      expect(find.text('pas à l\'aveugle'), findsNothing);
 
       // Taken back, the details are hidden but were seen: the next answer is not blind.
       await tester.tap(find.textContaining('Non  2').first);
@@ -165,7 +167,7 @@ void main() {
       expect(find.byType(SetupDetails), findsNothing);
       await tester.tap(find.textContaining('Oui  1').first);
       await tester.pumpAndSettle();
-      expect(find.text('changée après coup'), findsOneWidget);
+      expect(find.text('pas à l\'aveugle'), findsOneWidget);
     });
 
     testWidgets('only the sessions of the engine can be labelled', (tester) async {

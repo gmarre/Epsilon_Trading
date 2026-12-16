@@ -1,26 +1,108 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api/lab/lab_models.dart';
 import '../../../core/charts/price_chart.dart' show niceStep;
 import '../../../core/format/fr_format.dart';
 import '../../../core/theme/noam_colors.dart';
+import '../domain/resistance.dart';
 
-/// Daily candles of a setup up to D−1, with MM10, MM20, MM50 and volume. Light on purpose: a
-/// page shows a dozen of them. The pivot is only drawn when [pivot] is given.
-class SetupChartView extends StatelessWidget {
-  const SetupChartView({super.key, required this.bars, this.pivot, this.height = 220});
+/// Colour of the line the owner draws: the one hue that stays apart from the blue and the
+/// orange of the candles, for colour-blind readers too. The engine's lines are in the accent.
+Color drawnLineColor(BuildContext context) => Theme.of(context).brightness == Brightness.dark
+    ? const Color(0xFFE34C9F)
+    : const Color(0xFFBF3989);
+
+/// Dashes of the lines of the engine, on then off; null for a solid line.
+const _longDash = (9.0, 4.0), _dash = (4.0, 3.0), _dots = (1.5, 2.5);
+
+(double, double) _dashOf(SetupPivot p) => p.onBodies ? _dots : _dash;
+
+/// Where bars and prices are on a chart of a given size. One more slot than bars: D, empty.
+class SetupScale {
+  SetupScale(this.bars, this.size, {required this.named}) {
+    for (final b in bars) {
+      low = math.min(low, b.bar.low);
+      high = math.max(high, b.bar.high);
+    }
+    _span = math.max(high - low, high * 0.002);
+  }
 
   final List<SetupBar> bars;
-  final double? pivot;
+  final Size size;
+
+  /// Room on the right for the names of the lines.
+  final bool named;
+  double low = double.infinity, high = double.negativeInfinity;
+  late final double _span;
+
+  static const _axis = 46.0, _names = 66.0, volume = 34.0, dates = 16.0;
+
+  double get span => _span;
+  double get width => size.width - _axis - (named ? _names : 0);
+  double get bottom => size.height - dates - volume - 4;
+
+  /// Head room, for a line that rises above the last bars.
+  double get _top => 4 + 0.07 * bottom;
+  double get slot => width / (bars.length + 1);
+
+  /// Centre of a bar; of D for the length of the bars.
+  double x(num i) => (i + 0.5) * slot;
+  double y(double price) => _top + (high - price) / _span * (bottom - _top);
+  double priceAt(double dy) => high - (dy - _top) / (bottom - _top) * _span;
+  int barAt(double dx) => (dx / slot - 0.5).round().clamp(0, bars.length - 1);
+  Rect get plot => Rect.fromLTRB(0, 0, width, bottom + 2);
+
+  Offset? at(LinePoint p) {
+    final i = indexOf(bars, p.session);
+    return i == null ? null : Offset(x(i), y(p.price));
+  }
+}
+
+/// Daily candles of a setup up to D−1, with MM10, MM20, MM50, volume and an empty place for D.
+/// Light on purpose: a page shows a dozen of them. [levels] and [lines] are those of the engine,
+/// given once the chart is judged; [drawn] is the line of the owner.
+class SetupChartView extends StatelessWidget {
+  const SetupChartView({
+    super.key,
+    required this.bars,
+    this.levels = const {},
+    this.lines = const [],
+    this.drawn,
+    this.pointed,
+    this.named = false,
+    this.height = 220,
+  });
+
+  final List<SetupBar> bars;
+  final Set<SetupPivot> levels;
+  final List<PivotLine> lines;
+  final (LinePoint, LinePoint)? drawn;
+
+  /// A point to mark: the one a click would take.
+  final LinePoint? pointed;
+
+  /// Names the lines on the right.
+  final bool named;
   final double height;
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
     child: CustomPaint(
       size: Size(double.infinity, height),
-      painter: _SetupPainter(bars: bars, pivot: pivot, colors: context.noam, mono: context.mono),
+      painter: _SetupPainter(
+        bars: bars,
+        levels: levels,
+        lines: lines,
+        drawn: drawn,
+        pointed: pointed,
+        named: named,
+        colors: context.noam,
+        own: drawnLineColor(context),
+        mono: context.mono,
+      ),
     ),
   );
 }
@@ -28,55 +110,63 @@ class SetupChartView extends StatelessWidget {
 class _SetupPainter extends CustomPainter {
   _SetupPainter({
     required this.bars,
-    required this.pivot,
+    required this.levels,
+    required this.lines,
+    required this.drawn,
+    required this.pointed,
+    required this.named,
     required this.colors,
+    required this.own,
     required this.mono,
   });
 
   final List<SetupBar> bars;
-  final double? pivot;
+  final Set<SetupPivot> levels;
+  final List<PivotLine> lines;
+  final (LinePoint, LinePoint)? drawn;
+  final LinePoint? pointed;
+  final bool named;
   final NoamColors colors;
+  final Color own;
   final TextStyle mono;
-
-  static const _axis = 46.0, _volume = 34.0, _dates = 16.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (bars.isEmpty) return;
-    final width = size.width - _axis, bottom = size.height - _dates - _volume - 4;
-    var low = double.infinity, high = double.negativeInfinity, most = 1;
-    for (final b in bars) {
-      low = math.min(low, b.bar.low);
-      high = math.max(high, b.bar.high);
-      most = math.max(most, b.bar.volume);
-    }
-    if (pivot case final p?) high = math.max(high, p);
-    final span = math.max(high - low, high * 0.002);
-    double y(double price) => 4 + (high - price) / span * (bottom - 4);
-    final slot = width / bars.length;
-    double x(int i) => (i + 0.5) * slot;
+    final s = SetupScale(bars, size, named: named);
+    final width = s.width, slot = s.slot, low = s.low, high = s.high;
+    final x = s.x, y = s.y;
 
-    void text(String s, Offset at, {bool end = false, Color? color}) {
+    double text(String words, Offset at, {bool end = false, Color? color}) {
       final painter = TextPainter(
         text: TextSpan(
-          text: s,
+          text: words,
           style: mono.copyWith(fontSize: 10, color: color ?? colors.muted),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
       painter.paint(canvas, at + Offset(end ? -painter.width : 0, -painter.height / 2));
+      final w = painter.width;
       painter.dispose();
+      return w;
     }
 
+    // The place of D: what is judged, never shown.
+    canvas.drawRect(
+      Rect.fromLTRB(x(bars.length) - slot / 2, 0, width, size.height - SetupScale.dates),
+      Paint()..color = colors.chip,
+    );
+
     final grid = Paint()..color = colors.line.withValues(alpha: 0.5);
-    final step = niceStep(span / 4);
+    final step = niceStep(s.span / 4);
     for (var v = (low / step).ceil() * step; v <= high; v += step) {
       canvas.drawLine(Offset(0, y(v)), Offset(width, y(v)), grid);
       text(Fr.number(v, decimals: step < 1 ? 2 : 0), Offset(width + 6, y(v)));
     }
 
     final body = math.max(1.0, slot * 0.66);
-    final base = size.height - _dates;
+    final base = size.height - SetupScale.dates;
+    final most = bars.fold(1, (m, b) => math.max(m, b.bar.volume));
     for (final (i, b) in bars.indexed) {
       final up = b.bar.close >= b.bar.open;
       final paint = Paint()..color = up ? colors.gain : colors.loss;
@@ -84,14 +174,14 @@ class _SetupPainter extends CustomPainter {
         ..drawRect(
           Rect.fromLTRB(
             x(i) - body / 2,
-            base - b.bar.volume / most * _volume,
+            base - b.bar.volume / most * SetupScale.volume,
             x(i) + body / 2,
             base,
           ),
           Paint()..color = colors.line,
         )
         ..drawLine(Offset(x(i), y(b.bar.high)), Offset(x(i), y(b.bar.low)), paint);
-      final top = y(math.max(b.bar.open, b.bar.close));
+      final top = y(bodyTop(b));
       final end = y(math.min(b.bar.open, b.bar.close));
       canvas.drawRect(
         Rect.fromLTRB(x(i) - body / 2, top, x(i) + body / 2, math.max(end, top + 1)),
@@ -118,20 +208,138 @@ class _SetupPainter extends CustomPainter {
     average((b) => b.ma20, colors.muted);
     average((b) => b.ma10, colors.text);
 
-    if (pivot case final p?) {
-      final paint = Paint()
-        ..color = colors.accent
-        ..strokeWidth = 1.5;
-      for (var left = width * 0.6; left < width; left += 7) {
-        canvas.drawLine(Offset(left, y(p)), Offset(math.min(left + 4, width), y(p)), paint);
+    final names = <(double, String, Color)>[];
+    canvas
+      ..save()
+      ..clipRect(s.plot);
+    for (final p in levels) {
+      final price = p.of(bars), from = x(math.max(0, bars.length - p.sessions)) - slot / 2;
+      _line(canvas, Offset(from, y(price)), Offset(width, y(price)), 1.5, _dashOf(p));
+      names.add((y(price), p.shortLabel, colors.accent));
+    }
+    for (final (i, l) in lines.indexed) {
+      // Both scales often find the same impulse, hence the same line: one name for the two.
+      if (i > 0 && l.start == lines.first.start) continue;
+      final same = lines.where((o) => o.start == l.start).map((o) => o.scale).join('/');
+      // One session separates D−1 from D: the line is known before the first bar too.
+      final first = indexOf(bars, l.start.session);
+      final from = first == null
+          ? Offset(x(0), y(l.value - (l.value - l.end.price) * bars.length))
+          : Offset(x(first), y(l.start.price));
+      final end = Offset(x(bars.length), y(l.value));
+      _line(canvas, from, end, 2, _longDash);
+      names.add((end.dy, 'droite $same', colors.accent));
+    }
+    if (drawn case (final from, final to)?) {
+      final price = lineAtD(bars, from, to);
+      if (price != null) {
+        final first = from.session.isBefore(to.session) ? from : to;
+        final end = Offset(x(bars.length), y(price));
+        canvas.drawLine(
+          s.at(first)!,
+          end,
+          Paint()
+            ..color = own
+            ..strokeWidth = 2,
+        );
+        names.add((end.dy, 'votre trait', own));
       }
     }
-    final line = size.height - _dates / 2 + 1;
-    text(Fr.date(bars.first.bar.time), Offset(0, line));
-    text(Fr.date(bars.last.bar.time), Offset(width, line), end: true, color: colors.text);
+    if (pointed == null ? null : s.at(pointed!) case final p?) {
+      canvas.drawCircle(
+        p,
+        5,
+        Paint()
+          ..color = own
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+    }
+    canvas.restore();
+    if (named) {
+      names.sort((a, b) => a.$1.compareTo(b.$1));
+      // Pushed apart downwards, then back up from the bottom.
+      final at = [for (final n in names) n.$1.clamp(6.0, s.bottom)];
+      for (var i = 1; i < at.length; i++) {
+        at[i] = math.max(at[i], at[i - 1] + 12);
+      }
+      for (var i = at.length - 1, most = s.bottom; i >= 0; i--, most -= 12) {
+        at[i] = math.min(at[i], most);
+      }
+      for (final (i, n) in names.indexed) {
+        text(n.$2, Offset(width + SetupScale._axis, at[i]), color: n.$3);
+      }
+    }
+
+    final under = size.height - SetupScale.dates / 2 + 1;
+    text(Fr.date(bars.first.bar.time), Offset(0, under));
+    text(
+      Fr.date(bars.last.bar.time),
+      Offset(x(bars.length) - slot / 2 - 4, under),
+      end: true,
+      color: colors.text,
+    );
+    text('D', Offset(x(bars.length) - slot / 2, under), color: colors.text);
+  }
+
+  void _line(Canvas canvas, Offset a, Offset b, double thickness, (double, double) dash) {
+    final paint = Paint()
+      ..color = colors.accent
+      ..strokeWidth = thickness;
+    final length = (b - a).distance;
+    if (length == 0) return;
+    final unit = (b - a) / length;
+    final (on, off) = dash;
+    for (var d = 0.0; d < length; d += on + off) {
+      canvas.drawLine(a + unit * d, a + unit * math.min(d + on, length), paint);
+    }
   }
 
   @override
   bool shouldRepaint(_SetupPainter old) =>
-      old.bars != bars || old.pivot != pivot || old.colors != colors;
+      old.bars != bars ||
+      !setEquals(old.levels, levels) ||
+      !listEquals(old.lines, lines) ||
+      old.drawn != drawn ||
+      old.pointed != pointed ||
+      old.named != named ||
+      old.colors != colors;
+}
+
+/// A sample of a line of the engine, as drawn on the chart: that of [pivot], or of the
+/// resistance when null.
+class EngineLineSample extends StatelessWidget {
+  const EngineLineSample({super.key, required this.pivot});
+
+  final SetupPivot? pivot;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: const Size(26, 10),
+    painter: _SamplePainter(pivot == null ? _longDash : _dashOf(pivot!), context.noam.accent),
+  );
+}
+
+class _SamplePainter extends CustomPainter {
+  _SamplePainter(this.dash, this.color);
+
+  final (double, double) dash;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2;
+    for (var d = 0.0; d < size.width; d += dash.$1 + dash.$2) {
+      canvas.drawLine(
+        Offset(d, size.height / 2),
+        Offset(math.min(d + dash.$1, size.width), size.height / 2),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SamplePainter old) => old.dash != dash || old.color != color;
 }

@@ -1,0 +1,325 @@
+import 'dart:convert';
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:noam_app/core/api/fixture_noam_api.dart';
+import 'package:noam_app/core/api/lab/fixture_lab_api.dart';
+import 'package:noam_app/core/api/lab/lab_models.dart';
+import 'package:noam_app/core/api/noam_api.dart';
+import 'package:noam_app/features/laboratory/domain/resistance.dart';
+import 'package:noam_app/features/laboratory/presentation/resistance_chart.dart';
+import 'package:noam_app/features/laboratory/presentation/setup_chart.dart';
+import 'package:noam_app/features/laboratory/presentation/setup_details.dart';
+
+import '../helpers/pump_app.dart';
+
+const _size = Size(1440, 2400);
+const _crwd = 'tkr:CRWD:2018-01-31';
+const _sheet = '/labo/revue?date=2018-10-29&titre=$_crwd';
+final _d = DateTime.utc(2018, 10, 29);
+
+SetupChartView _chart(WidgetTester tester) =>
+    tester.widget(find.descendant(of: find.byType(ResistanceChart), matching: _view));
+final _view = find.byType(SetupChartView);
+
+/// Where a bar and a price are on the large chart.
+Offset _at(WidgetTester tester, int bar, double price) {
+  final chart = find.descendant(of: find.byType(ResistanceChart), matching: _view);
+  final box = tester.getRect(chart), view = _chart(tester);
+  final s = SetupScale(view.bars, box.size, named: view.named);
+  return box.topLeft + Offset(s.x(bar), s.y(price));
+}
+
+Future<void> _drawLine(WidgetTester tester, int from, int to) async {
+  await tester.tap(find.text('Tracer la résistance'));
+  await tester.pumpAndSettle();
+  final bars = _chart(tester).bars;
+  for (final i in [from, to]) {
+    // Beside the bar: the magnet takes the top of its body.
+    await tester.tapAt(_at(tester, i, bars[i].bar.low));
+    await tester.pumpAndSettle();
+  }
+}
+
+/// The fixtures, with a laboratory that keeps or refuses the notes as told.
+class _Api extends FixtureNoamApi {
+  _Api({bool served = true}) : _lab = _Lab(served);
+
+  final _Lab _lab;
+
+  @override
+  _Lab get lab => _lab;
+}
+
+class _Lab extends FixtureLabApi {
+  _Lab(this._served)
+    : super((path) async {
+        // Not loadString: it decodes a large file in an isolate, which a widget test never sees.
+        final data = await rootBundle.load('assets/fixtures/api/$path');
+        return jsonDecode(utf8.decode(data.buffer.asUint8List())) as Map<String, Object?>;
+      });
+
+  final bool _served;
+  bool refusing = false;
+  final notes = <SetupNote>[], lines = <DrawnLine>[];
+
+  @override
+  Future<List<SetupNote>> listNotes() async =>
+      _served ? super.listNotes() : throw const NotFoundException('Not Found');
+
+  @override
+  Future<List<DrawnLine>> listDrawnLines() async =>
+      _served ? super.listDrawnLines() : throw const NotFoundException('Not Found');
+
+  @override
+  Future<void> saveNote(SetupNote note) async {
+    if (refusing) throw const RefusedException('disque plein', statusCode: 500);
+    notes.add(note);
+    return super.saveNote(note);
+  }
+
+  @override
+  Future<void> saveDrawnLine(DrawnLine line) async {
+    lines.add(line);
+    return super.saveDrawnLine(line);
+  }
+
+  @override
+  Future<List<PivotLine>> getPivotLines(String instrumentId, DateTime session) {
+    asked.add(session);
+    return super.getPivotLines(instrumentId, session);
+  }
+
+  /// Sessions whose engine lines were read.
+  final asked = <DateTime>[];
+}
+
+void main() {
+  testWidgets('a chart opens in large from the review, and comes back to it', (tester) async {
+    await pumpApp(tester, location: '/labo/revue', size: _size);
+    await tester.tap(find.byTooltip('Agrandir : tracer, étiqueter, commenter').at(1));
+    await tester.pumpAndSettle();
+    expect(find.text('DECK  2/9'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(find.text('DUOL  3/9'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(_view, findsNWidgets(9));
+    // The last chart opened is the one selected: Enter opens it again.
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('DUOL  3/9'), findsOneWidget);
+  });
+
+  group('the resistance of the owner', () {
+    testWidgets('two clicks, on the top of the bodies, prolonged to D', (tester) async {
+      final api = _Api();
+      await pumpApp(tester, location: _sheet, size: _size, api: api);
+      expect(find.text('Aucune résistance tracée.'), findsOneWidget);
+      // The later point first: the line is kept in the order of the sessions.
+      await _drawLine(tester, 66, 62);
+      final bars = _chart(tester).bars, line = api.lab.lines.single;
+      expect((line.session, line.instrumentId, line.symbol), (_d, _crwd, 'CRWD'));
+      expect(line.start, (session: bars[62].bar.time, price: bodyTop(bars[62])));
+      expect(line.end, (session: bars[66].bar.time, price: bodyTop(bars[66])));
+      expect(find.textContaining('à D : '), findsOneWidget);
+      expect(find.text('Tracer la résistance'), findsNothing);
+    });
+
+    testWidgets('without the magnet, a click keeps its price', (tester) async {
+      final api = _Api();
+      await pumpApp(tester, location: _sheet, size: _size, api: api);
+      await tester.tap(find.text('Aimanter sur le haut des corps'));
+      await tester.pumpAndSettle();
+      await _drawLine(tester, 60, 66);
+      final bars = _chart(tester).bars, line = api.lab.lines.single;
+      expect(line.start.price, closeTo(bars[60].bar.low, 0.3));
+      expect(line.end.price, closeTo(bars[66].bar.low, 0.3));
+    });
+
+    testWidgets('an end is dragged, then the line is taken back', (tester) async {
+      final api = _Api();
+      await pumpApp(tester, location: _sheet, size: _size, api: api);
+      await _drawLine(tester, 60, 66);
+      final bars = _chart(tester).bars;
+      final start = _at(tester, 66, bodyTop(bars[66]));
+      final finger = await tester.startGesture(start, kind: PointerDeviceKind.touch);
+      await finger.moveTo(_at(tester, 67, bars[67].bar.low));
+      await finger.moveTo(_at(tester, 68, bars[68].bar.low));
+      await tester.pumpAndSettle();
+      expect(api.lab.lines, hasLength(1)); // nothing is sent before the end is dropped
+      await finger.up();
+      await tester.pumpAndSettle();
+      final moved = api.lab.lines.last;
+      expect(moved.start.session, bars[60].bar.time);
+      expect(moved.end, (session: bars[68].bar.time, price: bodyTop(bars[68])));
+
+      await tester.tap(find.text('Effacer le tracé'));
+      await tester.pumpAndSettle();
+      expect(await api.lab.listDrawnLines(), isEmpty);
+      expect(find.text('Aucune résistance tracée.'), findsOneWidget);
+    });
+
+    testWidgets('two clicks on one session make no line; Escape gives up', (tester) async {
+      final api = _Api();
+      await pumpApp(tester, location: _sheet, size: _size, api: api);
+      await _drawLine(tester, 60, 60);
+      expect(find.textContaining('cliquez le second point'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Tracer la résistance'), findsOneWidget);
+      expect(api.lab.lines, isEmpty);
+    });
+  });
+
+  testWidgets('the lines of the engine wait for the answer, with a box each', (tester) async {
+    final api = _Api();
+    await pumpApp(tester, location: _sheet, size: _size, api: api);
+    expect(_chart(tester).levels, isEmpty);
+    expect(_chart(tester).lines, isEmpty);
+    expect(api.lab.asked, isEmpty); // not even read
+    expect(find.textContaining('Droite, impulsion'), findsNothing);
+    expect(find.byType(SetupDetails), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.pumpAndSettle();
+    expect(_chart(tester).levels, SetupPivot.values.toSet());
+    expect(_chart(tester).lines.map((l) => (l.scale, l.value)), [(5, 119.07), (10, 119.07)]);
+    expect(api.lab.asked, [_d]);
+    expect(find.byType(SetupDetails), findsOneWidget);
+
+    await tester.tap(find.text('3 séances, mèches : 120,77'));
+    await tester.tap(find.text('Droite, impulsion 5 : 119,07 (2 touches)'));
+    await tester.pumpAndSettle();
+    expect(_chart(tester).levels, SetupPivot.values.skip(1).toSet());
+    expect(_chart(tester).lines.map((l) => l.scale), [10]);
+  });
+
+  testWidgets('labels and comment are kept; the keys typed answer nothing', (tester) async {
+    final api = _Api();
+    await pumpApp(tester, location: _sheet, size: _size, api: api);
+    await tester.tap(find.text('Drapeau descendant'));
+    await tester.tap(find.text('Triangle'));
+    await tester.tap(find.text('Vue trop tôt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Un jour de plus'));
+    await tester.pumpAndSettle();
+    expect(find.text('séances après D.'), findsOneWidget);
+    // The other way round replaces it: a chart cannot be both.
+    await tester.tap(find.text('Vue trop tard'));
+    await tester.pumpAndSettle();
+    expect(find.text('séances avant D.'), findsOneWidget);
+
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.enterText(find.byType(TextField), 'base 1 et 2, trop large');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('CRWD  1/9'), findsOneWidget);
+    expect(await api.lab.listLabels(), isEmpty);
+    final note = (await api.lab.listNotes()).single;
+    expect(note.tags, {SetupTag.descendingFlag, SetupTag.triangle});
+    expect(note.timing, (seen: SeenWhen.tooLate, sessions: 2));
+    expect(note.comment, 'base 1 et 2, trop large');
+    expect(find.text('Enregistré.'), findsOneWidget);
+
+    await tester.tap(find.text('Tous les graphiques'));
+    await tester.pumpAndSettle();
+    expect(find.text('Drapeau descendant · Triangle · Vue trop tard de 2 j'), findsOneWidget);
+    expect(find.text('« base 1 et 2, trop large »'), findsOneWidget);
+  });
+
+  testWidgets('a refused note stays in sight and can be sent again', (tester) async {
+    final api = _Api();
+    await pumpApp(tester, location: _sheet, size: _size, api: api);
+    api.lab.refusing = true;
+    await tester.tap(find.text('Base plate'));
+    await tester.pumpAndSettle();
+    expect(find.text('Non enregistré : disque plein'), findsOneWidget);
+    expect(tester.widget<FilterChip>(find.byType(FilterChip).at(2)).selected, isTrue);
+    api.lab.refusing = false;
+    await tester.tap(find.text('Réessayer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enregistré.'), findsOneWidget);
+    expect(api.lab.notes.single.tags, {SetupTag.flatBase});
+    // Taken back, nothing is left of the note.
+    await tester.tap(find.text('Base plate'));
+    await tester.pumpAndSettle();
+    expect(await api.lab.listNotes(), isEmpty);
+  });
+
+  testWidgets('without a route for the notes, the page says so and takes none', (tester) async {
+    await pumpApp(tester, location: _sheet, size: _size, api: _Api(served: false));
+    expect(find.textContaining('indisponible'), findsNWidgets(2));
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+    expect(
+      tester.widgetList<FilterChip>(find.byType(FilterChip)).map((x) => x.onSelected).nonNulls,
+      isEmpty,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
+    await tester.pumpAndSettle();
+    expect(find.text('Tracer la résistance'), findsOneWidget);
+    // The answer does not depend on it.
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+    await tester.pumpAndSettle();
+    expect(find.byType(SetupDetails), findsOneWidget);
+  });
+
+  group('the days beside', () {
+    testWidgets('the chart ends the day before; everything is kept for the day', (tester) async {
+      final api = _Api();
+      await pumpApp(tester, location: _sheet, size: _size, api: api);
+      expect(_chart(tester).bars.last.bar.time, DateTime.utc(2018, 10, 26));
+      await tester.tap(find.text('Jour suivant'));
+      await tester.pumpAndSettle();
+      expect(find.text('D = 30/10/2018'), findsOneWidget);
+      expect(_chart(tester).bars.last.bar.time, _d);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Drapeau ascendant'));
+      await tester.pumpAndSettle();
+      final next = DateTime.utc(2018, 10, 30);
+      final label = (await api.lab.listLabels()).single;
+      expect((label.session, label.rulesShown), (next, false));
+      expect(api.lab.notes.single.session, next);
+      expect(api.lab.asked, [next]);
+
+      // The bar of the first day has been seen: answered now, it is not blind.
+      await tester.tap(find.text('Revenir au 29/10/2018'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SetupDetails), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+      await tester.pumpAndSettle();
+      expect((await api.lab.listLabels(session: _d)).single.rulesShown, isTrue);
+      expect(find.textContaining('Pas à l\'aveugle'), findsOneWidget);
+    });
+
+    testWidgets('by keyboard, as far as the sessions go', (tester) async {
+      await pumpApp(tester, location: _sheet, size: _size);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(find.text('D = 26/10/2018'), findsOneWidget);
+      expect(_chart(tester).bars.last.bar.time, DateTime.utc(2018, 10, 25));
+    });
+
+    testWidgets('a day out of the training is not shown', (tester) async {
+      await pumpApp(tester, location: '$_sheet&jour=2023-01-03', size: _size);
+      expect(find.text('D = 29/10/2018'), findsOneWidget);
+    });
+  });
+
+  testWidgets('the sheet is usable on a phone', (tester) async {
+    await pumpApp(tester, location: _sheet, size: phone);
+    expect(tester.takeException(), isNull);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+}

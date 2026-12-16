@@ -107,4 +107,56 @@ class HttpLabApi implements LabApi {
   Future<void> deleteLabel(SetupChart chart) => _guard(
     () => _client.deleteSetupLabel(session: _date(chart.session), instrumentId: chart.instrumentId),
   );
+
+  @override
+  Future<SetupChart> getSetupChart(String instrumentId, DateTime session) => _guard(
+    () async => SetupChart.fromJson(
+      await _client.getSetupChart(instrumentId: instrumentId, session: _date(session)) as Json,
+    ),
+  );
+
+  @override
+  Future<List<PivotLine>> getPivotLines(String instrumentId, DateTime session) => _guard(() async {
+    final json =
+        await _client.getPivotLines(instrumentId: instrumentId, session: _date(session)) as Json;
+    return [for (final l in json['lines'] as List<Object?>) PivotLine.fromJson(l as Json)];
+  });
+
+  @override
+  Future<List<DrawnLine>> listDrawnLines() => _guard(() async {
+    final json = await _client.listDrawnLines() as Json;
+    return [for (final l in json['items'] as List<Object?>) DrawnLine.fromJson(l as Json)];
+  });
+
+  @override
+  Future<void> saveDrawnLine(DrawnLine line) => _guard(
+    () => _client.saveDrawnLine(
+      session: _date(line.session),
+      instrumentId: line.instrumentId,
+      body: line.toJson(),
+    ),
+  );
+
+  @override
+  Future<void> deleteDrawnLine(DateTime session, String instrumentId) =>
+      _guard(() => _client.deleteDrawnLine(session: _date(session), instrumentId: instrumentId));
+
+  @override
+  Future<List<SetupNote>> listNotes() => _guard(() async {
+    final json = await _client.listSetupNotes() as Json;
+    return [for (final n in json['items'] as List<Object?>) SetupNote.fromJson(n as Json)];
+  });
+
+  @override
+  Future<void> saveNote(SetupNote note) => _guard(
+    () => _client.saveSetupNote(
+      session: _date(note.session),
+      instrumentId: note.instrumentId,
+      body: note.toJson(),
+    ),
+  );
+
+  @override
+  Future<void> deleteNote(DateTime session, String instrumentId) =>
+      _guard(() => _client.deleteSetupNote(session: _date(session), instrumentId: instrumentId));
 }
