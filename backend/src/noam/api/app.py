@@ -33,6 +33,7 @@ from noam import __version__
 from noam.api import run_profiles as rp
 from noam.api import schemas as s
 from noam.api.data_status import DataNotFound, DataViews
+from noam.api.drawn_lines import DrawnLine, DrawnLineStore, LineRefused, Point
 from noam.api.instruments import InstrumentNotFound, InstrumentViews, Prices, Timeframe
 from noam.api.jobs import Job, JobStore, initial_state
 from noam.api.lab import LabViews
@@ -91,6 +92,7 @@ class Services:
     instruments: InstrumentViews
     data: DataViews
     labels: LabelStore
+    drawn: DrawnLineStore
     lab: LabViews
 
 
@@ -787,7 +789,7 @@ lab = APIRouter(prefix="/lab", tags=["lab"])
 
 
 def _reading(
-    pivot: str = Query("pivot5", description="`pivot3`, `pivot5` ou `pivot_base`."),
+    pivot: str = Query("pivot5", description="Un des pivots de `/lab/dataset`."),
     signal: s.LabSignal = Query(
         "ent", description="`ent` : premier signal accepté ; `sig` : premier signal, sans filtre."
     ),
@@ -893,6 +895,47 @@ def delete_setup_label(session: date, instrument_id: str, request: Request) -> N
         raise HTTPException(404, f"pas d'étiquette pour {instrument_id} le {session}")
 
 
+@lab.get("/lines/{instrument_id}/{session}", response_model=s.PivotLines, responses=_LAB_404)
+def get_pivot_lines(instrument_id: str, session: date, request: Request) -> dict[str, Any]:
+    """Resistance lines on the bodies for a stock and a session D: start, end at D-1 and value
+    at D. No bar of D is read."""
+    return _services(request).lab.lines(instrument_id, session)
+
+
+@lab.get("/drawn-lines", response_model=s.DrawnLineList)
+def list_drawn_lines(request: Request, session: date | None = None) -> dict[str, list[DrawnLine]]:
+    """Lines drawn by the owner on the charts to label, of one session or all of them."""
+    return {"items": _services(request).drawn.list(session)}
+
+
+@lab.put(
+    "/drawn-lines/{session}/{instrument_id}",
+    response_model=s.DrawnLine,
+    responses={422: {"model": s.ApiError, "description": "Hors entraînement, ou points refusés."}},
+)
+def save_drawn_line(
+    session: date, instrument_id: str, body: s.DrawnLineIn, request: Request
+) -> DrawnLine:
+    """One line per chart, kept in DATA_ROOT; a new one replaces the previous one."""
+    first, second = (Point(p.date, p.price) for p in body.points)
+    try:
+        return _services(request).drawn.save(
+            session, instrument_id, symbol=body.symbol, points=(first, second)
+        )
+    except LineRefused as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@lab.delete(
+    "/drawn-lines/{session}/{instrument_id}",
+    status_code=204,
+    responses={404: {"model": s.ApiError}},
+)
+def delete_drawn_line(session: date, instrument_id: str, request: Request) -> None:
+    if not _services(request).drawn.delete(session, instrument_id):
+        raise HTTPException(404, f"pas de trait pour {instrument_id} le {session}")
+
+
 # --- application ---------------------------------------------------------------------------
 
 
@@ -907,6 +950,7 @@ def create_app(config: ApiConfig) -> FastAPI:
         InstrumentViews(config.data_root, market_views),
         DataViews(config.data_root, config.clock),
         LabelStore(engine, config.clock),
+        DrawnLineStore(engine, config.clock),
         LabViews(config.data_root, config.strategies_root),
     )
     app = FastAPI(

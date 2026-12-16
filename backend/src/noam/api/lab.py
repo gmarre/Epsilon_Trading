@@ -13,8 +13,11 @@ from pathlib import Path
 from threading import RLock
 from typing import Any
 
+import polars as pl
+
 from noam.core.calendar import xnys
-from noam.lab.day import DayBuilder
+from noam.lab.day import DayBuilder, store_rows
+from noam.lab.lines import lines_at_d1
 from noam.lab.review import review_charts, reviewed_sessions
 from noam.lab.views import LabNotFound, LabTable, Reading, dataset_dir
 
@@ -96,6 +99,25 @@ class LabViews:
             ("day", instrument_id, session, reading.prefix),
             lambda: self._builder(table).day(instrument_id, session, reading),
         )
+
+    def lines(self, instrument_id: str, session: date) -> dict[str, Any]:
+        """Resistance lines of a stock for D: rows up to D-1 only, at the scale of D, as on the
+        charts of the review (D84, ADR 0033)."""
+        table = self._load()
+        if not (table.start <= session <= table.end and self.calendar.is_session(session)):
+            raise LabNotFound(f"le {session} n'est pas une séance de l'entraînement")
+        store = self.data_root / "features" / str(table.manifest["feature_store"])
+        rows = store_rows(store, [instrument_id], date.min, session)
+        before = rows.filter(pl.col("session") < session)
+        if before.height == 0:
+            raise LabNotFound(f"{instrument_id} : aucune séance avant le {session}")
+        # only its split factor is read on D; without a row, the one of the last session
+        factor = float(rows.item(-1, "adj_factor"))
+        return {
+            "instrument_id": instrument_id,
+            "session": session,
+            "lines": lines_at_d1(before, factor),
+        }
 
     def review(self, session: date) -> dict[str, Any]:
         """The sessions drawn for the labels only."""

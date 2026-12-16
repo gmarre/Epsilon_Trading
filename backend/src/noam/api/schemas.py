@@ -820,6 +820,57 @@ class SetupLabelIn(Model):
     rules_shown: bool
 
 
+class LinePoint(Model):
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+    date: date
+    price: float = Field(gt=0, allow_inf_nan=False)
+
+
+class DrawnLine(Model):
+    """Resistance drawn by the owner on a chart to label (D84)."""
+
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+    session: date = Field(description="Séance D ; le graphique finit à D-1.")
+    instrument_id: str
+    symbol: str
+    start: LinePoint
+    end: LinePoint
+    drawn_at: datetime
+
+
+class DrawnLineList(Model):
+    items: list[DrawnLine]
+
+
+class DrawnLineIn(Model):
+    symbol: str = Field(min_length=1, max_length=16)
+    points: list[LinePoint] = Field(
+        min_length=2,
+        max_length=2,
+        description="Deux points du graphique, dans n'importe quel ordre, prix à l'échelle de D.",
+    )
+
+
+class PivotLine(Model):
+    """Resistance line on the bodies, from the top of the impulse (ADR 0033)."""
+
+    key: str = Field(description="Pivot du jeu de données : `pivot_line5` ou `pivot_line10`.")
+    scale: int = Field(description="Échelle de l'impulsion, en séances.")
+    start: LinePoint = Field(description="Au sommet de l'impulsion.")
+    end: LinePoint = Field(description="À D-1.")
+    value: float = Field(description="Valeur de la droite prolongée jusqu'à D : le pivot.")
+    slope_adr: float = Field(description="Pente, en ADR par séance.")
+    touches: int = Field(description="Corps à 0,1 ADR ou moins de la droite.")
+
+
+class PivotLines(Model):
+    instrument_id: str
+    session: date = Field(description="Séance D ; les prix sont à son échelle.")
+    lines: list[PivotLine] = Field(description="Une échelle sans impulsion connue est absente.")
+
+
 # views of the dataset: the training only (D62), read by `noam.lab`
 
 LabStatus = Literal["trade", "rejected", "no_breakout"]
@@ -832,7 +883,7 @@ class LabColumn(Model):
     group: str
     unit: str
     text: str
-    known_at: Literal["D-1", "open", "entry", "after"]
+    known_at: Literal["D-1", "open", "09:35", "entry", "after"]
 
 
 class LabDataset(Model):

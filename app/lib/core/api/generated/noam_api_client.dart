@@ -26,7 +26,7 @@ abstract final class ApiEnums {
   ];
   static const labCandidateMarks = <String>['hr03', 'hr04', 'at_stop', 'flagged'];
   static const labCandidateStatus = <String>['trade', 'rejected', 'no_breakout'];
-  static const labColumnKnownAt = <String>['D-1', 'open', 'entry', 'after'];
+  static const labColumnKnownAt = <String>['D-1', 'open', '09:35', 'entry', 'after'];
   static const labDayStatus = <String>['trade', 'rejected', 'no_breakout'];
   static const phaseProgressState = <String>['waiting', 'running', 'done'];
   static const pieceCheckVerdict = <String>['TRUE', 'FALSE', 'UNKNOWN', 'NOT_APPLICABLE'];
@@ -322,6 +322,36 @@ class NoamApiClient {
   }) => _send(
     'DELETE',
     '/lab/labels/${Uri.encodeComponent(session.toString())}/${Uri.encodeComponent(instrumentId.toString())}',
+    json: true,
+  );
+
+  /// `GET /lab/lines/{instrument_id}/{session}`: Get Pivot Lines.
+  Future<Object?> getPivotLines({required String instrumentId, required String session}) => _send(
+    'GET',
+    '/lab/lines/${Uri.encodeComponent(instrumentId.toString())}/${Uri.encodeComponent(session.toString())}',
+    json: true,
+  );
+
+  /// `GET /lab/drawn-lines`: List Drawn Lines.
+  Future<Object?> listDrawnLines({String? session}) =>
+      _send('GET', '/lab/drawn-lines', query: {'session': session}, json: true);
+
+  /// `PUT /lab/drawn-lines/{session}/{instrument_id}`: Save Drawn Line.
+  Future<Object?> saveDrawnLine({
+    required String session,
+    required String instrumentId,
+    required Object body,
+  }) => _send(
+    'PUT',
+    '/lab/drawn-lines/${Uri.encodeComponent(session.toString())}/${Uri.encodeComponent(instrumentId.toString())}',
+    body: body,
+    json: true,
+  );
+
+  /// `DELETE /lab/drawn-lines/{session}/{instrument_id}`: Delete Drawn Line.
+  Future<Object?> deleteDrawnLine({required String session, required String instrumentId}) => _send(
+    'DELETE',
+    '/lab/drawn-lines/${Uri.encodeComponent(session.toString())}/${Uri.encodeComponent(instrumentId.toString())}',
     json: true,
   );
 

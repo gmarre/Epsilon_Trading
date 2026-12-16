@@ -1509,11 +1509,11 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "`pivot3`, `pivot5` ou `pivot_base`.",
+              "description": "Un des pivots de `/lab/dataset`.",
               "default": "pivot5",
               "title": "Pivot"
             },
-            "description": "`pivot3`, `pivot5` ou `pivot_base`."
+            "description": "Un des pivots de `/lab/dataset`."
           },
           {
             "name": "signal",
@@ -1624,11 +1624,11 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "`pivot3`, `pivot5` ou `pivot_base`.",
+              "description": "Un des pivots de `/lab/dataset`.",
               "default": "pivot5",
               "title": "Pivot"
             },
-            "description": "`pivot3`, `pivot5` ou `pivot_base`."
+            "description": "Un des pivots de `/lab/dataset`."
           },
           {
             "name": "signal",
@@ -1765,11 +1765,11 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "`pivot3`, `pivot5` ou `pivot_base`.",
+              "description": "Un des pivots de `/lab/dataset`.",
               "default": "pivot5",
               "title": "Pivot"
             },
-            "description": "`pivot3`, `pivot5` ou `pivot_base`."
+            "description": "Un des pivots de `/lab/dataset`."
           },
           {
             "name": "signal",
@@ -1868,11 +1868,11 @@
             "required": false,
             "schema": {
               "type": "string",
-              "description": "`pivot3`, `pivot5` ou `pivot_base`.",
+              "description": "Un des pivots de `/lab/dataset`.",
               "default": "pivot5",
               "title": "Pivot"
             },
-            "description": "`pivot3`, `pivot5` ou `pivot_base`."
+            "description": "Un des pivots de `/lab/dataset`."
           },
           {
             "name": "signal",
@@ -2110,6 +2110,236 @@
         ],
         "summary": "Delete Setup Label",
         "operationId": "delete_setup_label",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Session"
+            }
+          },
+          {
+            "name": "instrument_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Instrument Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/lines/{instrument_id}/{session}": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Get Pivot Lines",
+        "description": "Resistance lines on the bodies for a stock and a session D: start, end at D-1 and value\nat D. No bar of D is read.",
+        "operationId": "get_pivot_lines",
+        "parameters": [
+          {
+            "name": "instrument_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Instrument Id"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PivotLines"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/drawn-lines": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "List Drawn Lines",
+        "description": "Lines drawn by the owner on the charts to label, of one session or all of them.",
+        "operationId": "list_drawn_lines",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawnLineList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/drawn-lines/{session}/{instrument_id}": {
+      "put": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Save Drawn Line",
+        "description": "One line per chart, kept in DATA_ROOT; a new one replaces the previous one.",
+        "operationId": "save_drawn_line",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Session"
+            }
+          },
+          {
+            "name": "instrument_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Instrument Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrawnLineIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrawnLine"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Hors entraînement, ou points refusés.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Delete Drawn Line",
+        "operationId": "delete_drawn_line",
         "parameters": [
           {
             "name": "session",
@@ -2847,6 +3077,91 @@
         ],
         "title": "DrawStats",
         "description": "Pass C on each random draw; `beaten`: share of the draws under the strategy."
+      },
+      "DrawnLine": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "format": "date",
+            "title": "Session",
+            "description": "Séance D ; le graphique finit à D-1."
+          },
+          "instrument_id": {
+            "type": "string",
+            "title": "Instrument Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "start": {
+            "$ref": "#/components/schemas/LinePoint"
+          },
+          "end": {
+            "$ref": "#/components/schemas/LinePoint"
+          },
+          "drawn_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Drawn At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "session",
+          "instrument_id",
+          "symbol",
+          "start",
+          "end",
+          "drawn_at"
+        ],
+        "title": "DrawnLine",
+        "description": "Resistance drawn by the owner on a chart to label (D84)."
+      },
+      "DrawnLineIn": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Symbol"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/LinePoint"
+            },
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Points",
+            "description": "Deux points du graphique, dans n'importe quel ordre, prix à l'échelle de D."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "points"
+        ],
+        "title": "DrawnLineIn"
+      },
+      "DrawnLineList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DrawnLine"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "DrawnLineList"
       },
       "EarningsCount": {
         "properties": {
@@ -3945,6 +4260,7 @@
             "enum": [
               "D-1",
               "open",
+              "09:35",
               "entry",
               "after"
             ],
@@ -4426,6 +4742,27 @@
         ],
         "title": "LaunchedRun"
       },
+      "LinePoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "price": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Price"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "price"
+        ],
+        "title": "LinePoint"
+      },
       "MacroCount": {
         "properties": {
           "count": {
@@ -4723,6 +5060,86 @@
           "values"
         ],
         "title": "PieceCheck"
+      },
+      "PivotLine": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "Pivot du jeu de données : `pivot_line5` ou `pivot_line10`."
+          },
+          "scale": {
+            "type": "integer",
+            "title": "Scale",
+            "description": "Échelle de l'impulsion, en séances."
+          },
+          "start": {
+            "$ref": "#/components/schemas/LinePoint",
+            "description": "Au sommet de l'impulsion."
+          },
+          "end": {
+            "$ref": "#/components/schemas/LinePoint",
+            "description": "À D-1."
+          },
+          "value": {
+            "type": "number",
+            "title": "Value",
+            "description": "Valeur de la droite prolongée jusqu'à D : le pivot."
+          },
+          "slope_adr": {
+            "type": "number",
+            "title": "Slope Adr",
+            "description": "Pente, en ADR par séance."
+          },
+          "touches": {
+            "type": "integer",
+            "title": "Touches",
+            "description": "Corps à 0,1 ADR ou moins de la droite."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "scale",
+          "start",
+          "end",
+          "value",
+          "slope_adr",
+          "touches"
+        ],
+        "title": "PivotLine",
+        "description": "Resistance line on the bodies, from the top of the impulse (ADR 0033)."
+      },
+      "PivotLines": {
+        "properties": {
+          "instrument_id": {
+            "type": "string",
+            "title": "Instrument Id"
+          },
+          "session": {
+            "type": "string",
+            "format": "date",
+            "title": "Session",
+            "description": "Séance D ; les prix sont à son échelle."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/PivotLine"
+            },
+            "type": "array",
+            "title": "Lines",
+            "description": "Une échelle sans impulsion connue est absente."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "instrument_id",
+          "session",
+          "lines"
+        ],
+        "title": "PivotLines"
       },
       "RandomEntry": {
         "properties": {

@@ -47,7 +47,7 @@ def _picked(table: LabTable, reading: Reading, count: int = 12) -> list[dict[str
 
 
 @pytest.mark.parametrize("signal", ["ent", "sig"])
-@pytest.mark.parametrize("pivot", ["pivot3", "pivot5"])
+@pytest.mark.parametrize("pivot", ["pivot3", "pivot5", "pivot_body3", "pivot_line5"])
 def test_the_day_is_the_trade_of_the_table(
     table: LabTable, days: DayBuilder, pivot: str, signal: str
 ) -> None:
@@ -245,7 +245,17 @@ def test_the_seven_reads(data_root: Path, table: LabTable, tmp_path: Path) -> No
             assert client.get(chart, params=reading).json()["replay"] is not None
             review = client.get(f"/lab/review/{REVIEWED}")
             assert review.status_code == 200, review.text
+            known = table.rows.filter(pl.col("pivot_line5").is_not_null()).row(0, named=True)
+            path = f"/lab/lines/{known['instrument_id']}/{known['session']}"
+            got = client.get(path)
+            assert got.status_code == 200, got.text
+            line = got.json()["lines"][0]
+            assert (line["key"], line["end"]["date"]) == ("pivot_line5", known["d1"].isoformat())
+            assert line["value"] == pytest.approx(known["pivot_line5"])
             missing = [
+                f"/lab/lines/tkr:ZZZ:2018-01-31/{REVIEWED}",
+                f"/lab/lines/{known['instrument_id']}/2024-11-16",  # a Saturday
+                f"/lab/lines/{known['instrument_id']}/2025-01-06",  # out of the dataset
                 "/lab/measures/inconnue",
                 "/lab/regime?pivot=pivot9",
                 f"/lab/days/tkr:ZZZ:2018-01-31/{REVIEWED}",
