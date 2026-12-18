@@ -805,9 +805,17 @@ class SetupLabel(Model):
     symbol: str
     answer: SetupAnswer
     rules_shown: bool = Field(
-        description="Détail du moteur ou bougie de D déjà vus : étiquette non aveugle."
+        description="Dit par l'application : détail du moteur ou bougie de D déjà vus."
     )
     labelled_at: datetime
+    shown_at: datetime | None = Field(
+        description="Première fois que le serveur a montré, pour ce titre, les droites du "
+        "moteur pour D ou la bougie de D ; `null` tant qu'il ne l'a pas fait (ADR 0105)."
+    )
+    blind: bool = Field(
+        description="Enregistrée avant `shown_at`, sans `rules_shown` : seul ce qui est à "
+        "l'aveugle sert au réglage du détecteur (D85)."
+    )
 
 
 class SetupLabelList(Model):
@@ -851,6 +859,14 @@ class SetupNote(Model):
     tags: list[SetupTag]
     timing: SetupTiming | None
     noted_at: datetime
+    shown_at: datetime | None = Field(
+        description="Première fois que le serveur a montré, pour ce titre, les droites du "
+        "moteur pour D ou la bougie de D ; `null` tant qu'il ne l'a pas fait (ADR 0105)."
+    )
+    blind: bool = Field(
+        description="Enregistré avant `shown_at` : seul ce qui est à l'aveugle sert au réglage "
+        "du détecteur (D85)."
+    )
 
 
 class SetupNoteList(Model):
@@ -875,6 +891,14 @@ class DrawnLine(Model):
     start: LinePoint
     end: LinePoint
     drawn_at: datetime
+    shown_at: datetime | None = Field(
+        description="Première fois que le serveur a montré, pour ce titre, les droites du "
+        "moteur pour D ou la bougie de D ; `null` tant qu'il ne l'a pas fait (ADR 0105)."
+    )
+    blind: bool = Field(
+        description="Tracé avant `shown_at` : seul ce qui est à l'aveugle sert au réglage "
+        "du détecteur (D85)."
+    )
 
 
 class DrawnLineList(Model):

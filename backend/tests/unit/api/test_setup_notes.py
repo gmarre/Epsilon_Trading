@@ -46,6 +46,8 @@ def test_a_note_is_saved_replaced_and_deleted(client: TestClient) -> None:
         "tags": ["descending_flag", "triangle"],  # once each, always in the same order
         "timing": {"seen": "too_late", "sessions": 3},
         "noted_at": "2026-12-16T10:00:00Z",
+        "shown_at": None,
+        "blind": True,
     }
     client.put(CHART, json={"symbol": "CROX", "comment": "autre"})
     items = client.get("/lab/notes", params={"session": "2019-01-17"}).json()["items"]

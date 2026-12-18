@@ -44,6 +44,8 @@ def test_a_line_is_saved_replaced_and_deleted(client: TestClient) -> None:
         "start": A,
         "end": B,
         "drawn_at": "2026-12-16T10:00:00Z",
+        "shown_at": None,
+        "blind": True,
     }
     client.put(CHART, json=_body(A, {**B, "price": 29.0}))
     items = client.get("/lab/drawn-lines", params={"session": "2019-01-17"}).json()["items"]
