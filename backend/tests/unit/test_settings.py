@@ -20,6 +20,8 @@ ENV_VARS = (
     "MASSIVE_S3_BUCKET",
     "MASSIVE_API_BASE",
     "SEC_USER_AGENT",
+    "NOAM_WORKERS",
+    "NOAM_CORS_ORIGINS",
 )
 
 
@@ -124,3 +126,17 @@ def test_blank_secret_is_none(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
     monkeypatch.setenv("DATA_ROOT", str(tmp_path))
     monkeypatch.setenv("MASSIVE_API_KEY", "   ")
     assert load().massive_api_key is None
+
+
+def test_machine_settings_of_the_vps(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """NOAM_WORKERS and NOAM_CORS_ORIGINS (DEPLOIEMENT_VPS, DEP-06)."""
+    monkeypatch.setenv("DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("NOAM_WORKERS", "5")
+    monkeypatch.setenv("NOAM_CORS_ORIGINS", " http://noam-vps:8081/ ,, http://x:1")
+    s = load()
+    assert s.noam_workers == 5
+    assert s.cors_origins == ("http://noam-vps:8081", "http://x:1")
+    monkeypatch.delenv("NOAM_WORKERS")
+    monkeypatch.delenv("NOAM_CORS_ORIGINS")
+    s = load()
+    assert s.noam_workers is None and s.cors_origins == ()
