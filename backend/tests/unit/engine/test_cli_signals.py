@@ -16,6 +16,7 @@ import yaml
 from fixtures.cli_runner import Cli
 from fixtures.features_factory import bars, write_market
 from noam.core.calendar import xnys
+from noam.core.paths import data_path
 from noam.data.base.minute import minute_partition
 from noam.data.base.schemas import EARNINGS_SCHEMA
 from noam.data.events.earnings import earnings_path
@@ -142,7 +143,8 @@ def test_pass_b_writes_its_outputs(cli: Cli, settings: Path) -> None:
     assert set(manifest["timing_s"]) == {"pass_a", "context", "minute_read", "signals", "paths"}
     assert manifest["earnings_reviews"] > 0
     assert (out / "paths.parquet").is_file() and (out / "trade_paths.parquet").is_file()
-    assert (Path(manifest["funnel_run"]) / "funnel_log.parquet").is_file()
+    assert manifest["funnel_run"].startswith("runs/funnel/")  # relative to DATA_ROOT (DEP-01)
+    assert (data_path(settings, manifest["funnel_run"]) / "funnel_log.parquet").is_file()
     assert "# Passe B (1)" in (out / "stats.md").read_text(encoding="utf-8")
     if signals.height:
         assert {"kind", "outcome", "f:ENT-004", "f:ENT-002", "f:ENT-003"} <= set(signals.columns)
@@ -229,7 +231,7 @@ def test_pass_b_end_to_end_on_minute_bars(cli: Cli, settings: Path, loose: Path)
     )
     assert (note.get_column("wl_size") >= note.get_column("wl_priced")).all()
     # D81: the members are the candidates of the scans, not only the ACTIONNABLE ones
-    log = pl.read_parquet(Path(manifest["funnel_run"]) / "funnel_log.parquet")
+    log = pl.read_parquet(data_path(settings, manifest["funnel_run"]) / "funnel_log.parquet")
     scans = log.filter(
         pl.col("labels").list.eval(~pl.element().is_in(["gap", "live_rvol"])).list.any()
     )
