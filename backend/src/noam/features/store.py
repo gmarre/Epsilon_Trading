@@ -28,6 +28,7 @@ from pathlib import Path
 import polars as pl
 
 from noam.core.calendar import TradingCalendar
+from noam.core.paths import stored_path
 from noam.data.fundamentals.shares import TABLE_COLUMNS, attach_shares
 from noam.features import library as lib
 from noam.features.evaluate import evaluate, percentile, prepare
@@ -168,7 +169,8 @@ class FeatureStore:
             "key": self.key,
             "version": FEATURES_VERSION,
             "programs": {k: p.canonical for k, p in sorted(self.programs.items())},
-            "inputs": [str(p) for p in self.inputs.files()],
+            # relative to DATA_ROOT (= the parent of the features folder)
+            "inputs": [stored_path(self.dir.parent.parent, p) for p in self.inputs.files()],
         }
         self.done.write_text(json.dumps(meta, indent=2), encoding="utf-8", newline="\n")
         log("Features calculées.")

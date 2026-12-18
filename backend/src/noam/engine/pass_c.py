@@ -27,10 +27,11 @@ from typing import Any
 import polars as pl
 
 from noam.core.calendar import TradingCalendar
+from noam.core.paths import data_path, stored_path
 from noam.data.events.earnings import earnings_path
 from noam.data.events.macro import macro_calendar_path, read_macro_calendar
 from noam.data.ingest.runlog import human_duration
-from noam.engine.pass_a import git_commit
+from noam.engine.pass_a import git_commit, strategy_path
 from noam.engine.pass_b import ACTIONABLE, EXIT_LABELS, signals_dir
 from noam.engine.path_book import EarningsMissing
 from noam.engine.portfolio import (
@@ -215,7 +216,7 @@ def build_inputs(
     note = pl.read_parquet(folder / "session_note.parquet")
     marks = pl.read_parquet(folder / "marks.parquet")
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    sessions_file = Path(manifest["funnel_run"]) / "sessions.parquet"
+    sessions_file = data_path(data_root, manifest["funnel_run"]) / "sessions.parquet"
 
     filled = (
         signals.filter((pl.col("kind") == ACTIONABLE) & (pl.col("outcome") == FILLED))
@@ -456,14 +457,14 @@ def run_pass_c(
             "id": strategy.meta.id,
             "version": strategy.meta.version,
             "content_hash": loaded.content_hash,
-            "path": str(loaded.path),
+            "path": strategy_path(loaded.path),
         },
         "period": {"from": start.isoformat(), "to": end.isoformat()},
         "periods_touched": list(use.touched),
         "validation_unlocked": use.unlocks_validation,
         "initial_capital_usd": capital,
         "cost_multiplier": cost_multiplier,
-        "signals_run": str(folder),
+        "signals_run": stored_path(data_root, folder),
         "hard_rules_version": load_hard_rules().version,
         "macro_calendar": inputs.macro is not None,
         "git_commit": git_commit(),

@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
+import sqlalchemy as sa
 
 from noam.core.clock import FixedClock
 from noam.research.registry import (
@@ -16,6 +17,7 @@ from noam.research.registry import (
     RunRequest,
     default_db_url,
     open_engine,
+    runs_table,
 )
 from noam.settings import REPO_ROOT
 
@@ -55,6 +57,21 @@ def test_a_run_gets_a_folder_with_its_manifest_and_strategy(
     assert copy.read_bytes() == (folder / "strategy.yaml").read_bytes()
     again = registry.reload(run)  # the worker reloads the copy
     assert again.loaded.content_hash == run.content_hash and again.use.touched == ("train",)
+
+
+def test_a_run_folder_is_kept_relative_and_old_absolute_ones_still_resolve(
+    registry: Registry, folder: Path
+) -> None:
+    """DATA_ROOT moves from N: (Windows) to /srv (Linux) with its database (DEP-01)."""
+    p = registry.prepare(_request(folder, "2018-01-02", "2022-12-30"), produces_results=False)
+    run = registry.register(p, command="api", warn=lambda _: None)
+    with registry.engine.begin() as conn:
+        stored = conn.execute(sa.select(runs_table.c.folder)).scalar_one()
+        assert stored == "runs/1"
+        conn.execute(runs_table.update().values(folder="N:\\Epsilon_Trading\\NOAM_DATA\\runs\\1"))
+    again = registry.get(run.id)
+    assert again is not None and again.folder == registry.runs_root / "1"
+    assert (again.folder / "manifest.json").is_file()
 
 
 def test_validation_is_refused_without_the_flag_and_journaled_with_it(

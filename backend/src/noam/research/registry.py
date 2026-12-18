@@ -34,10 +34,11 @@ from sqlalchemy import event
 from sqlalchemy.engine import Connection, Engine
 
 from noam.core.clock import Clock
+from noam.core.paths import data_path, stored_path
 from noam.data.base.quality import data_quality_version
 from noam.engine.cli import Prepared, _record_unlock  # pyright: ignore[reportPrivateUsage]
 from noam.engine.funnel import FunnelError, FunnelPlan, compile_plan
-from noam.engine.pass_a import git_commit
+from noam.engine.pass_a import git_commit, strategy_path
 from noam.research.periods import LockedPeriodError, PeriodUse, check_run_period
 from noam.strategy.schema import Strategy
 from noam.strategy.validate import Loaded, load_strategy
@@ -133,7 +134,7 @@ class RunRecord:
         return self.status in FINISHED
 
 
-def _record(row: sa.Row[Any]) -> RunRecord:
+def _record(row: sa.Row[Any], data_root: Path) -> RunRecord:
     m = row._mapping  # pyright: ignore[reportPrivateUsage]
     return RunRecord(
         id=m["id"],
@@ -161,7 +162,8 @@ def _record(row: sa.Row[Any]) -> RunRecord:
         progress=m["progress"],
         error=m["error"],
         headline=json.loads(m["headline"]) if m["headline"] else None,
-        folder=Path(m["folder"]),
+        # relative to DATA_ROOT; absolute in the runs registered before DEP-01
+        folder=data_path(data_root, m["folder"]),
     )
 
 
@@ -234,12 +236,12 @@ class Registry:
     def get(self, run_id: int) -> RunRecord | None:
         with self._begin() as conn:
             row = conn.execute(sa.select(runs_table).where(runs_table.c.id == run_id)).first()
-        return _record(row) if row is not None else None
+        return _record(row, self.data_root) if row is not None else None
 
     def list(self) -> list[RunRecord]:
         with self._begin() as conn:
             rows = conn.execute(sa.select(runs_table).order_by(runs_table.c.id.desc())).all()
-        return [_record(r) for r in rows]
+        return [_record(r, self.data_root) for r in rows]
 
     def version_conflict(self, strategy_id: str, version: str, content_hash: str) -> int | None:
         """Id of a run of the same strategy and version with another content, if any."""
@@ -341,7 +343,7 @@ class Registry:
                     strategy_version=strategy.meta.version,
                     content_hash=p.loaded.content_hash,
                     family=p.family,
-                    strategy_path=str(p.loaded.path),
+                    strategy_path=strategy_path(p.loaded.path),
                     git_commit=git_commit(),
                     data_version=data_quality_version(),
                     created_at=now.isoformat(),
@@ -361,7 +363,9 @@ class Registry:
             run_id = int(result.inserted_primary_key[0])  # pyright: ignore[reportOptionalSubscript]
             folder = self.runs_root / str(run_id)
             conn.execute(
-                runs_table.update().where(runs_table.c.id == run_id).values(folder=str(folder))
+                runs_table.update()
+                .where(runs_table.c.id == run_id)
+                .values(folder=stored_path(self.data_root, folder))
             )
         (folder / STRATEGY_COPY).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(p.loaded.path, folder / STRATEGY_COPY)
@@ -372,7 +376,7 @@ class Registry:
                 "version": strategy.meta.version,
                 "content_hash": p.loaded.content_hash,
                 "family": p.family,
-                "path": str(p.loaded.path),
+                "path": strategy_path(p.loaded.path),
                 "copy": STRATEGY_COPY.as_posix(),
             },
             "period": {"from": p.request.start.isoformat(), "to": p.request.end.isoformat()},

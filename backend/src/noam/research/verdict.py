@@ -28,6 +28,7 @@ import numpy as np
 import polars as pl
 
 from noam.core.calendar import TradingCalendar, xnys
+from noam.core.paths import data_path
 from noam.engine.pass_a import git_commit
 from noam.engine.pass_b import signals_dir
 from noam.engine.pass_c import build_inputs, config_of, profiles, rows_frame
@@ -394,7 +395,9 @@ def compute_verdict(
             data_root, loaded, prepared.plan, compile_entry(strategy, prepared.plan), calendar,
             start, end, prepared.use, k, cache, log=log,
         )  # fmt: skip
-    funnel_run = Path(json.loads(manifest.read_text(encoding="utf-8"))["funnel_run"])
+    funnel_run = data_path(
+        data_root, json.loads(manifest.read_text(encoding="utf-8"))["funnel_run"]
+    )
     length = rnd.validity(strategy)
     windows = rnd.candidate_windows(
         pl.read_parquet(funnel_run / "funnel_log.parquet"),

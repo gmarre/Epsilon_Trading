@@ -34,12 +34,13 @@ from pathlib import Path
 import polars as pl
 
 from noam.core.calendar import TradingCalendar
+from noam.core.paths import stored_path
 from noam.data.base.minute import minute_partition
 from noam.data.base.quality import data_quality_version, load_quality, read_clean_minute
 from noam.data.base.quality import read_corrections as read_year_corrections
 from noam.data.ingest.runlog import human_duration
 from noam.engine.funnel import RVOL_BASE, FunnelPlan
-from noam.engine.pass_a import git_commit, run_pass_a
+from noam.engine.pass_a import git_commit, run_pass_a, strategy_path
 from noam.engine.path_book import PathBook, earnings_reviews, path_context
 from noam.engine.paths import ManagementPlan, compile_management
 from noam.engine.session_note import (
@@ -482,13 +483,13 @@ def run_pass_b(
             "id": loaded.strategy.meta.id,
             "version": loaded.strategy.meta.version,
             "content_hash": loaded.content_hash,
-            "path": str(loaded.path),
+            "path": strategy_path(loaded.path),
         },
         "period": {"from": start.isoformat(), "to": end.isoformat()},
         "periods_touched": list(use.touched),
         "validation_unlocked": use.unlocks_validation,
         "ghosts": ghosts,
-        "funnel_run": str(pass_a.out),
+        "funnel_run": stored_path(data_root, pass_a.out),
         "feature_store": pass_a.store_key,
         "data_quality_version": data_quality_version(),
         "hard_rules_version": load_hard_rules().version,
