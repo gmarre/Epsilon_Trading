@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from noam.core.paths import data_path, stored_path
+from noam.engine.pass_a import strategy_path
+from noam.settings import REPO_ROOT
 
 
 def test_a_path_under_data_root_is_kept_relative_with_slashes(tmp_path: Path) -> None:
@@ -32,3 +36,11 @@ def test_old_absolute_paths_of_another_machine_lead_into_data_root(tmp_path: Pat
 def test_an_absolute_path_of_this_machine_under_data_root_is_kept(tmp_path: Path) -> None:
     root = tmp_path / "data"
     assert data_path(root, str(root / "runs" / "2")) == root / "runs" / "2"
+
+
+def test_a_strategy_given_relative_to_the_cwd_is_kept_relative_to_the_repository(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.chdir(REPO_ROOT / "backend")
+    relative = Path("..") / "strategies" / "noam_breakout_long" / "strategy.yaml"
+    assert strategy_path(relative) == "strategies/noam_breakout_long/strategy.yaml"

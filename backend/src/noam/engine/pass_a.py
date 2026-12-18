@@ -108,7 +108,7 @@ def run_pass_a(
 
 def strategy_path(path: Path) -> str:
     """The strategy file as kept in a manifest: relative to the repository when inside it."""
-    return stored_path(REPO_ROOT, path)
+    return stored_path(REPO_ROOT, path.resolve())  # `--strategy ../x` is relative to the cwd
 
 
 def git_commit() -> str | None:
