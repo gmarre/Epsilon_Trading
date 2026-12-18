@@ -102,7 +102,7 @@ Demande du propriétaire, 2026-12-16, avant la phase 3 (D84). Mêmes lignes que 
 
 **Dates de résultats.** Les dates sont celles des dépôts EDGAR, de types `8k_202`, `6k_exhibit` et `10q_proxy` (approchée). Une annonce après la clôture de D-1 est donc la prochaine, à 1 séance. Les 6-K gardent leur date de dépôt, sans l'avance d'une séance des garde-fous (D59).
 - Une date approchée n'est gardée par `noam data events` que si aucun 8-K 2.02 ne la suit dans les 5 jours. Elle ne compte comme dernière annonce qu'après ce délai : sinon D-1 saurait qu'aucun 8-K ne viendra.
-- **La prochaine date n'est pas connue à D-1** : c'est la date constatée, comme pour HR-04 (D31). Ses deux colonnes sont marquées `after`. `TODO(RULE?)` : un modèle peut-il la lire ? Pour les lignes de la fin de 2022, la date peut tomber en 2023 ; aucun prix de 2023 n'est lu.
+- **La prochaine date n'est pas connue à D-1** : c'est la date constatée, comme pour HR-04 (D31). Ses deux colonnes sont marquées `after` et ne servent jamais de mesure d'entrée (D85), tant qu'on n'a pas de calendrier des annonces daté au moment où il était connu. Pour les lignes de la fin de 2022, la date peut tomber en 2023 ; aucun prix de 2023 n'est lu.
 
 **Séances en hausse et en baisse.** Définition de TEC-007, déjà dans le moteur : C > O et C < O, rapport des volumes moyens. Une séance C = O ne compte pas.
 

@@ -1,8 +1,8 @@
 # 0033 — Droite de résistance sur les corps
 
-- Statut : Proposée (méthode par défaut demandée par le propriétaire, à régler sur ses propres traits)
+- Statut : Acceptée comme v0 provisoire (D85) : à recalibrer sur les traits du propriétaire, avec au moins 2 contacts visés
 - Date : 2026-12-16
-- Décision du propriétaire : D84 ; complète l'ADR 0032
+- Décision du propriétaire : D84, D85 ; complète l'ADR 0032
 - Code : `backend/src/noam/lab/lines.py`, `backend/src/noam/api/drawn_lines.py`
 
 ## Contexte

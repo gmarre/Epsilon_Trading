@@ -39,8 +39,8 @@ EARNINGS: tuple[tuple[Any, Column], ...] = (
         ),
     ),
     (pl.String, Column("earn_last_type", GROUP, "type", f"Type de cette date : {TYPES}")),
-    # TODO(RULE?): may a model read the distance to the next announcement? EDGAR gives the date
-    # afterwards; a live system would know the date the company announced, which we do not have.
+    # Never an entry measure (D85): EDGAR gives the date afterwards, and we have no calendar of
+    # the dates as they were announced. Kept, marked "after", for the review only.
     (
         pl.Int32,
         Column(
