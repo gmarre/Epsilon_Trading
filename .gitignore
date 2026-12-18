@@ -9,6 +9,8 @@ docs/private/
 .env.*
 !.env.example
 config.env
+*.env
+rclone.conf
 *.pem
 *.key
 **/ibkr_account*
