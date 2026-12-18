@@ -11,7 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, ValidationInfo, field_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/src/noam/settings.py -> repository root
@@ -59,6 +59,19 @@ class Settings(BaseSettings):
 
     sec_user_agent: SecretStr | None = None
     """SEC_USER_AGENT: name and e-mail required by SEC EDGAR (personal data: kept secret)."""
+
+    # --- Machine (DEPLOIEMENT_VPS, DEP-01)
+    noam_workers: int | None = Field(None, ge=1)
+    """NOAM_WORKERS: most processes of the parallel data commands when `--workers` is not
+    given. The threads of each process: POLARS_MAX_THREADS, read by Polars itself."""
+
+    noam_cors_origins: str = ""
+    """NOAM_CORS_ORIGINS: browser origins allowed by the API besides localhost, comma-separated
+    (the Flutter dev server on the VPS). Empty by default."""
+
+    @property
+    def cors_origins(self) -> tuple[str, ...]:
+        return tuple(o.strip().rstrip("/") for o in self.noam_cors_origins.split(",") if o.strip())
 
     @field_validator(
         "massive_api_key",

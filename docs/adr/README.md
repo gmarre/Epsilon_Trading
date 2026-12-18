@@ -41,6 +41,7 @@ Numérotation (D74) : la session moteur tient la suite principale ; les ADR de l
 | [0031](0031-deux-phases-impulsion-puis-base.md) | Deux phases, impulsion puis base (0.7.1) ; note de séance sur la watchlist des scans | Acceptée (deux lectures à confirmer) |
 | [0032](0032-jeu-de-donnees-du-laboratoire.md) | Jeu de données du laboratoire breakout | Acceptée |
 | [0033](0033-droite-de-resistance-sur-les-corps.md) | Droite de résistance sur les corps, traits du propriétaire (D84) | Acceptée, v0 provisoire (D85) |
+| [0034](0034-donnees-et-reglages-portables-windows-linux.md) | Données et réglages portables entre Windows et Linux (DEP-01) | Acceptée |
 | [0100](0100-affichage-des-paliers-et-des-trades-a-blanc.md) | Affichage des paliers, des trades à blanc et du résultat nul | Acceptée |
 | [0101](0101-deux-profils-par-run-dans-l-api-et-les-ecrans.md) | Deux profils par run dans l'API et les écrans | Acceptée |
 | [0102](0102-ecran-du-verdict.md) | Écran du verdict | Acceptée |

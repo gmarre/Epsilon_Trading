@@ -207,15 +207,18 @@ def runs_list() -> None:
 
 @app.command(cls=FrenchCommand)
 def serve(
-    port: int = typer.Option(8000, "--port", help="Port de l'API sur 127.0.0.1."),
+    host: str = typer.Option(
+        "127.0.0.1", "--host", help="Adresse d'écoute ; 127.0.0.1 aussi sur le VPS (Caddy devant)."
+    ),
+    port: int = typer.Option(8000, "--port", help="Port de l'API."),
     no_worker: bool = typer.Option(
         False, "--no-worker", help="Ne lance pas le worker (un `noam worker` tourne déjà)."
     ),
 ) -> None:
-    """Démarre l'API locale sur 127.0.0.1 et le worker de jobs (P1-14)."""
+    """Démarre l'API locale (127.0.0.1 par défaut) et le worker de jobs (P1-14)."""
     from noam.api.serve import serve as run_serve
 
-    run_serve(port, with_worker=not no_worker)
+    run_serve(port, with_worker=not no_worker, host=host)
 
 
 @app.command(cls=FrenchCommand)

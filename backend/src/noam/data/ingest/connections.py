@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 
+from noam.core.calendar import NEW_YORK
 from noam.core.clock import Clock
 from noam.data.ingest.errors import (
     MASSIVE_AUTH_HINT,
@@ -190,7 +191,7 @@ def run_checks(
     echo: Echo,
 ) -> CheckReport:
     report = CheckReport(echo=echo)
-    today = clock.now().astimezone().date()
+    today = clock.now().astimezone(NEW_YORK).date()  # the exchange's day, not the machine's
     _check_disk(layout, start, report)
     _check_s3(store_factory, start, today, report)
     _check_rest(massive_http_factory, api_base, report)

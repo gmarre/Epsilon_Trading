@@ -11,6 +11,7 @@ import typer
 from pydantic import ValidationError
 
 from noam.cli_support import FrenchCommand, fail, new_app, settings_error_message
+from noam.core.calendar import NEW_YORK
 from noam.core.clock import Clock, SystemClock
 from noam.data.base.minute import build_minute
 from noam.data.ingest.connections import run_checks
@@ -46,8 +47,19 @@ def _datasets(choice: DatasetChoice) -> tuple[Dataset, ...]:
     return DATASETS if choice is DatasetChoice.all else (choice.value,)  # type: ignore[return-value]
 
 
+NOTE = "défaut : {d}, ou NOAM_WORKERS s'il est plus petit"
+
+
 def _default_workers() -> int:
     return max(1, min(8, os.cpu_count() or 1))
+
+
+def _workers(asked: int | None, default: int, settings: Settings) -> int:
+    """`--workers` if given, else the command's default capped by NOAM_WORKERS (DEP-01)."""
+    if asked is not None:
+        return asked
+    cap = settings.noam_workers
+    return default if cap is None else min(default, cap)
 
 
 def _settings() -> Settings:
@@ -70,12 +82,16 @@ def verify(
         False, "--full", help="Décompresse aussi tous les fichiers minute (long : ~47 Go)."
     ),
     dataset: DatasetChoice = typer.Option(DatasetChoice.all, "--dataset", help="Jeu à vérifier."),
-    workers: int = typer.Option(
-        _default_workers(), "--workers", min=1, help="Processus de contrôle en parallèle."
+    workers: int | None = typer.Option(
+        None,
+        "--workers",
+        min=1,
+        help="Processus de contrôle en parallèle (défaut : cœurs, 8 au plus, ou NOAM_WORKERS).",
     ),
 ) -> None:
     """Vérifie l'archive brute : manquants, tailles, .part, gzip, séances NYSE (lecture seule)."""
     settings = _settings()
+    workers = _workers(workers, _default_workers(), settings)
     layout = _layout(settings)
     clock = SystemClock()
     with run_logger("data_verify", layout.logs_dir, clock) as log:
@@ -198,7 +214,7 @@ def download(
     layout = _layout(settings)
     clock = clock_factory()
     start_date = _parse_date(start, "--start") or settings.data_start_date
-    end_date = _parse_date(end, "--end") or clock.now().astimezone().date()
+    end_date = _parse_date(end, "--end") or clock.now().astimezone(NEW_YORK).date()
     if end_date < start_date:
         fail("--end est avant --start.")
     logs_dir = None if simulation else layout.logs_dir
@@ -207,7 +223,7 @@ def download(
         with run_logger("data_download", logs_dir, clock) as log:
             if simulation:
                 log.info("SIMULATION : lecture seule, rien ne sera téléchargé ni écrit.")
-            today = clock.now().astimezone().date()
+            today = clock.now().astimezone(NEW_YORK).date()
             if source in (SourceChoice.flatfiles, SourceChoice.all):
                 store = object_store_factory(settings)
                 ok &= run_flatfiles(
@@ -339,11 +355,14 @@ def _sessions_between(start: date, end: date) -> list[date]:
 def build_minute_cmd(
     start: str = typer.Option(..., "--from", help="Première séance AAAA-MM-JJ."),
     end: str = typer.Option(..., "--to", help="Dernière séance AAAA-MM-JJ."),
-    workers: int = typer.Option(3, "--workers", min=1, help="Processus en parallèle (RAM !)."),
+    workers: int | None = typer.Option(
+        None, "--workers", min=1, help=f"Processus en parallèle (RAM !), {NOTE.format(d=3)}."
+    ),
     force: bool = typer.Option(False, "--force", help="Refait aussi les partitions valides."),
 ) -> None:
     """Construit base/minute (séance normale, ouverture → clôture incluse) depuis raw/."""
     settings = _settings()
+    workers = _workers(workers, 3, settings)
     layout = _layout(settings)
     start_date = _parse_date(start, "--from")
     end_date = _parse_date(end, "--to")
@@ -409,8 +428,11 @@ def build_daily_cmd(
     to_year: int | None = typer.Option(
         None, "--to-year", help="Dernière année (défaut : année en cours)."
     ),
-    workers: int = typer.Option(
-        2, "--workers", min=1, help="Processus en parallèle, une année chacun (RAM !)."
+    workers: int | None = typer.Option(
+        None,
+        "--workers",
+        min=1,
+        help=f"Processus en parallèle, une année chacun (RAM !), {NOTE.format(d=2)}.",
     ),
     force: bool = typer.Option(False, "--force", help="Refait aussi les années à jour."),
 ) -> None:
@@ -419,6 +441,7 @@ def build_daily_cmd(
     from noam.data.base.report import render_base_report
 
     settings = _settings()
+    workers = _workers(workers, 2, settings)
     layout = _layout(settings)
     clock = clock_factory()
     first = from_year if from_year is not None else settings.data_start_date.year
@@ -452,8 +475,11 @@ def build_quality_cmd(
     to_year: int | None = typer.Option(
         None, "--to-year", help="Dernière année (défaut : année en cours)."
     ),
-    workers: int = typer.Option(
-        3, "--workers", min=1, help="Processus en parallèle, une année chacun."
+    workers: int | None = typer.Option(
+        None,
+        "--workers",
+        min=1,
+        help=f"Processus en parallèle, une année chacun, {NOTE.format(d=3)}.",
     ),
     force: bool = typer.Option(False, "--force", help="Refait aussi les années à jour."),
 ) -> None:
@@ -461,6 +487,7 @@ def build_quality_cmd(
     from noam.data.base.quality import build_quality
 
     settings = _settings()
+    workers = _workers(workers, 3, settings)
     layout = _layout(settings)
     clock = clock_factory()
     first = from_year if from_year is not None else settings.data_start_date.year

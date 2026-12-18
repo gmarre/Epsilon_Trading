@@ -24,6 +24,7 @@ from pathlib import Path
 import polars as pl
 
 from noam.core.calendar import TradingCalendar
+from noam.core.paths import stored_path
 from noam.data.base.quality import data_quality_version
 from noam.engine.funnel import TRADABLE, FunnelPlan, FunnelResult, RankStep, run_funnel
 from noam.features.cascade import yearly
@@ -89,7 +90,7 @@ def run_pass_a(
             "id": loaded.strategy.meta.id if loaded.strategy else None,
             "version": loaded.strategy.meta.version if loaded.strategy else None,
             "content_hash": loaded.content_hash,
-            "path": str(loaded.path),
+            "path": strategy_path(loaded.path),
         },
         "period": {"from": start.isoformat(), "to": end.isoformat()},
         "periods_touched": list(use.touched),
@@ -103,6 +104,11 @@ def run_pass_a(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
     )
     return PassA(result, out, store.key)
+
+
+def strategy_path(path: Path) -> str:
+    """The strategy file as kept in a manifest: relative to the repository when inside it."""
+    return stored_path(REPO_ROOT, path.resolve())  # `--strategy ../x` is relative to the cwd
 
 
 def git_commit() -> str | None:
