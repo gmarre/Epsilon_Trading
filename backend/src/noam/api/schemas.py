@@ -805,7 +805,7 @@ class SetupLabel(Model):
     symbol: str
     answer: SetupAnswer
     rules_shown: bool = Field(
-        description="Mesures et verdicts déjà vus au moment d'une réponse : étiquette non aveugle."
+        description="Détail du moteur ou bougie de D déjà vus : étiquette non aveugle."
     )
     labelled_at: datetime
 
@@ -818,6 +818,43 @@ class SetupLabelIn(Model):
     symbol: str = Field(min_length=1, max_length=16)
     answer: SetupAnswer
     rules_shown: bool
+
+
+SetupTag = Literal["ascending_flag", "descending_flag", "flat_base", "triangle", "other"]
+
+
+class SetupTiming(Model):
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+    seen: Literal["too_early", "too_late"] = Field(
+        description="Le bon jour vient après D (`too_early`) ou est déjà passé (`too_late`)."
+    )
+    sessions: int = Field(ge=1, le=30, description="Séances entre D et le bon jour.")
+
+
+class SetupNoteIn(Model):
+    symbol: str = Field(min_length=1, max_length=16)
+    comment: str = Field("", max_length=2000)
+    tags: list[SetupTag] = Field(default_factory=list[SetupTag])
+    timing: SetupTiming | None = None
+
+
+class SetupNote(Model):
+    """Quick labels and comment of a chart of the review (D84, ADR 0105)."""
+
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+    session: date = Field(description="Séance D ; le graphique finit à D-1.")
+    instrument_id: str
+    symbol: str
+    comment: str
+    tags: list[SetupTag]
+    timing: SetupTiming | None
+    noted_at: datetime
+
+
+class SetupNoteList(Model):
+    items: list[SetupNote]
 
 
 class LinePoint(Model):
@@ -1071,6 +1108,10 @@ class ReviewChart(Model):
     instrument_id: str
     ticker: str
     session: date
+    previous_session: date | None = Field(description="Séance précédente, `null` au bord.")
+    next_session: date | None = Field(
+        description="Séance suivante, `null` à la fin de l'entraînement."
+    )
     daily: list[ReviewBar]
     pivot: float | None
     measures: dict[str, bool | float | None]

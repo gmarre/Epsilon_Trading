@@ -179,12 +179,17 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
           ),
           GoRoute(
             path: ReviewPage.path,
-            pageBuilder: (context, state) => page(
-              state,
-              ReviewPage(
-                session: DateTime.tryParse('${state.uri.queryParameters['date']}T00:00:00Z'),
-              ),
-            ),
+            pageBuilder: (context, state) {
+              final q = state.uri.queryParameters;
+              return page(
+                state,
+                ReviewPage(
+                  session: DateTime.tryParse('${q['date']}T00:00:00Z'),
+                  instrumentId: q['titre'],
+                  day: DateTime.tryParse('${q['jour']}T00:00:00Z'),
+                ),
+              );
+            },
           ),
           GoRoute(
             path: MonthsPage.path,

@@ -75,7 +75,8 @@ uv run noam strategy schema -o ../app/assets/fixtures/api/strategy_schema.json
 | `GET /lab/dataset`, `/lab/measures/{key}`, `/lab/correlations`, `/lab/regime`, `/lab/candidates` (proposés) | calculés par l'API factice à partir de `api/lab/candidates_v1.json` |
 | `GET /lab/days/{instrument_id}/{session}` (proposé) | `api/lab/days/{session}_{ticker}.json` (séances à étiqueter, `pivot5`, `ent`) |
 | `GET /lab/review/{session}` (proposé) | `api/lab/review/{session}.json` (séances à étiqueter) |
-| `GET`, `PUT`, `DELETE /lab/labels` | en mémoire dans l'API factice |
+| `GET /lab/charts/{instrument_id}/{session}`, `GET /lab/lines/{instrument_id}/{session}` | `api/lab/charts/{séance à étiqueter}.json` (trois séances avant et après) |
+| `GET`, `PUT`, `DELETE` de `/lab/labels`, `/lab/drawn-lines` et `/lab/notes` | en mémoire dans l'API factice |
 
 ## Contrat provisoire
 
@@ -406,11 +407,18 @@ du vrai jeu de données sont dans l'ADR 0104.
   `filters[]` : `id`, `label`, `verdict`, `value`, `unit`, `when`) et `replay` : la réponse du
   rejeu d'un trade, sans `run_id` ni `profile`, ou `null` (sans entrée, ou exécution au stop
   ou dessous).
-- **`GET /lab/review/{session}`** : `session` et `items[]` : `instrument_id`, `ticker`, `session`, `daily[]`
+- **`GET /lab/review/{session}`** : `session` et `items[]` : `instrument_id`, `ticker`, `session`,
+  `previous_session`, `next_session` (`null` au bord de l'entraînement), `daily[]`
   (70 barres **jusqu'à D−1**, avec `ma10`, `ma20`, `ma50`), `pivot`, `measures` (colonne →
   valeur : groupes impulsion, canal, resserrement et volume) et `verdicts[]` : `key` (`v2_base`,
   `v0.7.1`), `label`, `verdict`, `checks[]` (`id`, `label`, `verdict`, `value`, `unit`).
   L'application cache ces trois champs jusqu'à la réponse. Ni résultat, ni barre de D ou après.
   Les verdicts des fixtures sont une version courte des vraies règles.
+- **`GET /lab/charts/{instrument_id}/{session}`** (ADR 0105) : le même graphique pour un titre à une
+  autre séance ; `measures` est vide si le titre n'était pas candidat ce jour-là. Dans la fixture,
+  les barres d'un titre sont écrites une fois (`daily[]`) et `days[]` porte le reste, par jour.
+- **`GET /lab/lines/{instrument_id}/{session}`** (ADR 0033) : `lines[]` : `key`, `scale`, `start` et
+  `end` (`date`, `price`), `value` (à D), `slope_adr`, `touches`. Dans la fixture : `lines`, par jour.
+- **`/lab/drawn-lines`** (ADR 0033) et **`/lab/notes`** (ADR 0105) : servis, voir `app/openapi.json`.
 - **`GET /lab/labels?session=`**, **`PUT`** et **`DELETE /lab/labels/{session}/{instrument_id}`** :
   servis, voir `app/openapi.json`.

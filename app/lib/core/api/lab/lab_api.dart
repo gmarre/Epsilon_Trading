@@ -29,6 +29,10 @@ abstract interface class LabApi {
   /// `GET /lab/review/{session}`: the charts of a session, ending at D−1.
   Future<List<SetupChart>> getReview(DateTime session);
 
+  /// `GET /lab/charts/{instrument_id}/{session}`: the same stock on any session of the training,
+  /// in the shape of a chart of the review; it ends the session before too (ADR 0105).
+  Future<SetupChart> getSetupChart(String instrumentId, DateTime session);
+
   /// `GET /lab/labels?session=`; all of them when [session] is null.
   Future<List<SetupLabel>> listLabels({DateTime? session});
 
@@ -37,4 +41,26 @@ abstract interface class LabApi {
 
   /// `DELETE /lab/labels/{session}/{instrument_id}`.
   Future<void> deleteLabel(SetupChart chart);
+
+  /// `GET /lab/lines/{instrument_id}/{session}`: the resistances the engine draws, none for an
+  /// impulse it does not know.
+  Future<List<PivotLine>> getPivotLines(String instrumentId, DateTime session);
+
+  /// `GET /lab/drawn-lines`: every resistance drawn by the owner.
+  Future<List<DrawnLine>> listDrawnLines();
+
+  /// `PUT /lab/drawn-lines/{session}/{instrument_id}`.
+  Future<void> saveDrawnLine(DrawnLine line);
+
+  /// `DELETE /lab/drawn-lines/{session}/{instrument_id}`.
+  Future<void> deleteDrawnLine(DateTime session, String instrumentId);
+
+  /// `GET /lab/notes`: every comment and quick label (ADR 0105).
+  Future<List<SetupNote>> listNotes();
+
+  /// `PUT /lab/notes/{session}/{instrument_id}`.
+  Future<void> saveNote(SetupNote note);
+
+  /// `DELETE /lab/notes/{session}/{instrument_id}`.
+  Future<void> deleteNote(DateTime session, String instrumentId);
 }

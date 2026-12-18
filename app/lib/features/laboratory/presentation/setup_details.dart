@@ -33,55 +33,59 @@ class SetupDetails extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 10,
       children: [
-        Table(
-          columnWidths: const {0: FlexColumnWidth(3.4)},
-          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-          children: [
-            TableRow(
-              children: [
-                Text('Séances', style: small),
-                for (final w in windows) Text('$w', textAlign: TextAlign.right, style: small),
-              ],
-            ),
-            for (final group in _groups)
-              for (final (i, m) in _bases(known, group).indexed)
-                TableRow(
-                  decoration: i == 0
-                      ? BoxDecoration(
-                          border: Border(top: BorderSide(color: c.line)),
-                        )
-                      : null,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Tooltip(
-                        message: m.help,
-                        child: Text(_name(m), style: const TextStyle(fontSize: 12)),
+        if (known.isEmpty)
+          Text('Le titre n\'était pas dans la liste ce jour-là : aucune mesure.', style: small)
+        else ...[
+          Table(
+            columnWidths: const {0: FlexColumnWidth(3.4)},
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            children: [
+              TableRow(
+                children: [
+                  Text('Séances', style: small),
+                  for (final w in windows) Text('$w', textAlign: TextAlign.right, style: small),
+                ],
+              ),
+              for (final group in _groups)
+                for (final (i, m) in _bases(known, group).indexed)
+                  TableRow(
+                    decoration: i == 0
+                        ? BoxDecoration(
+                            border: Border(top: BorderSide(color: c.line)),
+                          )
+                        : null,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Tooltip(
+                          message: m.help,
+                          child: Text(_name(m), style: const TextStyle(fontSize: 12)),
+                        ),
                       ),
-                    ),
-                    for (final w in windows)
-                      Text(
-                        _value(known, m.base, w),
-                        textAlign: TextAlign.right,
-                        maxLines: 1,
-                        softWrap: false,
-                        style: number,
-                      ),
-                  ],
-                ),
-          ],
-        ),
-        Text(
-          [
-            for (final m in known)
-              if (m.window == null)
-                '${m.label} : ${switch (chart.measures[m.key]) {
-                  null => 'inconnu',
-                  final v => measureValue(m, v),
-                }}',
-          ].join(' · '),
-          style: const TextStyle(fontSize: 12),
-        ),
+                      for (final w in windows)
+                        Text(
+                          _value(known, m.base, w),
+                          textAlign: TextAlign.right,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: number,
+                        ),
+                    ],
+                  ),
+            ],
+          ),
+          Text(
+            [
+              for (final m in known)
+                if (m.window == null)
+                  '${m.label} : ${switch (chart.measures[m.key]) {
+                    null => 'inconnu',
+                    final v => measureValue(m, v),
+                  }}',
+            ].join(' · '),
+            style: const TextStyle(fontSize: 12),
+          ),
+        ],
         for (final v in chart.verdicts)
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

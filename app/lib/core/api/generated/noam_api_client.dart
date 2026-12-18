@@ -56,6 +56,21 @@ abstract final class ApiEnums {
   static const runVerdictOutcome = <String>['met', 'not_met', 'not_evaluated'];
   static const setupLabelAnswer = <String>['yes', 'no', 'maybe'];
   static const setupLabelInAnswer = <String>['yes', 'no', 'maybe'];
+  static const setupNoteTags = <String>[
+    'ascending_flag',
+    'descending_flag',
+    'flat_base',
+    'triangle',
+    'other',
+  ];
+  static const setupNoteInTags = <String>[
+    'ascending_flag',
+    'descending_flag',
+    'flat_base',
+    'triangle',
+    'other',
+  ];
+  static const setupTimingSeen = <String>['too_early', 'too_late'];
   static const stopOrderManagedBy = <String>['broker', 'software'];
   static const tradeReplayDirection = <String>['long', 'short'];
   static const verdictCriterionOperator = <String>['>=', '>', '<='];
@@ -299,6 +314,13 @@ class NoamApiClient {
   Future<Object?> getLabReview({required String session}) =>
       _send('GET', '/lab/review/${Uri.encodeComponent(session.toString())}', json: true);
 
+  /// `GET /lab/charts/{instrument_id}/{session}`: Get Setup Chart.
+  Future<Object?> getSetupChart({required String instrumentId, required String session}) => _send(
+    'GET',
+    '/lab/charts/${Uri.encodeComponent(instrumentId.toString())}/${Uri.encodeComponent(session.toString())}',
+    json: true,
+  );
+
   /// `GET /lab/labels`: List Setup Labels.
   Future<Object?> listSetupLabels({String? session}) =>
       _send('GET', '/lab/labels', query: {'session': session}, json: true);
@@ -322,6 +344,29 @@ class NoamApiClient {
   }) => _send(
     'DELETE',
     '/lab/labels/${Uri.encodeComponent(session.toString())}/${Uri.encodeComponent(instrumentId.toString())}',
+    json: true,
+  );
+
+  /// `GET /lab/notes`: List Setup Notes.
+  Future<Object?> listSetupNotes({String? session}) =>
+      _send('GET', '/lab/notes', query: {'session': session}, json: true);
+
+  /// `PUT /lab/notes/{session}/{instrument_id}`: Save Setup Note.
+  Future<Object?> saveSetupNote({
+    required String session,
+    required String instrumentId,
+    required Object body,
+  }) => _send(
+    'PUT',
+    '/lab/notes/${Uri.encodeComponent(session.toString())}/${Uri.encodeComponent(instrumentId.toString())}',
+    body: body,
+    json: true,
+  );
+
+  /// `DELETE /lab/notes/{session}/{instrument_id}`: Delete Setup Note.
+  Future<Object?> deleteSetupNote({required String session, required String instrumentId}) => _send(
+    'DELETE',
+    '/lab/notes/${Uri.encodeComponent(session.toString())}/${Uri.encodeComponent(instrumentId.toString())}',
     json: true,
   );
 

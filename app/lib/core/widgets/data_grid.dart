@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/noam_colors.dart';
+import 'scroll_area.dart';
 
 /// A column of [DataGrid]: header label, flex share of the width, numeric alignment.
 class GridColumn {
@@ -48,11 +49,9 @@ class DataGrid extends StatelessWidget {
           ],
         );
         if (constraints.maxWidth >= minWidth) return table;
-        return Scrollbar(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SizedBox(width: minWidth, child: table),
-          ),
+        return ScrollArea(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(width: minWidth, child: table),
         );
       },
     );

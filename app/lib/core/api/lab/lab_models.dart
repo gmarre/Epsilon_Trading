@@ -473,8 +473,179 @@ class SetupLabel {
   final String symbol;
   final SetupAnswer answer;
 
-  /// The measures and verdicts had been seen before an answer: not a blind label.
+  /// The measures and verdicts, or the bar of D, had been seen before an answer: not a blind
+  /// label.
   final bool rulesShown;
+}
+
+/// Quick label of a chart; several may apply.
+enum SetupTag {
+  ascendingFlag('ascending_flag', 'Drapeau ascendant'),
+  descendingFlag('descending_flag', 'Drapeau descendant'),
+  flatBase('flat_base', 'Base plate'),
+  triangle('triangle', 'Triangle'),
+  other('other', 'Autre');
+
+  const SetupTag(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static SetupTag? parse(Object? v) => values.where((x) => x.wire == v).firstOrNull;
+}
+
+/// The consolidation is there, but D is not its day: the right one comes after ([tooEarly]) or
+/// came before ([tooLate]).
+enum SeenWhen {
+  tooEarly('too_early', 'Vue trop tôt'),
+  tooLate('too_late', 'Vue trop tard');
+
+  const SeenWhen(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static SeenWhen parse(Object? v) => values.firstWhere((x) => x.wire == v);
+}
+
+/// [sessions]: from D to the right day.
+typedef SetupTiming = ({SeenWhen seen, int sessions});
+
+/// A price at a session, at the scale of the chart it is drawn on (that of D).
+typedef LinePoint = ({DateTime session, double price});
+
+LinePoint _point(Object? v) {
+  final j = v as Json;
+  return (session: _day(j['date']), price: _number(j['price'])!);
+}
+
+/// `GET /lab/drawn-lines`: the resistance as the owner draws it (ADR 0033), straight by session
+/// and prolonged to D. One per chart.
+class DrawnLine {
+  const DrawnLine({
+    required this.session,
+    required this.instrumentId,
+    required this.symbol,
+    required this.start,
+    required this.end,
+  });
+
+  factory DrawnLine.fromJson(Json j) => DrawnLine(
+    session: _day(j['session']),
+    instrumentId: j['instrument_id'] as String,
+    symbol: j['symbol'] as String,
+    start: _point(j['start']),
+    end: _point(j['end']),
+  );
+
+  final DateTime session;
+  final String instrumentId;
+  final String symbol;
+  final LinePoint start;
+  final LinePoint end;
+
+  /// Body of the `PUT`.
+  Json toJson() => {
+    'symbol': symbol,
+    'points': [
+      for (final p in [start, end])
+        {'date': p.session.toIso8601String().substring(0, 10), 'price': p.price},
+    ],
+  };
+}
+
+/// `GET /lab/notes`: what the owner writes on a chart beside the answer (ADR 0105).
+class SetupNote {
+  const SetupNote({
+    required this.session,
+    required this.instrumentId,
+    required this.symbol,
+    this.comment = '',
+    this.tags = const {},
+    this.timing,
+  });
+
+  SetupNote.of(SetupChart chart)
+    : this(session: chart.session, instrumentId: chart.instrumentId, symbol: chart.symbol);
+
+  factory SetupNote.fromJson(Json j) => SetupNote(
+    session: _day(j['session']),
+    instrumentId: j['instrument_id'] as String,
+    symbol: j['symbol'] as String,
+    comment: j['comment'] as String,
+    tags: {for (final t in j['tags'] as List<Object?>) ?SetupTag.parse(t)},
+    timing: switch (j['timing']) {
+      null => null,
+      final t => (seen: SeenWhen.parse((t as Json)['seen']), sessions: t['sessions'] as int),
+    },
+  );
+
+  final DateTime session;
+  final String instrumentId;
+  final String symbol;
+  final String comment;
+  final Set<SetupTag> tags;
+  final SetupTiming? timing;
+
+  bool get isEmpty => comment.trim().isEmpty && tags.isEmpty && timing == null;
+
+  SetupNote withComment(String v) => _with(comment: v);
+  SetupNote withTags(Set<SetupTag> v) => _with(tags: v);
+  SetupNote withTiming(SetupTiming? v) => _with(timing: () => v);
+
+  SetupNote _with({String? comment, Set<SetupTag>? tags, SetupTiming? Function()? timing}) =>
+      SetupNote(
+        session: session,
+        instrumentId: instrumentId,
+        symbol: symbol,
+        comment: comment ?? this.comment,
+        tags: tags ?? this.tags,
+        timing: timing == null ? this.timing : timing(),
+      );
+
+  /// Body of the `PUT`: the whole note, which replaces the previous one.
+  Json toJson() => {
+    'symbol': symbol,
+    'comment': comment.trim(),
+    'tags': [
+      for (final t in SetupTag.values)
+        if (tags.contains(t)) t.wire,
+    ],
+    'timing': switch (timing) {
+      null => null,
+      final t => {'seen': t.seen.wire, 'sessions': t.sessions},
+    },
+  };
+}
+
+/// `GET /lab/lines/{instrument_id}/{session}`: a resistance on the bodies, as the engine draws
+/// it from the top of the impulse (ADR 0033). [scale]: that of the impulse, in sessions.
+class PivotLine {
+  const PivotLine({
+    required this.scale,
+    required this.start,
+    required this.end,
+    required this.value,
+    required this.touches,
+  });
+
+  factory PivotLine.fromJson(Json j) => PivotLine(
+    scale: j['scale'] as int,
+    start: _point(j['start']),
+    end: _point(j['end']),
+    value: _number(j['value'])!,
+    touches: j['touches'] as int,
+  );
+
+  final int scale;
+  final LinePoint start;
+
+  /// At D−1.
+  final LinePoint end;
+
+  /// Price at D: the pivot.
+  final double value;
+
+  /// Bodies within 0.1 ADR of the line.
+  final int touches;
 }
 
 /// Daily bar of a chart to label, with its moving averages.
@@ -502,9 +673,10 @@ class SetupChart {
     required this.symbol,
     required this.session,
     required this.bars,
-    required this.pivot,
     required this.measures,
     required this.verdicts,
+    this.previousSession,
+    this.nextSession,
   });
 
   factory SetupChart.fromJson(Json j) {
@@ -524,7 +696,8 @@ class SetupChart {
               ma50: _number(b['ma50']),
             ),
       ],
-      pivot: _number(j['pivot']),
+      previousSession: j['previous_session'] == null ? null : _day(j['previous_session']),
+      nextSession: j['next_session'] == null ? null : _day(j['next_session']),
       measures: {
         for (final e in (j['measures'] as Json).entries)
           e.key: switch (e.value) {
@@ -543,10 +716,11 @@ class SetupChart {
   final DateTime session;
   final List<SetupBar> bars;
 
-  /// Hidden until the answer, like all that follows.
-  final double? pivot;
+  /// The sessions beside D, null at an end of the training.
+  final DateTime? previousSession;
+  final DateTime? nextSession;
 
-  /// By column of the dataset (impulse, channel, tightening, volume); a flag is 0 or 1.
+  /// Hidden until the answer, like the verdicts. By column of the dataset (impulse, channel, tightening, volume); a flag is 0 or 1.
   final Map<String, double?> measures;
 
   /// The base of V2 and version 0.7.1, for comparison.

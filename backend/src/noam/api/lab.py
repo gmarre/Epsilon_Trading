@@ -15,6 +15,7 @@ from typing import Any
 
 import polars as pl
 
+from noam.api.setup_charts import setup_chart, sides
 from noam.core.calendar import xnys
 from noam.lab.day import DayBuilder, store_rows
 from noam.lab.lines import lines_at_d1
@@ -49,6 +50,9 @@ class LabViews:
                 self._stamp, self._days = stamp, None
                 self._cache.clear()
             return self._table
+
+    def _store(self, table: LabTable) -> Path:
+        return self.data_root / "features" / str(table.manifest["feature_store"])
 
     def _builder(self, table: LabTable) -> DayBuilder:
         with self._lock:
@@ -106,8 +110,7 @@ class LabViews:
         table = self._load()
         if not (table.start <= session <= table.end and self.calendar.is_session(session)):
             raise LabNotFound(f"le {session} n'est pas une séance de l'entraînement")
-        store = self.data_root / "features" / str(table.manifest["feature_store"])
-        rows = store_rows(store, [instrument_id], date.min, session)
+        rows = store_rows(self._store(table), [instrument_id], date.min, session)
         before = rows.filter(pl.col("session") < session)
         if before.height == 0:
             raise LabNotFound(f"{instrument_id} : aucune séance avant le {session}")
@@ -124,14 +127,28 @@ class LabViews:
         table = self._load()
         if session not in reviewed_sessions(self.data_root):
             raise LabNotFound(f"la séance du {session} n'est pas à étiqueter (`noam lab sessions`)")
+
+        def make() -> dict[str, Any]:
+            charts = review_charts(
+                table, self._store(table), self.strategies_root, self.calendar, session
+            )
+            beside = sides(table, self.calendar, session)
+            return {**charts, "items": [{**item, **beside} for item in charts["items"]]}
+
+        return self._cached(table, ("review", session), make)
+
+    def chart(self, instrument_id: str, session: date) -> dict[str, Any]:
+        """One stock on any session of the training, as in a review (D84, ADR 0105)."""
+        table = self._load()
         return self._cached(
             table,
-            ("review", session),
-            lambda: review_charts(
+            ("chart", instrument_id, session),
+            lambda: setup_chart(
                 table,
-                self.data_root / "features" / str(table.manifest["feature_store"]),
+                self._store(table),
                 self.strategies_root,
                 self.calendar,
+                instrument_id,
                 session,
             ),
         )

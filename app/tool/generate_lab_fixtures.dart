@@ -26,6 +26,9 @@ const _tick = 0.01;
 /// Sessions before a reviewed one: its history. Sessions after it: its simulated trade.
 const _historyLength = 120, _room = 20;
 
+/// Sessions before and after a reviewed one whose chart is drawn too (ADR 0105).
+const _neighbours = 3;
+
 /// What each chart of a session looks like, and what its day does. The order is drawn.
 const _setups = [
   (_Shape.flag, ReplayScenario.movingAverage),
@@ -364,7 +367,7 @@ List<_Candidate> _reviewSession(
   final symbols = ([..._symbols]..shuffle(rnd)).take(_perSession).toList()..sort();
   final setups = [..._setups]..shuffle(rnd);
   final out = <_Candidate>[];
-  final review = <Map<String, Object?>>[];
+  final review = <Map<String, Object?>>[], around = <Map<String, Object?>>[];
   for (final (i, symbol) in symbols.indexed) {
     final (shape, scenario) = setups[i];
     final adrPct = 4 + 3 * rnd.nextDouble();
@@ -411,6 +414,7 @@ List<_Candidate> _reviewSession(
       'instrument_id': _instrument(symbol),
       'ticker': symbol,
       'session': _date(session),
+      ..._sides(sessions, index),
       'daily': _daily(history),
       'pivot': pivot,
       'measures': {
@@ -419,6 +423,7 @@ List<_Candidate> _reviewSession(
       },
       'verdicts': _verdicts(bars, measures['adr20']!),
     });
+    around.add(_around(symbol, sessions, index, history, day.json, 5300 + 100 * n + i));
     final result = day.result;
     final _Trade? trade = result == null
         ? null
@@ -443,7 +448,128 @@ List<_Candidate> _reviewSession(
     );
   }
   _write('review/${_date(session)}.json', {'session': _date(session), 'items': review});
+  _write('charts/${_date(session)}.json', {'items': around});
   return out;
+}
+
+Map<String, Object?> _sides(List<DateTime> sessions, int index) => {
+  'previous_session': _date(sessions[index - 1]),
+  'next_session': _date(sessions[index + 1]),
+};
+
+/// The resistance lines of `GET /lab/lines`, by the method of ADR 0033: least squares through
+/// the tops of the bodies from the top of the impulse to D-1, moved up until no body is above,
+/// prolonged to D.
+List<Map<String, Object?>> _lines(List<(DateTime, DayBar)> history) {
+  final bars = [for (final x in history) x.$2], n = bars.length;
+  final adr = _mean(bars.sublist(n - 20).map((b) => b.high / b.low - 1)) * bars.last.close;
+  return [
+    for (final scale in const [5, 10])
+      if (_leg(bars, scale) case (_, final top)?)
+        () {
+          final bodies = [for (var i = top; i < n; i++) max(bars[i].open, bars[i].close)];
+          final (slope, _) = _regression(bodies);
+          final middle = (bodies.length - 1) / 2, mean = _mean(bodies);
+          double fitted(num i) => mean + slope * (i - middle);
+          final up = [for (final (i, y) in bodies.indexed) y - fitted(i)].reduce(max);
+          Map<String, Object?> point(int i) => {
+            'date': _date(history[top + i].$1),
+            'price': _cents(fitted(i) + up),
+          };
+          return {
+            'key': 'pivot_line$scale',
+            'scale': scale,
+            'start': point(0),
+            'end': point(bodies.length - 1),
+            'value': _cents(fitted(bodies.length) + up),
+            'slope_adr': _digits(slope / adr, 3),
+            'touches': [
+              for (final (i, y) in bodies.indexed)
+                if (fitted(i) + up - y <= 0.1 * adr) i,
+            ].length,
+          };
+        }(),
+  ];
+}
+
+/// The same stock a few sessions earlier and later. The bars are written once; what depends on
+/// the day is by day. The bars from D on are those of its day, then of its trade, then drawn.
+Map<String, Object?> _around(
+  String symbol,
+  List<DateTime> sessions,
+  int index,
+  List<(DateTime, DayBar)> history,
+  Map<String, Object?> day,
+  int seed,
+) {
+  final rnd = Random(seed);
+  DayBar read(Map<String, Object?> b) => DayBar(
+    b['open']! as double,
+    b['high']! as double,
+    b['low']! as double,
+    b['close']! as double,
+    b['volume']! as int,
+  );
+  final replay = day['replay'] as Map<String, Object?>?;
+  final followed = {
+    for (final b in (replay?['daily'] as List<Object?>? ?? const []).cast<Map<String, Object?>>())
+      b['time']! as String: read(b),
+  };
+  final intraday = (day['intraday']! as List<Object?>).cast<Map<String, Object?>>().map(read);
+  final all = [...history];
+  for (var i = index; i < index + _neighbours; i++) {
+    final last = all.last.$2, move = 0.6 * (last.high - last.low);
+    final close = last.close + move * _gauss(rnd);
+    final drawn = i == index
+        ? DayBar(
+            intraday.first.open,
+            intraday.map((b) => b.high).reduce(max),
+            intraday.map((b) => b.low).reduce(min),
+            intraday.last.close,
+            intraday.map((b) => b.volume).reduce((a, b) => a + b),
+          )
+        : DayBar(
+            last.close,
+            _cents(max(last.close, close) + move / 2),
+            _cents(min(last.close, close) - move / 2),
+            _cents(close),
+            last.volume,
+          );
+    all.add((sessions[i], followed[_date(sessions[i])] ?? drawn));
+  }
+  return {
+    'instrument_id': _instrument(symbol),
+    'ticker': symbol,
+    'daily': _daily(all, 70 + _neighbours),
+    'lines': {
+      for (var i = index - _neighbours; i <= index + _neighbours; i++)
+        _date(sessions[i]): _lines([
+          for (final x in all)
+            if (x.$1.isBefore(sessions[i])) x,
+        ]),
+    },
+    'days': [
+      for (var i = index - _neighbours; i <= index + _neighbours; i++)
+        if (i != index)
+          () {
+            final known = [
+              for (final x in all)
+                if (x.$1.isBefore(sessions[i])) x,
+            ];
+            final bars = [for (final x in known) x.$2], measures = _measure(bars, rnd);
+            return {
+              'session': _date(sessions[i]),
+              ..._sides(sessions, i),
+              'pivot': bars.skip(bars.length - 5).map((b) => b.high).reduce(max),
+              'measures': {
+                for (final e in measures.entries)
+                  if (_reviewGroups.hasMatch(e.key)) e.key: _short(e.value),
+              },
+              'verdicts': _verdicts(bars, measures['adr20']!),
+            };
+          }(),
+    ],
+  };
 }
 
 bool _narrow(List<DayBar> bars, int n) {
@@ -529,12 +655,12 @@ List<(DateTime, DayBar)> _history(
   return out;
 }
 
-/// Last 70 bars with their averages; the caller gives bars up to D-1 only.
-List<Map<String, Object?>> _daily(List<(DateTime, DayBar)> history) {
+/// Last [count] bars with their averages; for a review, the caller gives bars up to D-1 only.
+List<Map<String, Object?>> _daily(List<(DateTime, DayBar)> history, [int count = 70]) {
   double average(int i, int n) =>
       _cents(_mean([for (var j = i - n + 1; j <= i; j++) history[j].$2.close]));
   return [
-    for (var i = history.length - 70; i < history.length; i++)
+    for (var i = history.length - count; i < history.length; i++)
       {
         'time': _date(history[i].$1),
         'open': history[i].$2.open,
@@ -547,6 +673,35 @@ List<Map<String, Object?>> _daily(List<(DateTime, DayBar)> history) {
         'ma50': average(i, 50),
       },
   ];
+}
+
+/// Slope by session of the least squares line, and the spread of the values around it.
+(double, double) _regression(List<double> ys) {
+  final mx = (ys.length - 1) / 2, my = _mean(ys);
+  var sxy = 0.0, sxx = 0.0;
+  for (final (x, y) in ys.indexed) {
+    sxy += (x - mx) * (y - my);
+    sxx += (x - mx) * (x - mx);
+  }
+  final slope = sxy / sxx;
+  final residuals = [for (final (x, y) in ys.indexed) pow(y - my - slope * (x - mx), 2) * 1.0];
+  return (slope, sqrt(_mean(residuals)));
+}
+
+/// Last leg « pivot low -> pivot high »: beyond the [scale] sessions before, confirmed in two.
+(int, int)? _leg(List<DayBar> bars, int scale) {
+  final n = bars.length;
+  bool pivot(int c, double Function(DayBar) f) =>
+      c >= scale &&
+      c + 2 < n &&
+      [for (var k = 1; k <= scale; k++) c - k, c + 1, c + 2].every((i) => f(bars[c]) > f(bars[i]));
+  for (var top = n - 3; top >= scale; top--) {
+    if (!pivot(top, (b) => b.high)) continue;
+    for (var low = top - 1; low >= scale; low--) {
+      if (pivot(low, (b) => -b.low)) return (low, top);
+    }
+  }
+  return null;
 }
 
 /// The measures of a stock on bars up to D-1, by the definitions of the dictionary; the two
@@ -564,38 +719,8 @@ Map<String, double?> _measure(List<DayBar> bars, Random rnd) {
     final before = bars[i - 1].close;
     atr += (max(bars[i].high, before) - min(bars[i].low, before)) / 14;
   }
-  (double, double) regression(List<double> ys) {
-    final mx = (ys.length - 1) / 2, my = _mean(ys);
-    var sxy = 0.0, sxx = 0.0;
-    for (final (x, y) in ys.indexed) {
-      sxy += (x - mx) * (y - my);
-      sxx += (x - mx) * (x - mx);
-    }
-    final slope = sxy / sxx;
-    final residuals = [for (final (x, y) in ys.indexed) pow(y - my - slope * (x - mx), 2) * 1.0];
-    return (slope, sqrt(_mean(residuals)));
-  }
 
-  // Last leg « pivot low -> pivot high »: beyond the [scale] sessions before, confirmed in two.
-  (int, int)? leg(int scale) {
-    bool pivot(int c, double Function(DayBar) f) =>
-        c >= scale &&
-        c + 2 < n &&
-        [
-          for (var k = 1; k <= scale; k++) c - k,
-          c + 1,
-          c + 2,
-        ].every((i) => f(bars[c]) > f(bars[i]));
-    for (var top = n - 3; top >= scale; top--) {
-      if (!pivot(top, (b) => b.high)) continue;
-      for (var low = top - 1; low >= scale; low--) {
-        if (pivot(low, (b) => -b.low)) return (low, top);
-      }
-    }
-    return null;
-  }
-
-  final reference = leg(10);
+  final reference = _leg(bars, 10);
   double? against(int w, double Function(DayBar) f) => reference == null
       ? null
       : _mean(tail(w).map(f)) / _mean(bars.sublist(reference.$1 + 1, reference.$2 + 1).map(f));
@@ -610,8 +735,8 @@ Map<String, double?> _measure(List<DayBar> bars, Random rnd) {
     'mom_rating': 85 + 14 * rnd.nextDouble(),
   };
   for (final w in _windows) {
-    final (slope, spread) = regression([for (final b in tail(w)) 100 * (b.close / close - 1)]);
-    final found = leg(w);
+    final (slope, spread) = _regression([for (final b in tail(w)) 100 * (b.close / close - 1)]);
+    final found = _leg(bars, w);
     out['imp${w}_rise_adr'] = found == null
         ? null
         : 100 * (bars[found.$2].high / bars[found.$1].low - 1) / adr;
@@ -625,7 +750,7 @@ Map<String, double?> _measure(List<DayBar> bars, Random rnd) {
     out['range${w}_to_imp'] = against(w, range);
     out['body${w}_to_imp'] = against(w, body);
     final volumes = tail(w).map(volume).toList();
-    out['vol${w}_slope'] = regression(volumes).$1 / _mean(volumes);
+    out['vol${w}_slope'] = _regression(volumes).$1 / _mean(volumes);
     out['vol${w}_to_imp'] = against(w, volume);
     out['vol${w}_to_avg50'] = _mean(volumes) / _mean(tail(50).map(volume));
   }

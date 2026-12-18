@@ -39,6 +39,7 @@ from noam.api.jobs import Job, JobStore, initial_state
 from noam.api.lab import LabViews
 from noam.api.market import MarketNotFound, MarketViews
 from noam.api.setup_labels import LabelStore, OutsideTraining, SetupLabel
+from noam.api.setup_notes import NoteStore, SetupNote, Timing
 from noam.api.strategy_files import (
     StrategyConflict,
     StrategyNotFound,
@@ -93,6 +94,7 @@ class Services:
     data: DataViews
     labels: LabelStore
     drawn: DrawnLineStore
+    notes: NoteStore
     lab: LabViews
 
 
@@ -860,6 +862,13 @@ def get_lab_review(session: date, request: Request) -> dict[str, Any]:
     return _services(request).lab.review(session)
 
 
+@lab.get("/charts/{instrument_id}/{session}", response_model=s.ReviewChart, responses=_LAB_404)
+def get_setup_chart(instrument_id: str, session: date, request: Request) -> dict[str, Any]:
+    """The same stock on another session of the training, up to the session before (ADR 0105).
+    Without measures on a day the funnel did not keep it."""
+    return _services(request).lab.chart(instrument_id, session)
+
+
 @lab.get("/labels", response_model=s.SetupLabelList)
 def list_setup_labels(request: Request, session: date | None = None) -> dict[str, list[SetupLabel]]:
     """Labels of the setup review (ADR 0104), of one session or all of them."""
@@ -893,6 +902,43 @@ def save_setup_label(
 def delete_setup_label(session: date, instrument_id: str, request: Request) -> None:
     if not _services(request).labels.delete(session, instrument_id):
         raise HTTPException(404, f"pas d'étiquette pour {instrument_id} le {session}")
+
+
+@lab.get("/notes", response_model=s.SetupNoteList)
+def list_setup_notes(request: Request, session: date | None = None) -> dict[str, list[SetupNote]]:
+    """Quick labels and comments of the review (ADR 0105), of one session or all of them."""
+    return {"items": _services(request).notes.list(session)}
+
+
+@lab.put(
+    "/notes/{session}/{instrument_id}",
+    response_model=s.SetupNote,
+    responses={422: {"model": s.ApiError, "description": "Séance hors entraînement (D62)."}},
+)
+def save_setup_note(
+    session: date, instrument_id: str, body: s.SetupNoteIn, request: Request
+) -> SetupNote:
+    """One note per chart, kept in DATA_ROOT; a new one replaces the previous one."""
+    timing = None if body.timing is None else Timing(body.timing.seen, body.timing.sessions)
+    try:
+        return _services(request).notes.save(
+            session,
+            instrument_id,
+            symbol=body.symbol,
+            comment=body.comment,
+            tags=body.tags,
+            timing=timing,
+        )
+    except OutsideTraining as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@lab.delete(
+    "/notes/{session}/{instrument_id}", status_code=204, responses={404: {"model": s.ApiError}}
+)
+def delete_setup_note(session: date, instrument_id: str, request: Request) -> None:
+    if not _services(request).notes.delete(session, instrument_id):
+        raise HTTPException(404, f"pas de note pour {instrument_id} le {session}")
 
 
 @lab.get("/lines/{instrument_id}/{session}", response_model=s.PivotLines, responses=_LAB_404)
@@ -951,6 +997,7 @@ def create_app(config: ApiConfig) -> FastAPI:
         DataViews(config.data_root, config.clock),
         LabelStore(engine, config.clock),
         DrawnLineStore(engine, config.clock),
+        NoteStore(engine, config.clock),
         LabViews(config.data_root, config.strategies_root),
     )
     app = FastAPI(

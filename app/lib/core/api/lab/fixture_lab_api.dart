@@ -14,6 +14,8 @@ class FixtureLabApi implements LabApi {
   final Future<Json> Function(String path) _get;
 
   final _labels = <(DateTime, String), SetupLabel>{};
+  final _notes = <(DateTime, String), SetupNote>{};
+  final _lines = <(DateTime, String), DrawnLine>{};
 
   late final Future<CandidateTable> _table = _get('lab/candidates_v1.json')
       .then(CandidateTable.new);
@@ -89,6 +91,45 @@ class FixtureLabApi implements LabApi {
     }
   }
 
+  static const _beside = NotFoundException(
+    'Données d\'illustration : un titre est dessiné trois séances avant et après la séance à '
+    'étiqueter.',
+  );
+
+  /// The bars of a stock around a reviewed session, written once, with what depends on the day.
+  Future<Json> _around(String instrumentId, DateTime session) async {
+    for (final reviewed in (await getDataset()).reviewedSessions) {
+      final json = await _get('lab/charts/${_date(reviewed)}.json');
+      for (final stock in (json['items'] as List<Object?>).cast<Json>()) {
+        final known = stock['instrument_id'] == instrumentId;
+        if (known && (stock['lines'] as Json).containsKey(_date(session))) return stock;
+      }
+    }
+    throw _beside;
+  }
+
+  @override
+  Future<SetupChart> getSetupChart(String instrumentId, DateTime session) async {
+    final stock = await _around(instrumentId, session);
+    for (final day in (stock['days'] as List<Object?>).cast<Json>()) {
+      if (day['session'] != _date(session)) continue;
+      return SetupChart.fromJson({
+        ...day,
+        'instrument_id': instrumentId,
+        'ticker': stock['ticker'],
+        // Bars of the day and after are left out by the model.
+        'daily': stock['daily'],
+      });
+    }
+    throw _beside; // the reviewed session itself is in the review
+  }
+
+  @override
+  Future<List<PivotLine>> getPivotLines(String instrumentId, DateTime session) async {
+    final lines = (await _around(instrumentId, session))['lines'] as Json;
+    return [for (final l in lines[_date(session)] as List<Object?>) PivotLine.fromJson(l as Json)];
+  }
+
   @override
   Future<List<SetupLabel>> listLabels({DateTime? session}) async => [
     for (final l in _labels.values)
@@ -114,4 +155,25 @@ class FixtureLabApi implements LabApi {
   @override
   Future<void> deleteLabel(SetupChart chart) async =>
       _labels.remove((chart.session, chart.instrumentId));
+
+  @override
+  Future<List<SetupNote>> listNotes() async => [..._notes.values];
+
+  @override
+  Future<void> saveNote(SetupNote note) async => _notes[(note.session, note.instrumentId)] = note;
+
+  @override
+  Future<void> deleteNote(DateTime session, String instrumentId) async =>
+      _notes.remove((session, instrumentId));
+
+  @override
+  Future<List<DrawnLine>> listDrawnLines() async => [..._lines.values];
+
+  @override
+  Future<void> saveDrawnLine(DrawnLine line) async =>
+      _lines[(line.session, line.instrumentId)] = line;
+
+  @override
+  Future<void> deleteDrawnLine(DateTime session, String instrumentId) async =>
+      _lines.remove((session, instrumentId));
 }

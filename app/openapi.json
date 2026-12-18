@@ -1991,6 +1991,69 @@
         }
       }
     },
+    "/lab/charts/{instrument_id}/{session}": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Get Setup Chart",
+        "description": "The same stock on another session of the training, up to the session before (ADR 0105).\nWithout measures on a day the funnel did not keep it.",
+        "operationId": "get_setup_chart",
+        "parameters": [
+          {
+            "name": "instrument_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Instrument Id"
+            }
+          },
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewChart"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/lab/labels": {
       "get": {
         "tags": [
@@ -2110,6 +2173,173 @@
         ],
         "summary": "Delete Setup Label",
         "operationId": "delete_setup_label",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Session"
+            }
+          },
+          {
+            "name": "instrument_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Instrument Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/notes": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "List Setup Notes",
+        "description": "Quick labels and comments of the review (ADR 0105), of one session or all of them.",
+        "operationId": "list_setup_notes",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupNoteList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/notes/{session}/{instrument_id}": {
+      "put": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Save Setup Note",
+        "description": "One note per chart, kept in DATA_ROOT; a new one replaces the previous one.",
+        "operationId": "save_setup_note",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Session"
+            }
+          },
+          {
+            "name": "instrument_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Instrument Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupNoteIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupNote"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Séance hors entraînement (D62).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Delete Setup Note",
+        "operationId": "delete_setup_note",
         "parameters": [
           {
             "name": "session",
@@ -5536,6 +5766,32 @@
             "format": "date",
             "title": "Session"
           },
+          "previous_session": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Session",
+            "description": "Séance précédente, `null` au bord."
+          },
+          "next_session": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Session",
+            "description": "Séance suivante, `null` à la fin de l'entraînement."
+          },
           "daily": {
             "items": {
               "$ref": "#/components/schemas/ReviewBar"
@@ -5585,6 +5841,8 @@
           "instrument_id",
           "ticker",
           "session",
+          "previous_session",
+          "next_session",
           "daily",
           "pivot",
           "measures",
@@ -6639,7 +6897,7 @@
           "rules_shown": {
             "type": "boolean",
             "title": "Rules Shown",
-            "description": "Mesures et verdicts déjà vus au moment d'une réponse : étiquette non aveugle."
+            "description": "Détail du moteur ou bougie de D déjà vus : étiquette non aveugle."
           },
           "labelled_at": {
             "type": "string",
@@ -6706,6 +6964,160 @@
           "items"
         ],
         "title": "SetupLabelList"
+      },
+      "SetupNote": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "format": "date",
+            "title": "Session",
+            "description": "Séance D ; le graphique finit à D-1."
+          },
+          "instrument_id": {
+            "type": "string",
+            "title": "Instrument Id"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "comment": {
+            "type": "string",
+            "title": "Comment"
+          },
+          "tags": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "ascending_flag",
+                "descending_flag",
+                "flat_base",
+                "triangle",
+                "other"
+              ]
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SetupTiming"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "noted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Noted At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "session",
+          "instrument_id",
+          "symbol",
+          "comment",
+          "tags",
+          "timing",
+          "noted_at"
+        ],
+        "title": "SetupNote",
+        "description": "Quick labels and comment of a chart of the review (D84, ADR 0105)."
+      },
+      "SetupNoteIn": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "maxLength": 16,
+            "minLength": 1,
+            "title": "Symbol"
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Comment",
+            "default": ""
+          },
+          "tags": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "ascending_flag",
+                "descending_flag",
+                "flat_base",
+                "triangle",
+                "other"
+              ]
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SetupTiming"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol"
+        ],
+        "title": "SetupNoteIn"
+      },
+      "SetupNoteList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SetupNote"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "SetupNoteList"
+      },
+      "SetupTiming": {
+        "properties": {
+          "seen": {
+            "type": "string",
+            "enum": [
+              "too_early",
+              "too_late"
+            ],
+            "title": "Seen",
+            "description": "Le bon jour vient après D (`too_early`) ou est déjà passé (`too_late`)."
+          },
+          "sessions": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Sessions",
+            "description": "Séances entre D et le bon jour."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "seen",
+          "sessions"
+        ],
+        "title": "SetupTiming"
       },
       "SkippedRun": {
         "properties": {

@@ -1,0 +1,83 @@
+"""Quick labels and comments of the review (D84): stored in DATA_ROOT, training only."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from noam.api.app import ApiConfig, create_app
+from noam.core.clock import FixedClock
+from noam.research.registry import default_db_url
+
+CLOCK = FixedClock(datetime(2026, 12, 16, 10, 0, tzinfo=UTC))
+CHART = "/lab/notes/2019-01-17/tkr:CROX:2018-01-31"
+NOTE: dict[str, Any] = {
+    "symbol": "CROX",
+    "comment": "drapeau net",
+    "tags": ["triangle", "descending_flag", "triangle"],
+    "timing": {"seen": "too_late", "sessions": 3},
+}
+
+
+@pytest.fixture
+def config(tmp_path: Path) -> ApiConfig:
+    return ApiConfig(data_root=tmp_path, db_url=default_db_url(tmp_path), clock=CLOCK)
+
+
+@pytest.fixture
+def client(config: ApiConfig) -> Iterator[TestClient]:
+    with TestClient(create_app(config)) as c:
+        yield c
+
+
+def test_a_note_is_saved_replaced_and_deleted(client: TestClient) -> None:
+    saved = client.put(CHART, json=NOTE)
+    assert saved.status_code == 200, saved.text
+    assert saved.json() == {
+        "session": "2019-01-17",
+        "instrument_id": "tkr:CROX:2018-01-31",
+        "symbol": "CROX",
+        "comment": "drapeau net",
+        "tags": ["descending_flag", "triangle"],  # once each, always in the same order
+        "timing": {"seen": "too_late", "sessions": 3},
+        "noted_at": "2026-12-16T10:00:00Z",
+    }
+    client.put(CHART, json={"symbol": "CROX", "comment": "autre"})
+    items = client.get("/lab/notes", params={"session": "2019-01-17"}).json()["items"]
+    assert [(i["comment"], i["tags"], i["timing"]) for i in items] == [("autre", [], None)]
+    assert client.get("/lab/notes", params={"session": "2019-01-18"}).json() == {"items": []}
+    assert client.delete(CHART).status_code == 204
+    assert client.delete(CHART).status_code == 404
+    assert client.get("/lab/notes").json() == {"items": []}
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"tags": ["drapeau"]},
+        {"timing": {"seen": "too_late", "sessions": 0}},
+        {"timing": {"seen": "later", "sessions": 2}},
+        {"comment": "x" * 2001},
+    ],
+)
+def test_an_unknown_label_is_refused(client: TestClient, wrong: dict[str, Any]) -> None:
+    assert client.put(CHART, json={**NOTE, **wrong}).status_code == 422
+
+
+@pytest.mark.parametrize("session", ["2017-12-29", "2023-01-03", "2025-06-02"])
+def test_notes_are_for_the_training_only(client: TestClient, session: str) -> None:
+    refused = client.put(CHART.replace("2019-01-17", session), json=NOTE)
+    assert refused.status_code == 422
+    assert "entraînement" in refused.json()["detail"]
+
+
+def test_notes_live_in_the_database_of_data_root(config: ApiConfig) -> None:
+    with TestClient(create_app(config)) as first:
+        first.put(CHART, json=NOTE)
+    with TestClient(create_app(config)) as second:
+        assert len(second.get("/lab/notes").json()["items"]) == 1

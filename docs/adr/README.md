@@ -46,6 +46,7 @@ Numérotation (D74) : la session moteur tient la suite principale ; les ADR de l
 | [0102](0102-ecran-du-verdict.md) | Écran du verdict | Acceptée |
 | [0103](0103-rejeu-d-un-trade-et-regime-dans-le-temps.md) | Rejeu d'un trade en bougies et régime dans le temps | Proposée |
 | [0104](0104-laboratoire-dans-l-application.md) | Le laboratoire dans l'application | Acceptée |
+| [0105](0105-revue-des-setups-enrichie.md) | Revue des setups : trait, étiquettes rapides, commentaire, jours voisins (D84) | Proposée |
 
 ## Modèle
 

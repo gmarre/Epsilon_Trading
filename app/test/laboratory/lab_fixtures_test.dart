@@ -4,6 +4,7 @@ import 'package:noam_app/core/api/lab/lab_models.dart';
 import 'package:noam_app/core/api/lab/measure_labels.dart';
 import 'package:noam_app/core/api/noam_api.dart';
 import 'package:noam_app/features/laboratory/domain/lab_stats.dart';
+import 'package:noam_app/features/laboratory/domain/resistance.dart';
 import 'package:noam_app/features/replay/domain/replay_timeline.dart';
 
 void main() {
@@ -37,34 +38,52 @@ void main() {
     expect(ten.map((m) => m.key), containsAll(['chan10_slope_adr', 'sma10_dist_adr', 'adr20']));
   });
 
-  test('the review holds no bar of D nor after, and the pivot is the 5-day high', () async {
-    final d = await lab.getDataset();
-    // One session a year, two of them at least with a situational awareness of 1 or more.
-    expect([for (final s in d.reviewedSessions) s.year], [2018, 2019, 2020, 2021, 2022]);
-    final awareness = [
-      for (final s in d.reviewedSessions)
-        (await lab.listCandidates(d.defaultReading, session: s)).first.sa,
-    ];
-    expect(awareness.where((sa) => sa! >= 1).length, greaterThanOrEqualTo(2));
-    for (final session in d.reviewedSessions) {
-      final charts = await lab.getReview(session);
-      expect(charts, hasLength(9));
-      expect(charts.map((x) => x.symbol), [...charts.map((x) => x.symbol)]..sort());
-      for (final x in charts) {
-        expect(x.bars, hasLength(70));
-        expect(x.bars.last.bar.time.isBefore(session), isTrue);
-        final top = x.bars.skip(65).map((b) => b.bar.high).reduce((a, b) => a > b ? a : b);
-        expect(x.pivot, top);
-        expect(x.verdicts.map((v) => v.label), ['Base de la V2', 'Version 0.7.1']);
-        // Impulse, channel, tightening and volume on five windows, three flags.
-        final shown = {
-          for (final m in d.measures)
-            if (const {'impulsion', 'canal', 'resserrement', 'volume'}.contains(m.group)) m.key,
-        };
-        expect(x.measures.keys.toSet(), shown);
+  test(
+    'the review holds no bar of D nor after, and the lines of the engine hold the bodies',
+    () async {
+      final d = await lab.getDataset();
+      // One session a year, two of them at least with a situational awareness of 1 or more.
+      expect([for (final s in d.reviewedSessions) s.year], [2018, 2019, 2020, 2021, 2022]);
+      final awareness = [
+        for (final s in d.reviewedSessions)
+          (await lab.listCandidates(d.defaultReading, session: s)).first.sa,
+      ];
+      expect(awareness.where((sa) => sa! >= 1).length, greaterThanOrEqualTo(2));
+      for (final session in d.reviewedSessions) {
+        final charts = await lab.getReview(session);
+        expect(charts, hasLength(9));
+        expect(charts.map((x) => x.symbol), [...charts.map((x) => x.symbol)]..sort());
+        for (final x in charts) {
+          expect(x.bars, hasLength(70));
+          expect(x.bars.last.bar.time.isBefore(session), isTrue);
+          // No body rises above a resistance of the engine, from the impulse to D-1.
+          final lines = await lab.getPivotLines(x.instrumentId, session);
+          expect(lines, isNotEmpty);
+          for (final l in lines) {
+            expect(l.end.session, x.bars.last.bar.time);
+            expect(l.value, closeTo(lineAtD(x.bars, l.start, l.end)!, 0.02));
+            for (var i = indexOf(x.bars, l.start.session)!; i < x.bars.length; i++) {
+              expect(bodyTop(x.bars[i]), lessThan(lineAt(x.bars, l.start, l.end, i)! + 0.02));
+            }
+          }
+          // The days beside are drawn, up to their own day before.
+          for (final day in [x.previousSession!, x.nextSession!]) {
+            final beside = await lab.getSetupChart(x.instrumentId, day);
+            expect(beside.session, day);
+            expect(beside.bars.last.bar.time, beside.previousSession);
+            expect(beside.measures.keys, isNotEmpty);
+          }
+          expect(x.verdicts.map((v) => v.label), ['Base de la V2', 'Version 0.7.1']);
+          // Impulse, channel, tightening and volume on five windows, three flags.
+          final shown = {
+            for (final m in d.measures)
+              if (const {'impulsion', 'canal', 'resserrement', 'volume'}.contains(m.group)) m.key,
+          };
+          expect(x.measures.keys.toSet(), shown);
+        }
       }
-    }
-  });
+    },
+  );
 
   test('a bar of D in the answer of the backend is dropped', () {
     Map<String, Object?> bar(String day) => {
