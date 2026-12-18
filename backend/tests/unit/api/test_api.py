@@ -354,6 +354,18 @@ def test_local_browser_origins_only(client: TestClient) -> None:
     assert "access-control-allow-origin" not in other.headers
 
 
+def test_more_origins_only_when_named(config: ApiConfig) -> None:
+    """NOAM_CORS_ORIGINS: the Flutter dev server on the VPS (DEP-08), nothing else."""
+    dev = "http://noam-vps:8081"
+    with TestClient(create_app(dataclasses.replace(config, cors_origins=(dev,)))) as c:
+        assert (
+            c.get("/runs", headers={"Origin": dev}).headers.get("access-control-allow-origin")
+            == dev
+        )
+        other = c.get("/runs", headers={"Origin": "http://noam-vps:9999"})
+        assert "access-control-allow-origin" not in other.headers
+
+
 def test_health(client: TestClient, config: ApiConfig) -> None:
     h = client.get("/health").json()
     assert h["status"] == "ok" and h["data_root_present"] is True

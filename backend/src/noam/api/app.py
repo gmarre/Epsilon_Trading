@@ -82,6 +82,7 @@ class ApiConfig:
     clock: Clock = field(default_factory=SystemClock)
     ws_poll_s: float = 0.5
     produces_results: bool = PRODUCES_RESULTS
+    cors_origins: tuple[str, ...] = ()  # NOAM_CORS_ORIGINS, besides the local origins
 
 
 @dataclass
@@ -1015,6 +1016,7 @@ def create_app(config: ApiConfig) -> FastAPI:
     app.state.services = services
     app.add_middleware(
         CORSMiddleware,
+        allow_origins=list(config.cors_origins),
         allow_origin_regex=LOCAL_ORIGINS,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type"],

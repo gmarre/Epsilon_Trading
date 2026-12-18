@@ -19,7 +19,8 @@ from noam.core.clock import SystemClock
 from noam.research.registry import Registry, default_db_url, open_engine
 from noam.settings import REPO_ROOT, get_settings
 
-HOST = "127.0.0.1"  # never exposed beyond the machine (ARCHITECTURE §7)
+HOST = "127.0.0.1"  # never exposed beyond the machine (ARCHITECTURE §7): on the VPS, Caddy
+# forwards /api/... to it over Tailscale only (DEPLOIEMENT_VPS, DEP-08)
 OPENAPI_FILE = REPO_ROOT / "app" / "openapi.json"
 
 
@@ -31,10 +32,14 @@ def api_config() -> ApiConfig:
     root = settings.data_root
     if not root.is_dir():
         fail(f"DATA_ROOT introuvable : {root}. Le disque de données est-il branché ?")
-    return ApiConfig(data_root=root, db_url=settings.db_url or default_db_url(root))
+    return ApiConfig(
+        data_root=root,
+        db_url=settings.db_url or default_db_url(root),
+        cors_origins=settings.cors_origins,
+    )
 
 
-def serve(port: int, with_worker: bool) -> None:
+def serve(port: int, with_worker: bool, host: str = HOST) -> None:
     import uvicorn
 
     config = api_config()
@@ -45,9 +50,9 @@ def serve(port: int, with_worker: bool) -> None:
             env=os.environ.copy(),
         )
         typer.echo(f"worker démarré (pid {worker.pid})")
-    typer.echo(f"API sur http://{HOST}:{port} (documentation : /docs)")
+    typer.echo(f"API sur http://{host}:{port} (documentation : /docs)")
     try:
-        uvicorn.run(create_app(config), host=HOST, port=port, log_level="info")
+        uvicorn.run(create_app(config), host=host, port=port, log_level="info")
     finally:
         if worker is not None:
             worker.terminate()
