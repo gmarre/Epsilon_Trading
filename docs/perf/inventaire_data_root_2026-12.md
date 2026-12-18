@@ -41,6 +41,8 @@ Mesuré le 18/12/2026 sur `N:\Epsilon_Trading\NOAM_DATA`, avec un script en lect
 
 Les 11 autres servent aux runs d'entonnoir de V0 à V3 et des versions 0.7. On ne les envoie pas (DEP-05a) ; un magasin se reconstruit à la demande, en quelques minutes.
 
+Choix du propriétaire le 18/12 : **VPS-4** (200 Go), pour la marge du cache, les sessions parallèles et un second projet ; budget dans `docs/DEPLOIEMENT_VPS.md` §3. Le calcul ci-dessous était celui du VPS-3.
+
 ## Budget disque du VPS-3 (100 Go)
 
 | Poste | Taille |
