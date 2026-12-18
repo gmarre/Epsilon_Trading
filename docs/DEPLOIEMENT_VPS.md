@@ -33,7 +33,7 @@ P3 (plus tard, hors de ce document) : un 2e petit VPS « noam-live » (IB Gatewa
 4. **Windows reste fonctionnel.** Le disque N: n'est pas modifié. Le code doit tourner sur les deux systèmes (`DATA_ROOT` par variable d'environnement, scripts PowerShell **et** bash). Retour arrière possible à tout moment.
 5. **Mêmes résultats qu'avant.** La migration n'est acceptée que si le run du verdict (D78) rejoué sur le VPS donne les mêmes trades et les mêmes métriques.
 
-**Offre retenue.** OVH VPS-3 (gamme VPS 2027) : 6 vCores, 12 Go de RAM, 100 Go NVMe, ~10,40 € HT/mois, Linux (Ubuntu 24.04 LTS), datacenter en France. Montée en VPS-4 (8 vCores, 24 Go, 200 Go, ~20 € HT/mois) en un clic si le disque ou la RAM manquent ; la descente n'est en général pas possible, d'où le choix de commencer petit. **Le choix VPS-3 / VPS-4 se fait après l'inventaire de DEP-01 (point 1)** : si le total « chaud » dépasse 70 Go, commander directement un VPS-4. Stockage objet OVH Standard, même région que le VPS.
+**Offre retenue (18/12, après l'inventaire de DEP-01).** OVH **VPS-4** (gamme VPS 2027) : 8 vCores, 24 Go de RAM, 200 Go NVMe, ~20 € HT/mois, Linux (Ubuntu 24.04 LTS), datacenter **Gravelines** (même région que le stockage objet). Raisons : données chaudes 55 Go et magasins de features 14,6 Go (environ 1,1 Go par version de stratégie, 14 magasins en une semaine), soit un VPS-3 occupé à ~80 % dès le départ ; trois sessions Claude Code, builds Flutter et passes parallèles en même temps ; un second projet personnel (développement seulement, sans service public) hébergé sous un utilisateur Linux distinct, sans accès à `/srv/noam_data` ni à `/etc/noam`. Stockage objet OVH Standard, même région que le VPS.
 
 ---
 
@@ -62,7 +62,7 @@ Légende : ✋ = action ou validation du propriétaire. Une tâche n'est finie q
 
 À faire **après** l'inventaire de DEP-01 point 1, qui décide entre VPS-3 et VPS-4. Les comptes Tailscale et le stockage objet peuvent être créés avant.
 
-1. **OVH, VPS** : commander un **VPS-3** (gamme 2027), image **Ubuntu 24.04 LTS**, localisation **France** (Gravelines ou Strasbourg). Ajouter ta **clé SSH publique** à la commande (sinon OVH envoie un mot de passe par e-mail : le changer à la première connexion). Noter l'IPv4.
+1. **OVH, VPS** : commander un **VPS-4** (gamme 2027), image **Ubuntu 24.04 LTS**, localisation **Gravelines** (GRA). Ajouter ta **clé SSH publique** à la commande (sinon OVH envoie un mot de passe par e-mail : le changer à la première connexion). Noter l'IPv4.
 2. **OVH, stockage objet** : dans un projet Public Cloud, créer un **utilisateur S3** (Object Storage → Utilisateurs) et noter `access key` / `secret key`. Créer deux buckets **privés**, classe Standard, **même région que le VPS** (ex. GRA) : `noam-data` et `noam-backup`. Noter l'**endpoint S3 exact** affiché par OVH (de la forme `https://s3.<région>.io.cloud.ovh.net`).
 3. **Tailscale** : créer un compte (offre Personal gratuite), installer Tailscale sur le PC Windows (et le téléphone si tu veux l'app mobile).
 4. **Sécurité des comptes** : activer la double authentification sur OVH, GitHub et Tailscale.
@@ -120,7 +120,7 @@ Connexion initiale avec l'utilisateur fourni par OVH (souvent `ubuntu`).
    PermitRootLogin no
    ```
    `sudo systemctl reload ssh`, puis re-tester dans un second terminal.
-4. Swap de sécurité (12 Go de RAM) :
+4. Swap de sécurité (24 Go de RAM) :
    ```bash
    sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
    echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
@@ -225,7 +225,7 @@ Juste avant la bascule, relancer la même commande `rclone copy` puis `rclone ch
 #### DEP-05b Rapatriement sur le VPS (Claude Code)
 
 ```bash
-sudo mkdir -p /srv/noam_data && sudo chown noam:noam /srv/noam_data
+sudo mkdir -p /srv/noam_data && sudo chown noam:noam /srv/noam_data && sudo chmod 750 /srv/noam_data   # illisible par les autres utilisateurs (DEP-12)
 rclone copy ovh:noam-data /srv/noam_data --exclude "raw/**" --transfers 16 --checkers 32 --progress
 rclone check ovh:noam-data /srv/noam_data --exclude "raw/**" --one-way
 df -h /srv && du -sh /srv/noam_data/*
@@ -367,9 +367,25 @@ Service et minuterie systemd `noam-backup.service` / `noam-backup.timer` (tous l
    - `CLAUDE.md` : « Phase en cours » (backtest sur le VPS, données sur NVMe), commandes bash en plus de PowerShell, emplacement de `DATA_ROOT`, rappel de tmux.
    - `docs/ARCHITECTURE.md` : §1 (schéma de déploiement ci-dessus), §2.1 (`DATA_ROOT` sur le VPS, `raw/` dans le stockage objet), §7 (sécurité : API sur 127.0.0.1 derrière Caddy, accès par Tailscale), §9 (le live sur un second VPS dédié), §10 (nouveaux temps mesurés).
    - ADR « Déploiement sur VPS Linux + stockage objet » (numéro suivant de la série concernée, D74).
-   - `docs/reference/NOAM_Contexte_et_decisions.md` : ✋ proposer au propriétaire une décision D86 du type : « Données de travail et backtest déplacés sur un VPS OVH Linux (VPS-3, NVMe) ; `raw/` et sauvegardes sur OVH Object Storage ; accès uniquement par Tailscale ; remplace la piste SSD externe de D47 ; le live (P3) aura son propre petit VPS. » avec les temps mesurés en DEP-07.
+   - `docs/reference/NOAM_Contexte_et_decisions.md` : ✋ proposer au propriétaire une décision D86 du type : « Données de travail et backtest déplacés sur un VPS OVH Linux (VPS-4, NVMe) ; `raw/` et sauvegardes sur OVH Object Storage ; accès uniquement par Tailscale ; remplace la piste SSD externe de D47 ; le live (P3) aura son propre petit VPS. » avec les temps mesurés en DEP-07.
 
 **Acceptation** : documentation à jour et poussée ; une session Claude Code complète (tâche du backlog) menée sur le VPS.
+
+### DEP-12 Second projet personnel (développement seulement) ✋
+
+Le VPS héberge aussi le **poste de développement** d'un second projet personnel, sous l'utilisateur Linux `racine`. La procédure complète est dans le document de ce projet (`Racine_Installation_dev_VPS.md`, rangé dans son propre dépôt, pas ici). Les deux projets s'ignorent : aucune session Claude Code de NOAM ne lit ni n'écrit dans `/home/racine`, et inversement.
+
+À faire après DEP-02. Ce qui concerne NOAM :
+
+1. **Isolement** : `racine` n'a pas sudo et n'est dans aucun groupe de NOAM. `/home/noam`, `/srv/noam_data` (750, DEP-05b) et `/etc/noam` (640 `root:noam`) lui sont illisibles. Vérification par le propriétaire :
+   ```bash
+   sudo -u racine ls /home/noam /srv/noam_data /etc/noam     # trois « Permission denied » attendus
+   ```
+2. **Ressources** : `racine` est plafonné (`MemoryMax=6G`, `CPUWeight=50` sur sa tranche systemd). Les réglages `NOAM_WORKERS` de DEP-07 sont mesurés sans activité de `racine`, puis vérifiés une fois avec ses tests en cours.
+3. **Ports** réservés au second projet, joignables seulement par Tailscale : 5173, 4173, 9323. NOAM garde 8000 (local), 8080 et 8081.
+4. **Aucun service public** pour ce projet sur ce VPS : sa mise en ligne se fera ailleurs.
+
+**Acceptation** : la vérification du point 1 donne trois refus ; `sudo -l -U racine` n'autorise rien.
 
 ### DEP-11 Bascule et retour arrière
 
@@ -380,21 +396,22 @@ Service et minuterie systemd `noam-backup.service` / `noam-backup.timer` (tous l
 
 ---
 
-## 3. Budget disque du VPS-3 (100 Go)
+## 3. Budget disque du VPS-4 (200 Go)
 
-À confirmer par l'inventaire de DEP-01.
+Inventaire du 18/12 (`docs/perf/inventaire_data_root_2026-12.md`) : chaud 54,95 Go dont `base/minute` 52,27 Go ; `features/` 14,60 Go (14 magasins) ; `raw/` 50,84 Go (stockage objet seulement).
 
 | Poste | Estimation |
 |---|---|
 | Ubuntu, paquets, swap 4 Go | ~10 Go |
 | Flutter SDK + cache pub, uv + `.venv`, dépôt | ~6 Go |
-| `base/` (minute ~52 Go, daily brut et ajusté, référentiel, marché) | ~55 Go |
+| `base/` (minute 52,3 Go, daily brut et ajusté, référentiel, marché) | ~55 Go (mesuré) |
 | `events/`, `fundamentals/`, `dataset/`, `review/`, `db/`, `logs/` | 1 à 3 Go |
-| `features/` (cache) | à mesurer |
+| `features/` (cache) | 14,6 Go mesurés ; purger les magasins inutilisés |
+| Second projet personnel (utilisateur distinct : dépôt, `node_modules`, navigateurs de test) | ~5 Go |
 | `runs/` | à mesurer, croît avec les essais |
 | **Marge à garder libre** | ≥ 15 à 20 % |
 
-Si le total dépasse ~80 Go, ou si la RAM sature en DEP-07 : passer en **VPS-4** (200 Go, 24 Go de RAM, ~20 € HT/mois) plutôt que de purger des données utiles. La montée se fait depuis l'espace client OVH, avec un redémarrage, sans migration.
+Total attendu au départ : ~95 Go sur 200, soit plus de 50 % libres. Si la RAM sature en DEP-07, réduire `NOAM_WORKERS` avant toute autre option.
 
 ---
 
@@ -402,11 +419,10 @@ Si le total dépasse ~80 Go, ou si la RAM sature en DEP-07 : passer en **VPS-4**
 
 | Poste | Coût |
 |---|---|
-| OVH VPS-3, Linux | ~10,40 € HT (~12,50 € TTC) |
+| OVH VPS-4, Linux | ~20 € HT (~24 € TTC) |
 | OVH Object Storage, ~110 Go (environ 7 € par To et par mois annoncés par OVH) | < 1 € |
 | Tailscale Personal | gratuit |
-| **Total** | **~13,50 € TTC/mois** |
-| Si passage en VPS-4 | ~20 € HT (~24 € TTC) + stockage |
+| **Total** | **~25 € TTC/mois** |
 | P3, plus tard : second VPS « noam-live » (VPS-1) | ~4,60 € TTC |
 
 Prix relevés le 18/12/2026, à vérifier au moment de la commande.
@@ -431,3 +447,4 @@ Prix relevés le 18/12/2026, à vérifier au moment de la commande.
 - [ ] Mises à jour de sécurité automatiques actives.
 - [ ] Sauvegarde quotidienne testée par une restauration réelle.
 - [ ] Plan de Noam absent du dépôt public et de son historique (D81).
+- [ ] Utilisateur `racine` sans sudo et sans accès aux dossiers de NOAM (DEP-12).
