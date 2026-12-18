@@ -1,8 +1,8 @@
 # 0105 — Revue des setups : trait, étiquettes rapides, commentaire, jours voisins
 
-- Statut : Proposée (demandée par le propriétaire ; les choix notés « à confirmer » attendent sa réponse)
-- Date : 2026-12-16
-- Décision du propriétaire : D84 ; complète l'ADR 0104 (revue aveugle) ; s'appuie sur l'ADR 0033 (droite du moteur, traits du propriétaire)
+- Statut : Acceptée (D85, 18/12/2026, après relecture de la session moteur)
+- Date : 2026-12-16, revue le 2026-12-18
+- Décision du propriétaire : D84 et D85 ; complète l'ADR 0104 (revue aveugle) ; s'appuie sur l'ADR 0033 (droite du moteur, traits du propriétaire)
 
 ## Contexte
 
@@ -12,13 +12,14 @@
 
 1. **Deux vues.** La liste garde ses douze graphiques par page et ses réponses au clavier. « Agrandir » ouvre un graphique en grand (`?date=…&titre=…`), où l'on trace, étiquette et commente. La liste rappelle ensuite le trait, les étiquettes et le début du commentaire.
 2. **Le trait** : deux clics, un clic prend la bougie sous le pointeur. Avec l'aimant (coché au départ), le prix est le haut du corps, max(Open, Close) ; sans lui, c'est celui du clic. Le trait est droit **par séance**, pas par jour de calendrier, et prolongé jusqu'à D. Chaque bout se déplace ; le trait s'efface ou se retrace. Il est enregistré par `/lab/drawn-lines` (ADR 0033).
-3. **Les étiquettes rapides** : `ascending_flag`, `descending_flag`, `flat_base`, `triangle`, `other`, plusieurs possibles. À part, un décalage : `too_early` (le bon jour vient k séances **après** D) ou `too_late` (il est passé depuis k séances), k de 1 à 30. Les deux s'excluent. Sens à confirmer.
+3. **Les étiquettes rapides** : `ascending_flag`, `descending_flag`, `flat_base`, `triangle`, `other`, plusieurs possibles. À part, un décalage : `too_early` (le bon jour vient k séances **après** D) ou `too_late` (il est passé depuis k séances), k de 1 à 30. Les deux s'excluent. Sens confirmé (D85) et écrit en clair à l'écran : « Vue trop tôt : bon jour après D », « bon jour : k séances avant D ».
 4. **Le commentaire** : texte libre, 2 000 caractères.
-5. **Les lignes du moteur** n'apparaissent, et ne sont demandées à l'API, qu'**après la réponse** : les droites des deux échelles de l'impulsion (`/lab/lines`) et quatre pivots horizontaux (plus haut des 3 et 5 dernières séances, en mèches et en corps). Une case par ligne, toutes cochées au départ ; le choix vaut pour tous les graphiques.
+5. **Les lignes du moteur** n'apparaissent, et ne sont demandées à l'API, qu'**après la réponse** : les droites des deux échelles de l'impulsion (`/lab/lines`) et quatre pivots horizontaux (plus haut des 3 et 5 dernières séances, en mèches et en corps). Les pivots n'apparaissent qu'avec les droites, une fois que l'API les a servies. Une case par ligne, toutes cochées au départ ; le choix vaut pour tous les graphiques.
 6. **Les pivots horizontaux sont calculés par l'application** : un maximum sur les 3 ou 5 dernières bougies affichées. C'est la définition des colonnes `pivot3`, `pivot5`, `pivot_body3` et `pivot_body5` ; un test vérifie l'égalité avec le tableau du moteur.
 7. **Jour précédent, jour suivant** sur le même titre, dans l'entraînement seulement (D62). Le graphique s'arrête toujours la veille du jour affiché. Réponse, trait, étiquettes et commentaire sont ceux du jour affiché.
-8. **L'aveugle suit ce qui a été vu.** Passer au jour suivant montre la bougie de D : une réponse donnée ensuite pour D garde `rules_shown = true`. C'est aussi le cas en reculant d'un jour. L'écran prévient avant, et marque ces réponses « pas à l'aveugle ».
-9. **Rien ne se perd en silence.** Chaque geste s'enregistre aussitôt (le texte après 0,6 s sans frappe). Un refus reste affiché avec son motif et « Réessayer ».
+8. **L'aveugle est prouvé par le serveur (D85).** Le serveur note, pour un titre, la première fois qu'il sert les droites du moteur pour D (`/lab/lines`) ou un graphique qui montre la bougie de D (`/lab/charts` d'un jour suivant, `/lab/review`, `/lab/days`). Une réponse, un trait ou une note n'est **à l'aveugle** (`blind`) que s'il a été enregistré **avant** cet instant (`shown_at`). Pour une réponse, il faut aussi `rules_shown = false` : l'application le met à vrai quand les mesures ou les verdicts, qu'elle cache elle-même, ont été vus. La marque vient de l'API : elle reste après un rechargement. L'écran l'affiche sous la réponse et sous le trait, et prévient avant de passer au jour suivant.
+9. **Zoom** sur les 30 dernières séances (touche Z), vue entière au départ. Le trait et les droites gardent leurs points : un bout hors du zoom n'est pas déplaçable tant qu'on y reste.
+10. **Rien ne se perd en silence.** Chaque geste s'enregistre aussitôt (le texte après 0,6 s sans frappe). Un refus reste affiché avec son motif et « Réessayer ».
 
 ## API
 
@@ -26,16 +27,19 @@
 |---|---|
 | `GET /lab/charts/{instrument_id}/{session}` | Un titre à n'importe quelle séance de l'entraînement, sous la forme d'un graphique de revue |
 | `GET /lab/notes?session=`, `PUT` et `DELETE /lab/notes/{session}/{instrument_id}` | Étiquettes rapides et commentaire, table `setup_notes` de `DATA_ROOT/db/noam.sqlite`, jamais dans le dépôt |
+| (aucune route) | Table `setup_reveals` : titre, séance, `lines` (droites de D) ou `bars` (bougies jusqu'à cette séance), premier instant seulement |
 
 - Chaque graphique de revue porte `previous_session` et `next_session`, `null` au bord de l'entraînement.
 - Un jour où l'entonnoir n'a pas retenu le titre, `measures` est vide et le verdict de la base V2 est absent. Celui de la 0.7.1 reste calculé.
+- Les réponses, traits et notes portent `shown_at` (`null` tant que rien n'a été montré) et `blind`.
 - Hors entraînement : 404 pour un graphique, 422 pour une note.
-- Code : `backend/src/noam/api/setup_charts.py` et `setup_notes.py`. Le graphique vient de `lab/review.py`, sans copie de sa logique ; un test vérifie qu'il est le même qu'à la revue, un autre qu'aucun prix de D n'est lu.
+- Code : `backend/src/noam/api/setup_charts.py`, `setup_notes.py` et `setup_reveals.py`. Le graphique vient de `lab/review.py`, sans copie de sa logique ; un test vérifie qu'il est le même qu'à la revue, un autre qu'aucun prix de D n'est lu.
 
 ## Conséquences
 
-- **Un trait tracé à l'aveugle** se reconnaît sans champ de plus : son `drawn_at` est antérieur au `labelled_at` de la réponse, et l'étiquette a `rules_shown = false`. Un trait corrigé après la réponse ne doit pas servir à régler le détecteur.
-- La trace de ce qui a été vu dure le temps de l'application : elle est perdue si on la recharge (même limite que l'ADR 0104).
+- Seul ce qui porte `blind = true` sert à régler le détecteur (D85). Un trait corrigé après la réponse perd la marque, puisqu'il est enregistré à nouveau après les droites.
+- Les mesures et les verdicts arrivent avec le graphique : leur affichage reste du ressort de l'application (`rules_shown`), pas prouvé par le serveur. Les écrans Données et Titre × jour hors laboratoire ne sont pas suivis, sauf `/lab/days`.
+- Les marques posées avant ce changement n'ont pas d'instant : elles comptent comme à l'aveugle si `rules_shown` est faux. La revue était suspendue (D85, point 6), il n'y en a pas ou très peu.
 - Les étiquettes des jours voisins ne comptent pas dans l'avancement des séances tirées.
 - Les graphiques d'un jour voisin n'ont pas été tirés au sort : à traiter à part dans une statistique.
 
