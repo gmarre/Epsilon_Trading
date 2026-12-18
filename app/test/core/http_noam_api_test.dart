@@ -308,6 +308,8 @@ void main() {
       'answer': 'maybe',
       'rules_shown': false,
       'labelled_at': '2026-12-15T20:00:00Z',
+      'shown_at': '2026-12-15T20:05:00Z',
+      'blind': true,
     };
     final lab = _api({
       'GET /lab/labels': (
@@ -327,8 +329,10 @@ void main() {
       measures: const {},
       verdicts: const [],
     );
-    expect((await lab.listLabels()).single.answer, SetupAnswer.maybe);
-    await lab.saveLabel(chart, SetupAnswer.maybe, rulesShown: false);
+    final listed = (await lab.listLabels()).single;
+    expect((listed.answer, listed.blind), (SetupAnswer.maybe, true));
+    final saved = await lab.saveLabel(chart, SetupAnswer.maybe, rulesShown: false);
+    expect(saved.blind, isTrue);
     expect(jsonDecode(seen.last.body), {'symbol': 'CRWD', 'answer': 'maybe', 'rules_shown': false});
     await lab.deleteLabel(chart);
     expect(seen.last.method, 'DELETE');
@@ -345,6 +349,8 @@ void main() {
       'start': {'date': '2019-01-03', 'price': 25.4},
       'end': {'date': '2019-01-07', 'price': 24.9},
       'drawn_at': '2026-12-16T10:00:00Z',
+      'shown_at': null,
+      'blind': true,
     };
     final note = {
       'session': '2019-01-08',
@@ -354,6 +360,8 @@ void main() {
       'tags': ['descending_flag'],
       'timing': {'seen': 'too_late', 'sessions': 2},
       'noted_at': '2026-12-16T10:00:00Z',
+      'shown_at': '2026-12-16T09:00:00Z',
+      'blind': false,
     };
     final lab = _api({
       'GET /lab/drawn-lines': (
@@ -376,7 +384,7 @@ void main() {
 
     final drawn = (await lab.listDrawnLines()).single;
     expect(drawn.start, (session: DateTime.utc(2019, 1, 3), price: 25.4));
-    await lab.saveDrawnLine(drawn);
+    expect((await lab.saveDrawnLine(drawn)).blind, isTrue);
     expect(jsonDecode(seen.last.body), {
       'symbol': 'CROX',
       'points': [line['start'], line['end']],
@@ -385,7 +393,8 @@ void main() {
 
     final read = (await lab.listNotes()).single;
     expect(read.tags, {SetupTag.descendingFlag});
-    await lab.saveNote(read);
+    expect(read.blind, isFalse);
+    expect((await lab.saveNote(read)).blind, isFalse);
     expect(jsonDecode(seen.last.body), {
       for (final k in ['symbol', 'comment', 'tags', 'timing']) k: note[k],
     });

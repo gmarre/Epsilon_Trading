@@ -22,7 +22,12 @@ class ResistanceChart extends StatefulWidget {
     this.levels = const {},
     this.lines = const [],
     this.height = 420,
+    this.zoomed = false,
   });
+
+  /// The last [zoomSessions] sessions only.
+  final bool zoomed;
+  static const zoomSessions = 30;
 
   final List<SetupBar> bars;
   final (LinePoint, LinePoint)? drawn;
@@ -93,10 +98,18 @@ class _ResistanceChartState extends State<ResistanceChart> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final named = constraints.maxWidth >= 560;
-        final s = SetupScale(widget.bars, Size(constraints.maxWidth, widget.height), named: named);
-        final first = _first, pointed = _pointed;
-        final preview = first != null && pointed != null && pointed.session != first.session
-            ? (first, pointed)
+        final first = widget.zoomed
+            ? (widget.bars.length - ResistanceChart.zoomSessions).clamp(0, widget.bars.length - 1)
+            : 0;
+        final s = SetupScale(
+          widget.bars,
+          Size(constraints.maxWidth, widget.height),
+          named: named,
+          first: first,
+        );
+        final start = _first, pointed = _pointed;
+        final preview = start != null && pointed != null && pointed.session != start.session
+            ? (start, pointed)
             : null;
         final line = widget.drawing ? preview : (_moved ?? widget.drawn);
         Widget chart = SetupChartView(
@@ -104,9 +117,10 @@ class _ResistanceChartState extends State<ResistanceChart> {
           levels: widget.levels,
           lines: widget.lines,
           drawn: line,
-          pointed: widget.drawing ? (preview == null ? pointed : first) : null,
+          pointed: widget.drawing ? (preview == null ? pointed : start) : null,
           named: named,
           height: widget.height,
+          first: first,
         );
         if (editable && widget.drawing) {
           chart = MouseRegion(
@@ -133,7 +147,8 @@ class _ResistanceChartState extends State<ResistanceChart> {
                   Positioned.fill(child: chart),
                   if (editable)
                     for (final (i, end) in ends.indexed)
-                      if (s.at(end) case final at?)
+                      // an end out of the zoom stays where it is, out of reach
+                      if (s.at(end) case final at? when at.dx >= 0)
                         _Handle(
                           // The same handle while it moves.
                           key: ValueKey(i),

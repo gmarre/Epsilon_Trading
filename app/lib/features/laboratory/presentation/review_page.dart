@@ -501,7 +501,7 @@ class _Card extends ConsumerWidget {
                 children: [
                   Text(chart.symbol, style: const TextStyle(fontWeight: FontWeight.w600)),
                   Expanded(child: Text(position, style: muted)),
-                  if (held?.rulesShown ?? false) Text('pas à l\'aveugle', style: muted),
+                  if (held != null && !held.blind) Text('pas à l\'aveugle', style: muted),
                   IconButton(
                     tooltip: 'Agrandir : tracer, étiqueter, commenter',
                     onPressed: onOpen,
@@ -511,7 +511,8 @@ class _Card extends ConsumerWidget {
               ),
               SetupChartView(
                 bars: chart.bars,
-                levels: held == null ? const {} : shown.pivots,
+                // with the lines, as on the large chart (ADR 0105)
+                levels: lines == null ? const {} : shown.pivots,
                 lines: shown.among(lines),
                 drawn: switch (drawn) {
                   null => null,

@@ -21,9 +21,11 @@ const _longDash = (9.0, 4.0), _dash = (4.0, 3.0), _dots = (1.5, 2.5);
 (double, double) _dashOf(SetupPivot p) => p.onBodies ? _dots : _dash;
 
 /// Where bars and prices are on a chart of a given size. One more slot than bars: D, empty.
+/// Only the bars from [first] on are in sight (a zoom on the last sessions); the positions stay
+/// those of [bars], so lines that start earlier are cut at the left edge.
 class SetupScale {
-  SetupScale(this.bars, this.size, {required this.named}) {
-    for (final b in bars) {
+  SetupScale(this.bars, this.size, {required this.named, this.first = 0}) {
+    for (final b in bars.skip(first)) {
       low = math.min(low, b.bar.low);
       high = math.max(high, b.bar.high);
     }
@@ -32,6 +34,9 @@ class SetupScale {
 
   final List<SetupBar> bars;
   final Size size;
+
+  /// The first bar in sight.
+  final int first;
 
   /// Room on the right for the names of the lines.
   final bool named;
@@ -46,19 +51,22 @@ class SetupScale {
 
   /// Head room, for a line that rises above the last bars.
   double get _top => 4 + 0.07 * bottom;
-  double get slot => width / (bars.length + 1);
+  double get slot => width / (bars.length - first + 1);
 
   /// Centre of a bar; of D for the length of the bars.
-  double x(num i) => (i + 0.5) * slot;
+  double x(num i) => (i - first + 0.5) * slot;
   double y(double price) => _top + (high - price) / _span * (bottom - _top);
   double priceAt(double dy) => high - (dy - _top) / (bottom - _top) * _span;
-  int barAt(double dx) => (dx / slot - 0.5).round().clamp(0, bars.length - 1);
+  int barAt(double dx) => ((dx / slot - 0.5).round() + first).clamp(first, bars.length - 1);
   Rect get plot => Rect.fromLTRB(0, 0, width, bottom + 2);
 
   Offset? at(LinePoint p) {
     final i = indexOf(bars, p.session);
     return i == null ? null : Offset(x(i), y(p.price));
   }
+
+  /// Whether the bar [i] is in sight.
+  bool shows(int i) => i >= first && i < bars.length;
 }
 
 /// Daily candles of a setup up to D−1, with MM10, MM20, MM50, volume and an empty place for D.
@@ -74,9 +82,13 @@ class SetupChartView extends StatelessWidget {
     this.pointed,
     this.named = false,
     this.height = 220,
+    this.first = 0,
   });
 
   final List<SetupBar> bars;
+
+  /// The first bar in sight: a zoom on the last sessions.
+  final int first;
   final Set<SetupPivot> levels;
   final List<PivotLine> lines;
   final (LinePoint, LinePoint)? drawn;
@@ -99,6 +111,7 @@ class SetupChartView extends StatelessWidget {
         drawn: drawn,
         pointed: pointed,
         named: named,
+        first: first,
         colors: context.noam,
         own: drawnLineColor(context),
         mono: context.mono,
@@ -115,10 +128,13 @@ class _SetupPainter extends CustomPainter {
     required this.drawn,
     required this.pointed,
     required this.named,
+    required this.first,
     required this.colors,
     required this.own,
     required this.mono,
   });
+
+  final int first;
 
   final List<SetupBar> bars;
   final Set<SetupPivot> levels;
@@ -133,7 +149,8 @@ class _SetupPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (bars.isEmpty) return;
-    final s = SetupScale(bars, size, named: named);
+    final s = SetupScale(bars, size, named: named, first: first);
+    final shown = bars.indexed.skip(first);
     final width = s.width, slot = s.slot, low = s.low, high = s.high;
     final x = s.x, y = s.y;
 
@@ -166,8 +183,8 @@ class _SetupPainter extends CustomPainter {
 
     final body = math.max(1.0, slot * 0.66);
     final base = size.height - SetupScale.dates;
-    final most = bars.fold(1, (m, b) => math.max(m, b.bar.volume));
-    for (final (i, b) in bars.indexed) {
+    final most = shown.fold(1, (m, e) => math.max(m, e.$2.bar.volume));
+    for (final (i, b) in shown) {
       final up = b.bar.close >= b.bar.open;
       final paint = Paint()..color = up ? colors.gain : colors.loss;
       canvas
@@ -194,7 +211,7 @@ class _SetupPainter extends CustomPainter {
       final paint = Paint()
         ..color = color
         ..strokeWidth = 1.3;
-      for (final (i, b) in bars.indexed) {
+      for (final (i, b) in shown) {
         final v = of(b);
         final point = v == null || v < low || v > high ? null : Offset(x(i), y(v));
         if (last != null && point != null && !(dashed && i.isOdd)) {
@@ -272,7 +289,7 @@ class _SetupPainter extends CustomPainter {
     }
 
     final under = size.height - SetupScale.dates / 2 + 1;
-    text(Fr.date(bars.first.bar.time), Offset(0, under));
+    text(Fr.date(bars[first].bar.time), Offset(0, under));
     text(
       Fr.date(bars.last.bar.time),
       Offset(x(bars.length) - slot / 2 - 4, under),
@@ -303,6 +320,7 @@ class _SetupPainter extends CustomPainter {
       old.drawn != drawn ||
       old.pointed != pointed ||
       old.named != named ||
+      old.first != first ||
       old.colors != colors;
 }
 

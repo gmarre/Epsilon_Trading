@@ -30,6 +30,16 @@ class MagnetNotifier extends Notifier<bool> {
   void set(bool on) => state = on;
 }
 
+/// The large chart shows the last 30 sessions only; off at first, kept from a chart to the next.
+final zoomProvider = NotifierProvider<ZoomNotifier, bool>(ZoomNotifier.new);
+
+class ZoomNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+}
+
 /// True while the keys typed go to a text field.
 bool _isTyping() =>
     FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() !=
@@ -152,6 +162,8 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
         _answer(null);
       case LogicalKeyboardKey.keyT when chart != null && ref.read(drawnLinesProvider).hasValue:
         _toggleDrawing();
+      case LogicalKeyboardKey.keyZ:
+        ref.read(zoomProvider.notifier).toggle();
       case LogicalKeyboardKey.escape:
         _drawing ? _toggleDrawing() : _close();
       default:
@@ -226,7 +238,8 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
             _content(_reviewed, notes.value, drawn.value),
           Text(
             'Clavier : 1 = oui, 2 = non, 3 = bof, flèches pour changer de titre, Maj + flèches pour '
-            'changer de jour, T pour tracer, Échap pour annuler le tracé ou revenir à la liste.',
+            'changer de jour, T pour tracer, Z pour le zoom, Échap pour annuler le tracé ou revenir à '
+            'la liste.',
             style: muted,
           ),
         ],
@@ -236,6 +249,18 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
 
   static String _words(Object e) => e is NoamApiException ? e.message : '$e';
 
+  /// The marks of the backend (ADR 0105): only what is blind tunes the detector (D85).
+  static String _labelMark(bool blind) => blind
+      ? 'À l\'aveugle : réponse enregistrée avant que les droites du moteur ou la bougie de ce '
+            'jour soient montrées.'
+      : 'Pas à l\'aveugle : réponse enregistrée après que les droites du moteur, le détail ou la '
+            'bougie de ce jour ont été montrés. Elle ne sert pas au réglage du détecteur.';
+
+  static String _lineMark(bool blind) => blind
+      ? 'Trait tracé à l\'aveugle.'
+      : 'Trait tracé après que les droites du moteur ou la bougie de ce jour ont été montrées : '
+            'il ne sert pas au réglage du détecteur.';
+
   Widget _content(SetupChart chart, Kept<SetupNote>? notes, Kept<DrawnLine>? drawn) {
     final muted = TextStyle(fontSize: 12, color: context.noam.muted);
     final label = _label, judged = label != null;
@@ -243,7 +268,7 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
     final line = drawn?.of(chart);
     final shown = ref.watch(engineLinesProvider);
     final lines = judged ? ref.watch(pivotLinesProvider(_key)) : null;
-    final magnet = ref.watch(magnetProvider);
+    final magnet = ref.watch(magnetProvider), zoomed = ref.watch(zoomProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
@@ -278,6 +303,15 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
                           icon: const Icon(Icons.delete_outline, size: 18),
                           label: const Text('Effacer le tracé'),
                         ),
+                      OutlinedButton.icon(
+                        onPressed: ref.read(zoomProvider.notifier).toggle,
+                        icon: Icon(zoomed ? Icons.zoom_out : Icons.zoom_in, size: 18),
+                        label: Text(
+                          zoomed
+                              ? 'Vue entière'
+                              : '${ResistanceChart.zoomSessions} dernières séances',
+                        ),
+                      ),
                       LabCheckbox(
                         label: 'Aimanter sur le haut des corps',
                         value: magnet,
@@ -291,8 +325,11 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
                     drawing: _drawing,
                     magnet: magnet,
                     onDrawn: drawn == null ? null : (a, b) => _draw(chart, a, b),
-                    levels: judged ? shown.pivots : const {},
+                    // The pivots come with the lines: the backend has then recorded that they
+                    // were shown (ADR 0105).
+                    levels: lines?.value == null ? const {} : shown.pivots,
                     lines: shown.among(lines?.value),
+                    zoomed: zoomed,
                   ),
                   if (drawn != null)
                     SaveState(
@@ -302,10 +339,17 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
                           'Deux clics tracent la résistance ; chaque bout se déplace ensuite. Pour '
                           'régler le détecteur, tracez avant de répondre.',
                     ),
+                  if (line?.blind case final blind?) Text(_lineMark(blind), style: muted),
                   if (lines?.error case final e?)
-                    Text('Droites du moteur indisponibles : ${_words(e)}', style: muted),
-                  if (judged)
-                    EngineLinePicker(bars: chart.bars, lines: lines?.value)
+                    Text(
+                      'Droites du moteur indisponibles : ${_words(e)} Les pivots s\'affichent avec '
+                      'elles.',
+                      style: muted,
+                    ),
+                  if (lines?.value case final known?)
+                    EngineLinePicker(bars: chart.bars, lines: known)
+                  else if (judged)
+                    Text('Droites et pivots du moteur : chargement…', style: muted)
                   else
                     Text(
                       'Les droites et les pivots du moteur apparaissent après la réponse.',
@@ -324,11 +368,7 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                   AnswerRow(chosen: label?.answer, onAnswer: _answer),
-                  if (label?.rulesShown ?? false)
-                    Text(
-                      'Pas à l\'aveugle : le détail ou la bougie de ce jour avait déjà été vu.',
-                      style: muted,
-                    ),
+                  if (label != null) Text(_labelMark(label.blind), style: muted),
                   NoteEditor(chart: chart, enabled: notes != null, onLeft: _focus.requestFocus),
                 ],
               ),

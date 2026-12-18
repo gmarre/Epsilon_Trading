@@ -38,8 +38,13 @@ abstract class KeptNotifier<T> extends AsyncNotifier<Kept<T>> {
   Future<void> _queue = Future.value();
 
   Future<Map<SetupKey, T>> read(LabApi api);
-  Future<void> save(LabApi api, T value);
+
+  /// The value as the backend kept it, with its mark (ADR 0105).
+  Future<T> save(LabApi api, T value);
   Future<void> delete(LabApi api, SetupKey key);
+
+  /// What was sent, with the mark of the backend: the text being typed is left as it is.
+  T marked(T sent, T kept);
 
   @override
   Future<Kept<T>> build() async {
@@ -87,8 +92,9 @@ abstract class KeptNotifier<T> extends AsyncNotifier<Kept<T>> {
     if (!ref.mounted || !state.hasValue) return;
     final value = state.value!.all[key], api = ref.read(labApiProvider);
     String? refused;
+    T? kept;
     try {
-      value == null ? await delete(api, key) : await save(api, value);
+      value == null ? await delete(api, key) : kept = await save(api, value);
     } on NotFoundException catch (e) {
       // Nothing to delete: it is gone, as asked.
       if (value != null) refused = e.message;
@@ -102,7 +108,7 @@ abstract class KeptNotifier<T> extends AsyncNotifier<Kept<T>> {
     if (now == null || now.all[key] != value) return;
     state = AsyncData(
       Kept(
-        all: now.all,
+        all: {...now.all, key: ?(kept == null ? null : marked(value as T, kept))},
         saving: {...now.saving}..remove(key),
         errors: {
           for (final e in now.errors.entries)
@@ -121,10 +127,13 @@ class SetupNotesNotifier extends KeptNotifier<SetupNote> {
   };
 
   @override
-  Future<void> save(LabApi api, SetupNote value) => api.saveNote(value);
+  Future<SetupNote> save(LabApi api, SetupNote value) => api.saveNote(value);
 
   @override
   Future<void> delete(LabApi api, SetupKey key) => api.deleteNote(key.$1, key.$2);
+
+  @override
+  SetupNote marked(SetupNote sent, SetupNote kept) => sent.withBlind(kept.blind);
 
   /// An empty note is no note.
   void put(SetupNote note, {bool typing = false}) =>
@@ -138,8 +147,18 @@ class DrawnLinesNotifier extends KeptNotifier<DrawnLine> {
   };
 
   @override
-  Future<void> save(LabApi api, DrawnLine value) => api.saveDrawnLine(value);
+  Future<DrawnLine> save(LabApi api, DrawnLine value) => api.saveDrawnLine(value);
 
   @override
   Future<void> delete(LabApi api, SetupKey key) => api.deleteDrawnLine(key.$1, key.$2);
+
+  @override
+  DrawnLine marked(DrawnLine sent, DrawnLine kept) => DrawnLine(
+    session: sent.session,
+    instrumentId: sent.instrumentId,
+    symbol: sent.symbol,
+    start: sent.start,
+    end: sent.end,
+    blind: kept.blind,
+  );
 }

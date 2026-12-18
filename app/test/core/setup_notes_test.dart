@@ -87,9 +87,14 @@ void main() {
       'timing': {'seen': 'too_early', 'sessions': 3},
     });
     final back = SetupNote.fromJson(
-      jsonDecode(jsonEncode({...body, 'session': '2019-01-08', 'instrument_id': _id})) as Json,
+      jsonDecode(
+        jsonEncode({...body, 'session': '2019-01-08', 'instrument_id': _id, 'blind': true}),
+      ) as Json,
     );
     expect(back.toJson(), body);
+    expect(back.blind, isTrue);
+    expect(back.withComment('net').blind, isNull, reason: 'an edit is not saved yet');
+    expect(back.withBlind(false).blind, isFalse);
     expect((back.session, back.isEmpty), (_day(8), false));
     final bare = back.withComment('  ').withTags({}).withTiming(null);
     expect(bare.isEmpty, isTrue);
