@@ -1,0 +1,433 @@
+# Déploiement de NOAM sur un VPS Linux (OVH) + stockage objet
+
+Version 0.2 du 18/12/2026, validée par le propriétaire (v0.1 relue : ordre inventaire → commande, deux sessions, gel de la revue, rejeu hors compteur d'essais, audit avant push). Ce document est destiné à Claude Code : il décrit la cible, les tâches dans l'ordre, les commandes et les critères d'acceptation. À placer dans `docs/DEPLOIEMENT_VPS.md` du dépôt `Epsilon_Trading`.
+
+Documents liés : `docs/ARCHITECTURE.md` (§1, §2, §7, §9, §10), `docs/reference/NOAM_Contexte_et_decisions.md` (D08, D22, D33, D47, D73, D78, D85), `CLAUDE.md`.
+
+---
+
+## 0. Pourquoi, et ce qui change
+
+**Constat.** `DATA_ROOT` est sur un disque dur USB (~30 Mo/s, D47). La lecture disque prend l'essentiel du temps des passes (signaux intraday sur 2018–2022 : 20 min dont 17 de lecture). Le dépôt lui-même (`N:\Epsilon_Trading`), le `.venv` et les builds Flutter sont sur ce même disque.
+
+**Cible.**
+
+```
+PC Windows / téléphone ──Tailscale (VPN privé)──► VPS OVH « noam-vps » (Ubuntu 24.04, NVMe)
+                                                   ├─ /home/noam/Epsilon_Trading   dépôt git + Claude Code
+                                                   ├─ /srv/noam_data               DATA_ROOT chaud : base/ features/ events/ runs/ db/ logs/
+                                                   ├─ noam-api (systemd)           FastAPI + worker, écoute 127.0.0.1:8000
+                                                   └─ Caddy :8080                  app Flutter web (statique) + /api → 127.0.0.1:8000
+                                                              │ rclone
+                                                   OVH Object Storage (bucket privé)
+                                                   ├─ noam-data/    copie complète de DATA_ROOT, dont raw/ (archive immuable)
+                                                   └─ noam-backup/  sauvegardes quotidiennes (SQLite, runs)
+P3 (plus tard, hors de ce document) : un 2e petit VPS « noam-live » (IB Gateway + noam-live), sans historique minute.
+```
+
+**Principes.**
+
+1. **Le calcul reste à côté des données chaudes.** `base/` est sur le NVMe du VPS. On ne lit jamais la minute depuis le stockage objet pendant un backtest.
+2. **`raw/` ne vit pas sur le VPS.** Il est dans le stockage objet (archive + sauvegarde hors site, point ouvert « Sauvegarde » du journal). On le rapatrie seulement si une reconstruction l'exige.
+3. **Rien n'est exposé sur Internet** sauf SSH, et SSH est fermé au public en fin de durcissement. L'API, l'app et les outils ne sont joignables que par Tailscale.
+4. **Windows reste fonctionnel.** Le disque N: n'est pas modifié. Le code doit tourner sur les deux systèmes (`DATA_ROOT` par variable d'environnement, scripts PowerShell **et** bash). Retour arrière possible à tout moment.
+5. **Mêmes résultats qu'avant.** La migration n'est acceptée que si le run du verdict (D78) rejoué sur le VPS donne les mêmes trades et les mêmes métriques.
+
+**Offre retenue.** OVH VPS-3 (gamme VPS 2027) : 6 vCores, 12 Go de RAM, 100 Go NVMe, ~10,40 € HT/mois, Linux (Ubuntu 24.04 LTS), datacenter en France. Montée en VPS-4 (8 vCores, 24 Go, 200 Go, ~20 € HT/mois) en un clic si le disque ou la RAM manquent ; la descente n'est en général pas possible, d'où le choix de commencer petit. **Le choix VPS-3 / VPS-4 se fait après l'inventaire de DEP-01 (point 1)** : si le total « chaud » dépasse 70 Go, commander directement un VPS-4. Stockage objet OVH Standard, même région que le VPS.
+
+---
+
+## 1. Répartition des rôles
+
+| Qui | Quoi |
+|---|---|
+| **Propriétaire** (Claude Code ne peut ni payer ni créer de comptes) | Commande du VPS et du stockage objet, création des comptes Tailscale et des clés, premier accès SSH, envoi des données depuis le PC (DEP-05a), validation des étapes marquées ✋. |
+| **Claude Code sur Windows, session moteur** | DEP-01 sauf le point 10 ; fusion de la branche `app` ; audit avant push (DEP-01 point 13). |
+| **Claude Code sur Windows, session app** | DEP-01 point 10 (URL de l'API et des WebSocket dans l'app Flutter), sur la branche `app`. |
+| **Claude Code sur le VPS** | DEP-03 à DEP-10. Les commandes `sudo` sont proposées et exécutées une par une avec l'accord du propriétaire. |
+
+Règles pour Claude Code pendant ces tâches :
+- Ne jamais écrire de secret dans le dépôt (dépôt public, D33). Secrets dans `/etc/noam/noam.env` (hors dépôt) et dans la config rclone.
+- Ne jamais ouvrir un port public autre que SSH (22), et seulement jusqu'à DEP-02 étape 6.
+- Ne jamais supprimer ni modifier `raw/` (règle d'or 2), ni sur N:, ni dans le bucket.
+- Toute commande destructive (suppression, `rclone sync` vers une destination non vide, changement de pare-feu) est annoncée et attend un « oui » explicite.
+
+---
+
+## 2. Tâches
+
+Légende : ✋ = action ou validation du propriétaire. Une tâche n'est finie que si ses critères d'acceptation sont vérifiés.
+
+### DEP-00 Commandes et comptes ✋ (propriétaire, ~30 min)
+
+À faire **après** l'inventaire de DEP-01 point 1, qui décide entre VPS-3 et VPS-4. Les comptes Tailscale et le stockage objet peuvent être créés avant.
+
+1. **OVH, VPS** : commander un **VPS-3** (gamme 2027), image **Ubuntu 24.04 LTS**, localisation **France** (Gravelines ou Strasbourg). Ajouter ta **clé SSH publique** à la commande (sinon OVH envoie un mot de passe par e-mail : le changer à la première connexion). Noter l'IPv4.
+2. **OVH, stockage objet** : dans un projet Public Cloud, créer un **utilisateur S3** (Object Storage → Utilisateurs) et noter `access key` / `secret key`. Créer deux buckets **privés**, classe Standard, **même région que le VPS** (ex. GRA) : `noam-data` et `noam-backup`. Noter l'**endpoint S3 exact** affiché par OVH (de la forme `https://s3.<région>.io.cloud.ovh.net`).
+3. **Tailscale** : créer un compte (offre Personal gratuite), installer Tailscale sur le PC Windows (et le téléphone si tu veux l'app mobile).
+4. **Sécurité des comptes** : activer la double authentification sur OVH, GitHub et Tailscale.
+5. **Débit montant** : mesurer le débit d'envoi de ta connexion (speedtest). Il décide du temps de DEP-05a (110 Go ≈ 30 min à 500 Mbit/s, ≈ 2 h 30 à 100 Mbit/s, ≈ 25 h à 10 Mbit/s).
+6. **Massive** : noter la date de fin de l'abonnement (renouvellement vers le 8 janvier). `raw/` doit être complet dans le bucket **avant** de résilier (critère de DEP-05a).
+
+**Acceptation** : `ssh ubuntu@<IP>` (ou l'utilisateur indiqué par OVH) fonctionne avec la clé ; les deux buckets existent et sont privés ; Tailscale fonctionne sur le PC.
+
+### DEP-01 Audit de portabilité et inventaire (Claude Code sur Windows)
+
+But : que le même code tourne sous Windows et sous Linux, et savoir exactement quoi transférer.
+
+1. **Inventaire de `DATA_ROOT`** : taille de chaque dossier de premier et second niveau (`raw/massive/day_aggs_v1`, `raw/massive/minute_aggs_v1`, `raw/sec`, `base/minute`, `base/daily_raw`, `base/daily_adj`, `base/reference`, `features/`, `events/`, `fundamentals/`, `dataset/`, `review/`, `runs/`, `db/`, `logs/`, `docs/`). Écrire le résultat dans `docs/perf/inventaire_data_root_2026-12.md`. En déduire le **budget disque du VPS** (voir §3) ; si le total « chaud » dépasse 75 Go, le signaler : VPS-4 directement.
+2. **Chemins en dur** : rechercher `N:\`, `F:\`, `E:\`, `C:\`, `\\`, `"\\"` et les concaténations de chaînes pour des chemins ; tout doit partir de `settings.data_root` avec `pathlib`.
+3. **Chemins absolus stockés dans les données** : vérifier ce que contiennent la table `runs` de `db/noam.sqlite`, les `manifest.json` des runs, la table `jobs`, les caches de features (clé de cache, index). Tout chemin absolu doit devenir **relatif à `DATA_ROOT`** (migration Alembic si besoin, avec test). Sans cela, les runs existants seront introuvables sur le VPS.
+4. **Multiprocessing** : sous Linux, Python 3.12 utilise `fork` par défaut, ce qui peut bloquer Polars (avertissement de la doc Polars) et changer le comportement par rapport à Windows (`spawn`). Forcer explicitement `multiprocessing.get_context("spawn")` pour tous les pools (passes A et B, entrée au hasard, worker). Ajouter un test qui vérifie le contexte utilisé.
+5. **Threads** : rendre configurables le nombre de processus du pool et `POLARS_MAX_THREADS` par processus (variables `NOAM_WORKERS`, `POLARS_MAX_THREADS`), pour éviter de lancer 6 processus × 6 threads sur 6 vCores.
+6. **Sensibilité à la casse** : Linux distingue `Foo.parquet` et `foo.parquet`. Vérifier que les noms de fichiers générés et lus correspondent exactement.
+7. **Fins de ligne** : ajouter `.gitattributes` (`* text=auto eol=lf`, `*.ps1 text eol=crlf`, `*.parquet binary`, `*.sqlite binary`).
+8. **Fuseau** : aucune logique ne dépend du fuseau de la machine (stockage UTC, séance via le calendrier). Vérifier, puis forcer `TZ=UTC` dans le service.
+9. **API** : `noam serve` doit accepter `--host` et `--port` (défaut `127.0.0.1:8000`, inchangé) et une liste d'origines CORS via `NOAM_CORS_ORIGINS` (vide par défaut). Vérifier que les routes HTTP et WebSocket fonctionnent derrière un préfixe retiré par le proxy (`/api/...` → `/...`) : pas d'URL absolue construite côté serveur.
+10. **App Flutter** : l'URL de l'API vient de `--dart-define=API_BASE_URL=...`. Défaut inchangé pour Windows (`http://127.0.0.1:8000`). Valeur pour le VPS : `/api` (relatif, même origine). Les WebSocket dérivent leur URL de la même base (`ws`/`wss` selon la page).
+11. **Scripts** : pour chaque script PowerShell de `scripts/`, un équivalent bash (`scripts/*.sh`, exécutable, `set -euo pipefail`).
+12. **Secrets et fichiers locaux** : vérifier que `.gitignore` couvre `.env`, `*.env`, `rclone.conf`, `DATA_ROOT`, `app/build/`, et que le plan de Noam n'est nulle part dans le dépôt ni son historique poussé (D81).
+13. **Audit avant push** (session moteur, après la fusion de `app`) : sur tout l'historique qui sera poussé, aucun secret (clés, identifiants de compte), aucune donnée de marché (`*.parquet`, `*.csv` de prix, images de graphiques réels), aucun document de Noam ni lien Google Drive privé, aucun gain chiffré. Vérifier que `origin/main` est un ancêtre de `main` (push sans `--force`) ; sinon, l'expliquer au propriétaire **avant** toute action. Donner au propriétaire la commande exacte de push.
+
+**Acceptation** : `pytest`, `ruff`, `pyright`, `flutter analyze` et `flutter test` verts sous Windows ; un run court (un mois) donne les mêmes résultats avant et après ces changements ; inventaire écrit ; branche `app` fusionnée dans `main` ; audit avant push sans anomalie ; `main` poussée sur GitHub par le propriétaire.
+
+### DEP-02 Durcissement du serveur ✋ (Claude Code propose, le propriétaire exécute ou valide chaque commande)
+
+Connexion initiale avec l'utilisateur fourni par OVH (souvent `ubuntu`).
+
+1. Mises à jour et paquets de base :
+   ```bash
+   sudo apt update && sudo apt -y full-upgrade
+   sudo apt -y install git tmux htop ncdu unzip curl ca-certificates sqlite3 build-essential ufw unattended-upgrades
+   sudo dpkg-reconfigure -plow unattended-upgrades   # répondre Oui
+   sudo timedatectl set-timezone UTC
+   sudo hostnamectl set-hostname noam-vps
+   ```
+2. Utilisateur dédié `noam` avec sudo et ta clé SSH :
+   ```bash
+   sudo adduser --disabled-password --gecos "" noam
+   sudo usermod -aG sudo noam
+   sudo mkdir -p /home/noam/.ssh && sudo cp ~/.ssh/authorized_keys /home/noam/.ssh/
+   sudo chown -R noam:noam /home/noam/.ssh && sudo chmod 700 /home/noam/.ssh && sudo chmod 600 /home/noam/.ssh/authorized_keys
+   echo "noam ALL=(ALL) ALL" | sudo tee /etc/sudoers.d/noam   # mot de passe sudo demandé
+   sudo passwd noam                                             # choisir un mot de passe fort (sudo uniquement)
+   ```
+   Tester `ssh noam@<IP>` dans un **second terminal** avant de continuer.
+3. SSH : clés uniquement, pas de root. Fichier `/etc/ssh/sshd_config.d/10-noam.conf` :
+   ```
+   PasswordAuthentication no
+   KbdInteractiveAuthentication no
+   PermitRootLogin no
+   ```
+   `sudo systemctl reload ssh`, puis re-tester dans un second terminal.
+4. Swap de sécurité (12 Go de RAM) :
+   ```bash
+   sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+   echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-swap.conf && sudo sysctl --system
+   ```
+5. Tailscale :
+   ```bash
+   curl -fsSL https://tailscale.com/install.sh | sh
+   sudo tailscale up --ssh --hostname noam-vps
+   ```
+   ✋ Ouvrir le lien affiché, rattacher la machine au compte ; dans la console Tailscale, **désactiver l'expiration de clé** pour `noam-vps`. Tester depuis le PC : `ssh noam@noam-vps`.
+6. Pare-feu (dans cet ordre, **après** avoir vérifié l'étape 5) :
+   ```bash
+   sudo ufw default deny incoming
+   sudo ufw default allow outgoing
+   sudo ufw allow in on tailscale0
+   sudo ufw allow 22/tcp          # temporaire
+   sudo ufw enable
+   ```
+   ✋ Une fois l'accès par Tailscale confirmé plusieurs fois : `sudo ufw delete allow 22/tcp`. SSH n'est alors plus joignable depuis Internet. **Secours** : console KVM de l'espace client OVH.
+
+**Acceptation** : connexion `ssh noam@noam-vps` via Tailscale ; `ssh` sur l'IP publique refusé ; `sudo ufw status` ne montre que `tailscale0` ; `unattended-upgrades` actif ; swap visible dans `free -h`.
+
+### DEP-03 Outils de développement (Claude Code ou propriétaire, en `noam`)
+
+```bash
+# uv et Python 3.12
+curl -LsSf https://astral.sh/uv/install.sh | sh
+source ~/.bashrc && uv python install 3.12
+
+# rclone (version récente, pas celle d'apt)
+curl https://rclone.org/install.sh | sudo bash
+
+# Caddy (dépôt officiel)
+sudo apt -y install debian-keyring debian-archive-keyring apt-transport-https
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+sudo apt update && sudo apt -y install caddy
+
+# Flutter : même version que sous Windows (relever `flutter --version` sur le PC)
+git clone https://github.com/flutter/flutter.git -b stable ~/flutter
+cd ~/flutter && git checkout <version_du_PC>
+echo 'export PATH="$HOME/flutter/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
+flutter config --enable-web && flutter doctor
+
+# Claude Code (installeur natif), à lancer ensuite dans tmux
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+Si une commande d'installation ne correspond plus à la documentation officielle de l'outil, suivre la documentation officielle et le noter dans le résumé.
+
+GitHub : générer une clé dédiée au VPS (`ssh-keygen -t ed25519 -C "noam-vps"`), ✋ l'ajouter au compte GitHub, puis :
+
+```bash
+git clone git@github.com:<compte>/Epsilon_Trading.git ~/Epsilon_Trading
+cd ~/Epsilon_Trading && git config user.name "<nom>" && git config user.email "<email>"
+```
+
+**Acceptation** : `uv --version`, `rclone version`, `caddy version`, `flutter doctor` (web OK, Android/Chrome non requis), `claude --version` ; dépôt cloné.
+
+### DEP-04 Stockage objet et rclone
+
+Config rclone (`rclone config`, ou fichier `~/.config/rclone/rclone.conf`, droits 600, **jamais dans le dépôt**) :
+
+```ini
+[ovh]
+type = s3
+provider = Other
+access_key_id = <access key OVH>
+secret_access_key = <secret key OVH>
+endpoint = <endpoint exact relevé en DEP-00, ex. https://s3.gra.io.cloud.ovh.net>
+region = <région, ex. gra>
+acl = private
+```
+
+Même configuration à créer **sur le PC Windows** (rclone pour Windows, `rclone config`), pour DEP-05a.
+
+**Acceptation** : `rclone lsd ovh:` liste `noam-data` et `noam-backup` depuis le VPS et depuis le PC ; un fichier test envoyé puis supprimé.
+
+### DEP-05 Transfert des données
+
+#### DEP-05a Envoi depuis le PC vers le bucket ✋ (propriétaire, PowerShell)
+
+**Gel** : à partir du début de l'envoi et jusqu'à la bascule (DEP-11), aucune revue des setups, aucun run et aucune écriture dans `DATA_ROOT` sous Windows. Sinon les étiquettes et le registre divergent entre N: et le VPS (D85).
+
+Désactiver la mise en veille pendant l'envoi. `features/` est un cache régénérable : on ne l'envoie pas.
+
+```powershell
+$SRC = "N:\Epsilon_Trading\NOAM_DATA"   # vérifier le chemin réel de DATA_ROOT
+rclone copy $SRC ovh:noam-data --exclude "features/**" --transfers 8 --checkers 16 --progress --log-file "$env:USERPROFILE\rclone_upload.log" --log-level INFO
+rclone check $SRC ovh:noam-data --exclude "features/**" --one-way --log-file "$env:USERPROFILE\rclone_check.log"
+```
+
+En cas de coupure, relancer la même commande : rclone ne renvoie que ce qui manque. `rclone check` doit finir avec 0 différence.
+
+Option si le débit montant est trop faible (> 12 h) : tant que l'abonnement Massive est actif, `raw/massive/` peut être copié directement de l'S3 de Massive vers `ovh:noam-data/raw/massive/` depuis le VPS (rclone entre deux remotes, avec les clés S3 Massive du kit S1), et seuls `base/`, `events/`, `fundamentals/`, `raw/sec`, `raw/cboe`, `raw/massive/reference`, `runs/`, `db/`, `logs/` partent du PC. Vérifier ensuite que les fichiers raw ont les mêmes tailles que ceux de N: (liste comparée par Claude Code). Les données Massive restent dans un bucket **privé** (usage personnel).
+
+Juste avant la bascule, relancer la même commande `rclone copy` puis `rclone check` (seuls les fichiers modifiés repartent, dont `db/noam.sqlite`), puis DEP-05b une seconde fois.
+
+**Acceptation** : `rclone check` sans différence ; `raw/` complet dans le bucket (même nombre de séances que le rapport d'intégrité : 2 500 day et 2 500 minute au 11/12/2026). À partir de là, l'abonnement Massive peut être résilié sans perte (point ouvert du journal).
+
+#### DEP-05b Rapatriement sur le VPS (Claude Code)
+
+```bash
+sudo mkdir -p /srv/noam_data && sudo chown noam:noam /srv/noam_data
+rclone copy ovh:noam-data /srv/noam_data --exclude "raw/**" --transfers 16 --checkers 32 --progress
+rclone check ovh:noam-data /srv/noam_data --exclude "raw/**" --one-way
+df -h /srv && du -sh /srv/noam_data/*
+```
+
+Le trafic entre le bucket et le VPS de la même région est rapide et sans frais de sortie.
+
+**Acceptation** : `rclone check` sans différence ; espace libre ≥ 20 % du disque après rapatriement (sinon : décision ✋ entre VPS-4 et purge de vieux runs).
+
+### DEP-06 Installation du backend
+
+1. Fichier d'environnement hors dépôt, `/etc/noam/noam.env` (`sudo mkdir /etc/noam`, propriétaire `root:noam`, droits `640`). Reprendre **les mêmes noms de variables** que `.env.example` et `settings.py` ; au minimum :
+   ```
+   DATA_ROOT=/srv/noam_data
+   DB_URL=sqlite:////srv/noam_data/db/noam.sqlite
+   LOG_LEVEL=INFO
+   TZ=UTC
+   NOAM_WORKERS=5
+   POLARS_MAX_THREADS=1
+   NOAM_CORS_ORIGINS=
+   SEC_USER_AGENT=<nom e-mail>   # si une commande EDGAR est relancée
+   ```
+   Les clés Massive ne sont ajoutées que si un téléchargement est nécessaire.
+2. Installation et tests :
+   ```bash
+   cd ~/Epsilon_Trading/backend
+   uv sync --frozen
+   set -a && source /etc/noam/noam.env && set +a
+   uv run pytest -q
+   uv run pytest -q -m data          # tests qui lisent DATA_ROOT
+   uv run ruff check . && uv run pyright
+   uv run noam data verify            # sans --full : raw/ n'est pas sur le VPS ; adapter si la commande l'exige
+   ```
+3. Régénérer le cache `features/` avec la commande du projet (environ 6 min sur Windows, P1-06) et noter le temps.
+
+**Acceptation** : tous les tests verts sous Linux avec `uv.lock` inchangé ; cache de features reconstruit ; aucune erreur de chemin.
+
+### DEP-07 Recette : mêmes résultats, et plus vite
+
+1. **Rejeu du verdict.** Rejeu technique : il **ne compte pas** comme un essai dans le compteur de la famille (D72) et ne touche pas au verrou de la validation. Retrouver le run 2 du verdict (D78 : V2, risque constant, 28 000 USD, entraînement 2018–2022) dans le registre, relire son `manifest.json` (stratégie, hash, paramètres, graine, commit) et le rejouer avec la même commande sur le VPS, au même commit.
+   - Comparer : `metrics.json` (236 trades, espérance −0,089 R, PF 0,94, drawdown 15,1 %…), le contenu de `trades.parquet` et `fills.parquet` (comparaison des données triées, pas des octets du fichier, car les métadonnées Parquet peuvent différer), le nombre de signaux et d'exécutions de la passe B.
+   - Toute différence bloque la suite : l'expliquer (version de bibliothèque, ordre de tri, chemin, multiprocessing) avant de continuer.
+2. **Mesures de performance**, consignées dans `docs/perf/vps_2026-12.md`, avec les chiffres Windows en regard :
+   - passe A sur 2018–2024 (Windows : 30 s) ;
+   - signaux intraday sur 2018–2022 (Windows : 20 min dont 17 de lecture) ;
+   - passe B chemins sur 2018–2022 (Windows : 15 min) ;
+   - passe C et verdict complet (stress des coûts, 200 tirages au hasard) ;
+   - lecture des barres minute de 200 tickers d'une séance, à froid et en cache : rétablir l'objectif initial de P1-02 (< 1 s à froid) pour les tests `perf` lancés sur le VPS (D47, D73).
+   - essayer 2 ou 3 réglages `NOAM_WORKERS` × `POLARS_MAX_THREADS` (ex. 5×1, 3×2, 6×1) et garder le plus rapide ; relever le pic de RAM (`/usr/bin/time -v` ou `htop`). Si le pic dépasse ~10 Go ou si le swap sert pendant un run : ✋ décision VPS-4.
+
+**Acceptation** : résultats identiques au run Windows ; tableau de performance rempli ; réglages retenus écrits dans `/etc/noam/noam.env`.
+
+### DEP-08 Services : API, app web, accès
+
+1. **Service API** `/etc/systemd/system/noam-api.service` :
+   ```ini
+   [Unit]
+   Description=NOAM API + worker
+   After=network-online.target
+   Wants=network-online.target
+
+   [Service]
+   User=noam
+   Group=noam
+   WorkingDirectory=/home/noam/Epsilon_Trading/backend
+   EnvironmentFile=/etc/noam/noam.env
+   ExecStart=/home/noam/.local/bin/uv run --frozen noam serve --host 127.0.0.1 --port 8000
+   Restart=on-failure
+   RestartSec=5
+   Nice=5
+   NoNewPrivileges=true
+   PrivateTmp=true
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+   `sudo systemctl daemon-reload && sudo systemctl enable --now noam-api` ; journaux : `journalctl -u noam-api -f`. Adapter `ExecStart` si `noam serve` lance le worker autrement (P1-14).
+2. **Build de l'app web** :
+   ```bash
+   cd ~/Epsilon_Trading/app
+   flutter pub get && dart run build_runner build -d
+   flutter build web --release --dart-define=API_BASE_URL=/api
+   sudo mkdir -p /srv/noam_web && sudo rsync -a --delete build/web/ /srv/noam_web/
+   ```
+   Ajouter `scripts/deploy_web.sh` qui enchaîne ces commandes.
+3. **Caddy** `/etc/caddy/Caddyfile` (HTTP simple : le trafic est déjà chiffré par Tailscale ; le pare-feu n'autorise que `tailscale0`) :
+   ```
+   :8080 {
+       encode zstd gzip
+       handle_path /api/* {
+           reverse_proxy 127.0.0.1:8000
+       }
+       handle {
+           root * /srv/noam_web
+           try_files {path} /index.html
+           file_server
+       }
+   }
+   ```
+   `handle_path` retire le préfixe `/api`, WebSocket compris. `sudo systemctl reload caddy`.
+   Variante possible : `tailscale serve` pour obtenir une URL HTTPS sur le domaine Tailscale ; à n'adopter que si un besoin apparaît (ex. fonctionnalités web qui exigent HTTPS).
+4. **Développement Flutter** (rechargement à chaud), si besoin : `flutter run -d web-server --web-hostname 0.0.0.0 --web-port 8081 --dart-define=API_BASE_URL=http://noam-vps:8080/api`, avec `NOAM_CORS_ORIGINS=http://noam-vps:8081` le temps du développement (redémarrer `noam-api`). Le port 8081 n'est joignable que par Tailscale.
+
+**Acceptation** : depuis le PC et depuis le téléphone connectés à Tailscale, `http://noam-vps:8080` ouvre l'app ; liste des runs affichée ; lancement d'un backtest court depuis l'app avec suivi de la progression par WebSocket ; `curl http://<IP publique>:8080` échoue depuis l'extérieur ; `noam-api` redémarre seul après `sudo reboot`.
+
+### DEP-09 Sauvegardes automatiques
+
+À sauvegarder : `db/noam.sqlite` (registre des runs, jobs, compteur d'essais, étiquettes et traits de la revue : **irremplaçable**), `review/`, `runs/`, `logs/`. Le code et les stratégies sont dans git. `base/` et `features/` sont régénérables (et `base/` est déjà dans `noam-data`).
+
+`scripts/backup_vps.sh` :
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+source /etc/noam/noam.env
+STAMP=$(date -u +%F)
+TMP=$(mktemp -d)
+sqlite3 "$DATA_ROOT/db/noam.sqlite" ".backup '$TMP/noam.sqlite'"     # copie cohérente, même pendant un run
+rclone copyto "$TMP/noam.sqlite" "ovh:noam-backup/db/noam-$STAMP.sqlite"
+rclone copy "$DATA_ROOT/runs" "ovh:noam-backup/runs" --transfers 8     # copie : rien n'est supprimé côté bucket
+rclone copy "$DATA_ROOT/review" "ovh:noam-backup/review"
+rclone copy "$DATA_ROOT/logs" "ovh:noam-backup/logs"
+rclone delete "ovh:noam-backup/db" --min-age 45d                     # garde 45 jours de bases
+rm -rf "$TMP"
+```
+
+Service et minuterie systemd `noam-backup.service` / `noam-backup.timer` (tous les jours à 03:30 UTC, `Persistent=true`), utilisateur `noam`.
+
+✋ Activer aussi la sauvegarde automatique incluse du VPS dans l'espace client OVH (filet de sécurité supplémentaire, pas un remplacement).
+
+**Acceptation** : une exécution manuelle réussit ; ✋ **test de restauration** : télécharger la dernière base dans `/tmp`, l'ouvrir avec `sqlite3`, compter les runs ; la minuterie apparaît dans `systemctl list-timers`.
+
+### DEP-10 Poste de travail et documentation
+
+1. **Travailler sur le VPS** : depuis le PC, VS Code + extension Remote-SSH vers `noam@noam-vps`, ou un terminal SSH. Lancer Claude Code **dans tmux** (`tmux new -s claude`, puis `claude` dans `~/Epsilon_Trading`) pour qu'une coupure réseau n'interrompe pas une session. Se réattacher avec `tmux attach -t claude`.
+   **Deux sessions, comme sous Windows** : session moteur dans `~/Epsilon_Trading` (branche `main`) et session app dans un worktree `~/Epsilon_Trading_app` (branche `app`, créée depuis `main` : `git worktree add ~/Epsilon_Trading_app app`), chacune dans sa fenêtre tmux (`tmux new -s moteur`, `tmux new -s app`). Mêmes règles de fusion qu'avant (D74).
+2. **Un seul endroit de travail à la fois** : avant de changer de machine, `git push` ; en arrivant, `git pull`. La copie Windows reste utilisable (avec `DATA_ROOT=N:\...`) mais n'est plus le poste principal.
+3. **Mettre à jour la documentation** :
+   - `CLAUDE.md` : « Phase en cours » (backtest sur le VPS, données sur NVMe), commandes bash en plus de PowerShell, emplacement de `DATA_ROOT`, rappel de tmux.
+   - `docs/ARCHITECTURE.md` : §1 (schéma de déploiement ci-dessus), §2.1 (`DATA_ROOT` sur le VPS, `raw/` dans le stockage objet), §7 (sécurité : API sur 127.0.0.1 derrière Caddy, accès par Tailscale), §9 (le live sur un second VPS dédié), §10 (nouveaux temps mesurés).
+   - ADR « Déploiement sur VPS Linux + stockage objet » (numéro suivant de la série concernée, D74).
+   - `docs/reference/NOAM_Contexte_et_decisions.md` : ✋ proposer au propriétaire une décision D86 du type : « Données de travail et backtest déplacés sur un VPS OVH Linux (VPS-3, NVMe) ; `raw/` et sauvegardes sur OVH Object Storage ; accès uniquement par Tailscale ; remplace la piste SSD externe de D47 ; le live (P3) aura son propre petit VPS. » avec les temps mesurés en DEP-07.
+
+**Acceptation** : documentation à jour et poussée ; une session Claude Code complète (tâche du backlog) menée sur le VPS.
+
+### DEP-11 Bascule et retour arrière
+
+- La bascule est effective quand DEP-07 et DEP-08 sont acceptés.
+- **Retour arrière** : à tout moment, le PC avec N: fonctionne comme avant (code compatible Windows, données intactes). Rien n'est supprimé de N: dans le cadre de ce document.
+- Après un mois sans retour arrière, ✋ le propriétaire décide quoi faire de N: (archive froide hors ligne, par exemple).
+- Si les runs produits sur le VPS doivent être consultés sous Windows : `rclone copy ovh:noam-backup/runs ...` vers N:, ou consulter l'app sur le VPS.
+
+---
+
+## 3. Budget disque du VPS-3 (100 Go)
+
+À confirmer par l'inventaire de DEP-01.
+
+| Poste | Estimation |
+|---|---|
+| Ubuntu, paquets, swap 4 Go | ~10 Go |
+| Flutter SDK + cache pub, uv + `.venv`, dépôt | ~6 Go |
+| `base/` (minute ~52 Go, daily brut et ajusté, référentiel, marché) | ~55 Go |
+| `events/`, `fundamentals/`, `dataset/`, `review/`, `db/`, `logs/` | 1 à 3 Go |
+| `features/` (cache) | à mesurer |
+| `runs/` | à mesurer, croît avec les essais |
+| **Marge à garder libre** | ≥ 15 à 20 % |
+
+Si le total dépasse ~80 Go, ou si la RAM sature en DEP-07 : passer en **VPS-4** (200 Go, 24 Go de RAM, ~20 € HT/mois) plutôt que de purger des données utiles. La montée se fait depuis l'espace client OVH, avec un redémarrage, sans migration.
+
+---
+
+## 4. Coûts mensuels attendus
+
+| Poste | Coût |
+|---|---|
+| OVH VPS-3, Linux | ~10,40 € HT (~12,50 € TTC) |
+| OVH Object Storage, ~110 Go (environ 7 € par To et par mois annoncés par OVH) | < 1 € |
+| Tailscale Personal | gratuit |
+| **Total** | **~13,50 € TTC/mois** |
+| Si passage en VPS-4 | ~20 € HT (~24 € TTC) + stockage |
+| P3, plus tard : second VPS « noam-live » (VPS-1) | ~4,60 € TTC |
+
+Prix relevés le 18/12/2026, à vérifier au moment de la commande.
+
+---
+
+## 5. Hors périmètre (P3, pour mémoire)
+
+- Le live tourne sur un **second VPS** dédié (`noam-live`, VPS-1 ou VPS-2), dans le même réseau Tailscale : IB Gateway + IBC + `noam-live`. Raison : un backtest qui occupe tout le processeur du VPS de recherche ne doit jamais retarder un ordre ou un stop, et aucune clé capable de passer des ordres ne doit se trouver sur la machine de recherche (dossier d'architecture §19).
+- Ce VPS n'a besoin que du daily récent (quelques Go), des stratégies validées et du flux IBKR ; pas de l'historique minute.
+- Le kill switch et le suivi des positions de l'app mobile passeront par Tailscale, comme l'app de recherche.
+
+---
+
+## 6. Liste de contrôle sécurité (à cocher en fin de déploiement)
+
+- [ ] Double authentification sur OVH, GitHub, Tailscale.
+- [ ] SSH : clés uniquement, root interdit, port 22 fermé au public (`ufw` : `tailscale0` seul).
+- [ ] API sur `127.0.0.1` uniquement ; app et API joignables seulement par Tailscale.
+- [ ] Buckets privés ; clés S3 seulement dans `rclone.conf` (droits 600) sur le VPS et le PC.
+- [ ] `/etc/noam/noam.env` en `640 root:noam` ; aucun secret dans git (vérifier `git log -p` sur les fichiers de config).
+- [ ] Mises à jour de sécurité automatiques actives.
+- [ ] Sauvegarde quotidienne testée par une restauration réelle.
+- [ ] Plan de Noam absent du dépôt public et de son historique (D81).
