@@ -375,6 +375,7 @@ Légende des dépendances métier : 🟢 aucune ; 🟡 utilise des règles de `N
 - **Acceptation** : retirer toute donnée postérieure à D-1 ne change aucune mesure (test) ; rapport du nombre de lignes, de signaux et de trades simulés par année et par niveau de SA ; aucun gain lu à ce stade.
 - Les sept lectures `/lab` de l'ADR 0104 servent ce tableau à l'application ; `noam lab sessions` tire les cinq séances à étiqueter.
 - Version 2 (`candidates_v2`, 2026-12-16) : opening range à 09:35, dates de résultats, taille et tendance à D-1, premier signal exécuté au marché, pivots sur les corps et droite de résistance (D84, ADR 0033). L'API sert la droite et enregistre les traits du propriétaire ; l'écran de revue les affiche (ADR 0105). L'application lit encore `candidates_v1`.
+- Version 3 (`candidates_v3`) : code prêt (D86) : droite v1 sur l'enveloppe des corps (pivot de plus), plafond au-dessus de chaque pivot, mèches hautes, qualité de tendance, escalier, assèchement du volume (ADR 0032, ADR 0033 amendée). Le jeu sera construit sur le VPS, après DEP-07 et les corrections de D85.
 - Reste : étiquettes du propriétaire, puis phases 2 et suivantes du plan v2.
 
 ## Hors P1 (rappel)

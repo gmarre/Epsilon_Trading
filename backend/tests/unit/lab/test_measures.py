@@ -185,3 +185,71 @@ def test_a_later_split_does_not_change_a_measure() -> None:
 def test_every_measure_gets_a_value_on_a_long_series() -> None:
     row = with_daily_measures(noisy(300)).row(-1, named=True)
     assert [n for n in DAILY if row[n] is None] == []
+
+
+# --- measures of D86 -------------------------------------------------------------------------
+
+
+def test_upper_wicks_in_adr_and_against_the_leg() -> None:
+    rows = leg_rows()
+    got, unit = last(rows), adr(rows)
+    table = rows.with_columns(
+        (100 * (pl.col("high") / pl.max_horizontal("open", "close") - 1)).alias("w")
+    )
+    leg = table.slice(25, 10)
+    for n in (3, 5):
+        recent = table.tail(n)
+        assert got[f"wick{n}_adr"] == pytest.approx(mean(recent, "w") / unit)
+        assert got[f"wick{n}_to_imp"] == pytest.approx(mean(recent, "w") / mean(leg, "w"))
+
+
+def r2_by_hand(y: list[float]) -> float:
+    n = len(y)
+    mx, my = (n - 1) / 2, sum(y) / n
+    sxy = sum((i - mx) * (v - my) for i, v in enumerate(y))
+    sxx = sum((i - mx) ** 2 for i in range(n))
+    syy = sum((v - my) ** 2 for v in y)
+    return sxy * sxy / sxx / syy
+
+
+def test_trend_quality_r2_and_efficiency() -> None:
+    got = last(series([100.0 + 0.5 * i for i in range(60)]))
+    assert got["r2_20"] == pytest.approx(1.0)
+    assert got["r2_50"] == pytest.approx(1.0)
+    assert got["er20"] == pytest.approx(1.0)
+    rng = random.Random(11)
+    close = [100 + rng.uniform(-3, 3) for _ in range(60)]
+    got = last(series(close))
+    for n in (20, 50):
+        assert got[f"r2_{n}"] == pytest.approx(r2_by_hand(close[-n:]))
+    moves = sum(abs(close[i] - close[i - 1]) for i in range(40, 60))
+    assert got["er20"] == pytest.approx(abs(close[-1] - close[-21]) / moves)
+    still = last(series(flat(60)))
+    assert still["r2_20"] is None  # all equal: no line
+    assert still["er20"] is None  # no move
+
+
+def test_a_stair_counts_the_breakouts_of_small_consolidations() -> None:
+    # 40 sessions of 4 %, then twice: three narrow sessions and a close above their bodies
+    close = [*flat(40), *flat(3), 103.0, *flat(3, 103.0), 106.0, *flat(4, 106.0)]
+    open_ = [*flat(40), *flat(3), 100.0, *flat(3, 103.0), 103.0, *flat(4, 106.0)]
+    half = [2.0] * 40 + [1.0] * 3 + [0.0] + [1.0] * 3 + [0.0] + [3.0] * 4
+    high = [max(o, c) + max(h, 1.0) for o, c, h in zip(open_, close, half, strict=True)]
+    low = [min(o, c) - max(h, 1.0) for o, c, h in zip(open_, close, half, strict=True)]
+    rows = frame(bars("A", close, high=high, low=low, open_=open_))
+    stair = with_daily_measures(rows).get_column("stair30").to_list()
+    assert stair[42] == 0
+    assert stair[43] == 1
+    assert stair[47] == 2
+    assert stair[-1] == 2
+    # the same breakouts after sessions wider than the ADR do not count
+    half = [2.0] * 40 + [3.0] * 3 + [0.0] + [3.0] * 3 + [0.0] + [3.0] * 4
+    high = [max(o, c) + max(h, 1.0) for o, c, h in zip(open_, close, half, strict=True)]
+    low = [min(o, c) - max(h, 1.0) for o, c, h in zip(open_, close, half, strict=True)]
+    assert last(frame(bars("A", close, high=high, low=low, open_=open_)))["stair30"] == 0
+
+
+def test_the_volume_dry_up_is_the_smallest_of_five_sessions() -> None:
+    volume = [2e6] * 50 + [9e5, 5e5, 7e5, 1.2e6, 8e5]
+    got = last(series(flat(55), volume=volume))
+    assert got["vol5_min_to_avg50"] == pytest.approx(5e5 / ((45 * 2e6 + 4.1e6) / 50))

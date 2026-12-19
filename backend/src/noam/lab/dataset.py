@@ -42,6 +42,7 @@ from noam.features import library as lib
 from noam.features.evaluate import evaluate
 from noam.features.expr.compiler import compile_expression
 from noam.features.store import BUCKETS, FeatureStore
+from noam.lab.ceiling import ceiling_frame
 from noam.lab.columns import (
     BASE_LEN,
     ENTERED,
@@ -69,7 +70,7 @@ from noam.strategy.hard_rules import load_hard_rules
 from noam.strategy.validate import Loaded
 
 Log = Callable[[str], None]
-DATASET_VERSION = "2"
+DATASET_VERSION = "3"  # 3: pivot_line_v1, ceilings and the measures of D86
 SESSION_COLUMNS = ("session", "instrument_id", "ticker", "open", "close", lib.FACTOR)
 MEMBER_PROGRAMS = {"up": "C > C1", "rvol": "100 * V_RTH / ref(AVGV_RTH50, 1)"}
 
@@ -282,6 +283,12 @@ def build_dataset(
     cands = to_session_scale(
         rows.join(context, on=["session", "instrument_id"], how="left"), plan
     ).join(lines, on=["session", "instrument_id"], how="left")
+    adr = daily.measures.select("d1", "instrument_id", "adr20")
+    ceilings = ceiling_frame(
+        daily.sessions,
+        cands.join(adr, on=["d1", "instrument_id"], how="left"),
+        list(entries),
+    )
     config = config_of(strategy, strategy.research.initial_capital_usd)
     # HR-03 sessions and HR-04 index; the regime comes from `market`, not from a funnel run
     _, macro, earnings, _ = account_context(
@@ -309,6 +316,7 @@ def build_dataset(
         .join(market, on="session", how="left")
         .join(announced, on=["session", "instrument_id"], how="left")
         .join(opening, on=["session", "instrument_id"], how="left")
+        .join(ceilings, on=["session", "instrument_id"], how="left")
         .join(results, on=["session", "instrument_id"], how="left")
         .with_columns(
             *[pl.col(f"{p}_signals").fill_null(0) for p in entries],

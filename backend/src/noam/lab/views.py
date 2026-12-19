@@ -26,7 +26,7 @@ from typing import Any, Literal, cast
 import numpy as np
 import polars as pl
 
-from noam.lab.columns import BEFORE_ENTRY, ENTERED, FIRST
+from noam.lab.columns import BEFORE_ENTRY, ENTERED, FIRST, ceiling_names
 
 Status = Literal["trade", "rejected", "no_breakout"]
 SIGNALS = (ENTERED, FIRST)
@@ -96,6 +96,21 @@ class LabTable:
             and not c["group"].startswith("pivot ")
             and c["known_at"] in BEFORE_ENTRY
             and (schema[c["name"]].is_numeric() or schema[c["name"]] == pl.Boolean)
+        ]
+
+    def pivot_measures(self, pivot: str) -> list[str]:
+        """Measures of one pivot known before the entry: its ceiling (D86). Named one by one,
+        so that a result of the pivot can never be read as a measure."""
+        schema = self.rows.schema
+        known = {c["name"]: c for c in self.dictionary}
+        return [
+            name
+            for name in ceiling_names(pivot)
+            if name in known
+            and name in schema
+            and known[name]["group"] == f"pivot {pivot}"
+            and known[name]["known_at"] in BEFORE_ENTRY
+            and schema[name].is_numeric()
         ]
 
     def check(self, reading: Reading) -> None:
@@ -170,7 +185,7 @@ class LabTable:
     ) -> dict[str, Any]:
         """Ten bins of equal count over all the candidates; equal bounds are merged. A value
         on a bound belongs to the bin above it."""
-        if key not in self.measures:
+        if key not in self.measures and key not in self.pivot_measures(reading.pivot):
             raise LabNotFound(f"mesure inconnue : {key}")
         values = self.rows.get_column(key).cast(pl.Float64)
         ordered = values.drop_nulls().sort().to_numpy()

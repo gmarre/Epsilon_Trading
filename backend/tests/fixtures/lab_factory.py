@@ -18,6 +18,7 @@ from noam.data.events.earnings import earnings_path
 from noam.data.events.macro import macro_calendar_path, repo_macro_calendar
 from noam.engine.funnel import compile_plan
 from noam.engine.signals import compile_entry
+from noam.lab.columns import LINE_PIVOTS
 from noam.lab.dataset import Dataset, build_dataset
 from noam.research.periods import check_run_period
 from noam.settings import REPO_ROOT
@@ -28,7 +29,7 @@ START, END = date(2024, 11, 1), date(2024, 11, 29)
 JUMPY = ("S07", "S08")
 MINUTES_FROM = date(2024, 10, 1)  # more than 20 sessions before START (volume of 09:30-09:35)
 LEVELS = ["pivot3", "pivot5", "pivot_base", "pivot_body3", "pivot_body5"]
-PIVOTS = [*LEVELS, "pivot_line5", "pivot_line10"]
+PIVOTS = [*LEVELS, *LINE_PIVOTS]
 NAME = "candidates_v1"  # the name the API reads
 
 

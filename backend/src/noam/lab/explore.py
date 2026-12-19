@@ -105,6 +105,8 @@ class Exploration:
     measures: list[str]
     rotations: int
     seed: int
+    # measures of each pivot (the ceiling of D86), tested with that pivot only
+    pivot_measures: dict[str, list[str]] = field(default_factory=lambda: dict[str, list[str]]())
     pivots: list[PivotSummary] = field(default_factory=lambda: list[PivotSummary]())
     tests: list[MeasureTest] = field(default_factory=lambda: list[MeasureTest]())
     deciles: list[dict[str, Any]] = field(default_factory=lambda: list[dict[str, Any]]())
@@ -167,6 +169,7 @@ def explore(table: LabTable, name: str, *, count: int = ROTATIONS, seed: int = S
     out = Exploration(name, table.manifest, years, sa_levels, table.measures, count, seed)
     for index, pivot in enumerate(table.pivots):
         reading = Reading(pivot, ENTERED)
+        out.pivot_measures[pivot] = table.pivot_measures(pivot)
         summary, tests = _pivot(table, reading, years, groups, count, seed + index)
         out.pivots.append(summary)
         out.tests.extend(tests)
@@ -193,7 +196,7 @@ def _pivot(
 
     tests: list[MeasureTest] = []
     chance_good = np.zeros(count, dtype=np.int64)
-    for measure in table.measures:
+    for measure in [*table.measures, *table.pivot_measures(reading.pivot)]:
         values = rows.get_column(measure).cast(pl.Float64).to_numpy().astype(np.float64)
         known = ~np.isnan(values)
         if known.sum() < MIN_TRADES or np.unique(values[known]).size < 2:
@@ -264,7 +267,7 @@ def _deciles(
     slices += [("année", y, None) for y in years]
     slices += [("SA", None, s) for s in sa_levels]
     out: list[dict[str, Any]] = []
-    for measure in table.measures:
+    for measure in [*table.measures, *table.pivot_measures(reading.pivot)]:
         for kind, year, sa in slices:
             try:
                 view = table.measure(measure, reading, year=year, sa=sa)
@@ -285,6 +288,15 @@ def _deciles(
                     }
                 )
     return out
+
+
+def _own(found: Exploration) -> str:
+    """The measures of each pivot, as told in the method."""
+    own = {len(v) for v in found.pivot_measures.values()}
+    if not any(own):
+        return ""
+    count = "/".join(str(n) for n in sorted(own))
+    return f", plus {count} mesures propres à chaque pivot (plafond, D86)"
 
 
 # --- report ----------------------------------------------------------------------------------
@@ -339,6 +351,7 @@ def write_exploration(found: Exploration, folder: Path, commit: str | None, made
         "period": found.manifest.get("period"),
         "reading": f"{ENTERED} : {WHICH_FR[ENTERED]}",
         "measures": len(found.measures),
+        "pivot_measures": {k: len(v) for k, v in found.pivot_measures.items()},
         "pivots": [p.pivot for p in found.pivots],
         "rotations": found.rotations,
         "seed": found.seed,
@@ -376,8 +389,8 @@ def _report(found: Exploration, commit: str | None, made_on: date) -> list[str]:
         "laboratoire : refusés par une hard rule (HR-03, HR-04, inconnu compris), ou exécutés à "
         "leur stop ou dessous. Résultat : R net (commissions IBKR Fixed et slippage).",
         f"- {len(found.measures)} mesures connues avant l'entrée (D-1, ouverture, 09:35), sur "
-        f"{len(found.pivots)} pivots. Une mesure n'est testée que si au moins {MIN_TRADES} "
-        "trades ont une valeur et qu'elle n'est pas constante.",
+        f"{len(found.pivots)} pivots{_own(found)}. Une mesure n'est testée que si au moins "
+        f"{MIN_TRADES} trades ont une valeur et qu'elle n'est pas constante.",
         "- Déciles : bornes de tout l'entraînement (comme à l'écran), puis mêmes bornes par "
         "année et par SA de D-1. Taux de réussite : part des trades à R > 0.",
         "- Lien mesure → résultat : corrélation des rangs (rangs de R sur tous les trades "

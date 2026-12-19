@@ -170,18 +170,66 @@ def line_pivot(scale: int) -> str:
     return f"pivot_line{scale}"
 
 
-LINE_PIVOTS = tuple(line_pivot(n) for n in LINE_SCALES)
-PIVOT_FR = {
-    "pivot3": "plus haut des 3 dernières séances",
-    "pivot5": "plus haut des 5 dernières séances",
-    "pivot_base": "plus haut de la base CON-001 de la V2, inconnu sans base",
-    "pivot_body3": "plus haut des corps, max(Open, Close), des 3 dernières séances",
-    "pivot_body5": "plus haut des corps, max(Open, Close), des 5 dernières séances",
-} | {
-    line_pivot(n): "valeur à D de la droite de résistance sur les corps, depuis le sommet de "
-    f"l'impulsion d'échelle {n} (ADR 0033)"
-    for n in LINE_SCALES
-}
+LINE_V1 = "pivot_line_v1"  # last segment of the envelope of the bodies (D86, ADR 0033)
+ENVELOPE_WINDOW = 20  # sessions up to D-1 of the v1 line
+LINE_PIVOTS = (*(line_pivot(n) for n in LINE_SCALES), LINE_V1)
+PIVOT_FR = (
+    {
+        "pivot3": "plus haut des 3 dernières séances",
+        "pivot5": "plus haut des 5 dernières séances",
+        "pivot_base": "plus haut de la base CON-001 de la V2, inconnu sans base",
+        "pivot_body3": "plus haut des corps, max(Open, Close), des 3 dernières séances",
+        "pivot_body5": "plus haut des corps, max(Open, Close), des 5 dernières séances",
+    }
+    | {
+        line_pivot(n): "valeur à D de la droite de résistance sur les corps, depuis le sommet de "
+        f"l'impulsion d'échelle {n} (ADR 0033, v0)"
+        for n in LINE_SCALES
+    }
+    | {
+        LINE_V1: "valeur à D de la droite de résistance v1 : dernier segment de l'enveloppe des "
+        f"corps des {ENVELOPE_WINDOW} dernières séances (D86, ADR 0033)"
+    }
+)
+
+
+CEILING_SESSIONS = 60  # sessions up to D-1 where the ceiling above a pivot is sought (D86)
+
+
+def ceiling_names(pivot: str) -> tuple[str, str, str]:
+    """Distance in ADR, age and count of the bodies above the pivot (D86)."""
+    return (
+        f"{pivot}_ceil{CEILING_SESSIONS}_dist_adr",
+        f"{pivot}_ceil{CEILING_SESSIONS}_age",
+        f"{pivot}_ceil{CEILING_SESSIONS}_above",
+    )
+
+
+def ceiling_columns(pivot: str) -> list[Column]:
+    group, n = f"pivot {pivot}", CEILING_SESSIONS
+    dist, age, above = ceiling_names(pivot)
+    body = "corps, max(Open, Close)"
+    return [
+        Column(
+            dist,
+            group,
+            "ADR",
+            f"Plafond : distance du plus haut {body} des {n} dernières séances au pivot ; "
+            "négative si tous les corps sont sous le pivot (D86)",
+        ),
+        Column(
+            age,
+            group,
+            "séances",
+            "Âge de ce plus haut corps, 0 = D-1 ; le plus récent en cas d'égalité (D86)",
+        ),
+        Column(
+            above,
+            group,
+            "nombre",
+            f"Séances, parmi les {n} dernières, dont le corps dépasse le pivot (D86)",
+        ),
+    ]
 
 
 def result_schema(pivots: Sequence[str]) -> dict[str, Any]:
@@ -198,6 +246,7 @@ def pivot_columns(pivot: str) -> list[Column]:
     label = PIVOT_FR.get(pivot, pivot)
     out = [
         Column(pivot, group, "USD", f"Pivot, à l'échelle de D : {label}"),
+        *ceiling_columns(pivot),
         Column(f"{pivot}_signals", group, "nombre", "Nombre de signaux dans la séance D", "after"),
     ]
     for which, text in WHICH_FR.items():

@@ -32,6 +32,14 @@ TREND_WINDOWS = (20, 50)  # moving averages whose slope is measured
 TREND_SESSIONS = 5
 CLOSE_SESSIONS = 5
 UPDOWN_SESSIONS = 20
+# D86, measures added for candidates_v3
+WICK_WINDOWS = (3, 5)
+R2_WINDOWS = (20, 50)
+EFFICIENCY_SESSIONS = 20
+STAIR_SESSIONS = 30  # window where the breakouts of small consolidations are counted
+STAIR_LOOKBACK = 5  # a breakout closes above the highest body of the 5 sessions before it
+STAIR_NARROW = 3  # after 3 narrow sessions: each range under the ADR20 known before it
+DRY_SESSIONS = 5
 
 
 @dataclass(frozen=True)
@@ -57,6 +65,39 @@ def range_pct() -> pl.Expr:
 def body_pct() -> pl.Expr:
     o = pl.col(lib.OPEN)
     return pl.when(o > 0).then(100.0 * (pl.col(lib.CLOSE) / o - 1.0).abs())
+
+
+def upper_wick_pct() -> pl.Expr:
+    """Upper wick of each session, 100 x (H / max(O, C) - 1)."""
+    top = pl.max_horizontal(pl.col(lib.OPEN), pl.col(lib.CLOSE))
+    return pl.when(top > 0).then(100.0 * (pl.col(lib.HIGH) / top - 1.0))
+
+
+def r_squared(values: Sequence[pl.Expr]) -> pl.Expr:
+    """R² of the least squares line through `values`, the oldest first; null when one of them
+    is missing or when they are all equal."""
+    n = len(values)
+    centre = (n - 1) / 2.0
+    sxx = sum((i - centre) ** 2 for i in range(n))
+    total, cross = pl.lit(0.0), pl.lit(0.0)
+    for i, y in enumerate(values):
+        total = total + y
+        cross = cross + (i - centre) * y
+    mean = total / n
+    squares = pl.lit(0.0)
+    for y in values:
+        squares = squares + (y - mean) ** 2
+    explained = cross * cross / sxx
+    return pl.when(squares > 0).then(pl.min_horizontal(explained / squares, pl.lit(1.0)))
+
+
+def stair_breakouts() -> pl.Expr:
+    """1 on a session that closes above the highest body of the STAIR_LOOKBACK sessions before
+    it, after STAIR_NARROW sessions whose range is each under the ADR20 known before it."""
+    body_top = pl.max_horizontal(pl.col(lib.OPEN), pl.col(lib.CLOSE))
+    above = pl.col(lib.CLOSE) > lib.rolling_max(body_top, STAIR_LOOKBACK).shift(1)
+    narrow = [range_pct().shift(k) < lib.adr(20).shift(k + 1) for k in range(1, STAIR_NARROW + 1)]
+    return pl.all_horizontal([above, *narrow]).cast(pl.Int32)
 
 
 def close_position() -> pl.Expr:
@@ -264,6 +305,13 @@ def daily_measures() -> list[Measure]:
             _ratio(mean, lib.sma(volume, 50)),
         )
     add(
+        f"vol{DRY_SESSIONS}_min_to_avg50",
+        group,
+        "rapport",
+        f"Plus petit volume des {DRY_SESSIONS} dernières séances / AVGV50 (assèchement, D86)",
+        _ratio(lib.rolling_min(volume, DRY_SESSIONS), lib.sma(volume, 50)),
+    )
+    add(
         f"updown{UPDOWN_SESSIONS}_vol",
         group,
         "rapport",
@@ -306,6 +354,54 @@ def daily_measures() -> list[Measure]:
         "Position de la clôture dans la bougie, (C - L) / (H - L), en moyenne sur "
         f"{CLOSE_SESSIONS} séances ; 1 = au plus haut",
         lib.sma(close_position(), CLOSE_SESSIONS),
+    )
+
+    group = "mèches"
+    wick = upper_wick_pct()
+    leg_wick = leg_mean(wick, REFERENCE_SCALE)
+    for n in WICK_WINDOWS:
+        add(
+            f"wick{n}_adr",
+            group,
+            "ADR",
+            f"Mèche haute moyenne, 100 x (H / max(O, C) - 1), des {n} dernières séances (D86)",
+            _pct_in_adr(lib.sma(wick, n)),
+        )
+        add(
+            f"wick{n}_to_imp",
+            group,
+            "rapport",
+            f"Mèche haute moyenne des {n} dernières séances / celle des {leg_text} (D86)",
+            _ratio(lib.sma(wick, n), leg_wick),
+        )
+
+    group = "tendance"
+    for n in R2_WINDOWS:
+        add(
+            f"r2_{n}",
+            group,
+            "part",
+            f"R² de la droite de régression des {n} dernières clôtures ; 1 = alignées (D86)",
+            r_squared([close.shift(k) / close for k in range(n - 1, -1, -1)]),
+        )
+    moves = lib.rolling_sum((close - close.shift(1)).abs(), EFFICIENCY_SESSIONS)
+    add(
+        f"er{EFFICIENCY_SESSIONS}",
+        group,
+        "part",
+        f"Ratio d'efficacité sur {EFFICIENCY_SESSIONS} séances : |C - C il y a "
+        f"{EFFICIENCY_SESSIONS} séances| / somme des |variations| ; 1 = sans retour (D86)",
+        _ratio((close - close.shift(EFFICIENCY_SESSIONS)).abs(), moves),
+    )
+    add(
+        f"stair{STAIR_SESSIONS}",
+        group,
+        "nombre",
+        f"Escalier : cassures de petites consolidations sur les {STAIR_SESSIONS} dernières "
+        f"séances, D-1 comprise ; une cassure = clôture au-dessus du plus haut corps des "
+        f"{STAIR_LOOKBACK} séances précédentes, après {STAIR_NARROW} séances dont l'amplitude "
+        "est chacune sous l'ADR20 connu la veille (D86)",
+        lib.rolling_sum(stair_breakouts(), STAIR_SESSIONS).cast(pl.Float64),
     )
     return out
 

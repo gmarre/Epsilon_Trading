@@ -182,6 +182,8 @@ def test_unknown_names_are_not_found(make: Make) -> None:
     table = make()
     with pytest.raises(LabNotFound, match="mesure"):
         table.measure("pivot5_ent_r_net", ENTERED)  # a result is never a measure
+    # the ceiling of a pivot is a measure of that pivot only (D86)
+    assert table.pivot_measures("pivot5") == []
     with pytest.raises(LabNotFound, match="pivot"):
         table.months(Reading("pivot9"))
     with pytest.raises(LabNotFound, match="candidat"):

@@ -114,6 +114,27 @@ Demande du propriétaire, 2026-12-16, avant la phase 3 (D84). Mêmes lignes que 
 
 L'application lit toujours `candidates_v1`.
 
+## Version 3 (`candidates_v3`, à construire sur le VPS)
+
+Code prêt, jeu non construit (D86) : il le sera sur le VPS, après DEP-07 et les corrections de données de D85. `noam lab dataset` écrit désormais la version 3 sous le nom `candidates_v3` par défaut ; il refuse d'écraser un fichier d'une autre version. Mêmes lignes que la v2, des colonnes en plus.
+
+| Colonnes | Connu à | Définition |
+|---|---|---|
+| `pivot_line_v1`, `line_v1_slope_adr`, `line_v1_touches` | D-1 | Droite v1, dernier segment de l'enveloppe des corps de 20 séances (ADR 0033 amendée). C'est un pivot de plus, avec ses signaux et ses trades |
+| `<pivot>_ceil60_dist_adr` | D-1 | Plafond : plus haut corps des 60 séances jusqu'à D-1, à l'échelle de D ; distance au pivot en ADR20, négative si tous les corps sont sous le pivot |
+| `<pivot>_ceil60_age` | D-1 | Séances de ce plus haut corps à D-1 (0 = D-1) ; le plus récent en cas d'égalité |
+| `<pivot>_ceil60_above` | D-1 | Séances, parmi les 60, dont le corps dépasse le pivot |
+| `wick3_adr`, `wick5_adr` | D-1 | Mèche haute moyenne, 100 × (H / max(O, C) − 1), des 3 et 5 dernières séances, en ADR |
+| `wick3_to_imp`, `wick5_to_imp` | D-1 | La même, rapportée à celle de l'impulsion d'échelle 10 |
+| `r2_20`, `r2_50` | D-1 | R² de la régression des clôtures sur 20 et 50 séances ; inconnu si elles sont toutes égales |
+| `er20` | D-1 | Ratio d'efficacité : \|C − C il y a 20 séances\| / somme des \|variations\| des 20 séances |
+| `stair30` | D-1 | Escalier : cassures de petites consolidations sur les 30 dernières séances, D-1 comprise |
+| `vol5_min_to_avg50` | D-1 | Assèchement : plus petit volume des 5 dernières séances / AVGV50 |
+
+**Escalier.** Une cassure est une séance dont la clôture dépasse le plus haut corps des 5 séances précédentes, après 3 séances dont l'amplitude, 100 × (H / L − 1), est chacune sous l'ADR20 connu la veille de cette séance. « Contraction » est lu ainsi, comme le resserrement des mesures existantes ; une autre lecture (amplitudes décroissantes) est possible.
+
+**Mesures propres à un pivot.** Les trois colonnes du plafond sont dans le groupe du pivot. La phase 2 (`noam lab explore`, ADR 0035) les teste avec ce pivot seulement, en plus des mesures communes.
+
 ## Choix confirmés
 
 Réponses du propriétaire, 2026-12-15.
