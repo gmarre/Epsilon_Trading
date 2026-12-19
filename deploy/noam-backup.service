@@ -1,0 +1,24 @@
+# Daily backup of what cannot be regenerated to the object storage (DEP-09).
+# Started by noam-backup.timer; by hand: sudo systemctl start noam-backup
+# Logs:  journalctl -u noam-backup
+# Install: sudo cp deploy/noam-backup.service deploy/noam-backup.timer /etc/systemd/system/
+#          sudo systemctl daemon-reload && sudo systemctl enable --now noam-backup.timer
+
+[Unit]
+Description=NOAM backup (SQLite, runs, review, logs) to the object storage
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/srv/noam_data/runs
+
+[Service]
+Type=oneshot
+User=noam
+Group=noam
+EnvironmentFile=/etc/noam/noam.env
+# rclone reads /home/noam/.config/rclone/rclone.conf (600, never in the repository)
+ExecStart=/home/noam/Epsilon_Trading/scripts/backup_vps.sh
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

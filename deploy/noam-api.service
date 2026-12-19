@@ -1,0 +1,33 @@
+# NOAM API and job worker on the VPS (DEP-08).
+# Install: sudo cp deploy/noam-api.service /etc/systemd/system/
+#          sudo systemctl daemon-reload && sudo systemctl enable --now noam-api
+# Logs:    journalctl -u noam-api -f
+# Settings and secrets come from /etc/noam/noam.env (root:noam, 640), never from the repository.
+
+[Unit]
+Description=NOAM API + worker
+After=network-online.target
+Wants=network-online.target
+# features/, runs/ and dataset/ are bind mounts of the extra disk (scripts/setup_extra_disk.sh):
+# never start on the bare mount points of the NVMe.
+RequiresMountsFor=/srv/noam_data/features /srv/noam_data/runs /srv/noam_data/dataset
+
+[Service]
+Type=simple
+User=noam
+Group=noam
+WorkingDirectory=/home/noam/Epsilon_Trading/backend
+EnvironmentFile=/etc/noam/noam.env
+Environment=PYTHONUNBUFFERED=1
+# 127.0.0.1 only: Caddy serves it on the Tailscale interface (deploy/Caddyfile).
+ExecStart=/home/noam/.local/bin/uv run --frozen noam serve --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+Nice=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

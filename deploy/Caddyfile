@@ -1,0 +1,21 @@
+# NOAM web app and API on the VPS (DEP-08). Install: sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
+# then sudo systemctl reload caddy.
+#
+# Plain HTTP: the traffic already goes through Tailscale, and ufw only lets tailscale0 in
+# (DEP-02), so port 8080 is never reachable from the Internet.
+
+:8080 {
+	encode zstd gzip
+
+	# /api/... -> /... on the local API, WebSockets included; the API builds no absolute URL.
+	handle_path /api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+
+	# Flutter web build (scripts/deploy_web.sh); unknown paths go to the app's router.
+	handle {
+		root * /srv/noam_web
+		try_files {path} /index.html
+		file_server
+	}
+}
