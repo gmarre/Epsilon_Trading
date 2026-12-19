@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show PointerDeviceKind;
 
@@ -28,9 +29,13 @@ final _view = find.byType(SetupChartView);
 Offset _at(WidgetTester tester, int bar, double price) {
   final chart = find.descendant(of: find.byType(ResistanceChart), matching: _view);
   final box = tester.getRect(chart), view = _chart(tester);
-  final s = SetupScale(view.bars, box.size, named: view.named);
+  final s = SetupScale(view.bars, box.size, named: view.named, first: view.first);
   return box.topLeft + Offset(s.x(bar), s.y(price));
 }
+
+/// An end of the drawn line, that can be dragged.
+Finder _handle(String label) =>
+    find.byWidgetPredicate((w) => w is Semantics && w.properties.label == label);
 
 Future<void> _drawLine(WidgetTester tester, int from, int to) async {
   await tester.tap(find.text('Tracer la résistance'));
@@ -74,23 +79,27 @@ class _Lab extends FixtureLabApi {
       _served ? super.listDrawnLines() : throw const NotFoundException('Not Found');
 
   @override
-  Future<void> saveNote(SetupNote note) async {
+  Future<SetupNote> saveNote(SetupNote note) async {
     if (refusing) throw const RefusedException('disque plein', statusCode: 500);
     notes.add(note);
     return super.saveNote(note);
   }
 
   @override
-  Future<void> saveDrawnLine(DrawnLine line) async {
+  Future<DrawnLine> saveDrawnLine(DrawnLine line) async {
     lines.add(line);
     return super.saveDrawnLine(line);
   }
 
   @override
-  Future<List<PivotLine>> getPivotLines(String instrumentId, DateTime session) {
+  Future<List<PivotLine>> getPivotLines(String instrumentId, DateTime session) async {
     asked.add(session);
+    await held?.future;
     return super.getPivotLines(instrumentId, session);
   }
+
+  /// When set, the lines of the engine come once it completes.
+  Completer<void>? held;
 
   /// Sessions whose engine lines were read.
   final asked = <DateTime>[];
@@ -198,20 +207,93 @@ void main() {
     expect(_chart(tester).lines.map((l) => l.scale), [10]);
   });
 
+  testWidgets('a zoom on the last 30 sessions, the whole chart by default', (tester) async {
+    final api = _Api();
+    await pumpApp(tester, location: _sheet, size: _size, api: api);
+    await _drawLine(tester, 20, 66);
+    expect(_chart(tester).first, 0);
+    expect(_handle('Début de la résistance'), findsOneWidget);
+
+    await tester.tap(find.text('30 dernières séances'));
+    await tester.pumpAndSettle();
+    final bars = _chart(tester).bars;
+    expect((bars.length, _chart(tester).first), (70, 40));
+    // The line keeps its start, out of sight: only its end can be taken.
+    expect(_chart(tester).drawn!.$1.session, bars[20].bar.time);
+    expect(_handle('Début de la résistance'), findsNothing);
+    expect(_handle('Fin de la résistance'), findsOneWidget);
+
+    // Drawn in the zoom, the line lands on the same bars.
+    await tester.tap(find.text('Retracer'));
+    await tester.pumpAndSettle();
+    for (final i in [41, 66]) {
+      await tester.tapAt(_at(tester, i, bars[i].bar.low));
+      await tester.pumpAndSettle();
+    }
+    expect(api.lab.lines.last.start, (session: bars[41].bar.time, price: bodyTop(bars[41])));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.pumpAndSettle();
+    expect(_chart(tester).first, 0);
+    expect(find.text('30 dernières séances'), findsOneWidget);
+  });
+
+  testWidgets('the pivots come with the lines, once the backend has served them', (tester) async {
+    final api = _Api()..lab.held = Completer();
+    await pumpApp(tester, location: _sheet, size: _size, api: api);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pump();
+    await tester.pump();
+    expect(api.lab.asked, [_d]);
+    expect(_chart(tester).levels, isEmpty);
+    expect(find.textContaining('chargement'), findsOneWidget);
+    api.lab.held!.complete();
+    await tester.pumpAndSettle();
+    expect(_chart(tester).levels, SetupPivot.values.toSet());
+  });
+
+  testWidgets('the backend tells what is blind, and the page still says it once reloaded', (
+    tester,
+  ) async {
+    final api = _Api();
+    await pumpApp(tester, location: _sheet, size: _size, api: api);
+    await _drawLine(tester, 62, 66);
+    expect(find.text('Trait tracé à l\'aveugle.'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('À l\'aveugle : réponse enregistrée avant'), findsOneWidget);
+
+    // The lines of the engine are now in sight: a line drawn again is no longer blind.
+    await tester.tap(find.text('Retracer'));
+    await tester.pumpAndSettle();
+    final bars = _chart(tester).bars;
+    for (final i in [60, 66]) {
+      await tester.tapAt(_at(tester, i, bars[i].bar.low));
+      await tester.pumpAndSettle();
+    }
+    const late = 'il ne sert pas au réglage du détecteur';
+    expect(find.textContaining(late), findsOneWidget);
+    expect(api.lab.lines.map((l) => l.start.session), [bars[62].bar.time, bars[60].bar.time]);
+
+    await pumpApp(tester, location: _sheet, size: _size, api: api); // a reload
+    expect(find.textContaining('À l\'aveugle : réponse enregistrée avant'), findsOneWidget);
+    expect(find.textContaining(late), findsOneWidget);
+  });
+
   testWidgets('labels and comment are kept; the keys typed answer nothing', (tester) async {
     final api = _Api();
     await pumpApp(tester, location: _sheet, size: _size, api: api);
     await tester.tap(find.text('Drapeau descendant'));
     await tester.tap(find.text('Triangle'));
-    await tester.tap(find.text('Vue trop tôt'));
+    await tester.tap(find.text('Vue trop tôt : bon jour après D'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Un jour de plus'));
     await tester.pumpAndSettle();
-    expect(find.text('séances après D.'), findsOneWidget);
+    expect(find.text('séances après D (vue trop tôt).'), findsOneWidget);
     // The other way round replaces it: a chart cannot be both.
-    await tester.tap(find.text('Vue trop tard'));
+    await tester.tap(find.text('Vue trop tard : bon jour avant D'));
     await tester.pumpAndSettle();
-    expect(find.text('séances avant D.'), findsOneWidget);
+    expect(find.text('séances avant D (vue trop tard).'), findsOneWidget);
 
     await tester.tap(find.byType(TextField));
     await tester.pumpAndSettle();
@@ -230,7 +312,10 @@ void main() {
 
     await tester.tap(find.text('Tous les graphiques'));
     await tester.pumpAndSettle();
-    expect(find.text('Drapeau descendant · Triangle · Vue trop tard de 2 j'), findsOneWidget);
+    expect(
+      find.text('Drapeau descendant · Triangle · Vue trop tard (bon jour : 2 séances avant D)'),
+      findsOneWidget,
+    );
     expect(find.text('« base 1 et 2, trop large »'), findsOneWidget);
   });
 
@@ -285,7 +370,7 @@ void main() {
       await tester.pumpAndSettle();
       final next = DateTime.utc(2018, 10, 30);
       final label = (await api.lab.listLabels()).single;
-      expect((label.session, label.rulesShown), (next, false));
+      expect((label.session, label.blind), (next, true));
       expect(api.lab.notes.single.session, next);
       expect(api.lab.asked, [next]);
 
@@ -295,7 +380,8 @@ void main() {
       expect(find.byType(SetupDetails), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
       await tester.pumpAndSettle();
-      expect((await api.lab.listLabels(session: _d)).single.rulesShown, isTrue);
+      // The backend showed that bar: not blind, whatever the application said.
+      expect((await api.lab.listLabels(session: _d)).single.blind, isFalse);
       expect(find.textContaining('Pas à l\'aveugle'), findsOneWidget);
     });
 

@@ -74,7 +74,7 @@ class _NoteEditorState extends ConsumerState<NoteEditor> {
               ),
             for (final s in SeenWhen.values)
               FilterChip(
-                label: Text(s.label),
+                label: Text(s.explained),
                 selected: timing?.seen == s,
                 onSelected: enabled
                     ? (on) => _time(on ? (seen: s, sessions: timing?.sessions ?? 1) : null)
@@ -120,7 +120,6 @@ class _Sessions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final k = timing.sessions, change = onChanged;
-    final side = timing.seen == SeenWhen.tooEarly ? 'après D' : 'avant D';
     void set(int v) => change!((seen: timing.seen, sessions: v));
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -138,7 +137,10 @@ class _Sessions extends StatelessWidget {
           onPressed: change == null || k >= _most ? null : () => set(k + 1),
           icon: const Icon(Icons.add, size: 18),
         ),
-        Text('${k > 1 ? 'séances' : 'séance'} $side.', style: const TextStyle(fontSize: 13)),
+        Text(
+          '${k > 1 ? 'séances' : 'séance'} ${timing.seen.side} D (${timing.seen.label.toLowerCase()}).',
+          style: const TextStyle(fontSize: 13),
+        ),
       ],
     );
   }
@@ -190,7 +192,7 @@ class NoteSummary extends StatelessWidget {
     final labels = [
       for (final t in SetupTag.values)
         if (note.tags.contains(t)) t.label,
-      if (note.timing case final t?) '${t.seen.label} de ${t.sessions} j',
+      if (note.timing case final t?) '${t.seen.label} (${t.seen.rightDay(t.sessions)})',
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -2394,7 +2394,7 @@
           "lab"
         ],
         "summary": "Get Pivot Lines",
-        "description": "Resistance lines on the bodies for a stock and a session D: start, end at D-1 and value\nat D. No bar of D is read.",
+        "description": "Resistance lines on the bodies for a stock and a session D: start, end at D-1 and value\nat D. No bar of D is read. Serving them ends the blind review of the chart (ADR 0105).",
         "operationId": "get_pivot_lines",
         "parameters": [
           {
@@ -3334,6 +3334,24 @@
             "type": "string",
             "format": "date-time",
             "title": "Drawn At"
+          },
+          "shown_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shown At",
+            "description": "Première fois que le serveur a montré, pour ce titre, les droites du moteur pour D ou la bougie de D ; `null` tant qu'il ne l'a pas fait (ADR 0105)."
+          },
+          "blind": {
+            "type": "boolean",
+            "title": "Blind",
+            "description": "Tracé avant `shown_at` : seul ce qui est à l'aveugle sert au réglage du détecteur (D85)."
           }
         },
         "additionalProperties": false,
@@ -3344,7 +3362,9 @@
           "symbol",
           "start",
           "end",
-          "drawn_at"
+          "drawn_at",
+          "shown_at",
+          "blind"
         ],
         "title": "DrawnLine",
         "description": "Resistance drawn by the owner on a chart to label (D84)."
@@ -6897,12 +6917,30 @@
           "rules_shown": {
             "type": "boolean",
             "title": "Rules Shown",
-            "description": "Détail du moteur ou bougie de D déjà vus : étiquette non aveugle."
+            "description": "Dit par l'application : détail du moteur ou bougie de D déjà vus."
           },
           "labelled_at": {
             "type": "string",
             "format": "date-time",
             "title": "Labelled At"
+          },
+          "shown_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shown At",
+            "description": "Première fois que le serveur a montré, pour ce titre, les droites du moteur pour D ou la bougie de D ; `null` tant qu'il ne l'a pas fait (ADR 0105)."
+          },
+          "blind": {
+            "type": "boolean",
+            "title": "Blind",
+            "description": "Enregistrée avant `shown_at`, sans `rules_shown` : seul ce qui est à l'aveugle sert au réglage du détecteur (D85)."
           }
         },
         "additionalProperties": false,
@@ -6913,7 +6951,9 @@
           "symbol",
           "answer",
           "rules_shown",
-          "labelled_at"
+          "labelled_at",
+          "shown_at",
+          "blind"
         ],
         "title": "SetupLabel"
       },
@@ -7013,6 +7053,24 @@
             "type": "string",
             "format": "date-time",
             "title": "Noted At"
+          },
+          "shown_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shown At",
+            "description": "Première fois que le serveur a montré, pour ce titre, les droites du moteur pour D ou la bougie de D ; `null` tant qu'il ne l'a pas fait (ADR 0105)."
+          },
+          "blind": {
+            "type": "boolean",
+            "title": "Blind",
+            "description": "Enregistré avant `shown_at` : seul ce qui est à l'aveugle sert au réglage du détecteur (D85)."
           }
         },
         "additionalProperties": false,
@@ -7024,7 +7082,9 @@
           "comment",
           "tags",
           "timing",
-          "noted_at"
+          "noted_at",
+          "shown_at",
+          "blind"
         ],
         "title": "SetupNote",
         "description": "Quick labels and comment of a chart of the review (D84, ADR 0105)."

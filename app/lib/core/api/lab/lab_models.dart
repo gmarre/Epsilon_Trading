@@ -458,6 +458,7 @@ class SetupLabel {
     required this.symbol,
     required this.answer,
     required this.rulesShown,
+    required this.blind,
   });
 
   factory SetupLabel.fromJson(Json j) => SetupLabel(
@@ -466,6 +467,7 @@ class SetupLabel {
     symbol: j['symbol'] as String,
     answer: SetupAnswer.parse(j['answer']),
     rulesShown: j['rules_shown'] as bool,
+    blind: j['blind'] as bool,
   );
 
   final DateTime session;
@@ -473,9 +475,12 @@ class SetupLabel {
   final String symbol;
   final SetupAnswer answer;
 
-  /// The measures and verdicts, or the bar of D, had been seen before an answer: not a blind
-  /// label.
+  /// Said by the application: the measures and verdicts, or the bar of D, had been seen.
   final bool rulesShown;
+
+  /// Said by the backend (ADR 0105): saved before it showed the lines of the engine or the bar
+  /// of D, and [rulesShown] false. Only a blind label tunes the detector (D85).
+  final bool blind;
 }
 
 /// Quick label of a chart; several may apply.
@@ -495,13 +500,25 @@ enum SetupTag {
 
 /// The consolidation is there, but D is not its day: the right one comes after ([tooEarly]) or
 /// came before ([tooLate]).
+/// When the consolidation was shown (D85): too early, the right day comes k sessions after D;
+/// too late, it was k sessions before D.
 enum SeenWhen {
-  tooEarly('too_early', 'Vue trop tôt'),
-  tooLate('too_late', 'Vue trop tard');
+  tooEarly('too_early', 'Vue trop tôt', 'après'),
+  tooLate('too_late', 'Vue trop tard', 'avant');
 
-  const SeenWhen(this.wire, this.label);
+  const SeenWhen(this.wire, this.label, this.side);
   final String wire;
   final String label;
+
+  /// Where the right day is, from D.
+  final String side;
+
+  /// The chip: what it means, said in full.
+  String get explained => '$label : bon jour $side D';
+
+  /// « bon jour : 2 séances avant D ».
+  String rightDay(int sessions) =>
+      'bon jour : $sessions ${sessions > 1 ? 'séances' : 'séance'} $side D';
 
   static SeenWhen parse(Object? v) => values.firstWhere((x) => x.wire == v);
 }
@@ -526,6 +543,7 @@ class DrawnLine {
     required this.symbol,
     required this.start,
     required this.end,
+    this.blind,
   });
 
   factory DrawnLine.fromJson(Json j) => DrawnLine(
@@ -534,6 +552,7 @@ class DrawnLine {
     symbol: j['symbol'] as String,
     start: _point(j['start']),
     end: _point(j['end']),
+    blind: j['blind'] as bool,
   );
 
   final DateTime session;
@@ -541,6 +560,10 @@ class DrawnLine {
   final String symbol;
   final LinePoint start;
   final LinePoint end;
+
+  /// Said by the backend (ADR 0105): drawn before it showed the lines of the engine or the bar
+  /// of D. Null on a line not saved yet.
+  final bool? blind;
 
   /// Body of the `PUT`.
   Json toJson() => {
@@ -561,6 +584,7 @@ class SetupNote {
     this.comment = '',
     this.tags = const {},
     this.timing,
+    this.blind,
   });
 
   SetupNote.of(SetupChart chart)
@@ -576,6 +600,7 @@ class SetupNote {
       null => null,
       final t => (seen: SeenWhen.parse((t as Json)['seen']), sessions: t['sessions'] as int),
     },
+    blind: j['blind'] as bool,
   );
 
   final DateTime session;
@@ -585,21 +610,34 @@ class SetupNote {
   final Set<SetupTag> tags;
   final SetupTiming? timing;
 
+  /// Said by the backend (ADR 0105), as for [DrawnLine.blind]. Null on a note not saved yet.
+  final bool? blind;
+
   bool get isEmpty => comment.trim().isEmpty && tags.isEmpty && timing == null;
 
   SetupNote withComment(String v) => _with(comment: v);
   SetupNote withTags(Set<SetupTag> v) => _with(tags: v);
   SetupNote withTiming(SetupTiming? v) => _with(timing: () => v);
 
-  SetupNote _with({String? comment, Set<SetupTag>? tags, SetupTiming? Function()? timing}) =>
-      SetupNote(
-        session: session,
-        instrumentId: instrumentId,
-        symbol: symbol,
-        comment: comment ?? this.comment,
-        tags: tags ?? this.tags,
-        timing: timing == null ? this.timing : timing(),
-      );
+  /// The same note with the mark of the backend.
+  SetupNote withBlind(bool? v) => _with(blind: v, marked: true);
+
+  /// An edit is a new note: not saved yet, without mark.
+  SetupNote _with({
+    String? comment,
+    Set<SetupTag>? tags,
+    SetupTiming? Function()? timing,
+    bool? blind,
+    bool marked = false,
+  }) => SetupNote(
+    session: session,
+    instrumentId: instrumentId,
+    symbol: symbol,
+    comment: comment ?? this.comment,
+    tags: tags ?? this.tags,
+    timing: timing == null ? this.timing : timing(),
+    blind: marked ? blind : null,
+  );
 
   /// Body of the `PUT`: the whole note, which replaces the previous one.
   Json toJson() => {

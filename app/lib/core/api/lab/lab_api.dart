@@ -49,8 +49,8 @@ abstract interface class LabApi {
   /// `GET /lab/drawn-lines`: every resistance drawn by the owner.
   Future<List<DrawnLine>> listDrawnLines();
 
-  /// `PUT /lab/drawn-lines/{session}/{instrument_id}`.
-  Future<void> saveDrawnLine(DrawnLine line);
+  /// `PUT /lab/drawn-lines/{session}/{instrument_id}`: the line as kept, with its mark.
+  Future<DrawnLine> saveDrawnLine(DrawnLine line);
 
   /// `DELETE /lab/drawn-lines/{session}/{instrument_id}`.
   Future<void> deleteDrawnLine(DateTime session, String instrumentId);
@@ -58,8 +58,8 @@ abstract interface class LabApi {
   /// `GET /lab/notes`: every comment and quick label (ADR 0105).
   Future<List<SetupNote>> listNotes();
 
-  /// `PUT /lab/notes/{session}/{instrument_id}`.
-  Future<void> saveNote(SetupNote note);
+  /// `PUT /lab/notes/{session}/{instrument_id}`: the note as kept, with its mark.
+  Future<SetupNote> saveNote(SetupNote note);
 
   /// `DELETE /lab/notes/{session}/{instrument_id}`.
   Future<void> deleteNote(DateTime session, String instrumentId);

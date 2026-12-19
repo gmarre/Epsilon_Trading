@@ -3,7 +3,9 @@
 L'API factice lit ces fichiers JSON à travers `FixtureNoamApi`
 (`lib/core/api/fixture_noam_api.dart`), derrière l'interface `NoamApi`. Elle sert aux tests et
 à `flutter run -d chrome --dart-define=NOAM_API=fixtures`. Par défaut, l'application lit l'API
-locale (`HttpNoamApi`, P1-14, ADR 0019).
+locale (`HttpNoamApi`, P1-14, ADR 0019) à l'adresse `--dart-define=API_BASE_URL=...`
+(`http://127.0.0.1:8000` par défaut ; `/api` sur le VPS, relatif à la page, WebSocket en `ws` ou
+`wss` selon la page).
 
 Le schéma `app/openapi.json` fait foi. Un test du backend (`tests/unit/api/test_contract.py`)
 valide les fixtures des ressources servies contre les modèles de l'API. L'API locale sert
@@ -420,5 +422,7 @@ du vrai jeu de données sont dans l'ADR 0104.
 - **`GET /lab/lines/{instrument_id}/{session}`** (ADR 0033) : `lines[]` : `key`, `scale`, `start` et
   `end` (`date`, `price`), `value` (à D), `slope_adr`, `touches`. Dans la fixture : `lines`, par jour.
 - **`/lab/drawn-lines`** (ADR 0033) et **`/lab/notes`** (ADR 0105) : servis, voir `app/openapi.json`.
+  Comme `/lab/labels`, chaque élément porte `shown_at` et `blind` (aveugle prouvé par le serveur).
+  L'API factice garde ces instants en mémoire, dans l'ordre des appels.
 - **`GET /lab/labels?session=`**, **`PUT`** et **`DELETE /lab/labels/{session}/{instrument_id}`** :
   servis, voir `app/openapi.json`.

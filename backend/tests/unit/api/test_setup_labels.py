@@ -43,6 +43,8 @@ def test_a_label_is_saved_replaced_and_deleted(client: TestClient) -> None:
         "answer": "yes",
         "rules_shown": False,
         "labelled_at": "2026-12-15T10:00:00Z",
+        "shown_at": None,
+        "blind": True,
     }
     client.put(CHART, json=_body("maybe"))
     items = client.get("/lab/labels", params={"session": "2022-11-14"}).json()["items"]

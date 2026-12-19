@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import shutil
 from datetime import date
 from pathlib import Path
@@ -16,6 +17,7 @@ from fixtures.lab_factory import NAME
 from noam.api import schemas as s
 from noam.api.app import ApiConfig, create_app
 from noam.api.setup_charts import setup_chart
+from noam.api.setup_reveals import RevealStore
 from noam.core.calendar import xnys
 from noam.lab.dataset import Dataset
 from noam.lab.review import review_charts
@@ -106,11 +108,50 @@ def test_other_days_and_stocks_are_refused(data_root: Path, table: LabTable) -> 
         _chart(data_root, table, "tkr:ZZZ:2018-01-31", REVIEWED)
 
 
-def test_the_route(data_root: Path, table: LabTable) -> None:
-    config = ApiConfig(data_root=data_root, db_url="sqlite://", strategies_root=STRATEGIES)
+def test_the_route(data_root: Path, table: LabTable, tmp_path: Path) -> None:
+    # a file: the routes record what they show, from the threads of the server
+    db = f"sqlite:///{(tmp_path / 'noam.sqlite').as_posix()}"
+    config = ApiConfig(data_root=data_root, db_url=db, strategies_root=STRATEGIES)
     iid = table.rows.filter(pl.col("session") == REVIEWED).item(0, "instrument_id")
     with TestClient(create_app(config)) as client:
         got = client.get(f"/lab/charts/{iid}/{REVIEWED}")
         assert got.status_code == 200, got.text
         assert got.json()["next_session"] == xnys().next_session(REVIEWED).isoformat()
         assert client.get(f"/lab/charts/{iid}/2024-11-16").status_code == 404
+
+
+def test_what_the_routes_show_is_recorded(data_root: Path, table: LabTable, tmp_path: Path) -> None:
+    """ADR 0105: the server records when it shows the bar of D or the lines of D."""
+    sessions = data_root / "review" / "sessions.json"
+    sessions.parent.mkdir(exist_ok=True)
+    sessions.write_text(json.dumps({"sessions": [{"session": REVIEWED.isoformat()}]}), "utf-8")
+    db = f"sqlite:///{(tmp_path / 'noam.sqlite').as_posix()}"
+    config = ApiConfig(data_root=data_root, db_url=db, strategies_root=STRATEGIES)
+    iid = table.rows.filter(pl.col("session") == REVIEWED).item(0, "instrument_id")
+    calendar = xnys()
+    after = calendar.next_session(REVIEWED)
+    try:
+        with TestClient(create_app(config)) as client:
+            reveals: RevealStore = client.app.state.services.reveals  # type: ignore[attr-defined]
+
+            def shown(day: date) -> bool:
+                return (day, iid) in reveals.first_shown([(day, iid)])
+
+            assert client.get(f"/lab/review/{REVIEWED}").status_code == 200
+            assert client.get(f"/lab/charts/{iid}/{REVIEWED}").status_code == 200
+            assert not shown(REVIEWED)  # up to D-1
+            assert shown(calendar.previous_session(REVIEWED))
+            assert client.get(f"/lab/lines/{iid}/{after}").status_code in (200, 404)
+            assert not shown(REVIEWED)  # the lines of another day
+            assert client.get(f"/lab/charts/{iid}/{after}").status_code == 200
+            assert shown(REVIEWED) and not shown(calendar.next_session(after))
+        with TestClient(create_app(config)) as client:  # recorded in DATA_ROOT, kept
+            reveals = client.app.state.services.reveals  # type: ignore[attr-defined]
+            assert shown(REVIEWED)
+            other = table.rows.filter(pl.col("session") == REVIEWED).item(1, "instrument_id")
+            first = reveals.first_shown([(REVIEWED, other)])
+            assert first == {}
+            assert client.get(f"/lab/days/{other}/{REVIEWED}").status_code == 200
+            assert (REVIEWED, other) in reveals.first_shown([(REVIEWED, other)])
+    finally:
+        sessions.unlink()

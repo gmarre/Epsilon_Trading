@@ -85,7 +85,11 @@ class FixtureLabApi implements LabApi {
   Future<List<SetupChart>> getReview(DateTime session) async {
     try {
       final json = await _get('lab/review/${_date(session)}.json');
-      return [for (final c in json['items'] as List<Object?>) SetupChart.fromJson(c as Json)];
+      final charts = [
+        for (final c in json['items'] as List<Object?>) SetupChart.fromJson(c as Json),
+      ];
+      charts.forEach(_barsShown);
+      return charts;
     } on NotFoundException {
       throw const NotFoundException('$_drawn des graphiques à juger.');
     }
@@ -113,13 +117,15 @@ class FixtureLabApi implements LabApi {
     final stock = await _around(instrumentId, session);
     for (final day in (stock['days'] as List<Object?>).cast<Json>()) {
       if (day['session'] != _date(session)) continue;
-      return SetupChart.fromJson({
+      final chart = SetupChart.fromJson({
         ...day,
         'instrument_id': instrumentId,
         'ticker': stock['ticker'],
         // Bars of the day and after are left out by the model.
         'daily': stock['daily'],
       });
+      _barsShown(chart);
+      return chart;
     }
     throw _beside; // the reviewed session itself is in the review
   }
@@ -127,8 +133,38 @@ class FixtureLabApi implements LabApi {
   @override
   Future<List<PivotLine>> getPivotLines(String instrumentId, DateTime session) async {
     final lines = (await _around(instrumentId, session))['lines'] as Json;
-    return [for (final l in lines[_date(session)] as List<Object?>) PivotLine.fromJson(l as Json)];
+    final out = [
+      for (final l in lines[_date(session)] as List<Object?>) PivotLine.fromJson(l as Json),
+    ];
+    _linesShown.putIfAbsent((session, instrumentId), _now);
+    return out;
   }
+
+  // --- what was shown, as the backend records it (ADR 0105): in order, not in time ---------
+
+  var _tick = 0;
+  final _linesShown = <(DateTime, String), int>{};
+  final _barsShownUpTo = <String, Map<DateTime, int>>{};
+
+  void _barsShown(SetupChart chart) {
+    final last = chart.bars.lastOrNull?.bar.time;
+    if (last == null) return;
+    final day = DateTime.utc(last.year, last.month, last.day);
+    (_barsShownUpTo[chart.instrumentId] ??= {}).putIfAbsent(day, _now);
+  }
+
+  /// Saved before the lines of D or the bar of D were shown.
+  bool _blind(DateTime session, String instrumentId, int savedAt) {
+    final seen = [
+      ?_linesShown[(session, instrumentId)],
+      for (final e in (_barsShownUpTo[instrumentId] ?? const <DateTime, int>{}).entries)
+        if (!e.key.isBefore(session)) e.value,
+    ];
+    return seen.every((at) => savedAt < at);
+  }
+
+  /// The next instant of the fake backend.
+  int _now() => ++_tick;
 
   @override
   Future<List<SetupLabel>> listLabels({DateTime? session}) async => [
@@ -143,12 +179,14 @@ class FixtureLabApi implements LabApi {
     required bool rulesShown,
   }) async {
     final key = (chart.session, chart.instrumentId);
+    final told = rulesShown || (_labels[key]?.rulesShown ?? false);
     return _labels[key] = SetupLabel(
       session: chart.session,
       instrumentId: chart.instrumentId,
       symbol: chart.symbol,
       answer: answer,
-      rulesShown: rulesShown || (_labels[key]?.rulesShown ?? false),
+      rulesShown: told,
+      blind: !told && _blind(chart.session, chart.instrumentId, _now()),
     );
   }
 
@@ -160,7 +198,16 @@ class FixtureLabApi implements LabApi {
   Future<List<SetupNote>> listNotes() async => [..._notes.values];
 
   @override
-  Future<void> saveNote(SetupNote note) async => _notes[(note.session, note.instrumentId)] = note;
+  Future<SetupNote> saveNote(SetupNote note) async =>
+      _notes[(note.session, note.instrumentId)] = SetupNote(
+        session: note.session,
+        instrumentId: note.instrumentId,
+        symbol: note.symbol,
+        comment: note.comment.trim(),
+        tags: note.tags,
+        timing: note.timing,
+        blind: _blind(note.session, note.instrumentId, _now()),
+      );
 
   @override
   Future<void> deleteNote(DateTime session, String instrumentId) async =>
@@ -170,8 +217,15 @@ class FixtureLabApi implements LabApi {
   Future<List<DrawnLine>> listDrawnLines() async => [..._lines.values];
 
   @override
-  Future<void> saveDrawnLine(DrawnLine line) async =>
-      _lines[(line.session, line.instrumentId)] = line;
+  Future<DrawnLine> saveDrawnLine(DrawnLine line) async =>
+      _lines[(line.session, line.instrumentId)] = DrawnLine(
+        session: line.session,
+        instrumentId: line.instrumentId,
+        symbol: line.symbol,
+        start: line.start,
+        end: line.end,
+        blind: _blind(line.session, line.instrumentId, _now()),
+      );
 
   @override
   Future<void> deleteDrawnLine(DateTime session, String instrumentId) async =>

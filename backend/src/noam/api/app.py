@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import json
-from dataclasses import dataclass, field
-from datetime import date
+from collections.abc import Callable, Sequence
+from dataclasses import asdict, dataclass, field
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -40,6 +41,7 @@ from noam.api.lab import LabViews
 from noam.api.market import MarketNotFound, MarketViews
 from noam.api.setup_labels import LabelStore, OutsideTraining, SetupLabel
 from noam.api.setup_notes import NoteStore, SetupNote, Timing
+from noam.api.setup_reveals import RevealStore, is_blind
 from noam.api.strategy_files import (
     StrategyConflict,
     StrategyNotFound,
@@ -96,6 +98,7 @@ class Services:
     labels: LabelStore
     drawn: DrawnLineStore
     notes: NoteStore
+    reveals: RevealStore
     lab: LabViews
 
 
@@ -854,26 +857,74 @@ def get_lab_day(
     instrument_id: str, session: date, request: Request, reading: Reading = _READING
 ) -> dict[str, Any]:
     """A candidate on its day, its signals with their filters and its simulated trade."""
-    return _services(request).lab.day(instrument_id, session, reading)
+    services = _services(request)
+    day = services.lab.day(instrument_id, session, reading)
+    replay = cast(dict[str, Any] | None, day.get("replay"))
+    bars = [] if replay is None else [*replay["daily"], *replay["intraday"]]
+    last = max([session, *(date.fromisoformat(str(b["time"])[:10]) for b in bars)])
+    services.reveals.bars_shown([(instrument_id, last)])
+    return day
 
 
 @lab.get("/review/{session}", response_model=s.ReviewCharts, responses=_LAB_404)
 def get_lab_review(session: date, request: Request) -> dict[str, Any]:
     """Charts of a session to label, up to D-1: neither a later bar nor a result."""
-    return _services(request).lab.review(session)
+    services = _services(request)
+    review = services.lab.review(session)
+    services.reveals.bars_shown(_last_bars(item) for item in review["items"])
+    return review
 
 
 @lab.get("/charts/{instrument_id}/{session}", response_model=s.ReviewChart, responses=_LAB_404)
 def get_setup_chart(instrument_id: str, session: date, request: Request) -> dict[str, Any]:
     """The same stock on another session of the training, up to the session before (ADR 0105).
     Without measures on a day the funnel did not keep it."""
-    return _services(request).lab.chart(instrument_id, session)
+    services = _services(request)
+    chart = services.lab.chart(instrument_id, session)
+    services.reveals.bars_shown([_last_bars(chart)])
+    return chart
+
+
+def _last_bars(chart: dict[str, Any]) -> tuple[str, date]:
+    """A chart to label shows its stock up to its last daily bar (D-1)."""
+    daily = cast(list[dict[str, Any]], chart["daily"])
+    last = date.fromisoformat(str(daily[-1]["time"])[:10]) if daily else date.min
+    return str(chart["instrument_id"]), last
+
+
+def _label_saved(label: SetupLabel) -> tuple[datetime, bool]:
+    return label.labelled_at, label.rules_shown
+
+
+def _note_saved(note: SetupNote) -> tuple[datetime, bool]:
+    return note.noted_at, False
+
+
+def _line_saved(line: DrawnLine) -> tuple[datetime, bool]:
+    return line.drawn_at, False
+
+
+def _marked[T: (SetupLabel, SetupNote, DrawnLine)](
+    services: Services, items: Sequence[T], saved: Callable[[T], tuple[datetime, bool]]
+) -> list[dict[str, Any]]:
+    """What the owner made on the charts, with when the server ended their blind review
+    (ADR 0105): blind only if saved before."""
+    shown = services.reveals.first_shown((i.session, i.instrument_id) for i in items)
+    out: list[dict[str, Any]] = []
+    for item in items:
+        at = shown.get((item.session, item.instrument_id))
+        saved_at, told = saved(item)
+        out.append({**asdict(item), "shown_at": at, "blind": not told and is_blind(saved_at, at)})
+    return out
 
 
 @lab.get("/labels", response_model=s.SetupLabelList)
-def list_setup_labels(request: Request, session: date | None = None) -> dict[str, list[SetupLabel]]:
+def list_setup_labels(
+    request: Request, session: date | None = None
+) -> dict[str, list[dict[str, Any]]]:
     """Labels of the setup review (ADR 0104), of one session or all of them."""
-    return {"items": _services(request).labels.list(session)}
+    services = _services(request)
+    return {"items": _marked(services, services.labels.list(session), _label_saved)}
 
 
 @lab.put(
@@ -883,16 +934,18 @@ def list_setup_labels(request: Request, session: date | None = None) -> dict[str
 )
 def save_setup_label(
     session: date, instrument_id: str, body: s.SetupLabelIn, request: Request
-) -> SetupLabel:
+) -> dict[str, Any]:
     """One answer per chart, kept in DATA_ROOT; a new one replaces the previous one."""
     try:
-        return _services(request).labels.save(
+        services = _services(request)
+        label = services.labels.save(
             session,
             instrument_id,
             symbol=body.symbol,
             answer=body.answer,
             rules_shown=body.rules_shown,
         )
+        return _marked(services, [label], _label_saved)[0]
     except OutsideTraining as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -906,9 +959,12 @@ def delete_setup_label(session: date, instrument_id: str, request: Request) -> N
 
 
 @lab.get("/notes", response_model=s.SetupNoteList)
-def list_setup_notes(request: Request, session: date | None = None) -> dict[str, list[SetupNote]]:
+def list_setup_notes(
+    request: Request, session: date | None = None
+) -> dict[str, list[dict[str, Any]]]:
     """Quick labels and comments of the review (ADR 0105), of one session or all of them."""
-    return {"items": _services(request).notes.list(session)}
+    services = _services(request)
+    return {"items": _marked(services, services.notes.list(session), _note_saved)}
 
 
 @lab.put(
@@ -918,11 +974,12 @@ def list_setup_notes(request: Request, session: date | None = None) -> dict[str,
 )
 def save_setup_note(
     session: date, instrument_id: str, body: s.SetupNoteIn, request: Request
-) -> SetupNote:
+) -> dict[str, Any]:
     """One note per chart, kept in DATA_ROOT; a new one replaces the previous one."""
     timing = None if body.timing is None else Timing(body.timing.seen, body.timing.sessions)
     try:
-        return _services(request).notes.save(
+        services = _services(request)
+        note = services.notes.save(
             session,
             instrument_id,
             symbol=body.symbol,
@@ -930,6 +987,7 @@ def save_setup_note(
             tags=body.tags,
             timing=timing,
         )
+        return _marked(services, [note], _note_saved)[0]
     except OutsideTraining as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -945,14 +1003,20 @@ def delete_setup_note(session: date, instrument_id: str, request: Request) -> No
 @lab.get("/lines/{instrument_id}/{session}", response_model=s.PivotLines, responses=_LAB_404)
 def get_pivot_lines(instrument_id: str, session: date, request: Request) -> dict[str, Any]:
     """Resistance lines on the bodies for a stock and a session D: start, end at D-1 and value
-    at D. No bar of D is read."""
-    return _services(request).lab.lines(instrument_id, session)
+    at D. No bar of D is read. Serving them ends the blind review of the chart (ADR 0105)."""
+    services = _services(request)
+    lines = services.lab.lines(instrument_id, session)
+    services.reveals.lines_shown(instrument_id, session)
+    return lines
 
 
 @lab.get("/drawn-lines", response_model=s.DrawnLineList)
-def list_drawn_lines(request: Request, session: date | None = None) -> dict[str, list[DrawnLine]]:
+def list_drawn_lines(
+    request: Request, session: date | None = None
+) -> dict[str, list[dict[str, Any]]]:
     """Lines drawn by the owner on the charts to label, of one session or all of them."""
-    return {"items": _services(request).drawn.list(session)}
+    services = _services(request)
+    return {"items": _marked(services, services.drawn.list(session), _line_saved)}
 
 
 @lab.put(
@@ -962,13 +1026,15 @@ def list_drawn_lines(request: Request, session: date | None = None) -> dict[str,
 )
 def save_drawn_line(
     session: date, instrument_id: str, body: s.DrawnLineIn, request: Request
-) -> DrawnLine:
+) -> dict[str, Any]:
     """One line per chart, kept in DATA_ROOT; a new one replaces the previous one."""
     first, second = (Point(p.date, p.price) for p in body.points)
     try:
-        return _services(request).drawn.save(
+        services = _services(request)
+        line = services.drawn.save(
             session, instrument_id, symbol=body.symbol, points=(first, second)
         )
+        return _marked(services, [line], _line_saved)[0]
     except LineRefused as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -999,6 +1065,7 @@ def create_app(config: ApiConfig) -> FastAPI:
         LabelStore(engine, config.clock),
         DrawnLineStore(engine, config.clock),
         NoteStore(engine, config.clock),
+        RevealStore(engine, config.clock),
         LabViews(config.data_root, config.strategies_root),
     )
     app = FastAPI(

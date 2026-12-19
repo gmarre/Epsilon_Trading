@@ -129,11 +129,13 @@ class HttpLabApi implements LabApi {
   });
 
   @override
-  Future<void> saveDrawnLine(DrawnLine line) => _guard(
-    () => _client.saveDrawnLine(
-      session: _date(line.session),
-      instrumentId: line.instrumentId,
-      body: line.toJson(),
+  Future<DrawnLine> saveDrawnLine(DrawnLine line) => _guard(
+    () async => DrawnLine.fromJson(
+      await _client.saveDrawnLine(
+        session: _date(line.session),
+        instrumentId: line.instrumentId,
+        body: line.toJson(),
+      ) as Json,
     ),
   );
 
@@ -148,11 +150,13 @@ class HttpLabApi implements LabApi {
   });
 
   @override
-  Future<void> saveNote(SetupNote note) => _guard(
-    () => _client.saveSetupNote(
-      session: _date(note.session),
-      instrumentId: note.instrumentId,
-      body: note.toJson(),
+  Future<SetupNote> saveNote(SetupNote note) => _guard(
+    () async => SetupNote.fromJson(
+      await _client.saveSetupNote(
+        session: _date(note.session),
+        instrumentId: note.instrumentId,
+        body: note.toJson(),
+      ) as Json,
     ),
   );
 

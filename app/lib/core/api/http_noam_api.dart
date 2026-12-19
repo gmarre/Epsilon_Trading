@@ -4,12 +4,14 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'api_base.dart';
 import 'generated/noam_api_client.dart';
 import 'lab/http_lab_api.dart';
 import 'models.dart';
 import 'noam_api.dart';
 
-/// [NoamApi] against the local backend (`noam serve`, http://127.0.0.1:8000 by default).
+/// [NoamApi] against the backend (`noam serve`; http://127.0.0.1:8000 by default, `/api` on
+/// the VPS: see `api_base.dart`).
 ///
 /// Requests go through [NoamApiClient], generated from `app/openapi.json`; answers are
 /// read by the models of `models.dart`. The rules (D62 lock, trial counter, hard
@@ -25,7 +27,9 @@ class HttpNoamApi implements NoamApi {
   final WebSocketConnector _connect;
 
   @override
-  String get sourceLabel => 'API locale · ${baseUri.authority}';
+  String get sourceLabel => isLoopback(baseUri)
+      ? 'API locale · ${baseUri.authority}'
+      : 'API · ${baseUri.authority}${baseUri.path}';
 
   @override
   bool get isIllustrative => false;
@@ -45,7 +49,9 @@ class HttpNoamApi implements NoamApi {
       };
     } on http.ClientException catch (e) {
       throw NoamApiException(
-        'API locale injoignable (${baseUri.authority}) : lancer `noam serve`. ${e.message}',
+        isLoopback(baseUri)
+            ? 'API locale injoignable (${baseUri.authority}) : lancer `noam serve`. ${e.message}'
+            : 'API injoignable ($baseUri) : vérifier la connexion Tailscale et le service noam-api. ${e.message}',
       );
     }
   }
@@ -163,10 +169,7 @@ class HttpNoamApi implements NoamApi {
 
   @override
   Stream<JobProgress> watchJob(String jobId) async* {
-    final uri = baseUri.replace(
-      scheme: baseUri.scheme == 'https' ? 'wss' : 'ws',
-      path: '${baseUri.path.replaceAll(RegExp(r'/$'), '')}/ws/jobs/${Uri.encodeComponent(jobId)}',
-    );
+    final uri = socketUri(baseUri, '/ws/jobs/${Uri.encodeComponent(jobId)}');
     final channel = _connect(uri);
     try {
       await channel.ready;
