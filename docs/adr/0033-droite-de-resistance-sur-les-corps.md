@@ -1,9 +1,10 @@
 # 0033 — Droite de résistance sur les corps
 
 - Statut : Acceptée comme v0 provisoire (D85) : à recalibrer sur les traits du propriétaire, avec au moins 2 contacts visés
+- Amendement : v1, dernier segment de l'enveloppe des corps (D86) ; la v0 est conservée
 - Date : 2026-12-16
 - Décision du propriétaire : D84, D85 ; complète l'ADR 0032
-- Code : `backend/src/noam/lab/lines.py`, `backend/src/noam/api/drawn_lines.py`
+- Code : `backend/src/noam/lab/lines.py`, `backend/src/noam/lab/drawn.py`, `backend/src/noam/api/drawn_lines.py`
 
 ## Contexte
 
@@ -51,6 +52,28 @@ Deux autres dessins sont à côté : `NOV_2022-03-23.svg` (drapeau descendant, 3
 - `GET`, `PUT` et `DELETE /lab/drawn-lines[/{session}/{instrument_id}]` : les traits du propriétaire, table `setup_lines` de `DATA_ROOT/db/noam.sqlite`. **Un trait par graphique** : un nouveau remplace l'ancien. Deux points (date, prix), dans n'importe quel ordre, à des dates différentes et avant D. Hors entraînement : 422.
 
 La droite calculée est un détail à cacher jusqu'à la réponse, comme le pivot (ADR 0104, point 9) : sinon le trait du propriétaire ne serait plus aveugle.
+
+## Amendement D86 : droite v1, dernier segment de l'enveloppe
+
+La revue du 2018-04-17 (tâche 1, rapport dans `DATA_ROOT/review/`) montre que les traits du propriétaire passent par des sommets de corps, pas par une régression. D86 retient la règle « dernier segment de l'enveloppe » comme `pivot_line_v1`. La v0 (`pivot_line5`, `pivot_line10`) reste calculée, sans changement, pour comparer.
+
+1. **Séances** : les 20 dernières, D-1 comprise (`ENVELOPE_WINDOW`), sans référence à l'impulsion.
+2. **Corps** : y = max(Open, Close), en ADR de D-1 autour de la clôture de D-1, comme la v0.
+3. **Enveloppe** : enveloppe convexe supérieure des points (rang, y). Trois sommets alignés n'en font que deux.
+4. **Droite** : son dernier segment, prolongé sur toute la fenêtre. Il finit toujours au corps de D-1 ; aucun corps ne passe au-dessus.
+5. **Valeur à D** : la droite prolongée d'une séance, à l'échelle de D.
+6. **Touches** : corps à 0,1 ADR ou moins de la droite, depuis le début du segment.
+
+Colonnes, connues à D-1 : `pivot_line_v1` (pivot, groupe « pivot pivot_line_v1 »), `line_v1_slope_adr` et `line_v1_touches` (groupe « résistance »). `GET /lab/lines/...` sert la v1 avec la clé `pivot_line_v1` et `scale` = 20. Le jeu n'est pas reconstruit : la v1 entre dans `candidates_v3`, sur le VPS.
+
+**Traits retenus pour régler la règle** (`lab/drawn.py`) : tracés à l'aveugle (ADR 0105), pour le jour affiché. Sont exclus les traits qui finissent plus de 2 séances avant D-1 (`END_GAP`) ou qui laissent un corps plus de 0,1 ADR au-dessus d'eux, de leur début à D-1 : ils ont été tracés pour un jour antérieur. Au 2026-12-19, aucun trait n'est retenu : les 16 traits ont été tracés après que l'app eut montré les droites du moteur.
+
+Limites connues de la v1 :
+
+- le segment finit toujours à D-1. Après une forte hausse la veille, la droite monte avec elle ;
+- avec une fenêtre de 20 séances, un sommet plus ancien est ignoré.
+
+Le réglage (fenêtre, choix du segment, contacts visés ≥ 2) attend au moins 40 traits à l'aveugle (D86).
 
 ## Conséquences
 
