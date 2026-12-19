@@ -19,7 +19,13 @@ from noam.api.app import ApiConfig, create_app
 from noam.core.calendar import xnys
 from noam.lab.dataset import Dataset
 from noam.lab.day import DayBuilder
-from noam.lab.review import DrawError, draw_sessions, review_charts
+from noam.lab.review import (
+    DrawError,
+    draw_extra,
+    draw_sessions,
+    review_charts,
+    reviewed_sessions,
+)
 from noam.lab.views import LabNotFound, LabTable, Reading, dataset_dir
 from noam.settings import REPO_ROOT
 from noam.strategy.validate import load_strategy
@@ -198,6 +204,30 @@ def test_an_impossible_draw_is_refused() -> None:
         draw_sessions(_sessions({2018: 0, 2019: 2}), [2018, 2019])
     with pytest.raises(DrawError, match="aucune séance"):
         draw_sessions(_sessions({2018: 1, 2019: 2}), [2018, 2019, 2020])
+
+
+def test_an_extra_draw_takes_another_sa_of_the_same_year() -> None:
+    frame = _sessions({2019: 4, 2020: 4})  # SA 1 then 0.25
+    reviewed = [(date(2019, 1, 1), 1.0), (date(2020, 1, 1), 0.25)]
+    drawn = draw_extra(frame, reviewed, [2019, 2020], seed=3)
+    assert drawn.get_column("session").dt.year().to_list() == [2019, 2020]
+    assert drawn.get_column("sa_d1").to_list() == [0.25, 1.0]
+    assert drawn.equals(draw_extra(frame.reverse(), reviewed, [2019, 2020], seed=3))
+    with pytest.raises(DrawError, match="2019"):
+        draw_extra(_sessions({2019: 20}), [(date(2019, 1, 1), 1.0)], [2019])
+
+
+def test_extra_sessions_are_added_to_the_list(tmp_path: Path) -> None:
+    review = tmp_path / "review"
+    review.mkdir()
+    (review / "sessions.json").write_text(
+        json.dumps({"sessions": [{"session": "2019-01-17"}]}), encoding="utf-8"
+    )
+    (review / "sessions_extra.json").write_text(
+        json.dumps({"draws": [{"decision": "D86", "sessions": [{"session": "2019-03-04"}]}]}),
+        encoding="utf-8",
+    )
+    assert reviewed_sessions(tmp_path) == [date(2019, 1, 17), date(2019, 3, 4)]
 
 
 # --- commands and API --------------------------------------------------------------------------

@@ -56,7 +56,7 @@ DATA_ROOT/
   features/      <clé>/{buckets,pct,results}/bucket=NN.parquet, cascade/ (ADR 0013)
   runs/          <run_id>/ (voir §6)
   dataset/       <nom>.parquet, dictionnaire, comptes, manifeste (`noam lab dataset`, entraînement seulement, ADR 0032)
-  review/        sessions.json : séances à étiqueter (`noam lab sessions`, jamais remplacé, ADR 0104) ; exemples_pivot_line/ (dessins de l'ADR 0033)
+  review/        sessions.json : séances à étiqueter (`noam lab sessions`, jamais remplacé, ADR 0104) ; sessions_extra.json : séances de plus (D86, ajouts seulement) ; exemples_pivot_line/ (dessins de l'ADR 0033)
   db/noam.sqlite
   logs/
 ```

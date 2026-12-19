@@ -34,6 +34,8 @@ from noam.strategy.validate import load_strategy
 SEED = 20261215
 FAVOURABLE_SA, MIN_FAVOURABLE = 1.0, 2
 SESSIONS_FILE = Path("review") / "sessions.json"
+EXTRA_FILE = Path("review") / "sessions_extra.json"  # later draws, appended only (D86)
+EXTRA_SEED = 20261219
 BARS = 70
 AVERAGES = (10, 20, 50)
 MEASURE_GROUPS = ("impulsion", "canal", "resserrement", "volume")
@@ -91,12 +93,86 @@ def write_sessions(data_root: Path, table: LabTable, seed: int = SEED) -> Path:
     return path
 
 
+def draw_extra(
+    sessions: pl.DataFrame,
+    reviewed: Sequence[tuple[date, float | None]],
+    years: Sequence[int],
+    seed: int = EXTRA_SEED,
+) -> pl.DataFrame:
+    """One more session per year (`sessions`: session, sa_d1, candidates), whose SA differs
+    from that of every session already reviewed that year (D86)."""
+    ordered = sessions.sort("session")
+    rng = random.Random(seed)
+    out: list[pl.DataFrame] = []
+    for year in years:
+        known = [(d, sa) for d, sa in reviewed if d.year == year]
+        taken = [sa for _, sa in known]
+        pool = ordered.filter(
+            (pl.col("session").dt.year() == year)
+            & ~pl.col("session").is_in([d for d, _ in known])
+            & pl.col("sa_d1").is_not_null()
+            & ~pl.col("sa_d1").is_in([sa for sa in taken if sa is not None])
+        )
+        if pool.height == 0:
+            raise DrawError(f"{year} : aucune séance d'un SA autre que celui des séances revues")
+        out.append(pool[rng.randrange(pool.height)])
+    return pl.concat(out)
+
+
+def write_extra_sessions(
+    data_root: Path, table: LabTable, years: Sequence[int], decision: str, seed: int = EXTRA_SEED
+) -> Path:
+    """Append one draw to the extra list; a decision already drawn is refused (the labels
+    depend on it), and the first list is never touched."""
+    path = data_root / EXTRA_FILE
+    draws = _draws(path)
+    if any(d.get("decision") == decision for d in draws):
+        raise DrawError(f"{decision} : séances déjà tirées dans {path}, rien n'est remplacé")
+    if not (data_root / SESSIONS_FILE).is_file():
+        raise DrawError("aucune séance tirée : lancez d'abord `noam lab sessions`")
+    sa = dict(table.sessions().select("session", "sa_d1").iter_rows())
+    reviewed = [(d, sa.get(d)) for d in reviewed_sessions(data_root)]
+    drawn = draw_extra(table.sessions(), reviewed, years, seed)
+    draws.append(
+        {
+            "decision": decision,
+            "seed": seed,
+            "rule": "une séance par année demandée, d'un SA autre que celui des séances revues "
+            "cette année-là",
+            "dataset": {
+                "file": table.path.name,
+                "version": table.manifest["version"],
+                "content_hash": table.manifest["strategy"]["content_hash"],
+            },
+            "sessions": [
+                {"session": d.isoformat(), "sa_d1": v, "candidates": n}
+                for d, v, n in drawn.select("session", "sa_d1", "candidates").iter_rows()
+            ],
+        }
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps({"draws": draws}, indent=2, ensure_ascii=False)
+    path.write_text(text + "\n", encoding="utf-8", newline="\n")
+    return path
+
+
+def _draws(path: Path) -> list[dict[str, Any]]:
+    if not path.is_file():
+        return []
+    document = cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
+    return cast(list[dict[str, Any]], document.get("draws", []))
+
+
 def reviewed_sessions(data_root: Path) -> list[date]:
+    """The sessions to label: the first draw, then the later ones (D86)."""
     path = data_root / SESSIONS_FILE
     if not path.is_file():
         return []
     document = cast(dict[str, Any], json.loads(path.read_text(encoding="utf-8")))
-    return sorted(date.fromisoformat(x["session"]) for x in document["sessions"])
+    found = {date.fromisoformat(x["session"]) for x in document["sessions"]}
+    for draw in _draws(data_root / EXTRA_FILE):
+        found |= {date.fromisoformat(x["session"]) for x in draw["sessions"]}
+    return sorted(found)
 
 
 # --- charts ---------------------------------------------------------------------------------
