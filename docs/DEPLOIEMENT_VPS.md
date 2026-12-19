@@ -141,8 +141,14 @@ Connexion initiale avec l'utilisateur fourni par OVH (souvent `ubuntu`).
    sudo ufw enable
    ```
    ✋ Une fois l'accès par Tailscale confirmé plusieurs fois : `sudo ufw delete allow 22/tcp`. SSH n'est alors plus joignable depuis Internet. **Secours** : console KVM de l'espace client OVH.
+7. **Disque supplémentaire OVH (50 Go)**, à faire juste après le clonage du dépôt (DEP-03) et **avant** DEP-05b. Il reçoit les dossiers qui grossissent : `features/` (cache), `runs/` et `dataset/`. `db/`, `base/` et le reste de `DATA_ROOT` restent sur le NVMe local.
+   ```bash
+   lsblk                                                        # repérer le disque de 50 Go sans partition montée (souvent /dev/sdb)
+   sudo ~/Epsilon_Trading/scripts/setup_extra_disk.sh /dev/sdX  # remplacer sdX
+   ```
+   Le script affiche le disque, puis ✋ demande de **retaper le nom du périphérique** avant de le formater en ext4 (étiquette `noam-extra`) ; un disque qui porte déjà ce système de fichiers est gardé tel quel. Il le monte par UUID sur `/mnt/noam_extra` avec `nofail` (le VPS démarre même sans lui), puis monte `features/`, `runs/` et `dataset/` du disque en *bind* à leur place sous `/srv/noam_data` (entrées ajoutées à `/etc/fstab`, copie de l'ancien fichier dans `/etc/fstab.before-noam-extra`). Les points de montage vides du NVMe appartiennent à root en mode `000` : si le disque manque, une écriture échoue au lieu de remplir le NVMe, et `noam-api` ne démarre pas (`RequiresMountsFor`). Il refuse un dossier déjà rempli sur le NVMe et le disque du système. On peut le relancer sans risque : il n'ajoute que ce qui manque.
 
-**Acceptation** : connexion `ssh noam@noam-vps` via Tailscale ; `ssh` sur l'IP publique refusé ; `sudo ufw status` ne montre que `tailscale0` ; `unattended-upgrades` actif ; swap visible dans `free -h`.
+**Acceptation** : connexion `ssh noam@noam-vps` via Tailscale ; `ssh` sur l'IP publique refusé ; `sudo ufw status` ne montre que `tailscale0` ; `unattended-upgrades` actif ; swap visible dans `free -h` ; après `sudo reboot`, `findmnt /srv/noam_data/features`, `findmnt /srv/noam_data/runs` et `findmnt /srv/noam_data/dataset` montrent le disque supplémentaire.
 
 ### DEP-03 Outils de développement (Claude Code ou propriétaire, en `noam`)
 
@@ -208,10 +214,14 @@ Même configuration à créer **sur le PC Windows** (rclone pour Windows, `rclon
 
 Désactiver la mise en veille pendant l'envoi. `features/` est un cache régénérable : on ne l'envoie pas.
 
+N: est un disque à plateaux : `--transfers 4` limite les lectures en parallèle (plus de fichiers en même temps ferait sauter la tête de lecture d'un fichier à l'autre sans gagner de débit). Les journaux vont sur N: et pas sur C:, qui est presque plein.
+
 ```powershell
 $SRC = "N:\Epsilon_Trading\NOAM_DATA"   # vérifier le chemin réel de DATA_ROOT
-rclone copy $SRC ovh:noam-data --exclude "features/**" --transfers 8 --checkers 16 --progress --log-file "$env:USERPROFILE\rclone_upload.log" --log-level INFO
-rclone check $SRC ovh:noam-data --exclude "features/**" --one-way --log-file "$env:USERPROFILE\rclone_check.log"
+$LOG = "N:\dev\logs"                    # hors de DATA_ROOT : n'est pas envoyé
+New-Item -ItemType Directory -Force $LOG | Out-Null
+rclone copy $SRC ovh:noam-data --exclude "features/**" --transfers 4 --checkers 8 --progress --log-file "$LOG\rclone_upload.log" --log-level INFO
+rclone check $SRC ovh:noam-data --exclude "features/**" --one-way --log-file "$LOG\rclone_check.log"
 ```
 
 En cas de coupure, relancer la même commande : rclone ne renvoie que ce qui manque. `rclone check` doit finir avec 0 différence.
@@ -224,16 +234,18 @@ Juste avant la bascule, relancer la même commande `rclone copy` puis `rclone ch
 
 #### DEP-05b Rapatriement sur le VPS (Claude Code)
 
+`/srv/noam_data` existe déjà (`noam:noam`, `750`, illisible par les autres utilisateurs, DEP-12) : le script du disque supplémentaire (DEP-02 étape 7) l'a créé et y a monté `features/`, `runs/` et `dataset/`. Vérifier ces montages **avant** la copie, sinon `runs/` et `dataset/` ne pourraient pas être écrits (points de montage en `000`) :
+
 ```bash
-sudo mkdir -p /srv/noam_data && sudo chown noam:noam /srv/noam_data && sudo chmod 750 /srv/noam_data   # illisible par les autres utilisateurs (DEP-12)
+findmnt /srv/noam_data/runs && findmnt /srv/noam_data/dataset && findmnt /srv/noam_data/features
 rclone copy ovh:noam-data /srv/noam_data --exclude "raw/**" --transfers 16 --checkers 32 --progress
 rclone check ovh:noam-data /srv/noam_data --exclude "raw/**" --one-way
-df -h /srv && du -sh /srv/noam_data/*
+df -h /srv/noam_data /mnt/noam_extra && du -sh /srv/noam_data/*
 ```
 
-Le trafic entre le bucket et le VPS de la même région est rapide et sans frais de sortie.
+`runs/` et `dataset/` arrivent sur le disque supplémentaire, le reste sur le NVMe ; `features/` reste vide jusqu'à DEP-06 étape 3, qui le régénère sur le disque supplémentaire. Le trafic entre le bucket et le VPS de la même région est rapide et sans frais de sortie.
 
-**Acceptation** : `rclone check` sans différence ; espace libre ≥ 20 % du disque après rapatriement (sinon : décision ✋ entre VPS-4 et purge de vieux runs).
+**Acceptation** : `rclone check` sans différence ; espace libre ≥ 20 % du NVMe et du disque supplémentaire après rapatriement (sinon : décision ✋ entre agrandir le disque supplémentaire et purger de vieux runs ou magasins de features).
 
 ### DEP-06 Installation du backend
 
@@ -246,7 +258,7 @@ Le trafic entre le bucket et le VPS de la même région est rapide et sans frais
    NOAM_WORKERS=5
    POLARS_MAX_THREADS=1
    NOAM_CORS_ORIGINS=
-   SEC_USER_AGENT=<nom e-mail>   # si une commande EDGAR est relancée
+   SEC_USER_AGENT="<nom e-mail>"   # entre guillemets : la valeur contient une espace ; si une commande EDGAR est relancée
    ```
    Les clés Massive ne sont ajoutées que si un téléchargement est nécessaire.
 2. Installation et tests :
@@ -280,52 +292,25 @@ Le trafic entre le bucket et le VPS de la même région est rapide et sans frais
 
 ### DEP-08 Services : API, app web, accès
 
-1. **Service API** `/etc/systemd/system/noam-api.service` :
-   ```ini
-   [Unit]
-   Description=NOAM API + worker
-   After=network-online.target
-   Wants=network-online.target
+Les fichiers sont dans le dépôt (`deploy/`, `scripts/`) : les installer, ne pas les recopier à la main.
 
-   [Service]
-   User=noam
-   Group=noam
-   WorkingDirectory=/home/noam/Epsilon_Trading/backend
-   EnvironmentFile=/etc/noam/noam.env
-   ExecStart=/home/noam/.local/bin/uv run --frozen noam serve --host 127.0.0.1 --port 8000
-   Restart=on-failure
-   RestartSec=5
-   Nice=5
-   NoNewPrivileges=true
-   PrivateTmp=true
-
-   [Install]
-   WantedBy=multi-user.target
-   ```
-   `sudo systemctl daemon-reload && sudo systemctl enable --now noam-api` ; journaux : `journalctl -u noam-api -f`. Adapter `ExecStart` si `noam serve` lance le worker autrement (P1-14).
-2. **Build de l'app web** :
+1. **Service API** `deploy/noam-api.service` (utilisateur `noam`, `EnvironmentFile=/etc/noam/noam.env`, `uv run --frozen noam serve --host 127.0.0.1 --port 8000`, redémarrage en cas d'échec, `RequiresMountsFor` sur `features/`, `runs/` et `dataset/` du disque supplémentaire) :
    ```bash
-   cd ~/Epsilon_Trading/app
-   flutter pub get && dart run build_runner build -d
-   flutter build web --release --dart-define=API_BASE_URL=/api
-   sudo mkdir -p /srv/noam_web && sudo rsync -a --delete build/web/ /srv/noam_web/
+   sudo cp ~/Epsilon_Trading/deploy/noam-api.service /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now noam-api
+   journalctl -u noam-api -f
    ```
-   Ajouter `scripts/deploy_web.sh` qui enchaîne ces commandes.
-3. **Caddy** `/etc/caddy/Caddyfile` (HTTP simple : le trafic est déjà chiffré par Tailscale ; le pare-feu n'autorise que `tailscale0`) :
+   `noam serve` lance aussi le worker de jobs (P1-14).
+2. **Build de l'app web** : `scripts/deploy_web.sh` vérifie la version de Flutter figée (`docs/SETUP_FLUTTER.md`), lance `flutter pub get` puis `flutter build web --release --dart-define=API_BASE_URL=/api`, et publie `build/web/` dans `/srv/noam_web` (`rsync --delete`). L'app n'utilise pas `build_runner`. Une fois, avant le premier lancement :
+   ```bash
+   sudo mkdir -p /srv/noam_web && sudo chown noam:noam /srv/noam_web
+   ~/Epsilon_Trading/scripts/deploy_web.sh
    ```
-   :8080 {
-       encode zstd gzip
-       handle_path /api/* {
-           reverse_proxy 127.0.0.1:8000
-       }
-       handle {
-           root * /srv/noam_web
-           try_files {path} /index.html
-           file_server
-       }
-   }
+3. **Caddy** `deploy/Caddyfile` (HTTP simple sur `:8080` : le trafic est déjà chiffré par Tailscale ; le pare-feu n'autorise que `tailscale0`). `handle_path /api/*` retire le préfixe `/api`, WebSocket compris, vers `127.0.0.1:8000` ; le reste sert `/srv/noam_web`, avec repli sur `index.html` pour le routeur de l'app.
+   ```bash
+   sudo cp ~/Epsilon_Trading/deploy/Caddyfile /etc/caddy/Caddyfile
+   caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
    ```
-   `handle_path` retire le préfixe `/api`, WebSocket compris. `sudo systemctl reload caddy`.
    Variante possible : `tailscale serve` pour obtenir une URL HTTPS sur le domaine Tailscale ; à n'adopter que si un besoin apparaît (ex. fonctionnalités web qui exigent HTTPS).
 4. **Développement Flutter** (rechargement à chaud), si besoin : `flutter run -d web-server --web-hostname 0.0.0.0 --web-port 8081 --dart-define=API_BASE_URL=http://noam-vps:8080/api`, avec `NOAM_CORS_ORIGINS=http://noam-vps:8081` le temps du développement (redémarrer `noam-api`). Le port 8081 n'est joignable que par Tailscale.
 
@@ -333,30 +318,24 @@ Le trafic entre le bucket et le VPS de la même région est rapide et sans frais
 
 ### DEP-09 Sauvegardes automatiques
 
-À sauvegarder : `db/noam.sqlite` (registre des runs, jobs, compteur d'essais, étiquettes et traits de la revue : **irremplaçable**), `review/`, `runs/`, `logs/`. Le code et les stratégies sont dans git. `base/` et `features/` sont régénérables (et `base/` est déjà dans `noam-data`).
+À sauvegarder : `db/noam.sqlite` (registre des runs, jobs, compteur d'essais, étiquettes et traits de la revue : **irremplaçable**), `review/`, `runs/` (sur le disque supplémentaire), `logs/`. Le code et les stratégies sont dans git. `base/` et `features/` sont régénérables (et `base/` est déjà dans `noam-data`) ; `dataset/` aussi (commande `noam lab`), à partir de `base/` et `features/`.
 
-`scripts/backup_vps.sh` :
+Fichiers du dépôt :
+- `scripts/backup_vps.sh` : copie cohérente de la base (`sqlite3 .backup`, même pendant un run), vérifiée par `PRAGMA integrity_check` avant l'envoi, déposée sous `ovh:noam-backup/db/noam-<date et heure UTC>.sqlite` ; puis `rclone copy` de `runs/`, `review/` et `logs/` (copie : rien n'est supprimé côté bucket) ; enfin suppression des copies de la base de plus de 45 jours. Il ne lit que `DATA_ROOT` dans `/etc/noam/noam.env` (le fichier n'est pas exécuté par bash). Réglages facultatifs : `NOAM_BACKUP_REMOTE` (défaut `ovh:noam-backup`), `NOAM_BACKUP_KEEP_DAYS` (défaut 45).
+- `deploy/noam-backup.service` (utilisateur `noam`, priorité basse, ne démarre que si `runs/` est monté) et `deploy/noam-backup.timer` (tous les jours à 03:30 UTC, `Persistent=true` : une sauvegarde manquée VPS éteint part au démarrage suivant).
+
+Installation :
 
 ```bash
-#!/usr/bin/env bash
-set -euo pipefail
-source /etc/noam/noam.env
-STAMP=$(date -u +%F)
-TMP=$(mktemp -d)
-sqlite3 "$DATA_ROOT/db/noam.sqlite" ".backup '$TMP/noam.sqlite'"     # copie cohérente, même pendant un run
-rclone copyto "$TMP/noam.sqlite" "ovh:noam-backup/db/noam-$STAMP.sqlite"
-rclone copy "$DATA_ROOT/runs" "ovh:noam-backup/runs" --transfers 8     # copie : rien n'est supprimé côté bucket
-rclone copy "$DATA_ROOT/review" "ovh:noam-backup/review"
-rclone copy "$DATA_ROOT/logs" "ovh:noam-backup/logs"
-rclone delete "ovh:noam-backup/db" --min-age 45d                     # garde 45 jours de bases
-rm -rf "$TMP"
+cd ~/Epsilon_Trading
+sudo cp deploy/noam-backup.service deploy/noam-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now noam-backup.timer
+sudo systemctl start noam-backup && journalctl -u noam-backup -n 20    # première exécution, à la main
 ```
-
-Service et minuterie systemd `noam-backup.service` / `noam-backup.timer` (tous les jours à 03:30 UTC, `Persistent=true`), utilisateur `noam`.
 
 ✋ Activer aussi la sauvegarde automatique incluse du VPS dans l'espace client OVH (filet de sécurité supplémentaire, pas un remplacement).
 
-**Acceptation** : une exécution manuelle réussit ; ✋ **test de restauration** : télécharger la dernière base dans `/tmp`, l'ouvrir avec `sqlite3`, compter les runs ; la minuterie apparaît dans `systemctl list-timers`.
+**Acceptation** : une exécution manuelle réussit (dernière ligne du journal : `backup … done`) ; ✋ **test de restauration** : télécharger la dernière base dans `/tmp` (`rclone copy ovh:noam-backup/db /tmp/restore --max-age 2d`), l'ouvrir avec `sqlite3`, compter les runs ; la minuterie apparaît dans `systemctl list-timers`.
 
 ### DEP-10 Poste de travail et documentation
 
@@ -406,9 +385,8 @@ Inventaire du 18/12 (`docs/perf/inventaire_data_root_2026-12.md`) : chaud 54,95 
 | Flutter SDK + cache pub, uv + `.venv`, dépôt | ~6 Go |
 | `base/` (minute 52,3 Go, daily brut et ajusté, référentiel, marché) | ~55 Go (mesuré) |
 | `events/`, `fundamentals/`, `dataset/`, `review/`, `db/`, `logs/` | 1 à 3 Go |
-| `features/` (cache) | 14,6 Go mesurés ; purger les magasins inutilisés |
+| `features/` (cache), `runs/`, `dataset/` | sur le **disque supplémentaire de 50 Go** (DEP-02 étape 7) : features 14,6 Go mesurés, purger les magasins inutilisés ; `runs/` croît avec les essais |
 | Second projet personnel (utilisateur distinct : dépôt, `node_modules`, navigateurs de test) | ~5 Go |
-| `runs/` | à mesurer, croît avec les essais |
 | **Marge à garder libre** | ≥ 15 à 20 % |
 
 Total attendu au départ : ~95 Go sur 200, soit plus de 50 % libres. Si la RAM sature en DEP-07, réduire `NOAM_WORKERS` avant toute autre option.
