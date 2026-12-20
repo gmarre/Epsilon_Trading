@@ -131,7 +131,7 @@ Code prêt, jeu non construit (D86) : il le sera sur le VPS, après DEP-07 et le
 | `stair30` | D-1 | Escalier : cassures de petites consolidations sur les 30 dernières séances, D-1 comprise |
 | `vol5_min_to_avg50` | D-1 | Assèchement : plus petit volume des 5 dernières séances / AVGV50 |
 
-**Escalier.** Une cassure est une séance dont la clôture dépasse le plus haut corps des 5 séances précédentes, après 3 séances dont l'amplitude, 100 × (H / L − 1), est chacune sous l'ADR20 connu la veille de cette séance. « Contraction » est lu ainsi, comme le resserrement des mesures existantes ; une autre lecture (amplitudes décroissantes) est possible.
+**Escalier.** Une cassure est une séance dont la clôture dépasse le plus haut corps des 5 séances précédentes, après 3 séances dont l'amplitude, 100 × (H / L − 1), est chacune sous l'ADR20 connu la veille de cette séance. Lecture de « contraction » confirmée par le propriétaire le 20/12 : des amplitudes strictement décroissantes seraient trop rares, et la contraction est déjà mesurée par `body*_to_imp` et `range*_to_imp`.
 
 **Mesures propres à un pivot.** Les trois colonnes du plafond sont dans le groupe du pivot. La phase 2 (`noam lab explore`, ADR 0035) les teste avec ce pivot seulement, en plus des mesures communes.
 
