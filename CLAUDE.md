@@ -18,7 +18,7 @@ Après la bascule, dans l'ordre :
 1. **DEP-07, rejeu du verdict** (run 2, D78) : résultats identiques à Windows avant toute modification des données. Rejeu technique, hors compteur d'essais, verrou de la validation en place.
 2. **Corrections de données de D85** (`docs/data_issues.md` §10 à 12) : liens titre → société, nombres d'actions ×1000, dépôts d'une ancienne société.
 3. **`candidates_v3`** avec les mesures de D86 (plafond, mèches, qualité de tendance, escalier, assèchement du volume, `pivot_line_v1` ; ADR 0032 et 0033), puis bascule de l'app sur ce jeu, une seule fois (D85), et phase 2 relancée dessus (`noam lab explore --name candidates_v3`).
-4. **Séances de revue supplémentaires** (D86) : 2021, 2022 et les deux séances tirées (`review/sessions_extra.json`), trait tracé **avant** la réponse ; viser au moins 40 traits à l'aveugle pour régler `pivot_line_v1`.
+4. **Séances de revue supplémentaires** (D86) : 2019-11-04 et 2020-05-07 (tirées par le moteur, `review/sessions_extra.json`), plus 2021-09-23 et 2022-07-27 encore sans réponse ; trait tracé **avant** la réponse ; viser au moins 40 traits à l'aveugle pour régler `pivot_line_v1`.
 
 Aucun résultat de trade de la phase 2 ne doit être montré au propriétaire avant ces revues. Laboratoire et périodes : `docs/PLAN_V2.md` (D83), D62.
 
