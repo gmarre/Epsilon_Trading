@@ -411,14 +411,13 @@ Marge à garder libre : ≥ 20 % sur chacun des deux disques. Le NVMe est juste 
 
 | Poste | Coût |
 |---|---|
-| OVH VPS-3, Linux, Strasbourg | à reporter depuis la commande du 19/12 |
-| Disque supplémentaire 50 Go | à reporter depuis la commande du 19/12 |
-| OVH Object Storage, ~110 Go (environ 7 € par To et par mois annoncés par OVH) | < 1 € |
+| OVH VPS-3, Linux, Strasbourg, avec le disque supplémentaire de 50 Go (commande du 19/12) | 17,27 € TTC |
+| OVH Object Storage, ~106 Go, à l'usage (environ 7 € par To et par mois annoncés par OVH) | < 1 € |
 | Tailscale Personal | gratuit |
-| **Total** | à reporter (moins que le VPS-4 visé à ~25 € TTC/mois) |
+| **Total** | **~18 € TTC/mois** (contre ~25 € pour le VPS-4 visé le 18/12) |
 | P3, plus tard : second VPS « noam-live » (VPS-1) | ~4,60 € TTC |
 
-Prix relevés le 18/12/2026, à vérifier au moment de la commande.
+Prix de la commande du 19/12/2026 (VPS et disque) ; stockage objet facturé à l'usage.
 
 ---
 
