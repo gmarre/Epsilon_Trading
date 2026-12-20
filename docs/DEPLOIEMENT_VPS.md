@@ -346,7 +346,7 @@ sudo systemctl start noam-backup && journalctl -u noam-backup -n 20    # premiè
    - `CLAUDE.md` : « Phase en cours » (backtest sur le VPS, données sur NVMe), commandes bash en plus de PowerShell, emplacement de `DATA_ROOT`, rappel de tmux.
    - `docs/ARCHITECTURE.md` : §1 (schéma de déploiement ci-dessus), §2.1 (`DATA_ROOT` sur le VPS, `raw/` dans le stockage objet), §7 (sécurité : API sur 127.0.0.1 derrière Caddy, accès par Tailscale), §9 (le live sur un second VPS dédié), §10 (nouveaux temps mesurés).
    - ADR « Déploiement sur VPS Linux + stockage objet » (numéro suivant de la série concernée, D74).
-   - `docs/reference/NOAM_Contexte_et_decisions.md` : ✋ proposer au propriétaire une décision D86 du type : « Données de travail et backtest déplacés sur un VPS OVH Linux (VPS-4, NVMe) ; `raw/` et sauvegardes sur OVH Object Storage ; accès uniquement par Tailscale ; remplace la piste SSD externe de D47 ; le live (P3) aura son propre petit VPS. » avec les temps mesurés en DEP-07.
+   - `docs/reference/NOAM_Contexte_et_decisions.md` : ✋ proposer au propriétaire une décision (D87 ou suivante, D86 étant déjà prise) du type : « Données de travail et backtest déplacés sur un VPS OVH Linux (VPS-4, NVMe) ; `raw/` et sauvegardes sur OVH Object Storage ; accès uniquement par Tailscale ; remplace la piste SSD externe de D47 ; le live (P3) aura son propre petit VPS. » avec les temps mesurés en DEP-07.
 
 **Acceptation** : documentation à jour et poussée ; une session Claude Code complète (tâche du backlog) menée sur le VPS.
 
