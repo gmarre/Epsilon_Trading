@@ -10,6 +10,7 @@ import 'package:noam_app/core/api/lab/fixture_lab_api.dart';
 import 'package:noam_app/core/api/lab/lab_models.dart';
 import 'package:noam_app/core/api/noam_api.dart';
 import 'package:noam_app/features/laboratory/domain/resistance.dart';
+import 'package:noam_app/features/laboratory/presentation/answer_row.dart';
 import 'package:noam_app/features/laboratory/presentation/resistance_chart.dart';
 import 'package:noam_app/features/laboratory/presentation/setup_chart.dart';
 import 'package:noam_app/features/laboratory/presentation/setup_details.dart';
@@ -196,7 +197,18 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
     await tester.pumpAndSettle();
     expect(_chart(tester).levels, SetupPivot.values.toSet());
-    expect(_chart(tester).lines.map((l) => (l.scale, l.value)), [(5, 119.07), (10, 119.07)]);
+    final v1 = _chart(tester).lines.last;
+    expect(_chart(tester).lines.map((l) => (l.key, l.value)), [
+      ('pivot_line5', 119.07),
+      ('pivot_line10', 119.07),
+      ('pivot_line_v1', v1.value),
+    ]);
+    expect(find.textContaining('Droite v1, enveloppe des corps : '), findsOneWidget);
+    final v1Box = find.descendant(
+      of: find.ancestor(of: find.textContaining('Droite v1'), matching: find.byType(InkWell)).first,
+      matching: find.byType(Checkbox),
+    );
+    expect(tester.widget<Checkbox>(v1Box).value, isTrue); // ticked by default
     expect(api.lab.asked, [_d]);
     expect(find.byType(SetupDetails), findsOneWidget);
 
@@ -204,7 +216,26 @@ void main() {
     await tester.tap(find.text('Droite, impulsion 5 : 119,07 (2 touches)'));
     await tester.pumpAndSettle();
     expect(_chart(tester).levels, SetupPivot.values.skip(1).toSet());
-    expect(_chart(tester).lines.map((l) => l.scale), [10]);
+    expect(_chart(tester).lines.map((l) => l.key), ['pivot_line10', 'pivot_line_v1']);
+
+    // v1 has its own box.
+    await tester.tap(find.textContaining('Droite v1, enveloppe des corps'));
+    await tester.pumpAndSettle();
+    expect(_chart(tester).lines.map((l) => l.key), ['pivot_line10']);
+  });
+
+  testWidgets('a discreet reminder to draw first, as long as no answer is given', (tester) async {
+    final api = _Api();
+    await pumpApp(tester, location: _sheet, size: _size, api: api);
+    expect(find.text(DrawFirstHint.text), findsOneWidget);
+    await _drawLine(tester, 20, 66);
+    expect(find.text(DrawFirstHint.text), findsOneWidget); // until the answer
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.pumpAndSettle();
+    expect(find.text(DrawFirstHint.text), findsNothing);
+    await tester.tap(find.textContaining('Non  2')); // the answer given, pressed: taken back
+    await tester.pumpAndSettle();
+    expect(find.text(DrawFirstHint.text), findsOneWidget);
   });
 
   testWidgets('a zoom on the last 30 sessions, the whole chart by default', (tester) async {

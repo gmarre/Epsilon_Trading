@@ -655,9 +655,12 @@ class SetupNote {
 }
 
 /// `GET /lab/lines/{instrument_id}/{session}`: a resistance on the bodies, as the engine draws
-/// it from the top of the impulse (ADR 0033). [scale]: that of the impulse, in sessions.
+/// it (ADR 0033). v0 (`pivot_line5`, `pivot_line10`) starts from the top of the impulse,
+/// [scale] being that of the impulse; v1 (`pivot_line_v1`, D86) is the last segment of the
+/// envelope of the bodies, [scale] being the window, in sessions.
 class PivotLine {
   const PivotLine({
+    required this.key,
     required this.scale,
     required this.start,
     required this.end,
@@ -666,6 +669,7 @@ class PivotLine {
   });
 
   factory PivotLine.fromJson(Json j) => PivotLine(
+    key: j['key'] as String,
     scale: j['scale'] as int,
     start: _point(j['start']),
     end: _point(j['end']),
@@ -673,7 +677,14 @@ class PivotLine {
     touches: j['touches'] as int,
   );
 
+  static const envelopeKey = 'pivot_line_v1';
+
+  /// Pivot of the dataset: `pivot_line5`, `pivot_line10` or `pivot_line_v1`.
+  final String key;
   final int scale;
+
+  /// The last segment of the envelope of the bodies (v1), not a line from the impulse (v0).
+  bool get envelope => key == envelopeKey;
   final LinePoint start;
 
   /// At D−1.

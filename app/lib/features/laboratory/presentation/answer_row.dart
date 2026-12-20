@@ -83,3 +83,39 @@ class _AnswerButton extends StatelessWidget {
     );
   }
 }
+
+/// Discreet reminder above the answers, as long as none is given: the owner's line serves to
+/// tune the detector only when drawn blind, before the answer (D85, ADR 0105). [onTap] opens
+/// the large chart, where the line is drawn.
+class DrawFirstHint extends StatelessWidget {
+  const DrawFirstHint({super.key, this.onTap});
+
+  static const text = 'Trace ta résistance avant de répondre';
+
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = context.noam.muted;
+    final hint = Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        Icon(Icons.show_chart, size: 14, color: muted),
+        Flexible(
+          child: Text(text, style: TextStyle(fontSize: 12, color: muted)),
+        ),
+      ],
+    );
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: onTap == null
+          ? hint
+          : InkWell(
+              onTap: onTap,
+              borderRadius: NoamTokens.borderRadius,
+              child: Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: hint),
+            ),
+    );
+  }
+}

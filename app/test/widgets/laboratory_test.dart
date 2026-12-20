@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:noam_app/core/api/fixture_noam_api.dart';
+import 'package:noam_app/features/laboratory/presentation/answer_row.dart';
 import 'package:noam_app/features/laboratory/presentation/correlation_heatmap.dart';
 import 'package:noam_app/features/laboratory/presentation/day_chart.dart';
 import 'package:noam_app/features/laboratory/presentation/month_bars.dart';
@@ -150,15 +151,18 @@ void main() {
       expect(find.byType(SetupDetails), findsNothing);
       expect(find.textContaining('Droite, impulsion'), findsNothing);
       expect(lined(), isEmpty);
+      final reminders = find.text(DrawFirstHint.text).evaluate().length;
+      expect(reminders, greaterThan(0));
 
       await tester.tap(find.textContaining('Non  2').first);
       await tester.pumpAndSettle();
+      expect(find.text(DrawFirstHint.text), findsNWidgets(reminders - 1));
       expect(find.byType(SetupDetails), findsOneWidget);
       expect(find.text('Largeur du canal, ADR'), findsOneWidget);
       expect(find.text('Base de la V2'), findsOneWidget);
       expect(find.text('Version 0.7.1'), findsOneWidget);
       expect(lined().single.levels, hasLength(4));
-      expect(lined().single.lines, hasLength(2));
+      expect(lined().single.lines, hasLength(3)); // impulsion 5 and 10, v1
       expect(find.text('pas à l\'aveugle'), findsNothing);
 
       // Taken back, the details are hidden but were seen: the next answer is not blind.

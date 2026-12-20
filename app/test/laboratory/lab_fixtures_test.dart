@@ -59,6 +59,10 @@ void main() {
           // No body rises above a resistance of the engine, from the impulse to D-1.
           final lines = await lab.getPivotLines(x.instrumentId, session);
           expect(lines, isNotEmpty);
+          // v1: the last segment of the envelope of the last 20 bodies (D86).
+          final v1 = lines.singleWhere((l) => l.envelope);
+          expect(v1.scale, 20);
+          expect(indexOf(x.bars, v1.start.session)!, greaterThanOrEqualTo(x.bars.length - 20));
           for (final l in lines) {
             expect(l.end.session, x.bars.last.bar.time);
             expect(l.value, closeTo(lineAtD(x.bars, l.start, l.end)!, 0.02));

@@ -520,6 +520,7 @@ class _Card extends ConsumerWidget {
                 },
               ),
               if (note case final n?) NoteSummary(note: n),
+              if (held == null) DrawFirstHint(onTap: onOpen),
               AnswerRow(chosen: held?.answer, onAnswer: onAnswer),
               // All of it would give the answer away: only once it is given.
               if (held != null) ...[
