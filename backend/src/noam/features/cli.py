@@ -8,7 +8,7 @@ from pathlib import Path
 
 import typer
 
-from noam.cli_support import FrenchCommand, fail, new_app, settings_error_message
+from noam.cli_support import FrenchCommand, fail, heavy, new_app, settings_error_message
 from noam.core.calendar import xnys
 from noam.features import report
 from noam.features.explain import read_export_file
@@ -59,6 +59,7 @@ def check(
 
 
 @features_app.command(cls=FrenchCommand)
+@heavy("noam features build")
 def build() -> None:
     """Calcule les indicateurs et les règles du catalogue NOAM (cache par hash)."""
     store = report.store(_data_root())
@@ -66,6 +67,7 @@ def build() -> None:
 
 
 @features_app.command(cls=FrenchCommand)
+@heavy("noam features stats")
 def stats(
     start: str = typer.Option("2018-01-01", "--from", help="Première séance comptée."),
     end: str = typer.Option("2099-12-31", "--to", help="Dernière séance comptée."),

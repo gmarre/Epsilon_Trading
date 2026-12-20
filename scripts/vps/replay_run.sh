@@ -55,6 +55,7 @@ mkdir -p "$REPLAY"/{db,runs,features,logs}
 chmod 750 "$REPLAY"
 ln -sfn "$DATA/base" "$REPLAY/base"
 ln -sfn "$DATA/events" "$REPLAY/events"
+ln -sfn "$DATA/tmp" "$REPLAY/tmp" # lock of the heavy commands, shared with the main tree
 python3 - "$DATA/db/noam.sqlite" "$REPLAY/db/noam.sqlite" "$RUN" <<'EOF'
 import sqlite3, sys
 source, target, run = sys.argv[1:4]

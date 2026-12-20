@@ -617,3 +617,81 @@ def test_the_feature_store_build_moves_the_progress_of_pass_a() -> None:
         "magasin de features : règles 16 / 32",
     )
     assert store_progress("Features calculées.", years) is None
+
+
+# --- one heavy command at a time (DEP-07) ---------------------------------------------------
+
+
+def test_a_job_runs_under_the_lock_of_the_heavy_commands(
+    client: TestClient, config: ApiConfig
+) -> None:
+    from noam.core.heavy_lock import holder
+
+    seen: list[object] = []
+
+    def runner(prepared: PreparedRun, record: RunRecord, progress: Progress) -> Outcome:
+        h = holder(config.data_root)
+        seen.append(None if h is None else h.get("what"))
+        return Outcome(status="partial")
+
+    client.post("/runs", json=_body())
+    job = _worker(client, runner).run_once()
+    assert job is not None and job.status == "partial"
+    assert seen == ["worker de l'API, run #1"]
+    assert holder(config.data_root) is None
+
+
+def test_a_job_waits_while_another_heavy_command_runs(
+    client: TestClient, config: ApiConfig
+) -> None:
+    import threading
+
+    from fixtures.heavy_holder import held_elsewhere
+
+    calls: list[str] = []
+
+    def runner(prepared: PreparedRun, record: RunRecord, progress: Progress) -> Outcome:
+        calls.append("run")
+        return Outcome(status="partial")
+
+    client.post("/runs", json=_body())
+    services = cast(Any, client.app).state.services
+    worker = Worker(
+        services.registry, services.jobs, runner, CLOCK, pid=1, progress_interval=0,
+        lock_poll=0.02,
+    )  # fmt: skip
+    with held_elsewhere(config.data_root, "noam backtest") as release:
+        threading.Timer(0.3, release.touch).start()
+        job = worker.run_once()
+    assert job is not None and job.status == "partial" and calls == ["run"]
+    assert any("noam backtest" in line and "attente" in line for line in job.state["log"])
+
+
+def test_a_job_waiting_for_the_lock_can_be_cancelled(client: TestClient, config: ApiConfig) -> None:
+    import threading
+    import time
+
+    from fixtures.heavy_holder import held_elsewhere
+
+    def runner(prepared: PreparedRun, record: RunRecord, progress: Progress) -> Outcome:
+        pytest.fail("the job must not run while another heavy command holds the lock")
+
+    launched = client.post("/runs", json=_body()).json()
+    services = cast(Any, client.app).state.services
+    worker = Worker(
+        services.registry, services.jobs, runner, CLOCK, pid=1, progress_interval=0,
+        lock_poll=0.02,
+    )  # fmt: skip
+    done: list[Any] = []
+    with held_elsewhere(config.data_root, "noam backtest"):
+        waiting = threading.Thread(target=lambda: done.append(worker.run_once()))
+        waiting.start()
+        deadline = time.monotonic() + 10
+        job_url = f"/jobs/{launched['job_id']}"
+        while not any("attente" in line for line in client.get(job_url).json()["log"]):
+            assert time.monotonic() < deadline, "the job never reported its wait"
+            time.sleep(0.02)
+        client.delete(job_url)
+        waiting.join(timeout=10)
+    assert done and done[0] is not None and done[0].status == "cancelled"
+    assert client.get(f"/runs/{launched['run_id']}").json()["status"] == "cancelled"

@@ -19,6 +19,7 @@ mkdir -p "$ROOT"/{db,runs,features,logs}
 chmod 750 "$ROOT"
 ln -sfn "$DATA/base" "$ROOT/base"
 ln -sfn "$DATA/events" "$ROOT/events"
+ln -sfn "$DATA/tmp" "$ROOT/tmp" # lock of the heavy commands, shared with the main tree
 LOGS=$ROOT/logs/perf
 mkdir -p "$LOGS"
 touch "$LOGS/.started"

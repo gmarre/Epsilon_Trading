@@ -5,8 +5,10 @@
 #   scripts/vps/staging_data.sh [staging root]      (default ~/staging_data)
 #
 # Linked: base/, events/, dataset/ (read), features/ (a cache keyed by hash: a new store written
-# there is valid for the main tree too). Copied: db/noam.sqlite (sqlite backup, source opened
-# read-only), runs/, review/. Refuses to touch a staging root that already holds a database.
+# there is valid for the main tree too), tmp/ (regenerable caches, and the lock of the heavy
+# commands: the staging API and a command line on the main tree never run two at once).
+# Copied: db/noam.sqlite (sqlite backup, source opened read-only), runs/, review/. Refuses to
+# touch a staging root that already holds a database.
 set -euo pipefail
 
 DATA=${DATA_SOURCE:-/srv/noam_data}
@@ -18,7 +20,7 @@ ROOT=$(realpath -m "${1:-$HOME/staging_data}")
 
 mkdir -p "$ROOT"/{db,logs}
 chmod 750 "$ROOT"
-for folder in base events dataset features; do
+for folder in base events dataset features tmp; do
 	ln -sfn "$DATA/$folder" "$ROOT/$folder"
 done
 python3 - "$DATA/db/noam.sqlite" "$ROOT/db/noam.sqlite" <<'EOF'

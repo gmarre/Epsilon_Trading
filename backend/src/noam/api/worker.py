@@ -1,6 +1,8 @@
 """Job worker (`noam worker`, started by `noam serve`; ADR 0019).
 
-The worker claims the queued jobs one at a time and runs the engine through a `Runner`.
+The worker claims the queued jobs one at a time and runs the engine through a `Runner`,
+under the lock of the heavy commands (`noam.core.heavy_lock`): a job waits while another heavy
+command of the machine runs, a second worker included.
 `backtest_runner` (P1-13, the default) runs the whole backtest (`noam.research.backtest`):
 its runs end `succeeded` with their metrics and count as a trial on the test period (D62).
 `passes_ab_runner` (P1-14) stops after passes A and B: its runs end `partial`, without any
@@ -23,6 +25,7 @@ import polars as pl
 from noam.api.jobs import Job, JobStore
 from noam.core.calendar import xnys
 from noam.core.clock import Clock
+from noam.core.heavy_lock import heavy_lock
 from noam.engine.pass_a import run_dir, strategy_store
 from noam.engine.pass_b import ACTIONABLE, run_pass_b
 from noam.engine.signals import FILLED, EntryError, compile_entry
@@ -279,6 +282,7 @@ class Worker:
         *,
         pid: int | None = None,
         progress_interval: float = 0.5,
+        lock_poll: float = 1.0,
     ) -> None:
         self.registry = registry
         self.jobs = jobs
@@ -286,6 +290,7 @@ class Worker:
         self.clock = clock
         self.pid = pid if pid is not None else os.getpid()
         self.progress_interval = progress_interval
+        self.lock_poll = lock_poll
 
     def recover(self) -> int:
         """Jobs left `running` by a worker that stopped: failed, with their run."""
@@ -319,7 +324,16 @@ class Worker:
         try:
             progress.log(f"run #{record.id} : calcul démarré", flush=True)
             prepared = self.registry.reload(record)
-            outcome = self.runner(prepared, record, progress)
+            # one heavy command at a time on the machine, CLI included (DEP-07)
+            with heavy_lock(
+                self.registry.data_root,
+                f"worker de l'API, run #{record.id}",
+                on_wait=lambda message: progress.log(message, flush=True),
+                check=progress.check,
+                poll=self.lock_poll,
+                clock=self.clock,
+            ):
+                outcome = self.runner(prepared, record, progress)
         except Cancelled:
             progress.state["log"].append("run annulé")
             self.jobs.finish(job.id, "cancelled", state=progress.state)

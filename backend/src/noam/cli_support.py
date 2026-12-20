@@ -1,9 +1,13 @@
-"""Shared helpers for the Typer CLI: French help option, UTF-8 output, clean errors."""
+"""Shared helpers for the Typer CLI: French help option, UTF-8 output, clean errors, lock of
+the heavy commands."""
 
 from __future__ import annotations
 
+import functools
 import io
 import sys
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from typing import Any, NoReturn
 
 import typer
@@ -57,3 +61,35 @@ def settings_error_message(error: ValidationError) -> str:
         f"configuration invalide ou incomplète ({fields}). "
         "Vérifie le fichier .env (voir .env.example)."
     )
+
+
+@contextmanager
+def heavy_command(what: str) -> Generator[None]:
+    """Run the block as the only heavy command of the machine (`noam.core.heavy_lock`): a second
+    one waits, with a message naming the command that runs. Without valid settings the block
+    runs unlocked, and reports the configuration error itself."""
+    from noam.core.heavy_lock import heavy_lock
+    from noam.settings import get_settings
+
+    try:
+        data_root = get_settings().data_root
+    except ValidationError:
+        yield
+        return
+    with heavy_lock(data_root, what, on_wait=lambda m: typer.echo(m, err=True)):
+        yield
+
+
+def heavy[**P, R](what: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """Decorator of a heavy Typer command (placed under `@app.command`): `heavy_command`
+    around the whole body. `functools.wraps` keeps the signature Typer reads."""
+
+    def decorate(command: Callable[P, R]) -> Callable[P, R]:
+        @functools.wraps(command)
+        def run(*args: P.args, **kwargs: P.kwargs) -> R:
+            with heavy_command(what):
+                return command(*args, **kwargs)
+
+        return run
+
+    return decorate

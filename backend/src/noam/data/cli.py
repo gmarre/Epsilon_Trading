@@ -10,7 +10,7 @@ from enum import StrEnum
 import typer
 from pydantic import ValidationError
 
-from noam.cli_support import FrenchCommand, fail, new_app, settings_error_message
+from noam.cli_support import FrenchCommand, fail, heavy, new_app, settings_error_message
 from noam.core.calendar import NEW_YORK
 from noam.core.clock import Clock, SystemClock
 from noam.data.base.minute import build_minute
@@ -77,6 +77,7 @@ def _layout(settings: Settings) -> RawLayout:
 
 
 @data_app.command("verify", cls=FrenchCommand)
+@heavy("noam data verify")
 def verify(
     full: bool = typer.Option(
         False, "--full", help="Décompresse aussi tous les fichiers minute (long : ~47 Go)."
@@ -352,6 +353,7 @@ def _sessions_between(start: date, end: date) -> list[date]:
 
 
 @data_app.command("build-minute", cls=FrenchCommand)
+@heavy("noam data build-minute")
 def build_minute_cmd(
     start: str = typer.Option(..., "--from", help="Première séance AAAA-MM-JJ."),
     end: str = typer.Option(..., "--to", help="Dernière séance AAAA-MM-JJ."),
@@ -385,6 +387,7 @@ def build_minute_cmd(
 
 
 @data_app.command("compare-daily", cls=FrenchCommand)
+@heavy("noam data compare-daily")
 def compare_daily_cmd(
     months: list[str] = typer.Option(
         ..., "--month", help="Mois AAAA-MM à comparer (répétable). base/minute doit exister."
@@ -421,6 +424,7 @@ def compare_daily_cmd(
 
 
 @data_app.command("build-daily", cls=FrenchCommand)
+@heavy("noam data build-daily")
 def build_daily_cmd(
     from_year: int | None = typer.Option(
         None, "--from-year", help="Première année (défaut : année de data_start_date)."
@@ -468,6 +472,7 @@ def build_daily_cmd(
 
 
 @data_app.command("build-quality", cls=FrenchCommand)
+@heavy("noam data build-quality")
 def build_quality_cmd(
     from_year: int | None = typer.Option(
         None, "--from-year", help="Première année (défaut : année de data_start_date)."
@@ -510,6 +515,7 @@ def build_quality_cmd(
 
 
 @data_app.command("build-reference", cls=FrenchCommand)
+@heavy("noam data build-reference")
 def build_reference_cmd(
     from_year: int | None = typer.Option(
         None, "--from-year", help="Première année (défaut : année de data_start_date)."

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import typer
 
-from noam.cli_support import FrenchCommand, fail, new_app
+from noam.cli_support import FrenchCommand, fail, heavy, new_app
 
 lab_app = new_app("Laboratoire breakout : jeu de données des candidats (D83).")
 
@@ -15,6 +15,7 @@ def _root() -> None:  # pyright: ignore[reportUnusedFunction]
 
 
 @lab_app.command(cls=FrenchCommand)
+@heavy("noam lab dataset")
 def dataset(
     strategy: str = typer.Option(
         "breakout_lab", "--strategy", help="Identifiant (strategies/<id>) ou dossier."
@@ -102,6 +103,7 @@ def sessions(
 
 
 @lab_app.command(cls=FrenchCommand)
+@heavy("noam lab explore")
 def explore(
     name: str = typer.Option("candidates_v2", "--name", help="Jeu de données à explorer."),
     rotations: int = typer.Option(

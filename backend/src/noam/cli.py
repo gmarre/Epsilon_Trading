@@ -10,7 +10,7 @@ from pathlib import Path
 import typer
 
 from noam import __version__
-from noam.cli_support import FrenchCommand, new_app, use_utf8_output
+from noam.cli_support import FrenchCommand, heavy_command, new_app, use_utf8_output
 from noam.data.cli import data_app
 from noam.features.cli import features_app
 from noam.lab.cli import lab_app
@@ -67,7 +67,8 @@ def funnel(
     """Passe A : exécute l'entonnoir d'une stratégie sur une période (P1-08)."""
     from noam.engine.cli import run_funnel_command
 
-    run_funnel_command(strategy, start, end, unlock_validation=unlock_validation)
+    with heavy_command("noam funnel"):
+        run_funnel_command(strategy, start, end, unlock_validation=unlock_validation)
 
 
 @app.command(cls=FrenchCommand)
@@ -89,7 +90,10 @@ def signals(
     """Passe B (1) : signaux d'entrée intraday des titres ACTIONNABLES (P1-09)."""
     from noam.engine.cli import run_signals_command
 
-    run_signals_command(strategy, start, end, unlock_validation=unlock_validation, ghosts=ghosts)
+    with heavy_command("noam signals"):
+        run_signals_command(
+            strategy, start, end, unlock_validation=unlock_validation, ghosts=ghosts
+        )
 
 
 @app.command(cls=FrenchCommand)
@@ -113,7 +117,8 @@ def portfolio(
     """Passe C : portefeuille sur les chemins de la passe B (P1-11)."""
     from noam.engine.cli import run_portfolio_command
 
-    run_portfolio_command(strategy, start, end, capital, unlock_validation=unlock_validation)
+    with heavy_command("noam portfolio"):
+        run_portfolio_command(strategy, start, end, capital, unlock_validation=unlock_validation)
 
 
 @app.command(cls=FrenchCommand)
@@ -141,9 +146,10 @@ def reference(
     """Mode de référence minute par minute, comparé aux passes B + C (P1-12)."""
     from noam.engine.cli import run_reference_command
 
-    run_reference_command(
-        strategy, start, end, capital, tickers, instrument, unlock_validation=unlock_validation
-    )
+    with heavy_command("noam reference"):
+        run_reference_command(
+            strategy, start, end, capital, tickers, instrument, unlock_validation=unlock_validation
+        )
 
 
 @app.command(cls=FrenchCommand)
@@ -172,16 +178,17 @@ def backtest(
     """Lance un backtest complet et enregistre le run (P1-13)."""
     from noam.research.cli import run_backtest_command
 
-    run_backtest_command(
-        strategy,
-        start,
-        end,
-        capital=capital,
-        cost_multiplier=costs,
-        engine=engine,
-        seed=seed,
-        unlock_validation=unlock_validation,
-    )
+    with heavy_command("noam backtest"):
+        run_backtest_command(
+            strategy,
+            start,
+            end,
+            capital=capital,
+            cost_multiplier=costs,
+            engine=engine,
+            seed=seed,
+            unlock_validation=unlock_validation,
+        )
 
 
 @app.command(cls=FrenchCommand)
@@ -194,7 +201,11 @@ def verdict(
     """Verdict d'un run d'entraînement : les dix critères de D64 (P1-17)."""
     from noam.research.cli import run_verdict_command
 
-    run_verdict_command(run_id, html_only=html_only)
+    if html_only:
+        run_verdict_command(run_id, html_only=True)
+        return
+    with heavy_command(f"noam verdict {run_id}"):
+        run_verdict_command(run_id, html_only=False)
 
 
 @runs_app.command("list", cls=FrenchCommand)

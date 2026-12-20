@@ -166,6 +166,7 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
 - Ressources principales :
   `GET /market/regime?from&to` · `GET /universe/{date}` (tickers et données daily du jour) · `GET /instruments/{id}/bars?tf=1d|5m|1m` · `GET /fundamentals/compare?ids=` (P2) · `GET|POST|PUT /strategies` + `POST /strategies/validate` · `POST /runs` (crée un job) · `GET /runs`, `GET /runs/{id}`, `/runs/{id}/trades`, `/equity`, `/funnel` · `GET /runs/compare?ids=` · `WS /ws/jobs/{id}` (progression).
 - **Jobs** : table `jobs` en SQLite + un process worker (`noam worker`, lancé par `noam serve`) qui exécute les backtests avec un pool de processus pour les passes A et B. Pas de broker de messages en P1.
+- **Une commande lourde à la fois** (ADR 0036) : le worker exécute ses jobs un par un, chacun sous le verrou `DATA_ROOT/tmp/heavy.lock` que prennent aussi les commandes lourdes de la CLI ; un job qui attend le dit dans son journal et reste annulable.
 - **Servi en P1-14** (ADR 0019) :
   - `GET /runs`, `POST /runs`, `GET /runs/{id}` et ses `/trades`, `/equity`, `/funnel` ;
   - `GET|DELETE /jobs/{id}`, `WS /ws/jobs/{id}` ;
