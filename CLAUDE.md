@@ -12,7 +12,15 @@ Le but n'est **pas** d'optimiser des paramètres : on apporte une stratégie et 
 
 ## Phase en cours
 
-**P1 — backtest local.** Données sur le disque dur USB externe du propriétaire (WD Elements 500 Go, Windows). Pas de VPS, pas d'IBKR, pas de mobile. Suivre `docs/BACKLOG_P1.md` dans l'ordre.
+**P1 — backtest, migration vers le VPS en cours** (décembre 2026). Le travail passe du PC Windows (données sur le disque USB `N:`) à un VPS OVH Linux (VPS-4, Gravelines) : `DATA_ROOT` sur le VPS, `raw/` et sauvegardes dans le stockage objet, accès par Tailscale seulement. Suivre `docs/DEPLOIEMENT_VPS.md` (DEP-02 à DEP-11) ; les commandes `sudo` sont proposées une par une et validées par le propriétaire. Pas d'IBKR, pas de mobile.
+
+Après la bascule, dans l'ordre :
+1. **DEP-07, rejeu du verdict** (run 2, D78) : résultats identiques à Windows avant toute modification des données. Rejeu technique, hors compteur d'essais, verrou de la validation en place.
+2. **Corrections de données de D85** (`docs/data_issues.md` §10 à 12) : liens titre → société, nombres d'actions ×1000, dépôts d'une ancienne société.
+3. **`candidates_v3`** avec les mesures de D86 (plafond, mèches, qualité de tendance, escalier, assèchement du volume, `pivot_line_v1` ; ADR 0032 et 0033), puis bascule de l'app sur ce jeu, une seule fois (D85), et phase 2 relancée dessus (`noam lab explore --name candidates_v3`).
+4. **Séances de revue supplémentaires** (D86) : 2021, 2022 et les deux séances tirées (`review/sessions_extra.json`), trait tracé **avant** la réponse ; viser au moins 40 traits à l'aveugle pour régler `pivot_line_v1`.
+
+Aucun résultat de trade de la phase 2 ne doit être montré au propriétaire avant ces revues. Laboratoire et périodes : `docs/PLAN_V2.md` (D83), D62.
 
 ## Documents à lire selon la tâche
 
@@ -71,7 +79,8 @@ noam/
 │  └─ tests/          unit/, golden/ (cas SPEC V01–V32), causality/, e2e/
 ├─ app/               Flutter (lib/features/<écran>/…)
 ├─ strategies/        <id>/strategy.yaml + README.md (hypothèse) ; _template/ ; _drafts/
-└─ scripts/           utilitaires PowerShell (setup, lancement)
+├─ deploy/            services systemd et Caddyfile du VPS
+└─ scripts/           sauvegarde, déploiement de l'app web, disque supplémentaire (bash)
 ```
 
 `DATA_ROOT` (disque dur USB externe, hors dépôt) : `raw/`, `base/`, `features/`, `events/`, `runs/`, `dataset/`, `db/noam.sqlite`, `logs/`.
