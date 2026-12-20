@@ -18,7 +18,8 @@ def test_a_path_under_data_root_is_kept_relative_with_slashes(tmp_path: Path) ->
 
 
 def test_a_path_outside_data_root_stays_absolute(tmp_path: Path) -> None:
-    root, other = tmp_path / "data", tmp_path / "elsewhere" / "file.yaml"
+    # Not under tmp_path: on Linux it lies in /tmp, and `tmp` is a DATA_ROOT folder name.
+    root, other = tmp_path / "data", Path(tmp_path.anchor) / "elsewhere" / "file.yaml"
     assert stored_path(root, other) == other.as_posix()
     assert data_path(root, stored_path(root, other)) == other
 

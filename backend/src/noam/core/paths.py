@@ -31,7 +31,8 @@ def data_path(data_root: Path, text: str) -> Path:
     """The path of this machine for a value of `stored_path`, old absolute values included.
 
     An absolute value from another machine is cut at its first DATA_ROOT folder; one outside
-    DATA_ROOT is returned as is.
+    DATA_ROOT is returned as is, unless one of its folders bears a DATA_ROOT folder name (such
+    as `/tmp/...`): it is then read as a value of another machine.
     """
     parts = [p for p in _SEPARATORS.split(text) if p]
     absolute = text.startswith(("/", "\\")) or bool(parts and _DRIVE.match(parts[0]))
