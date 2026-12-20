@@ -1,4 +1,5 @@
-"""Checks on the real raw archive under DATA_ROOT (skipped when it is not mounted)."""
+"""Checks on the real raw archive under DATA_ROOT (skipped when it is not mounted, or when
+raw/ is not on this machine)."""
 
 from __future__ import annotations
 
@@ -19,6 +20,9 @@ MIN_SESSIONS = 2495  # 2017-01-03 → 2026-12-04, kit S1 report of 2026-12-11; g
 
 def test_raw_archive_quick_integrity() -> None:
     settings = get_settings()
+    if not (settings.data_root / "raw").is_dir():
+        # the VPS keeps raw/ in the object storage only (DEPLOIEMENT_VPS, principle 2)
+        pytest.skip("raw/ is not on this machine")
     result = run_integrity(
         RawLayout(settings.data_root),
         start_date=settings.data_start_date,
