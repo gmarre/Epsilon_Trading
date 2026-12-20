@@ -16,7 +16,7 @@ Color drawnLineColor(BuildContext context) => Theme.of(context).brightness == Br
     : const Color(0xFFBF3989);
 
 /// Dashes of the lines of the engine, on then off; null for a solid line.
-const _longDash = (9.0, 4.0), _dash = (4.0, 3.0), _dots = (1.5, 2.5);
+const _solid = (1.0, 0.0), _longDash = (9.0, 4.0), _dash = (4.0, 3.0), _dots = (1.5, 2.5);
 
 (double, double) _dashOf(SetupPivot p) => p.onBodies ? _dots : _dash;
 
@@ -234,18 +234,24 @@ class _SetupPainter extends CustomPainter {
       _line(canvas, Offset(from, y(price)), Offset(width, y(price)), 1.5, _dashOf(p));
       names.add((y(price), p.shortLabel, colors.accent));
     }
-    for (final (i, l) in lines.indexed) {
+    final fromImpulse = [
+      for (final l in lines)
+        if (!l.envelope) l,
+    ];
+    for (final l in lines) {
       // Both scales often find the same impulse, hence the same line: one name for the two.
-      if (i > 0 && l.start == lines.first.start) continue;
-      final same = lines.where((o) => o.start == l.start).map((o) => o.scale).join('/');
+      if (!l.envelope && l != fromImpulse.first && l.start == fromImpulse.first.start) continue;
+      final name = l.envelope
+          ? 'droite v1'
+          : 'droite ${fromImpulse.where((o) => o.start == l.start).map((o) => o.scale).join('/')}';
       // One session separates D−1 from D: the line is known before the first bar too.
       final first = indexOf(bars, l.start.session);
       final from = first == null
           ? Offset(x(0), y(l.value - (l.value - l.end.price) * bars.length))
           : Offset(x(first), y(l.start.price));
       final end = Offset(x(bars.length), y(l.value));
-      _line(canvas, from, end, 2, _longDash);
-      names.add((end.dy, 'droite $same', colors.accent));
+      _line(canvas, from, end, 2, l.envelope ? _solid : _longDash);
+      names.add((end.dy, name, colors.accent));
     }
     if (drawn case (final from, final to)?) {
       final price = lineAtD(bars, from, to);
@@ -307,6 +313,10 @@ class _SetupPainter extends CustomPainter {
     if (length == 0) return;
     final unit = (b - a) / length;
     final (on, off) = dash;
+    if (off == 0) {
+      canvas.drawLine(a, b, paint);
+      return;
+    }
     for (var d = 0.0; d < length; d += on + off) {
       canvas.drawLine(a + unit * d, a + unit * math.min(d + on, length), paint);
     }
@@ -325,16 +335,20 @@ class _SetupPainter extends CustomPainter {
 }
 
 /// A sample of a line of the engine, as drawn on the chart: that of [pivot], or of the
-/// resistance when null.
+/// resistance when null (v1, the [envelope], solid).
 class EngineLineSample extends StatelessWidget {
-  const EngineLineSample({super.key, required this.pivot});
+  const EngineLineSample({super.key, required this.pivot, this.envelope = false});
 
   final SetupPivot? pivot;
+  final bool envelope;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
     size: const Size(26, 10),
-    painter: _SamplePainter(pivot == null ? _longDash : _dashOf(pivot!), context.noam.accent),
+    painter: _SamplePainter(switch (pivot) {
+      final p? => _dashOf(p),
+      null => envelope ? _solid : _longDash,
+    }, context.noam.accent),
   );
 }
 
@@ -349,10 +363,11 @@ class _SamplePainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..strokeWidth = 2;
-    for (var d = 0.0; d < size.width; d += dash.$1 + dash.$2) {
+    final step = dash.$2 == 0 ? size.width : dash.$1 + dash.$2;
+    for (var d = 0.0; d < size.width; d += step) {
       canvas.drawLine(
         Offset(d, size.height / 2),
-        Offset(math.min(d + dash.$1, size.width), size.height / 2),
+        Offset(dash.$2 == 0 ? size.width : math.min(d + dash.$1, size.width), size.height / 2),
         paint,
       );
     }

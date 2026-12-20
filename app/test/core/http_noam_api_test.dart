@@ -424,7 +424,11 @@ void main() {
     }).lab;
     final d = DateTime.utc(2018, 11, 1);
     expect((await lab.getSetupChart(id, d)).nextSession, DateTime.utc(2018, 11, 2));
-    expect((await lab.getPivotLines(id, d)).map((l) => l.scale), [5, 10]);
+    expect((await lab.getPivotLines(id, d)).map((l) => (l.key, l.scale, l.envelope)), [
+      ('pivot_line5', 5, false),
+      ('pivot_line10', 10, false),
+      ('pivot_line_v1', 20, true),
+    ]);
   });
 
   test('the seven reads of the laboratory carry the pivot, the signal and the filters', () async {

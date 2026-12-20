@@ -419,8 +419,9 @@ du vrai jeu de données sont dans l'ADR 0104.
 - **`GET /lab/charts/{instrument_id}/{session}`** (ADR 0105) : le même graphique pour un titre à une
   autre séance ; `measures` est vide si le titre n'était pas candidat ce jour-là. Dans la fixture,
   les barres d'un titre sont écrites une fois (`daily[]`) et `days[]` porte le reste, par jour.
-- **`GET /lab/lines/{instrument_id}/{session}`** (ADR 0033) : `lines[]` : `key`, `scale`, `start` et
-  `end` (`date`, `price`), `value` (à D), `slope_adr`, `touches`. Dans la fixture : `lines`, par jour.
+- **`GET /lab/lines/{instrument_id}/{session}`** (ADR 0033) : `lines[]` : `key` (`pivot_line5`,
+  `pivot_line10`, `pivot_line_v1`), `scale`, `start` et `end` (`date`, `price`), `value` (à D),
+  `slope_adr`, `touches`. Dans la fixture : `lines`, par jour ; v1 sur les 20 derniers corps (D86).
 - **`/lab/drawn-lines`** (ADR 0033) et **`/lab/notes`** (ADR 0105) : servis, voir `app/openapi.json`.
   Comme `/lab/labels`, chaque élément porte `shown_at` et `blind` (aveugle prouvé par le serveur).
   L'API factice garde ces instants en mémoire, dans l'ordre des appels.

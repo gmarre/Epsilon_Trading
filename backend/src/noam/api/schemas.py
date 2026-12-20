@@ -915,11 +915,19 @@ class DrawnLineIn(Model):
 
 
 class PivotLine(Model):
-    """Resistance line on the bodies, from the top of the impulse (ADR 0033)."""
+    """Resistance line on the bodies (ADR 0033): v0 from the top of the impulse, v1 the last
+    segment of the envelope of the bodies (D86)."""
 
-    key: str = Field(description="Pivot du jeu de données : `pivot_line5` ou `pivot_line10`.")
-    scale: int = Field(description="Échelle de l'impulsion, en séances.")
-    start: LinePoint = Field(description="Au sommet de l'impulsion.")
+    key: str = Field(
+        description="Pivot du jeu de données : `pivot_line5`, `pivot_line10` (v0) ou "
+        "`pivot_line_v1` (v1)."
+    )
+    scale: int = Field(
+        description="v0 : échelle de l'impulsion ; v1 : fenêtre de l'enveloppe ; en séances."
+    )
+    start: LinePoint = Field(
+        description="v0 : au sommet de l'impulsion ; v1 : au premier sommet du dernier segment."
+    )
     end: LinePoint = Field(description="À D-1.")
     value: float = Field(description="Valeur de la droite prolongée jusqu'à D : le pivot.")
     slope_adr: float = Field(description="Pente, en ADR par séance.")
@@ -929,7 +937,10 @@ class PivotLine(Model):
 class PivotLines(Model):
     instrument_id: str
     session: date = Field(description="Séance D ; les prix sont à son échelle.")
-    lines: list[PivotLine] = Field(description="Une échelle sans impulsion connue est absente.")
+    lines: list[PivotLine] = Field(
+        description="Une échelle sans impulsion connue est absente ; v1 manque si une valeur "
+        "manque."
+    )
 
 
 # views of the dataset: the training only (D62), read by `noam.lab`

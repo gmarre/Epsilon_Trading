@@ -3,6 +3,7 @@
 - Statut : Acceptée (D85, 18/12/2026, après relecture de la session moteur)
 - Date : 2026-12-16, revue le 2026-12-18
 - Décision du propriétaire : D84 et D85 ; complète l'ADR 0104 (revue aveugle) ; s'appuie sur l'ADR 0033 (droite du moteur, traits du propriétaire)
+- Amendement (20/12/2026) : droite v1 (D86) et rappel de tracer
 
 ## Contexte
 
@@ -49,3 +50,8 @@
 - **Aimant limité aux clics proches du corps** : le même clic donnerait tantôt le corps, tantôt un prix libre.
 - **Étiquettes et commentaire dans `setup_labels`** : cette table exige une réponse, et l'on veut pouvoir noter avant de répondre.
 - **Calculer les jours voisins dans l'application** à partir de `/instruments/{id}/bars` : moyennes et échelle de prix seraient écrites en double.
+
+## Amendement du 20/12/2026 : droite v1 (D86) et rappel de tracer
+
+- La revue montre aussi la droite **v1** du moteur (`pivot_line_v1`, dernier segment de l'enveloppe des corps des 20 dernières séances, ADR 0033 amendée), servie par la même route `/lab/lines`. Elle a sa propre case, cochée au départ, et apparaît comme les autres **après la réponse seulement**. Elle est tracée en trait plein, les droites de l'impulsion en tirets longs.
+- Tant qu'aucune réponse n'est donnée, un rappel discret, « Trace ta résistance avant de répondre », est affiché au-dessus des réponses, sur le grand graphique et sur chaque petit graphique (un clic l'agrandit). Il ne bloque rien.

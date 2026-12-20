@@ -367,6 +367,7 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
                     'L\'achèteriez-vous le ${Fr.date(chart.session)} ?',
                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
+                  if (label == null) const DrawFirstHint(),
                   AnswerRow(chosen: label?.answer, onAnswer: _answer),
                   if (label != null) Text(_labelMark(label.blind), style: muted),
                   NoteEditor(chart: chart, enabled: notes != null, onLeft: _focus.requestFocus),

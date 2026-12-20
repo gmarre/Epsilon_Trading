@@ -489,7 +489,43 @@ List<Map<String, Object?>> _lines(List<(DateTime, DayBar)> history) {
             ].length,
           };
         }(),
+    ?_envelope(history, adr),
   ];
+}
+
+/// v1 (D86, ADR 0033): the last segment of the upper envelope of the bodies of the last 20
+/// sessions up to D-1. The envelope is the same in prices as in ADR around the close of D-1.
+Map<String, Object?>? _envelope(List<(DateTime, DayBar)> history, double adr) {
+  const window = 20;
+  final n = history.length, first = n - window;
+  if (first < 0) return null;
+  final y = [for (var i = first; i < n; i++) max(history[i].$2.open, history[i].$2.close)];
+  final hull = <int>[];
+  for (var i = 0; i < y.length; i++) {
+    while (hull.length >= 2) {
+      final a = hull[hull.length - 2], b = hull.last;
+      if ((y[b] - y[a]) * (i - a) <= (y[i] - y[a]) * (b - a)) {
+        hull.removeLast();
+      } else {
+        break;
+      }
+    }
+    hull.add(i);
+  }
+  final a = hull[hull.length - 2], b = hull.last, slope = (y[b] - y[a]) / (b - a);
+  double at(int i) => y[a] + slope * (i - a);
+  return {
+    'key': 'pivot_line_v1',
+    'scale': window,
+    'start': {'date': _date(history[first + a].$1), 'price': _cents(at(a))},
+    'end': {'date': _date(history.last.$1), 'price': _cents(at(y.length - 1))},
+    'value': _cents(at(y.length)),
+    'slope_adr': _digits(slope / adr, 3),
+    'touches': [
+      for (var i = a; i < y.length; i++)
+        if ((at(i) - y[i]).abs() <= 0.1 * adr) i,
+    ].length,
+  };
 }
 
 /// The same stock a few sessions earlier and later. The bars are written once; what depends on
