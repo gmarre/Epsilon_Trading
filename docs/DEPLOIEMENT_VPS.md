@@ -103,6 +103,11 @@ Connexion initiale avec l'utilisateur fourni par OVH (souvent `ubuntu`).
    sudo timedatectl set-timezone UTC
    sudo hostnamectl set-hostname noam-vps
    ```
+   **Piège IPv6 (rencontré le 20/12/2026)** : Google refuse les connexions IPv6 de ce VPS (« service not available in your location »), ce qui casse les téléchargements de Flutter (stockage Google) et de pub.dev. Correctif : préférer l'IPv4 pour la résolution de noms, en décommentant ou ajoutant dans `/etc/gai.conf` la ligne
+   ```
+   precedence ::ffff:0:0/96  100
+   ```
+   (`echo 'precedence ::ffff:0:0/96  100' | sudo tee -a /etc/gai.conf`, sans redémarrage). Vérifier avec `getent ahosts storage.googleapis.com | head -1` : la première adresse doit être en IPv4.
 2. Utilisateur dédié `noam` avec sudo et ta clé SSH :
    ```bash
    sudo adduser --disabled-password --gecos "" noam
