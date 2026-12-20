@@ -43,6 +43,8 @@ Les 11 autres servent aux runs d'entonnoir de V0 à V3 et des versions 0.7. On n
 
 Choix du propriétaire le 18/12 : **VPS-4** (200 Go), pour la marge du cache, les sessions parallèles et un second projet ; budget dans `docs/DEPLOIEMENT_VPS.md` §3. Le calcul ci-dessous était celui du VPS-3.
 
+Révision du 19/12 : le VPS-4 n'étant pas disponible en Europe, le propriétaire a retenu un **VPS-3** (6 vCores, 12 Go, 100 Go NVMe, Strasbourg) **plus un disque supplémentaire de 50 Go** qui reçoit `features/`, `runs/` et `dataset/` ; budget révisé dans `docs/DEPLOIEMENT_VPS.md` §3.
+
 ## Budget disque du VPS-3 (100 Go)
 
 | Poste | Taille |

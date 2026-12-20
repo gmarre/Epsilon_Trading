@@ -12,7 +12,7 @@ Le but n'est **pas** d'optimiser des paramètres : on apporte une stratégie et 
 
 ## Phase en cours
 
-**P1 — backtest, migration vers le VPS en cours** (décembre 2026). Le travail passe du PC Windows (données sur le disque USB `N:`) à un VPS OVH Linux (VPS-4, Gravelines) : `DATA_ROOT` sur le VPS, `raw/` et sauvegardes dans le stockage objet, accès par Tailscale seulement. Suivre `docs/DEPLOIEMENT_VPS.md` (DEP-02 à DEP-11) ; les commandes `sudo` sont proposées une par une et validées par le propriétaire. Pas d'IBKR, pas de mobile.
+**P1 — backtest, migration vers le VPS en cours** (décembre 2026). Le travail passe du PC Windows (données sur le disque USB `N:`) à un VPS OVH Linux (VPS-3, Strasbourg, disque supplémentaire de 50 Go) : `DATA_ROOT` sur le VPS, `raw/` et sauvegardes dans le stockage objet, accès par Tailscale seulement. Suivre `docs/DEPLOIEMENT_VPS.md` (DEP-02 à DEP-11) ; les commandes `sudo` sont proposées une par une et validées par le propriétaire. Pas d'IBKR, pas de mobile.
 
 Après la bascule, dans l'ordre :
 1. **DEP-07, rejeu du verdict** (run 2, D78) : résultats identiques à Windows avant toute modification des données. Rejeu technique, hors compteur d'essais, verrou de la validation en place.
