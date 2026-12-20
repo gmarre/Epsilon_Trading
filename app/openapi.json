@@ -5316,16 +5316,16 @@
           "key": {
             "type": "string",
             "title": "Key",
-            "description": "Pivot du jeu de données : `pivot_line5` ou `pivot_line10`."
+            "description": "Pivot du jeu de données : `pivot_line5`, `pivot_line10` (v0) ou `pivot_line_v1` (v1)."
           },
           "scale": {
             "type": "integer",
             "title": "Scale",
-            "description": "Échelle de l'impulsion, en séances."
+            "description": "v0 : échelle de l'impulsion ; v1 : fenêtre de l'enveloppe ; en séances."
           },
           "start": {
             "$ref": "#/components/schemas/LinePoint",
-            "description": "Au sommet de l'impulsion."
+            "description": "v0 : au sommet de l'impulsion ; v1 : au premier sommet du dernier segment."
           },
           "end": {
             "$ref": "#/components/schemas/LinePoint",
@@ -5359,7 +5359,7 @@
           "touches"
         ],
         "title": "PivotLine",
-        "description": "Resistance line on the bodies, from the top of the impulse (ADR 0033)."
+        "description": "Resistance line on the bodies (ADR 0033): v0 from the top of the impulse, v1 the last\nsegment of the envelope of the bodies (D86)."
       },
       "PivotLines": {
         "properties": {
@@ -5379,7 +5379,7 @@
             },
             "type": "array",
             "title": "Lines",
-            "description": "Une échelle sans impulsion connue est absente."
+            "description": "Une échelle sans impulsion connue est absente ; v1 manque si une valeur manque."
           }
         },
         "additionalProperties": false,
