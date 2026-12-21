@@ -15,9 +15,11 @@ from fixtures.features_factory import bars, frame, sessions
 from noam.data.fundamentals.shares import (
     SHARES_FORMS,
     attach_shares,
+    check_scale,
     facts_rows,
     read_shares,
     to_instruments,
+    wavg_rows,
 )
 from noam.features import library as lib
 from noam.features.evaluate import evaluate
@@ -71,9 +73,15 @@ def test_to_instruments_keeps_one_filing_per_filing_date() -> None:
             "end": [date(2024, 1, 1), date(2024, 1, 5), date(2024, 1, 1)],
             "filed": [date(2024, 1, 10)] * 3,
             "shares": [1.0, 2.0, 3.0],
-        }
+            "raw_shares": [1.0, 2.0, 3.0],
+            "wavg_shares": [None, None, None],
+            "fix": [None, None, None],
+        },
+        schema_overrides={"wavg_shares": pl.Float64, "fix": pl.String},
     )
-    links = pl.DataFrame({"instrument_id": ["A", "B", "B"], "cik": ["1", "1", "2"]})
+    links = pl.DataFrame({"instrument_id": ["A", "B", "B"], "cik": ["1", "1", "2"]}).with_columns(
+        valid_from=pl.lit(None, pl.Date), valid_to=pl.lit(None, pl.Date)
+    )
     out = to_instruments(shares, links).sort("instrument_id")
     assert out.select("instrument_id", "accession").rows() == [("A", "b"), ("B", "b")]
 
@@ -161,3 +169,107 @@ def test_known_is_never_unknown() -> None:
 def test_market_cap_is_refused_on_a_reference_series() -> None:
     with pytest.raises(ExpressionError, match="série de référence"):
         compile_expression("SPY.MKT_CAP > 0")
+
+
+def _filings(*rows: tuple[str, str, float, float | None]) -> pl.DataFrame:
+    """(cik, filing date, published count, weighted average of the same filing)."""
+    return pl.DataFrame(
+        {
+            "cik": [r[0] for r in rows],
+            "accession": [f"a{i}" for i in range(len(rows))],
+            "form": ["10-Q"] * len(rows),
+            "end": [date.fromisoformat(r[1]) for r in rows],
+            "filed": [date.fromisoformat(r[1]) for r in rows],
+            "shares": [r[2] for r in rows],
+            "wavg_shares": [r[3] for r in rows],
+        },
+        schema_overrides={"wavg_shares": pl.Float64},
+    )
+
+
+def test_a_count_1000_times_too_large_is_corrected_when_both_references_agree() -> None:
+    # VSLR: 125.4 M shares, then a cover page of 125.4 G
+    out = check_scale(
+        _filings(
+            ("v", "2020-05-07", 124.7e6, 124.0e6),
+            ("v", "2020-08-05", 125.4e9, 125.0e6),
+        )
+    )
+    assert out.select("shares", "raw_shares", "fix").rows() == [
+        (124.7e6, 124.7e6, None),
+        (125.4e6, 125.4e9, "scale_1000^1"),
+    ]
+
+
+def test_two_wrong_counts_in_a_row_are_both_corrected() -> None:
+    # BNTX: the first two 20-F give 226.8 G and 241.5 G shares, the third 246.8 M
+    out = check_scale(
+        _filings(
+            ("b", "2020-03-31", 226.8e9, 229.0e6),
+            ("b", "2021-03-30", 241.5e9, 241.0e6),
+            ("b", "2022-03-30", 246.8e6, 243.0e6),
+        )
+    )
+    assert out["shares"].to_list() == [226.8e6, 241.5e6, 246.8e6]
+
+
+def test_a_wrong_weighted_average_alone_changes_nothing() -> None:
+    # CCL 2022: the count is right, the weighted average is published 1 000 times too small
+    out = check_scale(
+        _filings(
+            ("c", "2022-06-29", 994.6e6, 980.0e6),
+            ("c", "2022-09-30", 1113.0e6, 1.1e6),
+        )
+    )
+    assert out["fix"].to_list() == [None, None]
+    assert out["shares"].to_list() == [994.6e6, 1113.0e6]
+
+
+def test_a_placeholder_count_is_ignored() -> None:
+    # Apache after the holding: 1 000 shares; AZPN's first filing: 1 000 shares
+    out = check_scale(
+        _filings(
+            ("p", "2021-02-26", 377.9e6, 378.0e6),
+            ("p", "2021-05-07", 1000.0, None),
+            ("p", "2021-08-05", 1000.0, None),
+        )
+    )
+    assert out["shares"].to_list() == [377.9e6, None, None]
+    assert out["fix"].to_list() == [None, "ignored_too_small", "ignored_too_small"]
+
+
+def test_a_count_1000_times_too_small_is_ignored() -> None:
+    out = check_scale(
+        _filings(
+            ("s", "2020-01-10", 50e6, 50e6),
+            ("s", "2020-04-10", 50e3, 50e6),
+        )
+    )
+    assert out["shares"].to_list() == [50e6, None]
+    assert out["fix"].to_list() == [None, "ignored_scale"]
+
+
+def test_the_check_never_looks_at_a_later_filing() -> None:
+    first = _filings(("x", "2020-01-10", 80e9, None))
+    later = _filings(("x", "2020-01-10", 80e9, None), ("x", "2020-04-10", 80e6, 80e6))
+    assert check_scale(first).row(0) == check_scale(later).row(0)
+
+
+def test_wavg_rows_take_the_latest_period_of_each_filing() -> None:
+    facts = {
+        "facts": {
+            "us-gaap": {
+                "WeightedAverageNumberOfSharesOutstandingBasic": {
+                    "units": {
+                        "shares": [
+                            {"accn": "a", "end": "2024-03-31", "val": 100},
+                            {"accn": "a", "end": "2024-06-30", "val": 110},
+                            {"accn": "a", "end": "2024-06-30", "val": 130},
+                            {"accn": "b", "end": "2024-09-30", "val": 0},
+                        ]
+                    }
+                }
+            }
+        }
+    }
+    assert wavg_rows("1", facts) == [{"cik": "1", "accession": "a", "wavg_shares": 120.0}]

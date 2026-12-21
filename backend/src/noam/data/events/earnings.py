@@ -25,9 +25,10 @@ release (one session late for 12 of the 40 announcements of the 2024 test ADRs):
 guards use `guard_dates`, which moves it `sixk_shift_sessions` sessions earlier (HR-04 and
 HR-05 in config/hard_rules.yaml) and then treats it as an exact date.
 
-Filings are keyed by CIK and mapped to every instrument that carried this CIK in the
-snapshots (`base/reference/instrument_ciks.parquet`), within the trading life of the
-instrument. Known limits: the actual date can differ from the date announced beforehand
+Filings are keyed by CIK and mapped to the instruments through the corrected links of D85
+(`base/reference/instrument_ciks_v2.parquet`), within the trading life of the instrument and
+the window of the link (a former company's announcements stop at the change of company).
+Known limits: the actual date can differ from the date announced beforehand
 (CR-06, accepted by D31); 6-K reports have no items and are only read where downloaded.
 """
 
@@ -52,6 +53,7 @@ from noam.data.events.sixk import CLUSTER_DAYS, SIXK_FORMS, SixKScan, sixk_annou
 from noam.data.ingest.layout import RawLayout
 from noam.data.reference.build import reference_dir
 from noam.data.reference.classify import security_class_expr
+from noam.data.reference.links import read_links_v2, within_window
 
 EARNINGS_ITEM = "2.02"
 EARNINGS_FORMS = ("8-K",)
@@ -81,8 +83,12 @@ def events_dir(data_root: Path) -> Path:
     return data_root / "events"
 
 
+V1_NAME = "earnings.parquet"  # before the corrected links of D85 (kept)
+V2_NAME = "earnings_v2.parquet"
+
+
 def earnings_path(data_root: Path) -> Path:
-    return events_dir(data_root) / "earnings.parquet"
+    return events_dir(data_root) / V2_NAME
 
 
 def sixk_flags_path(data_root: Path) -> Path:
@@ -243,14 +249,10 @@ def build_earnings(data_root: Path, years: Sequence[int], *, log: logging.Logger
     archives = sorted(layout.sec_dir.glob("*_submissions.zip"))
     if not archives:
         raise FileNotFoundError(f"aucune archive *_submissions.zip dans {layout.sec_dir}")
-    if not (ref / "instrument_ciks.parquet").is_file():
-        raise FileNotFoundError(
-            "base/reference incomplet : lancer d'abord noam data build-reference"
-        )
     instruments = pl.read_parquet(ref / "instruments.parquet").filter(
         security_class_expr("type").is_in(["common", "adr"])
     )
-    links = pl.read_parquet(ref / "instrument_ciks.parquet").join(
+    links = read_links_v2(ref).join(
         instruments.select("instrument_id", "first_session", "last_session"), on="instrument_id"
     )
     since = date(min(years), 1, 1)
@@ -270,9 +272,13 @@ def build_earnings(data_root: Path, years: Sequence[int], *, log: logging.Logger
     filings = place_on_calendar(pl.concat([select_announcements(raw_filings), sixk]), xnys())
     earnings = (
         filings.join(
-            links.select("cik", "instrument_id", "first_session", "last_session"), on="cik"
+            links.select(
+                "cik", "instrument_id", "first_session", "last_session", "valid_from", "valid_to"
+            ),
+            on="cik",
         )
         .filter(pl.col("session").is_between(pl.col("first_session"), pl.col("last_session")))
+        .filter(within_window("session"))
         .with_columns(proxy=pl.col("source") == SOURCE_PROXY)
         # One row per (instrument, session): an 8-K 2.02 wins over a 6-K, a 6-K over an
         # approximate date.

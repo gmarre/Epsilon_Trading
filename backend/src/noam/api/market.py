@@ -24,6 +24,7 @@ import polars as pl
 
 from noam.api.strategy_files import StrategyNotFound, read_strategy, strategy_ids
 from noam.core.calendar import TradingCalendar, xnys
+from noam.data.events.earnings import earnings_path
 from noam.data.events.macro import MacroCalendarError, macro_calendar_path, read_macro_calendar
 from noam.engine.funnel import TRADABLE, FunnelError, FunnelPlan, RankStep, compile_plan
 from noam.engine.pass_a import stage_columns, strategy_store
@@ -554,7 +555,7 @@ def _contributions(view: StrategyView, rows: pl.DataFrame) -> list[dict[str, Any
 
 
 def _next_earnings(data_root: Path, ids: Sequence[str], day: date) -> dict[str, dict[str, Any]]:
-    path = data_root / "events" / "earnings.parquet"
+    path = earnings_path(data_root)
     if not path.is_file():
         return {}
     rows = (

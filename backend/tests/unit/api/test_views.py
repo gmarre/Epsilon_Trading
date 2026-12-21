@@ -182,7 +182,7 @@ def _events(root: Path) -> None:
             "form": ["8-K", "8-K", "10-Q"],
             "timing": ["after_close", "after_close", "before_open"],
         }
-    ).write_parquet(events / "earnings.parquet")
+    ).write_parquet(events / "earnings_v2.parquet")
     logs = root / "logs"
     logs.mkdir(parents=True, exist_ok=True)
     (logs / "rapport_integrite_20261212_111051.txt").write_text(REPORT, encoding="utf-8")

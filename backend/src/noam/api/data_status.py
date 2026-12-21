@@ -24,6 +24,7 @@ import pyarrow.parquet as pq
 from noam.core.clock import Clock
 from noam.data.base.minute import PART_NAME, minute_base_dir
 from noam.data.base.quality import corrections_partition
+from noam.data.events.earnings import earnings_path
 from noam.data.events.macro import MacroCalendarError, macro_calendar_path, read_macro_calendar
 from noam.data.ingest.integrity import run_integrity
 from noam.data.ingest.layout import RawLayout
@@ -96,7 +97,7 @@ class DataViews:
             p
             for p in (
                 reference_dir(self.data_root) / "instruments.parquet",
-                self.data_root / "events" / "earnings.parquet",
+                earnings_path(self.data_root),
                 parts[-1] if parts else None,
             )
             if p is not None and p.is_file()
@@ -133,7 +134,7 @@ class DataViews:
         }
 
     def _earnings(self) -> dict[str, Any]:
-        path = self.data_root / "events" / "earnings.parquet"
+        path = earnings_path(self.data_root)
         if not path.is_file():
             return {"count": 0, "forms": [], "by_year": {}}
         rows = pl.read_parquet(path, columns=["instrument_id", "session", "form"])

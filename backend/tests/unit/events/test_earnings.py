@@ -23,6 +23,7 @@ from noam.data.events.earnings import (
 from noam.data.ingest.layout import RawLayout
 from noam.data.ingest.sec_6k import sixk_file
 from noam.data.reference.build import build_reference
+from noam.data.reference.links import LinkFixes, build_links
 
 LOG = logging.getLogger("test")
 
@@ -103,6 +104,7 @@ def earnings(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, pl.DataFra
         path = sixk_file(layout, "0000000011", accession)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(gzip.compress(COVER.format(exhibits=exhibits).encode()))
+    build_links(root, LinkFixes(schema_version=1))
     result = build_earnings(root, YEARS, log=LOG)
     return root, pl.read_parquet(earnings_path(root)), render_earnings_report(result)
 

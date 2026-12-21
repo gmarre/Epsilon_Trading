@@ -618,7 +618,26 @@ def build_market_cmd(
     raise typer.Exit(code=0 if result.ok else 1)
 
 
+@data_app.command("build-links", cls=FrenchCommand)
+@heavy("noam data build-links")
+def build_links_cmd() -> None:
+    """Construit base/reference/instrument_ciks_v2.parquet : liens titre -> société corrigés
+    par config/cik_links.yaml et bornés dans le temps (D85)."""
+    from noam.data.reference.links import build_links, render_links_report
+
+    settings = _settings()
+    layout = _layout(settings)
+    with run_logger("data_build_links", layout.logs_dir, clock_factory()) as log:
+        try:
+            result = build_links(settings.data_root)
+        except (FileNotFoundError, ValueError) as exc:
+            fail(str(exc))
+        for line in render_links_report(result).splitlines():
+            log.info("%s", line)
+
+
 @data_app.command("build-earnings", cls=FrenchCommand)
+@heavy("noam data build-earnings")
 def build_earnings_cmd(
     from_year: int | None = typer.Option(
         None, "--from-year", help="Première année (défaut : année de data_start_date)."
@@ -627,7 +646,8 @@ def build_earnings_cmd(
         None, "--to-year", help="Dernière année (défaut : année en cours)."
     ),
 ) -> None:
-    """Construit events/earnings.parquet depuis les 8-K item 2.02 de SEC submissions (D31)."""
+    """Construit events/earnings_v2.parquet depuis les 8-K item 2.02 de SEC submissions (D31),
+    avec les liens corrigés de D85."""
     from noam.data.events.earnings import build_earnings, render_earnings_report
 
     settings = _settings()
@@ -648,8 +668,10 @@ def build_earnings_cmd(
 
 
 @data_app.command("build-shares", cls=FrenchCommand)
+@heavy("noam data build-shares")
 def build_shares_cmd() -> None:
-    """Construit base/fundamentals/shares_outstanding.parquet depuis SEC companyfacts (D69)."""
+    """Construit base/fundamentals/shares_outstanding_v2.parquet depuis SEC companyfacts
+    (D69), avec le contrôle d'échelle et les liens corrigés de D85."""
     from noam.data.fundamentals.shares import build_shares, render_shares_report
 
     settings = _settings()
