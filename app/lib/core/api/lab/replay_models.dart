@@ -1,0 +1,341 @@
+import '../models.dart';
+import 'lab_models.dart';
+
+/// Models of the replay review (D88, ADR 0106): a stock shown session by session, then a session
+/// in 5-minute candles, without ever a candle of the future. The server holds the state; the
+/// application only reads what it has revealed, and checks it.
+
+DateTime _day(Object? v) => DateTime.parse('${v as String}T00:00:00Z');
+DateTime? _instant(Object? v) => v == null ? null : DateTime.parse(v as String).toUtc();
+double? _number(Object? v) => (v as num?)?.toDouble();
+String _date(DateTime d) => d.toIso8601String().substring(0, 10);
+
+LinePoint _point(Object? v) {
+  final j = v as Json;
+  return (session: _day(j['date']), price: _number(j['price'])!);
+}
+
+Json _pointJson(LinePoint p) => {'date': _date(p.session), 'price': p.price};
+
+enum ReplayStatus {
+  fresh('new', 'À commencer'),
+  started('started', 'En cours'),
+  done('done', 'Terminé');
+
+  const ReplayStatus(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static ReplayStatus parse(Object? v) => values.firstWhere((s) => s.wire == v);
+}
+
+/// `GET /lab/replays`: one stock of the replay set, without anything of its future.
+class ReplaySummary {
+  const ReplaySummary({
+    required this.id,
+    required this.instrumentId,
+    required this.symbol,
+    required this.year,
+    required this.sessions,
+    required this.revealed,
+    required this.status,
+  });
+
+  factory ReplaySummary.fromJson(Json j) => ReplaySummary(
+    id: j['id'] as String,
+    instrumentId: j['instrument_id'] as String,
+    symbol: j['ticker'] as String,
+    year: j['year'] as int,
+    sessions: j['sessions'] as int,
+    revealed: j['revealed'] as int,
+    status: ReplayStatus.parse(j['status']),
+  );
+
+  final String id;
+  final String instrumentId;
+  final String symbol;
+  final int year;
+
+  /// Sessions of the window, and those revealed.
+  final int sessions;
+  final int revealed;
+  final ReplayStatus status;
+}
+
+/// What the owner marks on the daily chart (D88, level 1). A session without mark is « not yet ».
+enum ReplayMarkKind {
+  consolidationStart('consolidation_start', 'Début de consolidation', 'C'),
+  setupReady('setup_ready', 'Setup prêt', 'S'),
+  missed('missed', 'Raté / trop tard', 'R'),
+  note('note', 'Commentaire', '✎');
+
+  const ReplayMarkKind(this.wire, this.label, this.symbol);
+  final String wire;
+  final String label;
+
+  /// Under the candle it marks.
+  final String symbol;
+
+  static ReplayMarkKind parse(Object? v) => values.firstWhere((k) => k.wire == v);
+}
+
+/// A mark as the server keeps it, with its place in the replay.
+class ReplayMark {
+  const ReplayMark({
+    required this.id,
+    required this.kind,
+    required this.session,
+    required this.position,
+    required this.createdAt,
+    this.line,
+    this.comment = '',
+  });
+
+  factory ReplayMark.fromJson(Json j) => ReplayMark(
+    id: j['id'] as String,
+    kind: ReplayMarkKind.parse(j['kind']),
+    session: _day(j['session']),
+    position: j['position'] as int,
+    createdAt: _instant(j['created_at'])!,
+    line: switch (j['line']) {
+      null => null,
+      final l => (_point((l as Json)['start']), _point(l['end'])),
+    },
+    comment: j['comment'] as String? ?? '',
+  );
+
+  final String id;
+  final ReplayMarkKind kind;
+
+  /// The candle marked.
+  final DateTime session;
+
+  /// Candles of the window revealed when the mark was made.
+  final int position;
+  final DateTime createdAt;
+
+  /// The resistance of a ready setup, earlier end first, prolonged to the next session.
+  final (LinePoint, LinePoint)? line;
+  final String comment;
+}
+
+/// Body of `POST /lab/replays/{id}/marks`.
+class NewReplayMark {
+  const NewReplayMark({required this.kind, required this.session, this.line, this.comment = ''});
+
+  final ReplayMarkKind kind;
+  final DateTime session;
+  final (LinePoint, LinePoint)? line;
+  final String comment;
+
+  Json toJson() => {
+    'kind': kind.wire,
+    'session': _date(session),
+    if (line case (final a, final b)?) 'line': {'start': _pointJson(a), 'end': _pointJson(b)},
+    if (comment.trim().isNotEmpty) 'comment': comment.trim(),
+  };
+}
+
+enum DecisionKind {
+  entry('entry'),
+  noEntry('no_entry');
+
+  const DecisionKind(this.wire);
+  final String wire;
+
+  static DecisionKind parse(Object? v) => values.firstWhere((k) => k.wire == v);
+}
+
+/// What the owner decides on the session after a ready setup (D88, level 2).
+class IntradayDecision {
+  const IntradayDecision.entry({
+    required DateTime this.time,
+    required double this.price,
+    required double this.stop,
+    this.revealed,
+    this.createdAt,
+  }) : kind = DecisionKind.entry;
+
+  const IntradayDecision.noEntry({this.revealed, this.createdAt})
+    : kind = DecisionKind.noEntry,
+      time = null,
+      price = null,
+      stop = null;
+
+  factory IntradayDecision.fromJson(Json j) {
+    final revealed = j['revealed'] as int?, created = _instant(j['created_at']);
+    return switch (DecisionKind.parse(j['kind'])) {
+      DecisionKind.entry => IntradayDecision.entry(
+        time: _instant(j['time'])!,
+        price: _number(j['price'])!,
+        stop: _number(j['stop'])!,
+        revealed: revealed,
+        createdAt: created,
+      ),
+      DecisionKind.noEntry => IntradayDecision.noEntry(revealed: revealed, createdAt: created),
+    };
+  }
+
+  final DecisionKind kind;
+
+  /// Open of the 5-minute candle of the entry (UTC), its price and the stop.
+  final DateTime? time;
+  final double? price;
+  final double? stop;
+
+  /// Set by the server: candles revealed when the decision was taken, and when.
+  final int? revealed;
+  final DateTime? createdAt;
+
+  /// Body of `PUT /lab/replays/{id}/decision`.
+  Json toJson() => {
+    'kind': kind.wire,
+    if (kind == DecisionKind.entry) ...{
+      'time': time!.toUtc().toIso8601String(),
+      'price': price,
+      'stop': stop,
+    },
+  };
+}
+
+/// The session after a ready setup, in 5-minute candles revealed one by one.
+class IntradayReplay {
+  const IntradayReplay({
+    required this.session,
+    required this.setupMarkId,
+    required this.slots,
+    required this.bars,
+    this.decision,
+  });
+
+  factory IntradayReplay.fromJson(Json j) {
+    final slots = j['slots'] as int;
+    final bars = [for (final b in j['bars'] as List<Object?>) Bar.fromJson(b as Json)];
+    return IntradayReplay(
+      session: _day(j['session']),
+      setupMarkId: j['setup_mark_id'] as String,
+      slots: slots,
+      // Never more candles than the session holds, in the order of time.
+      bars: (bars..sort((a, b) => a.time.compareTo(b.time))).take(slots).toList(),
+      decision: switch (j['decision']) {
+        null => null,
+        final d => IntradayDecision.fromJson(d as Json),
+      },
+    );
+  }
+
+  final DateTime session;
+  final String setupMarkId;
+
+  /// Candles of the whole session: 78, or 42 on a half day.
+  final int slots;
+
+  /// Revealed so far, from 09:30.
+  final List<Bar> bars;
+  final IntradayDecision? decision;
+
+  bool get complete => bars.length >= slots;
+
+  /// Low of the day known at the candle [index] included: the default stop (D88).
+  double? lowThrough(int index) {
+    if (bars.isEmpty || index < 0) return null;
+    return bars.take(index + 1).map((b) => b.low).reduce((a, b) => a < b ? a : b);
+  }
+}
+
+/// `GET /lab/replays/{id}`: a replay as far as the server has revealed it.
+class ReplayState {
+  const ReplayState({
+    required this.id,
+    required this.instrumentId,
+    required this.symbol,
+    required this.sessions,
+    required this.revealed,
+    required this.context,
+    required this.bars,
+    required this.marks,
+    required this.done,
+    this.nextSession,
+    this.intraday,
+  });
+
+  factory ReplayState.fromJson(Json j) {
+    final revealed = j['revealed'] as int;
+    final all = [
+      for (final b in j['daily'] as List<Object?>)
+        (
+          bar: Bar.fromJson(b as Json),
+          ma10: _number(b['ma10']),
+          ma20: _number(b['ma20']),
+          ma50: _number(b['ma50']),
+          revealedAt: _instant(b['revealed_at']),
+        ),
+    ];
+    final context = all.takeWhile((b) => b.revealedAt == null).length;
+    // The context, then the revealed candles of the window: anything past them is dropped, as
+    // is a candle of the next session or later.
+    final next = j['next_session'] == null ? null : _day(j['next_session']);
+    final kept = [
+      for (final b in all.take(context + revealed))
+        if (next == null || b.bar.time.isBefore(next)) b,
+    ];
+    final last = kept.lastOrNull?.bar.time;
+    return ReplayState(
+      id: j['id'] as String,
+      instrumentId: j['instrument_id'] as String,
+      symbol: j['ticker'] as String,
+      sessions: j['sessions'] as int,
+      revealed: kept.length - context,
+      context: context,
+      bars: [for (final b in kept) (bar: b.bar, ma10: b.ma10, ma20: b.ma20, ma50: b.ma50)],
+      marks: [
+        for (final m in j['marks'] as List<Object?>)
+          if (ReplayMark.fromJson(m as Json) case final mark
+              when last == null || !mark.session.isAfter(last))
+            mark,
+      ],
+      done: j['done'] as bool,
+      nextSession: next,
+      intraday: switch (j['intraday']) {
+        null => null,
+        final i => IntradayReplay.fromJson(i as Json),
+      },
+    );
+  }
+
+  final String id;
+  final String instrumentId;
+  final String symbol;
+
+  /// Sessions of the window, and those revealed.
+  final int sessions;
+  final int revealed;
+
+  /// Candles before the window, shown from the start.
+  final int context;
+
+  /// The context, then the revealed candles: nothing after the current session.
+  final List<SetupBar> bars;
+  final List<ReplayMark> marks;
+  final bool done;
+
+  /// The slot after the last candle, « tomorrow »: its date only.
+  final DateTime? nextSession;
+  final IntradayReplay? intraday;
+
+  DateTime? get current => bars.lastOrNull?.bar.time;
+
+  /// A ready setup on the current session: the next step opens it in 5 minutes.
+  ReplayMark? get pendingSetup {
+    if (intraday != null) return null;
+    return marks
+        .where((m) => m.kind == ReplayMarkKind.setupReady && m.session == current)
+        .lastOrNull;
+  }
+
+  /// The mark of the open intraday session.
+  ReplayMark? get openSetup {
+    final i = intraday;
+    return i == null ? null : marks.where((m) => m.id == i.setupMarkId).firstOrNull;
+  }
+}

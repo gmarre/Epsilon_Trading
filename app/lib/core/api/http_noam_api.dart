@@ -7,6 +7,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'api_base.dart';
 import 'generated/noam_api_client.dart';
 import 'lab/http_lab_api.dart';
+import 'lab/replay_api.dart';
 import 'models.dart';
 import 'noam_api.dart';
 
@@ -36,6 +37,10 @@ class HttpNoamApi implements NoamApi {
 
   @override
   late final HttpLabApi lab = HttpLabApi(_client, _guard);
+
+  /// Not served yet: the engine writes its contract (ADR 0106).
+  @override
+  final ReplayApi replay = const UnservedReplayApi();
 
   /// Runs [call], turning the errors of the client into the exceptions of [NoamApi].
   Future<T> _guard<T>(Future<T> Function() call) async {

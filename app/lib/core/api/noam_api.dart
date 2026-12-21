@@ -1,4 +1,5 @@
 import 'lab/lab_api.dart';
+import 'lab/replay_api.dart';
 import 'models.dart';
 
 /// Client of the NOAM backend (ARCHITECTURE §7).
@@ -15,6 +16,9 @@ abstract interface class NoamApi {
 
   /// The laboratory (`/lab`).
   LabApi get lab;
+
+  /// The replay review (`/lab/replays`, D88, ADR 0106).
+  ReplayApi get replay;
 
   /// `GET /runs`, most recent first.
   Future<List<RunSummary>> listRuns();
