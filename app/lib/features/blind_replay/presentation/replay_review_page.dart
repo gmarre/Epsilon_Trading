@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -107,7 +109,7 @@ bool _isTyping() =>
     FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() !=
     null;
 
-enum _Gesture { none, drawing, picking, entry }
+enum _Gesture { none, drawing, picking, stop, entry }
 
 /// A price typed the French way or not: « 12,34 », « 12.34 ».
 double? parsePrice(String text) =>
@@ -139,6 +141,9 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
   final _comment = TextEditingController();
   final _entryPrice = TextEditingController();
   final _stop = TextEditingController();
+
+  /// The stop of an anticipation being placed (D90).
+  final _anticipationStop = TextEditingController();
   _Gesture _gesture = _Gesture.none;
   bool _zoomed = false;
   bool _onLine = true;
@@ -156,6 +161,7 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
     _comment.dispose();
     _entryPrice.dispose();
     _stop.dispose();
+    _anticipationStop.dispose();
     super.dispose();
   }
 
@@ -174,6 +180,7 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
       _gesture = _gesture == g ? _Gesture.none : g;
       _pointed = null;
       if (_gesture != _Gesture.entry) _entryBar = null;
+      if (_gesture != _Gesture.stop) _anticipationStop.clear();
     });
   }
 
@@ -191,6 +198,20 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
     _focus.requestFocus();
     setState(() => _gesture = _Gesture.none);
     await _call((c) => c.mark(NewReplayMark(kind: kind, session: session, line: line)));
+  }
+
+  /// « J'achète ici » on the current session, entry at the next open, with the stop placed.
+  Future<void> _anticipate(ReplayState s) async {
+    final stop = parsePrice(_anticipationStop.text), session = s.current;
+    if (stop == null || session == null) return;
+    _focus.requestFocus();
+    final ok = await _call((c) => c.mark(NewReplayMark.anticipation(session: session, stop: stop)));
+    if (ok && mounted) {
+      setState(() {
+        _gesture = _Gesture.none;
+        _anticipationStop.clear();
+      });
+    }
   }
 
   Future<void> _saveComment() async {
@@ -234,13 +255,13 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
     }
   }
 
-  Future<void> _noEntry() async {
+  Future<void> _noEntry([NoEntryReason? reason]) async {
     _focus.requestFocus();
     setState(() {
       _entryBar = null;
       _gesture = _Gesture.none;
     });
-    await _call((c) => c.decide(const IntradayDecision.noEntry()));
+    await _call((c) => c.decide(IntradayDecision.noEntry(reason: reason)));
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -260,6 +281,7 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
           _gesture = _Gesture.none;
           _entryBar = null;
           _pointed = null;
+          _anticipationStop.clear();
         });
       case LogicalKeyboardKey.keyZ when day == null:
         setState(() => _zoomed = !_zoomed);
@@ -269,6 +291,11 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
         _set(_Gesture.drawing);
       case LogicalKeyboardKey.keyR when day == null:
         _mark(ReplayMarkKind.missed, state.current);
+      case LogicalKeyboardKey.keyA when day == null && !state.done:
+        _set(_Gesture.stop);
+      case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter
+          when day == null && _gesture == _Gesture.stop && _anticipationStop.text.isNotEmpty:
+        _anticipate(state);
       case LogicalKeyboardKey.keyE when day != null && day.bars.isNotEmpty:
         _set(_Gesture.entry);
       case LogicalKeyboardKey.keyN when day != null:
@@ -307,10 +334,10 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
             Text(
               s.intraday == null
                   ? 'Clavier : → séance suivante, C début de consolidation (puis un clic), S setup '
-                        'prêt (puis deux clics pour le trait), R raté / trop tard, Z zoom sur les '
+                        'prêt (puis deux clics pour le trait), R raté / trop tard, A anticipation (puis un clic pour le stop, Entrée), Z zoom sur les '
                         '${ResistanceChart.zoomSessions} dernières séances, Échap pour annuler.'
                   : 'Clavier : → bougie suivante, E j\'entre ici (puis un clic sur une bougie), '
-                        'Entrée pour valider, N pas d\'entrée, Échap pour annuler.',
+                        'Entrée pour valider, N pas d\'entrée (raison facultative d\'un clic), Échap pour annuler.',
               style: muted,
             ),
           ],
@@ -359,6 +386,7 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
           ReplayMarkKind.setupReady => drawnLineColor(context),
           ReplayMarkKind.missed => context.noam.loss,
           ReplayMarkKind.consolidationStart => context.noam.accent,
+          ReplayMarkKind.anticipation => context.noam.gain,
           ReplayMarkKind.note => context.noam.muted,
         },
       ),
@@ -370,6 +398,18 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
     final pending = s.pendingSetup;
     final busy = _controller.busy;
     final canMark = !s.done && s.current != null;
+    final c = context.noam;
+    final anticipation = s.marks
+        .where((m) => m.kind == ReplayMarkKind.anticipation && m.session == s.current)
+        .lastOrNull;
+    final placed = parsePrice(_anticipationStop.text);
+    final guides = <ChartGuide>[
+      if (_gesture == _Gesture.stop) ...[
+        if (_consolidationLow(s) case final low?) (price: low, name: 'bas conso.', color: c.muted),
+        if (placed != null) (price: placed, name: 'stop A', color: c.loss),
+      ] else if (anticipation?.stop case final stop?)
+        (price: stop, name: 'stop A', color: c.loss),
+    ];
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -410,6 +450,14 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
                 onPressed: canMark ? () => _mark(ReplayMarkKind.missed, s.current) : null,
                 child: const Text('Raté / trop tard'),
               ),
+              OutlinedButton(
+                onPressed: canMark ? () => _set(_Gesture.stop) : null,
+                child: Text(
+                  _gesture == _Gesture.stop
+                      ? 'Annuler l\'anticipation'
+                      : (anticipation == null ? 'Anticipation' : 'Reprendre l\'anticipation'),
+                ),
+              ),
               OutlinedButton.icon(
                 onPressed: () => setState(() => _zoomed = !_zoomed),
                 icon: Icon(_zoomed ? Icons.zoom_out : Icons.zoom_in, size: 18),
@@ -424,14 +472,17 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
               ),
             ],
           ),
-          if (_gesture == _Gesture.picking)
+          if (_gesture == _Gesture.picking || _gesture == _Gesture.stop)
             _PickChart(
               bars: s.bars,
               zoomed: _zoomed,
               markers: _markers(s),
+              guides: guides,
               pointed: _pointed,
               onHover: (p) => setState(() => _pointed = p),
-              onPicked: (session) => _mark(ReplayMarkKind.consolidationStart, session),
+              onPicked: (p) => _gesture == _Gesture.picking
+                  ? _mark(ReplayMarkKind.consolidationStart, p.session)
+                  : setState(() => _anticipationStop.text = _price(p.price)),
             )
           else
             ResistanceChart(
@@ -443,12 +494,43 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
                   ? (a, b) => _mark(ReplayMarkKind.setupReady, s.current, line: (a, b))
                   : null,
               markers: _markers(s),
+              guides: guides,
               slotLabel: 'demain',
               zoomed: _zoomed,
+            ),
+          if (_gesture == _Gesture.stop && placed != null)
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('J\'achète ici, entrée ${AnticipationEntry.nextOpen.label}'),
+                SizedBox(
+                  width: 110,
+                  child: TextField(
+                    controller: _anticipationStop,
+                    decoration: const InputDecoration(labelText: 'Stop'),
+                    onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => _anticipate(s),
+                  ),
+                ),
+                FilledButton(
+                  onPressed: busy ? null : () => _anticipate(s),
+                  child: const Text('Valider l\'anticipation'),
+                ),
+              ],
             ),
           Text(switch (_gesture) {
             _ when s.done => 'Fin du rejeu : toute la fenêtre est révélée.',
             _Gesture.picking => 'Cliquez la bougie où la consolidation commence.',
+            _Gesture.stop when placed == null =>
+              'Anticipation : « j\'achète ici, pendant la consolidation », entrée à l\'ouverture '
+                  'suivante. Cliquez le niveau du stop, sous le bas de la consolidation.',
+            _Gesture.stop =>
+              'Le stop se modifie dans le champ ou d\'un autre clic ; Entrée pour valider.',
+            _ when anticipation != null =>
+              'Anticipation enregistrée : entrée à l\'ouverture suivante, stop '
+                  '${_price(anticipation.stop!)}.',
             _Gesture.drawing =>
               'Deux clics tracent la résistance ; le setup prêt est enregistré avec elle.',
             _ when pending != null =>
@@ -459,6 +541,20 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
         ],
       ),
     );
+  }
+
+  /// The low from the last start of consolidation to the current session, a guide for the stop.
+  static double? _consolidationLow(ReplayState s) {
+    final start = s.marks
+        .where((m) => m.kind == ReplayMarkKind.consolidationStart)
+        .map((m) => m.session)
+        .fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+    if (start == null) return null;
+    final lows = [
+      for (final b in s.bars)
+        if (!b.bar.time.isBefore(start)) b.bar.low,
+    ];
+    return lows.isEmpty ? null : lows.reduce(math.min);
   }
 
   Widget _intraday(ReplayState s, IntradayReplay day) {
@@ -536,6 +632,20 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
                 ? (i, price) => _pick(day, linePrice, i, price)
                 : null,
           ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('Pas d\'entrée, raison :', style: muted),
+              for (final r in NoEntryReason.values)
+                ChoiceChip(
+                  label: Text(r.label),
+                  selected: decision?.kind == DecisionKind.noEntry && decision?.reason == r,
+                  onSelected: busy ? null : (_) => _noEntry(r),
+                ),
+            ],
+          ),
           if (draft != null)
             Wrap(
               spacing: 10,
@@ -549,6 +659,7 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
                     controller: _entryPrice,
                     decoration: const InputDecoration(labelText: 'Prix'),
                     onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => _enter(day),
                   ),
                 ),
                 SizedBox(
@@ -557,6 +668,7 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
                     controller: _stop,
                     decoration: const InputDecoration(labelText: 'Stop'),
                     onChanged: (_) => setState(() {}),
+                    onSubmitted: (_) => _enter(day),
                   ),
                 ),
                 FilledButton(
@@ -575,8 +687,9 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
             null =>
               'Une bougie à la fois. Les bougies suivantes ne sont jamais montrées d\'avance.',
             IntradayDecision(kind: DecisionKind.noEntry) =>
-              'Pas d\'entrée, décidé après ${decision.revealed} bougies. → ferme la séance et '
-                  'révèle sa bougie journalière.',
+              'Pas d\'entrée${decision.reason == null ? '' : ' (${decision.reason!.label.toLowerCase()})'}, '
+                  'décidé après ${decision.revealed} bougies. → ferme la séance et révèle sa bougie '
+                  'journalière.',
             final d =>
               'Entrée à ${_price(d.price!)} à ${marketTime(d.time!)}, stop ${_price(d.stop!)}, '
                   'décidée après ${d.revealed} bougies. → ferme la séance et révèle sa bougie '
@@ -639,6 +752,11 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
                         children: [
                           if (m.line case (final a, final b)?)
                             TextSpan(text: '\nTrait ${_end(a)} → ${_end(b)}', style: muted),
+                          if (m.stop case final stop?)
+                            TextSpan(
+                              text: '\nEntrée ${m.entry?.label ?? ''}, stop ${_price(stop)}',
+                              style: muted,
+                            ),
                           if (m.comment.isNotEmpty) TextSpan(text: '\n${m.comment}', style: muted),
                           TextSpan(
                             text: '\nPosée à la séance ${m.position}/${s.sessions}',
@@ -666,7 +784,8 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
   }
 }
 
-/// The daily chart while a candle is chosen: the bar under the pointer is ringed, a click takes it.
+/// The daily chart while a candle or a level is chosen: the point under the pointer is ringed, a
+/// click takes it.
 class _PickChart extends StatelessWidget {
   const _PickChart({
     required this.bars,
@@ -675,14 +794,18 @@ class _PickChart extends StatelessWidget {
     required this.pointed,
     required this.onHover,
     required this.onPicked,
+    this.guides = const [],
   });
 
   final List<SetupBar> bars;
   final bool zoomed;
   final List<ChartMarker> markers;
+  final List<ChartGuide> guides;
   final LinePoint? pointed;
   final ValueChanged<LinePoint?> onHover;
-  final ValueChanged<DateTime> onPicked;
+
+  /// The session under the pointer and its exact price, to the cent.
+  final ValueChanged<LinePoint> onPicked;
 
   static const _height = 420.0;
 
@@ -696,7 +819,8 @@ class _PickChart extends StatelessWidget {
       final s = SetupScale(bars, Size(constraints.maxWidth, _height), named: named, first: first);
       LinePoint at(Offset p) {
         final b = bars[s.barAt(p.dx)];
-        return (session: b.bar.time, price: b.bar.low);
+        final price = (s.priceAt(p.dy.clamp(0, s.bottom)) * 100).roundToDouble() / 100;
+        return (session: b.bar.time, price: math.max(price, 0.01));
       }
 
       return MouseRegion(
@@ -705,10 +829,11 @@ class _PickChart extends StatelessWidget {
         onExit: (_) => onHover(null),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTapUp: (d) => onPicked(at(d.localPosition).session),
+          onTapUp: (d) => onPicked(at(d.localPosition)),
           child: SetupChartView(
             bars: bars,
             markers: markers,
+            guides: guides,
             pointed: pointed,
             named: named,
             height: _height,

@@ -2,7 +2,7 @@
 
 - Statut : Proposée (côté application). Le **contrat d'API** est celui de l'ADR du moteur, qui prime ; la section « Contrat suivi en attendant » n'est que ce que l'application attend, pour travailler sur des données fabriquées d'ici là.
 - Date : 2026-12-21
-- Décision du propriétaire : D88 ; s'appuie sur D62 (entraînement seulement), D84 et D86 (trait sur les corps), ADR 0105 (révélations horodatées par le serveur)
+- Décision du propriétaire : D88, complétée par D90 (21/12 : anticipation, tracé à main levée, raison de « pas d'entrée », trois questions tranchées) ; s'appuie sur D62 (entraînement seulement), D84 et D86 (trait sur les corps), ADR 0105 (révélations horodatées par le serveur)
 
 ## Contexte
 
@@ -14,15 +14,16 @@ D88 remplace les séances supplémentaires de la revue par un rejeu : le propri�
 2. **Niveau 1, journalier.** Les bougies du contexte (avant la fenêtre) puis celles déjà révélées, avec MM10, MM20, MM50 et le volume ; à droite, une place vide pour la séance suivante, « demain », jusqu'où le trait est prolongé. **→** (ou le bouton « Séance suivante ») demande la bougie suivante au serveur.
 3. **Marques du niveau 1** :
    - « Début de consolidation » (C) : sur une bougie déjà révélée, choisie d'un clic (la dernière par défaut) ;
-   - « Setup prêt : j'achète demain si ma ligne casse » (S) : sur la dernière bougie, **avec le trait** tracé en deux clics, aimant sur le haut des corps comme dans la revue (ADR 0105, point 2) ;
+   - « Setup prêt : j'achète demain si ma ligne casse » (S) : sur la dernière bougie, **avec le trait** tracé en deux clics, aimant sur le haut des corps ou à main levée au prix exact du curseur, chaque bout gardant « aimanté / libre » (ADR 0105, point 2 et amendement du 21/12) ;
    - « Raté / trop tard » (R) : sur la dernière bougie ;
+   - « Anticipation » (A, D90) : « j'achète ici, pendant la consolidation », sur la dernière bougie. Entrée par défaut **à l'ouverture suivante** ; stop **sous le bas de la consolidation**, posé d'un clic au prix exact du curseur sur le graphique, puis modifiable dans un champ ; Entrée valide. Le bas depuis le dernier « début de consolidation » est tracé comme repère. Le stop est sous la clôture de la séance. Une seule par séance : une seconde remplace la première. C'est la **stratégie A**, comparée à la cassure de Noam (**B**, le « setup prêt ») ; elle n'ouvre pas de séance en 5 minutes ;
    - commentaire libre, enregistré à la dernière bougie.
    Un jour sans marque vaut « pas encore » : rien n'est enregistré. Une marque s'efface tant qu'aucune séance en 5 minutes n'en dépend.
 4. **Niveau 2, intraday.** Après un « setup prêt », **→** ouvre la séance suivante en bougies de 5 minutes à partir de 09:30, révélées une par une. L'axe des heures montre toute la séance (09:30–16:00), vide après la dernière bougie révélée. Sont tracés : le niveau du trait à cette séance, la clôture et le plus haut de la veille, le plus bas du jour connu jusqu'à la dernière bougie.
-5. **Marques du niveau 2** : « J'entre ici » (E puis un clic sur une bougie révélée : la bougie et le niveau, arrondi au cent et ramené dans la bougie ; aimant facultatif sur le niveau du trait), stop au **plus bas du jour connu jusqu'à cette bougie** par défaut, modifiable ; ou « Pas d'entrée » (N). La décision se change tant que la séance est ouverte. Une fois décidée, **→** ferme la séance : sa bougie journalière est révélée et le niveau 1 reprend. Les bougies de 5 minutes qui suivent la décision ne sont pas montrées (aucun résultat de trade, D88, étape 1).
+5. **Marques du niveau 2** : « J'entre ici » (E puis un clic sur une bougie révélée : la bougie et le niveau, arrondi au cent et ramené dans la bougie ; aimant facultatif sur le niveau du trait), stop au **plus bas du jour connu jusqu'à cette bougie** par défaut, modifiable ; ou « Pas d'entrée » (N), avec une **raison facultative en un clic** (D90) : fausse cassure, RVOL faible, gap trop grand, marché faible, autre. Un clic sur une raison vaut « pas d'entrée » avec elle. La décision se change tant que la séance est ouverte. Une fois décidée, **→** ferme la séance : sa bougie journalière est révélée et le niveau 1 reprend. Les bougies de 5 minutes qui suivent la décision ne sont pas montrées (aucun résultat de trade, D88, étape 1).
 6. **Jamais de futur.** L'application ne reçoit que ce que le serveur a révélé, et le vérifie : une bougie postérieure à la dernière révélée est écartée à la lecture, comme dans la revue (ADR 0104, point 9). Ni zoom ni défilement ne vont au-delà de la séance ou de la bougie courante : le zoom (Z) ne garde que les 30 dernières séances **jusqu'à la courante** ; il n'y a pas de défilement horizontal. L'échelle des prix est calculée sur les bougies montrées seulement.
 7. **Le serveur garde l'état et l'heure** : position courante, instant de chaque révélation, instant et position de chaque marque. L'application n'avance jamais seule et n'a pas de « retour en arrière » : revoir le passé se fait sur le graphique, qui le montre déjà.
-8. **Clavier** : → avancer, C, S, R, E, N, T (retracer le trait), Z (zoom), Échap (annuler le geste en cours).
+8. **Clavier** : → avancer, C, S, R, A, E, N, T (retracer le trait), Z (zoom), Entrée (valider une anticipation ou une entrée), Échap (annuler le geste en cours).
 
 ## Contrat suivi en attendant (à remplacer par celui du moteur)
 
@@ -31,9 +32,9 @@ D88 remplace les séances supplémentaires de la revue par un rejeu : le propri�
 | `GET /lab/replays` | `{"items": [{id, instrument_id, ticker, year, sessions, revealed, status}]}`, `status` ∈ `new`, `started`, `done` |
 | `GET /lab/replays/{id}` | L'état du rejeu (ci-dessous) |
 | `POST /lab/replays/{id}/next` | Révèle une bougie : journalière, ou de 5 minutes si une séance intraday est ouverte. Rend l'état. 409 en fin de fenêtre, ou en fin de séance intraday sans décision |
-| `POST /lab/replays/{id}/marks` | `{kind, session, line?, comment?}`, `kind` ∈ `consolidation_start`, `setup_ready`, `missed`, `note`. Rend l'état. 422 pour une séance non révélée, un `setup_ready` sans trait ou hors de la dernière séance, un point du trait non révélé |
+| `POST /lab/replays/{id}/marks` | `{kind, session, line?, comment?, stop?, entry?}`, `kind` ∈ `consolidation_start`, `setup_ready`, `missed`, `anticipation`, `note`. Rend l'état. 422 pour une séance non révélée, un `setup_ready` sans trait ou hors de la dernière séance, un point du trait non révélé, une `anticipation` hors de la dernière séance, sans `stop` ou avec un stop au niveau de la clôture de la séance ou au-dessus |
 | `DELETE /lab/replays/{id}/marks/{mark_id}` | Rend l'état. 409 si une séance intraday en dépend |
-| `PUT /lab/replays/{id}/decision` | `{kind: "entry", time, price, stop}` ou `{kind: "no_entry"}` sur la séance intraday ouverte. Rend l'état. 422 pour une bougie non révélée, un prix hors de la bougie, un stop au-dessus du prix |
+| `PUT /lab/replays/{id}/decision` | `{kind: "entry", time, price, stop}` ou `{kind: "no_entry", reason?}` sur la séance intraday ouverte, `reason` ∈ `false_breakout`, `low_rvol`, `gap_too_large`, `weak_market`, `other`. Rend l'état. 422 pour une bougie non révélée, un prix hors de la bougie, un stop au-dessus du prix, une raison inconnue |
 
 État d'un rejeu :
 
@@ -46,7 +47,9 @@ D88 remplace les séances supplémentaires de la revue par un rejeu : le propri�
   "marks": [{"id": "…", "kind": "setup_ready", "session": "2019-02-05", "position": 12,
              "created_at": "…Z", "line": {"start": {"date": "…", "price": 0, "snapped": true},
                                           "end": {"date": "…", "price": 0, "snapped": false}},
-             "comment": ""}],
+             "comment": ""},
+            {"id": "…", "kind": "anticipation", "session": "2019-02-01", "position": 9,
+             "created_at": "…Z", "stop": 0, "entry": "next_open", "comment": ""}],
   "intraday": {"session": "2019-02-06", "setup_mark_id": "…", "slots": 78,
                "bars": [{"time": "2019-02-06T14:30:00Z", "open": 0, "high": 0, "low": 0, "close": 0,
                          "volume": 0, "revealed_at": "…Z"}],
@@ -58,11 +61,15 @@ D88 remplace les séances supplémentaires de la revue par un rejeu : le propri�
 - `daily` : le contexte (`revealed_at` nul), puis les `revealed` bougies de la fenêtre. Rien après.
 - `snapped` d'un point du trait : vrai s'il a été aimanté sur le haut d'un corps, faux s'il a été posé librement au prix du curseur (amendement du 21/12 de l'ADR 0105). Facultatif à l'envoi, gardé tel quel.
 - `position` d'une marque : nombre de bougies de la fenêtre révélées quand elle a été posée.
+- `stop` et `entry` d'une anticipation : le stop posé par le propriétaire ; `entry` vaut `next_open` (seule valeur pour l'instant, prévue pour d'autres entrées de la stratégie A), `next_open` par défaut à l'envoi.
+- `reason` d'un « pas d'entrée » : facultatif ; une nouvelle décision remplace la précédente, le serveur garde l'historique.
 - `revealed` d'une décision : nombre de bougies de 5 minutes révélées quand elle a été prise.
 - `slots` : 78 bougies une séance pleine, 42 une demi-séance.
 - Prix à l'échelle de la séance courante, comme les graphiques de revue.
 
-Questions ouvertes pour l'ADR du moteur : montrer ou non les bougies de 5 minutes après la décision (l'application ne les montre pas) ; ouverture d'une séance intraday avec zéro bougie (choix de l'application : oui, 09:30 vient au premier →) ; plusieurs « setup prêt » dans une même fenêtre (l'application les accepte, un par séance).
+Questions tranchées par le propriétaire (D90, 21/12) : (a) rien n'est montré en 5 minutes après l'entrée ; (b) la séance en 5 minutes s'ouvre vide, 09:30 vient au premier → ; (c) plusieurs « setup prêt » par fenêtre, un par séance.
+
+Choix de l'application, à confirmer par l'ADR du moteur : une seule anticipation par séance (la seconde remplace la première) ; stop d'une anticipation strictement sous la clôture de la séance marquée ; l'anticipation ne change rien au déroulé (pas de séance en 5 minutes).
 
 ## Données fabriquées
 

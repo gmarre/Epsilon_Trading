@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:noam_app/core/api/fixture_noam_api.dart';
 import 'package:noam_app/core/api/lab/fabricated_replay_api.dart';
 import 'package:noam_app/core/api/lab/replay_models.dart';
@@ -158,6 +159,85 @@ void main() {
     expect((b.point.session, b.snapped), (bars[n - 1].bar.time, false));
     expect(b.point.price, closeTo(low, 0.011));
     expect(find.textContaining('libre →'), findsOneWidget);
+  });
+
+  testWidgets('A, a click for the stop, then Enter: an anticipation, entry at the next open', (
+    tester,
+  ) async {
+    final api = FixtureNoamApi();
+    final id = (await api.replay.listReplays()).first.id;
+    await pumpApp(tester, api: api, location: '/labo/rejeu?id=$id');
+    for (var i = 0; i < 3; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cliquez le niveau du stop'), findsOneWidget);
+    final view = find.byType(SetupChartView).first;
+    final box = tester.getRect(view), chart = tester.widget<SetupChartView>(view);
+    final scale = SetupScale(chart.bars, box.size, named: chart.named, first: chart.first);
+    final bars = chart.bars, n = bars.length;
+    final level = bars[n - 1].bar.low - 0.5;
+    await tester.tapAt(box.topLeft + Offset(scale.x(n - 3), scale.y(level)));
+    await tester.pumpAndSettle();
+    final field = find.widgetWithText(TextField, 'Stop');
+    final placed = double.parse(
+      tester.widget<TextField>(field).controller!.text.replaceAll(',', '.'),
+    );
+    expect(placed, closeTo(level, 0.011));
+    // Changed by hand before it is sent.
+    final edited = ((placed - 0.25) * 100).roundToDouble() / 100;
+    final typed = edited.toStringAsFixed(2).replaceAll('.', ',');
+    await tester.enterText(field, typed);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Valider l\'anticipation'));
+    // Enter in the field sends it.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final mark = (await api.replay.getReplay(id)).marks.single;
+    expect(mark.kind, ReplayMarkKind.anticipation);
+    expect(mark.session, bars.last.bar.time);
+    expect(mark.stop, edited);
+    expect(mark.entry, AnticipationEntry.nextOpen);
+    expect(find.textContaining('Entrée à l\'ouverture suivante, stop $typed'), findsOneWidget);
+  });
+
+  testWidgets('no entry with its reason, in one click', (tester) async {
+    final api = FixtureNoamApi();
+    final id = (await api.replay.listReplays()).first.id;
+    var s = await api.replay.next(id);
+    final a = s.bars[s.bars.length - 4].bar, b = s.bars.last.bar;
+    await api.replay.addMark(
+      id,
+      NewReplayMark(
+        kind: ReplayMarkKind.setupReady,
+        session: b.time,
+        line: (
+          (point: (session: a.time, price: a.high), snapped: false),
+          (point: (session: b.time, price: b.high), snapped: false),
+        ),
+      ),
+    );
+    await api.replay.next(id);
+    await pumpApp(tester, api: api, location: '/labo/rejeu?id=$id');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'RVOL faible'));
+    await tester.pumpAndSettle();
+    s = await api.replay.getReplay(id);
+    expect(s.intraday!.decision!.kind, DecisionKind.noEntry);
+    expect(s.intraday!.decision!.reason, NoEntryReason.lowRvol);
+    expect(s.intraday!.decision!.revealed, 1);
+    expect(find.textContaining('Pas d\'entrée (rvol faible)'), findsOneWidget);
+    expect(
+      tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'RVOL faible')).selected,
+      isTrue,
+    );
+    // N alone: no entry without a reason.
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+    await tester.pumpAndSettle();
+    expect((await api.replay.getReplay(id)).intraday!.decision!.reason, isNull);
   });
 
   testWidgets('a mark is deleted; a refusal of the server is shown', (tester) async {

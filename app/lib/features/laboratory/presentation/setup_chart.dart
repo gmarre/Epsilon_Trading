@@ -72,6 +72,9 @@ class SetupScale {
 /// A sign under a candle: a mark of the replay review (ADR 0106).
 typedef ChartMarker = ({DateTime session, String sign, Color color});
 
+/// A level across the chart: a stop, the low of a consolidation (ADR 0106).
+typedef ChartGuide = ({double price, String name, Color color});
+
 /// Daily candles of a setup up to D−1, with MM10, MM20, MM50, volume and an empty place for D.
 /// Light on purpose: a page shows a dozen of them. [levels] and [lines] are those of the engine,
 /// given once the chart is judged; [drawn] is the line of the owner.
@@ -88,12 +91,16 @@ class SetupChartView extends StatelessWidget {
     this.first = 0,
     this.markers = const [],
     this.slotLabel = 'D',
+    this.guides = const [],
   });
 
   final List<SetupBar> bars;
 
   /// Signs under the candles they mark.
   final List<ChartMarker> markers;
+
+  /// Dashed levels across the chart, named on the right.
+  final List<ChartGuide> guides;
 
   /// Name of the empty place after the last candle.
   final String slotLabel;
@@ -125,6 +132,7 @@ class SetupChartView extends StatelessWidget {
         first: first,
         markers: markers,
         slotLabel: slotLabel,
+        guides: guides,
         colors: context.noam,
         own: drawnLineColor(context),
         mono: context.mono,
@@ -147,10 +155,12 @@ class _SetupPainter extends CustomPainter {
     required this.mono,
     this.markers = const [],
     this.slotLabel = 'D',
+    this.guides = const [],
   });
 
   final int first;
   final List<ChartMarker> markers;
+  final List<ChartGuide> guides;
   final String slotLabel;
 
   final List<SetupBar> bars;
@@ -270,6 +280,16 @@ class _SetupPainter extends CustomPainter {
       _line(canvas, from, end, 2, l.envelope ? _solid : _longDash);
       names.add((end.dy, name, colors.accent));
     }
+    for (final g in guides) {
+      final at = y(g.price);
+      final paint = Paint()
+        ..color = g.color
+        ..strokeWidth = 1.5;
+      for (var d = 0.0; d < width; d += 7) {
+        canvas.drawLine(Offset(d, at), Offset(math.min(d + 4, width), at), paint);
+      }
+      names.add((at, '${g.name} ${Fr.number(g.price, decimals: 2)}', g.color));
+    }
     if (drawn case (final from, final to)?) {
       final price = lineAtD(bars, from, to);
       if (price != null) {
@@ -367,6 +387,7 @@ class _SetupPainter extends CustomPainter {
       old.named != named ||
       old.first != first ||
       !listEquals(old.markers, markers) ||
+      !listEquals(old.guides, guides) ||
       old.slotLabel != slotLabel ||
       old.colors != colors;
 }

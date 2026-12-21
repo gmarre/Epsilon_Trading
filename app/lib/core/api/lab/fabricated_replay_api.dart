@@ -249,7 +249,8 @@ class _Replay {
     final kind = body['kind'] as String;
     final session = body['session'] as String;
     final comment = (body['comment'] as String? ?? '').trim();
-    if (!const {'consolidation_start', 'setup_ready', 'missed', 'note'}.contains(kind)) {
+    const kinds = {'consolidation_start', 'setup_ready', 'missed', 'anticipation', 'note'};
+    if (!kinds.contains(kind)) {
       _refuse('Marque inconnue : $kind.');
     }
     if (_indexOf(session) == null) _refuse('Séance non révélée : $session.');
@@ -277,7 +278,22 @@ class _Replay {
       // A second ready setup on the session replaces the first.
       _marks.removeWhere((m) => m['kind'] == 'setup_ready' && m['session'] == today);
     }
+    final anticipation = <String, Object?>{};
+    if (kind == 'anticipation') {
+      final stop = (body['stop'] as num?)?.toDouble();
+      final close = series[_current].bar.close;
+      if (stop == null || stop <= 0) _refuse('Une anticipation demande son stop.');
+      if (stop >= close) {
+        _refuse('Le stop d\'une anticipation est sous la clôture de la séance ($close).');
+      }
+      final entry = body['entry'] as String? ?? 'next_open';
+      if (entry != 'next_open') _refuse('Entrée inconnue : $entry.');
+      anticipation.addAll({'stop': stop, 'entry': entry});
+      // A second anticipation on the session replaces the first.
+      _marks.removeWhere((m) => m['kind'] == 'anticipation' && m['session'] == today);
+    }
     _marks.add({
+      ...anticipation,
       'id': '$id-m${++_markCount}',
       'kind': kind,
       'session': session,
@@ -316,7 +332,13 @@ class _Replay {
       }
       if (stop >= price) _refuse('Le stop doit être sous le prix d\'entrée.');
       decision.addAll({'time': time.toIso8601String(), 'price': price, 'stop': stop});
-    } else if (kind != 'no_entry') {
+    } else if (kind == 'no_entry') {
+      const reasons = {'false_breakout', 'low_rvol', 'gap_too_large', 'weak_market', 'other'};
+      if (body['reason'] case final r?) {
+        if (!reasons.contains(r)) _refuse('Raison inconnue : $r.');
+        decision['reason'] = r;
+      }
+    } else {
       _refuse('Décision inconnue : $kind.');
     }
     open.decision = decision;

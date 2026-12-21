@@ -74,6 +74,9 @@ enum ReplayMarkKind {
   consolidationStart('consolidation_start', 'Début de consolidation', 'C'),
   setupReady('setup_ready', 'Setup prêt', 'S'),
   missed('missed', 'Raté / trop tard', 'R'),
+
+  /// « J'achète ici, pendant la consolidation » (D90, strategy A, against the breakout B).
+  anticipation('anticipation', 'Anticipation', 'A'),
   note('note', 'Commentaire', '✎');
 
   const ReplayMarkKind(this.wire, this.label, this.symbol);
@@ -96,6 +99,8 @@ class ReplayMark {
     required this.createdAt,
     this.line,
     this.comment = '',
+    this.stop,
+    this.entry,
   });
 
   factory ReplayMark.fromJson(Json j) => ReplayMark(
@@ -109,6 +114,11 @@ class ReplayMark {
       final l => (_end((l as Json)['start']), _end(l['end'])),
     },
     comment: j['comment'] as String? ?? '',
+    stop: _number(j['stop']),
+    entry: switch (j['entry']) {
+      null => null,
+      final e => AnticipationEntry.parse(e),
+    },
   );
 
   final String id;
@@ -125,23 +135,71 @@ class ReplayMark {
   /// end says whether the magnet placed it (« aimanté ») or not (« libre »).
   final (DrawnEnd, DrawnEnd)? line;
   final String comment;
+
+  /// Of an anticipation: the stop, under the low of the consolidation, and when it enters.
+  final double? stop;
+  final AnticipationEntry? entry;
+}
+
+/// When an anticipation enters: at the open of the next session, for now the only way (D90).
+enum AnticipationEntry {
+  nextOpen('next_open', 'à l\'ouverture suivante');
+
+  const AnticipationEntry(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static AnticipationEntry parse(Object? v) => values.firstWhere((e) => e.wire == v);
 }
 
 /// Body of `POST /lab/replays/{id}/marks`.
 class NewReplayMark {
-  const NewReplayMark({required this.kind, required this.session, this.line, this.comment = ''});
+  const NewReplayMark({
+    required this.kind,
+    required this.session,
+    this.line,
+    this.comment = '',
+    this.stop,
+    this.entry,
+  });
+
+  /// « J'achète ici » on [session], the current one, with its stop.
+  const NewReplayMark.anticipation({required this.session, required double this.stop})
+    : kind = ReplayMarkKind.anticipation,
+      line = null,
+      comment = '',
+      entry = AnticipationEntry.nextOpen;
 
   final ReplayMarkKind kind;
   final DateTime session;
   final (DrawnEnd, DrawnEnd)? line;
   final String comment;
+  final double? stop;
+  final AnticipationEntry? entry;
 
   Json toJson() => {
     'kind': kind.wire,
     'session': _date(session),
     if (line case (final a, final b)?) 'line': {'start': _endJson(a), 'end': _endJson(b)},
     if (comment.trim().isNotEmpty) 'comment': comment.trim(),
+    'stop': ?stop,
+    'entry': ?entry?.wire,
   };
+}
+
+/// Why no entry, said in one click (D90); optional.
+enum NoEntryReason {
+  falseBreakout('false_breakout', 'Fausse cassure'),
+  lowRvol('low_rvol', 'RVOL faible'),
+  gapTooLarge('gap_too_large', 'Gap trop grand'),
+  weakMarket('weak_market', 'Marché faible'),
+  other('other', 'Autre');
+
+  const NoEntryReason(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static NoEntryReason parse(Object? v) => values.firstWhere((r) => r.wire == v);
 }
 
 enum DecisionKind {
@@ -162,9 +220,10 @@ class IntradayDecision {
     required double this.stop,
     this.revealed,
     this.createdAt,
-  }) : kind = DecisionKind.entry;
+  }) : kind = DecisionKind.entry,
+       reason = null;
 
-  const IntradayDecision.noEntry({this.revealed, this.createdAt})
+  const IntradayDecision.noEntry({this.reason, this.revealed, this.createdAt})
     : kind = DecisionKind.noEntry,
       time = null,
       price = null,
@@ -180,7 +239,14 @@ class IntradayDecision {
         revealed: revealed,
         createdAt: created,
       ),
-      DecisionKind.noEntry => IntradayDecision.noEntry(revealed: revealed, createdAt: created),
+      DecisionKind.noEntry => IntradayDecision.noEntry(
+        reason: switch (j['reason']) {
+          null => null,
+          final r => NoEntryReason.parse(r),
+        },
+        revealed: revealed,
+        createdAt: created,
+      ),
     };
   }
 
@@ -190,6 +256,9 @@ class IntradayDecision {
   final DateTime? time;
   final double? price;
   final double? stop;
+
+  /// Of no entry, when said.
+  final NoEntryReason? reason;
 
   /// Set by the server: candles revealed when the decision was taken, and when.
   final int? revealed;
@@ -203,6 +272,7 @@ class IntradayDecision {
       'price': price,
       'stop': stop,
     },
+    'reason': ?reason?.wire,
   };
 }
 

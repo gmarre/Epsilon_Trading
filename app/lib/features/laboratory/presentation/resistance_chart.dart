@@ -28,9 +28,11 @@ class ResistanceChart extends StatefulWidget {
     this.zoomed = false,
     this.markers = const [],
     this.slotLabel = 'D',
+    this.guides = const [],
   });
 
   final List<ChartMarker> markers;
+  final List<ChartGuide> guides;
   final String slotLabel;
 
   /// The last [zoomSessions] sessions only.
@@ -134,6 +136,7 @@ class _ResistanceChartState extends State<ResistanceChart> {
           first: first,
           markers: widget.markers,
           slotLabel: widget.slotLabel,
+          guides: widget.guides,
         );
         if (editable && widget.drawing) {
           chart = MouseRegion(

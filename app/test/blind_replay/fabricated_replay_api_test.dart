@@ -176,6 +176,70 @@ void main() {
     expect(daily.low, day.map((b) => b.low).reduce(math.min));
   });
 
+  test(
+    'an anticipation: on the current session, stop under its close, entry at the next open',
+    () async {
+      var s = await api.next(id);
+      s = await api.next(id);
+      final close = s.bars.last.bar.close;
+      await expectLater(
+        api.addMark(id, NewReplayMark(kind: ReplayMarkKind.anticipation, session: s.current!)),
+        throwsA(isA<RefusedException>()),
+        reason: 'no stop',
+      );
+      await expectLater(
+        api.addMark(id, NewReplayMark.anticipation(session: s.current!, stop: close + 0.01)),
+        throwsA(isA<RefusedException>()),
+        reason: 'a stop over the close',
+      );
+      await expectLater(
+        api.addMark(
+          id,
+          NewReplayMark.anticipation(session: s.bars[s.bars.length - 2].bar.time, stop: close - 1),
+        ),
+        throwsA(isA<RefusedException>()),
+        reason: 'not the current session',
+      );
+      s = await api.addMark(id, NewReplayMark.anticipation(session: s.current!, stop: close - 1));
+      s = await api.addMark(id, NewReplayMark.anticipation(session: s.current!, stop: close - 0.5));
+      final mark = s.marks.single;
+      expect(mark.kind, ReplayMarkKind.anticipation);
+      expect(mark.stop, close - 0.5, reason: 'the second replaces the first');
+      expect(mark.entry, AnticipationEntry.nextOpen);
+      expect(mark.position, 2);
+      // Not a ready setup: the next step gives the daily candle, not 5 minutes.
+      s = await api.next(id);
+      expect(s.intraday, isNull);
+      expect(s.revealed, 3);
+    },
+  );
+
+  test('no entry, with or without a reason', () async {
+    var s = await api.next(id);
+    s = await api.addMark(
+      id,
+      NewReplayMark(kind: ReplayMarkKind.setupReady, session: s.current!, line: lineOf(s)),
+    );
+    s = await api.next(id);
+    s = await api.next(id);
+    s = await api.decide(id, const IntradayDecision.noEntry());
+    expect(s.intraday!.decision!.reason, isNull);
+    s = await api.decide(id, const IntradayDecision.noEntry(reason: NoEntryReason.lowRvol));
+    expect(s.intraday!.decision!.kind, DecisionKind.noEntry);
+    expect(s.intraday!.decision!.reason, NoEntryReason.lowRvol);
+    expect(const IntradayDecision.noEntry(reason: NoEntryReason.gapTooLarge).toJson(), {
+      'kind': 'no_entry',
+      'reason': 'gap_too_large',
+    });
+    expect(NoEntryReason.values.map((r) => r.wire), [
+      'false_breakout',
+      'low_rvol',
+      'gap_too_large',
+      'weak_market',
+      'other',
+    ]);
+  });
+
   group('the models drop what the server should not have sent', () {
     Map<String, Object?> bar(String date, {String? revealedAt}) => {
       'time': date,
