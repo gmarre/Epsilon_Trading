@@ -44,7 +44,8 @@ D88 remplace les séances supplémentaires de la revue par un rejeu : le propri�
   "daily": [{"time": "2019-01-02", "open": 0, "high": 0, "low": 0, "close": 0, "volume": 0,
              "ma10": 0, "ma20": 0, "ma50": 0, "revealed_at": null}],
   "marks": [{"id": "…", "kind": "setup_ready", "session": "2019-02-05", "position": 12,
-             "created_at": "…Z", "line": {"start": {"date": "…", "price": 0}, "end": {"date": "…", "price": 0}},
+             "created_at": "…Z", "line": {"start": {"date": "…", "price": 0, "snapped": true},
+                                          "end": {"date": "…", "price": 0, "snapped": false}},
              "comment": ""}],
   "intraday": {"session": "2019-02-06", "setup_mark_id": "…", "slots": 78,
                "bars": [{"time": "2019-02-06T14:30:00Z", "open": 0, "high": 0, "low": 0, "close": 0,
@@ -55,6 +56,7 @@ D88 remplace les séances supplémentaires de la revue par un rejeu : le propri�
 ```
 
 - `daily` : le contexte (`revealed_at` nul), puis les `revealed` bougies de la fenêtre. Rien après.
+- `snapped` d'un point du trait : vrai s'il a été aimanté sur le haut d'un corps, faux s'il a été posé librement au prix du curseur (amendement du 21/12 de l'ADR 0105). Facultatif à l'envoi, gardé tel quel.
 - `position` d'une marque : nombre de bougies de la fenêtre révélées quand elle a été posée.
 - `revealed` d'une décision : nombre de bougies de 5 minutes révélées quand elle a été prise.
 - `slots` : 78 bougies une séance pleine, 42 une demi-séance.

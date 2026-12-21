@@ -9,8 +9,10 @@ import 'package:noam_app/core/api/fixture_noam_api.dart';
 import 'package:noam_app/core/api/lab/fixture_lab_api.dart';
 import 'package:noam_app/core/api/lab/lab_models.dart';
 import 'package:noam_app/core/api/noam_api.dart';
+import 'package:noam_app/core/settings/settings_store.dart';
 import 'package:noam_app/features/laboratory/domain/resistance.dart';
 import 'package:noam_app/features/laboratory/presentation/answer_row.dart';
+import 'package:noam_app/features/laboratory/presentation/lab_page_frame.dart' show LabCheckbox;
 import 'package:noam_app/features/laboratory/presentation/resistance_chart.dart';
 import 'package:noam_app/features/laboratory/presentation/setup_chart.dart';
 import 'package:noam_app/features/laboratory/presentation/setup_details.dart';
@@ -135,6 +137,8 @@ void main() {
       expect((line.session, line.instrumentId, line.symbol), (_d, _crwd, 'CRWD'));
       expect(line.start, (session: bars[62].bar.time, price: bodyTop(bars[62])));
       expect(line.end, (session: bars[66].bar.time, price: bodyTop(bars[66])));
+      expect((line.startSnapped, line.endSnapped), (true, true));
+      expect(find.textContaining('(aimanté) → '), findsOneWidget);
       expect(find.textContaining('à D : '), findsOneWidget);
       expect(find.text('Tracer la résistance'), findsNothing);
     });
@@ -148,6 +152,82 @@ void main() {
       final bars = _chart(tester).bars, line = api.lab.lines.single;
       expect(line.start.price, closeTo(bars[60].bar.low, 0.3));
       expect(line.end.price, closeTo(bars[66].bar.low, 0.3));
+    });
+
+    testWidgets('without the magnet, each point is the price of the pointer, off the candles', (
+      tester,
+    ) async {
+      final api = _Api();
+      await pumpApp(tester, location: _sheet, size: _size, api: api);
+      await tester.tap(find.text('Aimanter sur le haut des corps'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tracer la résistance'));
+      await tester.pumpAndSettle();
+      final bars = _chart(tester).bars;
+      // Well above the first candle, between the low and the top of the body of the second.
+      final above = bars[58].bar.high + 1.234;
+      final inside = (bars[64].bar.low + bodyTop(bars[64])) / 2;
+      for (final (i, price) in [(58, above), (64, inside)]) {
+        await tester.tapAt(_at(tester, i, price));
+        await tester.pumpAndSettle();
+      }
+      final line = api.lab.lines.single;
+      double cents(double v) => (v * 100).roundToDouble() / 100;
+      expect(line.start.session, bars[58].bar.time);
+      expect(line.start.price, closeTo(cents(above), 0.011));
+      expect(line.start.price, cents(line.start.price));
+      expect(line.start.price, isNot(bodyTop(bars[58])));
+      expect(line.end.session, bars[64].bar.time);
+      expect(line.end.price, closeTo(cents(inside), 0.011));
+      expect((line.startSnapped, line.endSnapped), (false, false));
+      expect(find.textContaining('(libre) → '), findsOneWidget);
+    });
+
+    testWidgets('an end dragged without the magnet is free, the other stays snapped', (
+      tester,
+    ) async {
+      final api = _Api();
+      await pumpApp(tester, location: _sheet, size: _size, api: api);
+      await _drawLine(tester, 60, 66);
+      await tester.tap(find.text('Aimanter sur le haut des corps'));
+      await tester.pumpAndSettle();
+      final bars = _chart(tester).bars;
+      final target = bars[68].bar.high + 0.8;
+      final finger = await tester.startGesture(
+        _at(tester, 66, bodyTop(bars[66])),
+        kind: PointerDeviceKind.touch,
+      );
+      await finger.moveTo(_at(tester, 67, target));
+      await finger.moveTo(_at(tester, 68, target));
+      await finger.up();
+      await tester.pumpAndSettle();
+      final moved = api.lab.lines.last;
+      expect(moved.start, (session: bars[60].bar.time, price: bodyTop(bars[60])));
+      expect(moved.end.session, bars[68].bar.time);
+      expect(moved.end.price, closeTo(target, 0.011));
+      expect((moved.startSnapped, moved.endSnapped), (true, false));
+    });
+
+    testWidgets('the magnet stays as last chosen, from a visit to the next', (tester) async {
+      final settings = MemorySettingsStore();
+      bool magnet() => tester
+          .widget<LabCheckbox>(find.widgetWithText(LabCheckbox, 'Aimanter sur le haut des corps'))
+          .value;
+      await pumpApp(tester, location: _sheet, size: _size, api: _Api(), settings: settings);
+      expect(magnet(), isTrue);
+      await tester.tap(find.text('Aimanter sur le haut des corps'));
+      await tester.pumpAndSettle();
+      expect(settings.read('resistance_magnet'), 'false');
+
+      // A new visit: the application is closed, then opened again.
+      await tester.pumpWidget(const SizedBox());
+      await pumpApp(tester, location: _sheet, size: _size, api: _Api(), settings: settings);
+      expect(magnet(), isFalse);
+      await tester.tap(find.text('Aimanter sur le haut des corps'));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await pumpApp(tester, location: _sheet, size: _size, api: _Api(), settings: settings);
+      expect(magnet(), isTrue);
     });
 
     testWidgets('an end is dragged, then the line is taken back', (tester) async {

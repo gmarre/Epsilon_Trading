@@ -115,6 +115,16 @@ double? parsePrice(String text) =>
 
 String _price(double v) => v.toStringAsFixed(2).replaceAll('.', ',');
 
+/// « 12,34 aimanté » or « 12,34 libre ».
+String _end(DrawnEnd e) => [
+  _price(e.point.price),
+  ?switch (e.snapped) {
+    true => 'aimanté',
+    false => 'libre',
+    null => null,
+  },
+].join(' ');
+
 class _ReplayScreen extends ConsumerStatefulWidget {
   const _ReplayScreen({super.key, required this.id});
 
@@ -176,7 +186,7 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
     await _call((c) => c.next());
   }
 
-  Future<void> _mark(ReplayMarkKind kind, DateTime? session, {(LinePoint, LinePoint)? line}) async {
+  Future<void> _mark(ReplayMarkKind kind, DateTime? session, {(DrawnEnd, DrawnEnd)? line}) async {
     if (session == null) return;
     _focus.requestFocus();
     setState(() => _gesture = _Gesture.none);
@@ -454,7 +464,9 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
   Widget _intraday(ReplayState s, IntradayReplay day) {
     final c = context.noam, muted = TextStyle(fontSize: 12, color: c.muted);
     final setup = s.openSetup?.line;
-    final linePrice = setup == null ? null : lineAt(s.bars, setup.$1, setup.$2, s.bars.length);
+    final linePrice = setup == null
+        ? null
+        : lineAt(s.bars, setup.$1.point, setup.$2.point, s.bars.length);
     final yesterday = s.bars.lastOrNull?.bar;
     final decision = day.decision;
     final draft = _entryBar;
@@ -573,7 +585,7 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
           Text('Contexte journalier', style: muted),
           SetupChartView(
             bars: s.bars,
-            drawn: setup,
+            drawn: setup == null ? null : (setup.$1.point, setup.$2.point),
             markers: _markers(s),
             slotLabel: 'ce jour',
             height: 200,
@@ -626,10 +638,7 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
                         children: [
                           if (m.line case (final a, final b)?)
-                            TextSpan(
-                              text: '\nTrait ${_price(a.price)} → ${_price(b.price)}',
-                              style: muted,
-                            ),
+                            TextSpan(text: '\nTrait ${_end(a)} → ${_end(b)}', style: muted),
                           if (m.comment.isNotEmpty) TextSpan(text: '\n${m.comment}', style: muted),
                           TextSpan(
                             text: '\nPosée à la séance ${m.position}/${s.sessions}',

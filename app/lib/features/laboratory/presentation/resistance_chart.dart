@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderStack;
 import 'package:material_ui/material_ui.dart';
@@ -9,8 +11,9 @@ import '../domain/resistance.dart';
 import 'setup_chart.dart';
 
 /// The large chart of a setup, on which the owner draws the resistance: two clicks while
-/// [drawing], then each end can be dragged. A click takes the bar under it and, with [magnet],
-/// the top of its body.
+/// [drawing], then each end can be dragged. A click takes the session under it and, with [magnet],
+/// the top of the body of its candle; without, the exact price under the pointer, free of any
+/// candle. Each end keeps what the magnet did.
 class ResistanceChart extends StatefulWidget {
   const ResistanceChart({
     super.key,
@@ -35,12 +38,12 @@ class ResistanceChart extends StatefulWidget {
   static const zoomSessions = 30;
 
   final List<SetupBar> bars;
-  final (LinePoint, LinePoint)? drawn;
+  final (DrawnEnd, DrawnEnd)? drawn;
   final bool drawing;
   final bool magnet;
 
   /// Both ends, the earlier one first; null leaves the chart read only.
-  final void Function(LinePoint from, LinePoint to)? onDrawn;
+  final void Function(DrawnEnd from, DrawnEnd to)? onDrawn;
   final Set<SetupPivot> levels;
   final List<PivotLine> lines;
   final double height;
@@ -51,10 +54,10 @@ class ResistanceChart extends StatefulWidget {
 
 class _ResistanceChartState extends State<ResistanceChart> {
   /// The first click, then what the pointer is over.
-  LinePoint? _first, _pointed;
+  DrawnEnd? _first, _pointed;
 
   /// The line while one of its ends is dragged.
-  (LinePoint, LinePoint)? _moved;
+  (DrawnEnd, DrawnEnd)? _moved;
 
   @override
   void didUpdateWidget(ResistanceChart old) {
@@ -62,30 +65,32 @@ class _ResistanceChartState extends State<ResistanceChart> {
     if (widget.drawing != old.drawing) _first = _pointed = null;
   }
 
-  LinePoint _take(SetupScale s, Offset at) {
+  DrawnEnd _take(SetupScale s, Offset at) {
     final bar = widget.bars[s.barAt(at.dx)];
-    final price = (s.priceAt(at.dy) * 100).roundToDouble() / 100;
-    return (session: bar.bar.time, price: widget.magnet ? bodyTop(bar) : price);
+    if (widget.magnet) return (point: (session: bar.bar.time, price: bodyTop(bar)), snapped: true);
+    // Above the volume, and never at zero or below: the price of the pointer, to the cent.
+    final price = (s.priceAt(at.dy.clamp(0, s.bottom)) * 100).roundToDouble() / 100;
+    return (point: (session: bar.bar.time, price: math.max(price, 0.01)), snapped: false);
   }
 
   void _click(SetupScale s, Offset at) {
     final point = _take(s, at), first = _first;
     if (first == null) {
       setState(() => _first = _pointed = point);
-    } else if (first.session != point.session) {
+    } else if (first.point.session != point.point.session) {
       setState(() => _first = _pointed = null);
       _give(first, point);
     }
   }
 
-  void _give(LinePoint a, LinePoint b) =>
-      a.session.isBefore(b.session) ? widget.onDrawn!(a, b) : widget.onDrawn!(b, a);
+  void _give(DrawnEnd a, DrawnEnd b) =>
+      a.point.session.isBefore(b.point.session) ? widget.onDrawn!(a, b) : widget.onDrawn!(b, a);
 
   void _drag(SetupScale s, int end, Offset at) {
     final (a, b) = _moved ?? widget.drawn!;
     final point = _take(s, at);
     // Two ends on one session make no line: the end waits beside the other.
-    if (point.session == (end == 0 ? b : a).session) return;
+    if (point.point.session == (end == 0 ? b : a).point.session) return;
     setState(() => _moved = end == 0 ? (point, b) : (a, point));
   }
 
@@ -113,7 +118,8 @@ class _ResistanceChartState extends State<ResistanceChart> {
           first: first,
         );
         final start = _first, pointed = _pointed;
-        final preview = start != null && pointed != null && pointed.session != start.session
+        final preview =
+            start != null && pointed != null && pointed.point.session != start.point.session
             ? (start, pointed)
             : null;
         final line = widget.drawing ? preview : (_moved ?? widget.drawn);
@@ -121,8 +127,8 @@ class _ResistanceChartState extends State<ResistanceChart> {
           bars: widget.bars,
           levels: widget.levels,
           lines: widget.lines,
-          drawn: line,
-          pointed: widget.drawing ? (preview == null ? pointed : start) : null,
+          drawn: line == null ? null : (line.$1.point, line.$2.point),
+          pointed: widget.drawing ? (preview == null ? pointed : start)?.point : null,
           named: named,
           height: widget.height,
           first: first,
@@ -141,7 +147,7 @@ class _ResistanceChartState extends State<ResistanceChart> {
             ),
           );
         }
-        final ends = line == null || widget.drawing ? const <LinePoint>[] : [line.$1, line.$2];
+        final ends = line == null || widget.drawing ? const <DrawnEnd>[] : [line.$1, line.$2];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 6,
@@ -155,7 +161,7 @@ class _ResistanceChartState extends State<ResistanceChart> {
                   if (editable)
                     for (final (i, end) in ends.indexed)
                       // an end out of the zoom stays where it is, out of reach
-                      if (s.at(end) case final at? when at.dx >= 0)
+                      if (s.at(end.point) case final at? when at.dx >= 0)
                         _Handle(
                           // The same handle while it moves.
                           key: ValueKey(i),
@@ -174,10 +180,17 @@ class _ResistanceChartState extends State<ResistanceChart> {
     );
   }
 
-  String _words((LinePoint, LinePoint)? line, LinePoint? pointed) {
-    String point(LinePoint p) => '${Fr.date(p.session)} à ${Fr.number(p.price, decimals: 2)}';
+  String _words((DrawnEnd, DrawnEnd)? line, DrawnEnd? pointed) {
+    String point(DrawnEnd e) => [
+      '${Fr.date(e.point.session)} à ${Fr.number(e.point.price, decimals: 2)}',
+      ?switch (e.snapped) {
+        true => '(aimanté)',
+        false => '(libre)',
+        null => null,
+      },
+    ].join(' ');
     if (line case (final a, final b)?) {
-      final price = lineAtD(widget.bars, a, b);
+      final price = lineAtD(widget.bars, a.point, b.point);
       return [
         '${point(a)} → ${point(b)}',
         if (price != null) 'à ${widget.slotLabel} : ${Fr.number(price, decimals: 2)}',

@@ -529,6 +529,15 @@ typedef SetupTiming = ({SeenWhen seen, int sessions});
 /// A price at a session, at the scale of the chart it is drawn on (that of D).
 typedef LinePoint = ({DateTime session, double price});
 
+/// An end of the owner's line: [snapped] when the magnet put it on the top of a body, free (the
+/// price under the pointer, on any session of the chart) otherwise; null for a line drawn before
+/// the flag was kept.
+typedef DrawnEnd = ({LinePoint point, bool? snapped});
+
+/// Both ends of a line, with what the magnet did.
+(DrawnEnd, DrawnEnd) drawnEnds(LinePoint a, LinePoint b, {bool? aSnapped, bool? bSnapped}) =>
+    ((point: a, snapped: aSnapped), (point: b, snapped: bSnapped));
+
 LinePoint _point(Object? v) {
   final j = v as Json;
   return (session: _day(j['date']), price: _number(j['price'])!);
@@ -543,6 +552,8 @@ class DrawnLine {
     required this.symbol,
     required this.start,
     required this.end,
+    this.startSnapped,
+    this.endSnapped,
     this.blind,
   });
 
@@ -552,6 +563,8 @@ class DrawnLine {
     symbol: j['symbol'] as String,
     start: _point(j['start']),
     end: _point(j['end']),
+    startSnapped: (j['start'] as Json)['snapped'] as bool?,
+    endSnapped: (j['end'] as Json)['snapped'] as bool?,
     blind: j['blind'] as bool,
   );
 
@@ -561,16 +574,38 @@ class DrawnLine {
   final LinePoint start;
   final LinePoint end;
 
+  /// Whether the magnet put each end on the top of a body (« aimanté ») or the owner placed it
+  /// freely (« libre »); null when not known.
+  final bool? startSnapped;
+  final bool? endSnapped;
+
+  /// The same line with the mark of the backend; the flags of the ends as sent when it does not
+  /// give them back.
+  DrawnLine marked(DrawnLine kept) => DrawnLine(
+    session: session,
+    instrumentId: instrumentId,
+    symbol: symbol,
+    start: start,
+    end: end,
+    startSnapped: kept.startSnapped ?? startSnapped,
+    endSnapped: kept.endSnapped ?? endSnapped,
+    blind: kept.blind,
+  );
+
   /// Said by the backend (ADR 0105): drawn before it showed the lines of the engine or the bar
   /// of D. Null on a line not saved yet.
   final bool? blind;
 
-  /// Body of the `PUT`.
-  Json toJson() => {
+  /// Body of the `PUT`. [snapped]: with the flag of each end, where the server takes it.
+  Json toJson({bool snapped = true}) => {
     'symbol': symbol,
     'points': [
-      for (final p in [start, end])
-        {'date': p.session.toIso8601String().substring(0, 10), 'price': p.price},
+      for (final (p, s) in [(start, startSnapped), (end, endSnapped)])
+        {
+          'date': p.session.toIso8601String().substring(0, 10),
+          'price': p.price,
+          if (snapped && s != null) 'snapped': s,
+        },
     ],
   };
 }

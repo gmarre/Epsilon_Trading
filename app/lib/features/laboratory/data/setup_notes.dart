@@ -153,12 +153,5 @@ class DrawnLinesNotifier extends KeptNotifier<DrawnLine> {
   Future<void> delete(LabApi api, SetupKey key) => api.deleteDrawnLine(key.$1, key.$2);
 
   @override
-  DrawnLine marked(DrawnLine sent, DrawnLine kept) => DrawnLine(
-    session: sent.session,
-    instrumentId: sent.instrumentId,
-    symbol: sent.symbol,
-    start: sent.start,
-    end: sent.end,
-    blind: kept.blind,
-  );
+  DrawnLine marked(DrawnLine sent, DrawnLine kept) => sent.marked(kept);
 }

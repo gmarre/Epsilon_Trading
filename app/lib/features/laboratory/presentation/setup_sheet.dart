@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/api/lab/lab_models.dart';
 import '../../../core/api/noam_api.dart';
 import '../../../core/format/fr_format.dart';
+import '../../../core/settings/settings_store.dart';
 import '../../../core/theme/noam_colors.dart';
 import '../../../core/widgets/notice_banner.dart';
 import '../../../core/widgets/panel.dart';
@@ -20,14 +21,20 @@ import 'resistance_chart.dart';
 import 'review_page.dart';
 import 'setup_details.dart';
 
-/// A click of the owner goes to the top of the body under it.
+/// A click of the owner goes to the top of the body under it; without the magnet, to the price
+/// under the pointer. On at first, then as last chosen, from a visit to the next.
 final magnetProvider = NotifierProvider<MagnetNotifier, bool>(MagnetNotifier.new);
 
 class MagnetNotifier extends Notifier<bool> {
-  @override
-  bool build() => true;
+  static const key = 'resistance_magnet';
 
-  void set(bool on) => state = on;
+  @override
+  bool build() => ref.watch(settingsStoreProvider).read(key) != 'false';
+
+  void set(bool on) {
+    state = on;
+    ref.read(settingsStoreProvider).write(key, '$on');
+  }
 }
 
 /// The large chart shows the last 30 sessions only; off at first, kept from a chart to the next.
@@ -130,13 +137,15 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
     setState(() => _drawing = !_drawing);
   }
 
-  void _draw(SetupChart chart, LinePoint start, LinePoint end) {
+  void _draw(SetupChart chart, DrawnEnd start, DrawnEnd end) {
     final line = DrawnLine(
       session: chart.session,
       instrumentId: chart.instrumentId,
       symbol: chart.symbol,
-      start: start,
-      end: end,
+      start: start.point,
+      end: end.point,
+      startSnapped: start.snapped,
+      endSnapped: end.snapped,
     );
     ref.read(drawnLinesProvider.notifier).edit(_key, line);
     setState(() => _drawing = false);
@@ -321,7 +330,14 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
                   ),
                   ResistanceChart(
                     bars: chart.bars,
-                    drawn: line == null ? null : (line.start, line.end),
+                    drawn: line == null
+                        ? null
+                        : drawnEnds(
+                            line.start,
+                            line.end,
+                            aSnapped: line.startSnapped,
+                            bSnapped: line.endSnapped,
+                          ),
                     drawing: _drawing,
                     magnet: magnet,
                     onDrawn: drawn == null ? null : (a, b) => _draw(chart, a, b),

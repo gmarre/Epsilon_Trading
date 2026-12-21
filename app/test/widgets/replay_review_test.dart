@@ -5,6 +5,7 @@ import 'package:noam_app/core/api/lab/fabricated_replay_api.dart';
 import 'package:noam_app/core/api/lab/replay_models.dart';
 import 'package:noam_app/features/blind_replay/presentation/intraday_chart.dart';
 import 'package:noam_app/features/laboratory/presentation/resistance_chart.dart';
+import 'package:noam_app/features/laboratory/presentation/setup_chart.dart';
 
 import '../helpers/pump_app.dart';
 
@@ -125,6 +126,38 @@ void main() {
       tester.widget<ResistanceChart>(find.byType(ResistanceChart)).bars,
       hasLength(context + 5),
     );
+  });
+
+  testWidgets('without the magnet, the line of the setup is drawn freely', (tester) async {
+    final api = FixtureNoamApi();
+    final id = (await api.replay.listReplays()).first.id;
+    await pumpApp(tester, api: api, location: '/labo/rejeu?id=$id');
+    for (var i = 0; i < 3; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('Aimanter sur le haut des corps'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.pumpAndSettle();
+    final view = find.descendant(
+      of: find.byType(ResistanceChart),
+      matching: find.byType(SetupChartView),
+    );
+    final box = tester.getRect(view), chart = tester.widget<SetupChartView>(view);
+    final scale = SetupScale(chart.bars, box.size, named: chart.named, first: chart.first);
+    final bars = chart.bars, n = bars.length;
+    final high = bars[n - 6].bar.high + 0.9, low = bars[n - 1].bar.low - 0.4;
+    await tester.tapAt(box.topLeft + Offset(scale.x(n - 6), scale.y(high)));
+    await tester.pumpAndSettle();
+    await tester.tapAt(box.topLeft + Offset(scale.x(n - 1), scale.y(low)));
+    await tester.pumpAndSettle();
+    final (a, b) = (await api.replay.getReplay(id)).marks.single.line!;
+    expect((a.point.session, a.snapped), (bars[n - 6].bar.time, false));
+    expect(a.point.price, closeTo(high, 0.011));
+    expect((b.point.session, b.snapped), (bars[n - 1].bar.time, false));
+    expect(b.point.price, closeTo(low, 0.011));
+    expect(find.textContaining('libre →'), findsOneWidget);
   });
 
   testWidgets('a mark is deleted; a refusal of the server is shown', (tester) async {

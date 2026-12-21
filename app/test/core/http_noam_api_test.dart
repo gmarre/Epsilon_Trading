@@ -389,6 +389,31 @@ void main() {
       'symbol': 'CROX',
       'points': [line['start'], line['end']],
     });
+    expect((drawn.startSnapped, drawn.endSnapped), (null, null));
+    // The flag « aimanté / libre » is not sent until the backend takes it: it refuses an
+    // unknown field.
+    final flagged = DrawnLine(
+      session: drawn.session,
+      instrumentId: drawn.instrumentId,
+      symbol: drawn.symbol,
+      start: drawn.start,
+      end: drawn.end,
+      startSnapped: true,
+      endSnapped: false,
+    );
+    final kept = await lab.saveDrawnLine(flagged);
+    expect(jsonDecode(seen.last.body), {
+      'symbol': 'CROX',
+      'points': [line['start'], line['end']],
+    });
+    expect(flagged.marked(kept).endSnapped, isFalse);
+    expect(
+      DrawnLine.fromJson({
+        ...line,
+        'start': {...line['start']! as Map<String, Object?>, 'snapped': true},
+      }).startSnapped,
+      isTrue,
+    );
     await lab.deleteDrawnLine(d, id);
 
     final read = (await lab.listNotes()).single;
@@ -399,7 +424,7 @@ void main() {
       for (final k in ['symbol', 'comment', 'tags', 'timing']) k: note[k],
     });
     await lab.deleteNote(d, id);
-    expect(seen.map((r) => r.method), ['GET', 'PUT', 'DELETE', 'GET', 'PUT', 'DELETE']);
+    expect(seen.map((r) => r.method), ['GET', 'PUT', 'PUT', 'DELETE', 'GET', 'PUT', 'DELETE']);
   });
 
   test('the lines of the engine and the other days are read by stock and session', () async {

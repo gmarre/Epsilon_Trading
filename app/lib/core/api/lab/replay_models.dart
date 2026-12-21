@@ -10,12 +10,19 @@ DateTime? _instant(Object? v) => v == null ? null : DateTime.parse(v as String).
 double? _number(Object? v) => (v as num?)?.toDouble();
 String _date(DateTime d) => d.toIso8601String().substring(0, 10);
 
-LinePoint _point(Object? v) {
+DrawnEnd _end(Object? v) {
   final j = v as Json;
-  return (session: _day(j['date']), price: _number(j['price'])!);
+  return (
+    point: (session: _day(j['date']), price: _number(j['price'])!),
+    snapped: j['snapped'] as bool?,
+  );
 }
 
-Json _pointJson(LinePoint p) => {'date': _date(p.session), 'price': p.price};
+Json _endJson(DrawnEnd e) => {
+  'date': _date(e.point.session),
+  'price': e.point.price,
+  'snapped': ?e.snapped,
+};
 
 enum ReplayStatus {
   fresh('new', 'À commencer'),
@@ -99,7 +106,7 @@ class ReplayMark {
     createdAt: _instant(j['created_at'])!,
     line: switch (j['line']) {
       null => null,
-      final l => (_point((l as Json)['start']), _point(l['end'])),
+      final l => (_end((l as Json)['start']), _end(l['end'])),
     },
     comment: j['comment'] as String? ?? '',
   );
@@ -114,8 +121,9 @@ class ReplayMark {
   final int position;
   final DateTime createdAt;
 
-  /// The resistance of a ready setup, earlier end first, prolonged to the next session.
-  final (LinePoint, LinePoint)? line;
+  /// The resistance of a ready setup, earlier end first, prolonged to the next session; each
+  /// end says whether the magnet placed it (« aimanté ») or not (« libre »).
+  final (DrawnEnd, DrawnEnd)? line;
   final String comment;
 }
 
@@ -125,13 +133,13 @@ class NewReplayMark {
 
   final ReplayMarkKind kind;
   final DateTime session;
-  final (LinePoint, LinePoint)? line;
+  final (DrawnEnd, DrawnEnd)? line;
   final String comment;
 
   Json toJson() => {
     'kind': kind.wire,
     'session': _date(session),
-    if (line case (final a, final b)?) 'line': {'start': _pointJson(a), 'end': _pointJson(b)},
+    if (line case (final a, final b)?) 'line': {'start': _endJson(a), 'end': _endJson(b)},
     if (comment.trim().isNotEmpty) 'comment': comment.trim(),
   };
 }

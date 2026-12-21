@@ -224,6 +224,8 @@ class FixtureLabApi implements LabApi {
         symbol: line.symbol,
         start: line.start,
         end: line.end,
+        startSnapped: line.startSnapped,
+        endSnapped: line.endSnapped,
         blind: _blind(line.session, line.instrumentId, _now()),
       );
 

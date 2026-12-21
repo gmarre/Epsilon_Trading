@@ -4,6 +4,7 @@
 - Date : 2026-12-16, revue le 2026-12-18
 - Décision du propriétaire : D84 et D85 ; complète l'ADR 0104 (revue aveugle) ; s'appuie sur l'ADR 0033 (droite du moteur, traits du propriétaire)
 - Amendement (20/12/2026) : droite v1 (D86) et rappel de tracer
+- Amendement (21/12/2026) : tracé libre, aimant retenu, indicateur « aimanté / libre »
 
 ## Contexte
 
@@ -55,3 +56,13 @@
 
 - La revue montre aussi la droite **v1** du moteur (`pivot_line_v1`, dernier segment de l'enveloppe des corps des 20 dernières séances, ADR 0033 amendée), servie par la même route `/lab/lines`. Elle a sa propre case, cochée au départ, et apparaît comme les autres **après la réponse seulement**. Elle est tracée en trait plein, les droites de l'impulsion en tirets longs.
 - Tant qu'aucune réponse n'est donnée, un rappel discret, « Trace ta résistance avant de répondre », est affiché au-dessus des réponses, sur le grand graphique et sur chaque petit graphique (un clic l'agrandit). Il ne bloque rien.
+
+## Amendement du 21/12/2026 : tracé libre, aimant retenu, indicateur « aimanté / libre »
+
+Retour du propriétaire : les deux points étaient toujours pris sur un sommet de bougie. L'aimant se recochait à chaque visite.
+
+- **Aimant décoché** : chaque point se pose au **prix exact du curseur**, au cent, sur la séance sous le curseur, quelle que soit la bougie : au-dessus, en dessous ou dans la mèche. Le prix reste au-dessus de zéro ; un clic dans la zone du volume vaut le bas du graphique. Le trait reste droit par séance (point 2), D exclu.
+- **Aimant coché** : haut du corps, comme avant.
+- **Le dernier choix est retenu** d'une visite à l'autre (réglage `resistance_magnet` de l'application), pour la revue comme pour le rejeu (ADR 0106). Coché à la toute première visite.
+- **Chaque bout garde ce que l'aimant a fait** : `snapped` vrai (aimanté) ou faux (libre). Un bout déplacé prend l'état de l'aimant au moment du glisser, l'autre garde le sien. L'écran l'écrit après chaque point : « (aimanté) » ou « (libre) ».
+- **Enregistrement** : date, prix et `snapped` de chaque point. L'application lit `snapped` dans `start` et `end` de `/lab/drawn-lines` quand l'API le donne. Elle ne l'envoie pas encore : le schéma `LinePoint` du backend refuse un champ inconnu. L'ajout est demandé à la session moteur : `snapped: bool | None` facultatif sur chaque point, à l'entrée et en sortie, et deux colonnes dans `setup_lines` (`null` pour les traits déjà enregistrés). L'API factice le garde déjà.

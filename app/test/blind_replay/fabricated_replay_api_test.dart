@@ -33,11 +33,11 @@ void main() {
     }
   }
 
-  (LinePoint, LinePoint) lineOf(ReplayState s) {
+  (DrawnEnd, DrawnEnd) lineOf(ReplayState s) {
     final a = s.bars[s.bars.length - 5].bar, b = s.bars.last.bar;
     return (
-      (session: a.time, price: math.max(a.open, a.close)),
-      (session: b.time, price: math.max(b.open, b.close)),
+      (point: (session: a.time, price: math.max(a.open, a.close)), snapped: true),
+      (point: (session: b.time, price: b.high + 0.37), snapped: false),
     );
   }
 
@@ -97,6 +97,11 @@ void main() {
       NewReplayMark(kind: ReplayMarkKind.setupReady, session: s.current!, line: lineOf(s)),
     );
     expect(s.pendingSetup, isNotNull);
+    // Each end keeps its date, its price and what the magnet did.
+    final (a, b) = s.pendingSetup!.line!;
+    final drawn = lineOf(s);
+    expect((a.point, a.snapped), (drawn.$1.point, true));
+    expect((b.point, b.snapped), (drawn.$2.point, false));
     final before = s.revealed;
     s = await api.next(id);
     final day = s.intraday!;

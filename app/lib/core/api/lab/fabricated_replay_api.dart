@@ -269,6 +269,11 @@ class _Replay {
       final b = _indexOf((line['end'] as Json)['date'] as String);
       if (a == null || b == null) _refuse('Un point du trait est sur une séance non révélée.');
       if (a >= b) _refuse('Le trait va d\'une séance à une séance plus tardive.');
+      for (final end in [line['start'], line['end']]) {
+        if ((end as Json)['snapped'] case final v? when v is! bool) {
+          _refuse('« snapped » vaut vrai (aimanté) ou faux (libre) : $v.');
+        }
+      }
       // A second ready setup on the session replaces the first.
       _marks.removeWhere((m) => m['kind'] == 'setup_ready' && m['session'] == today);
     }

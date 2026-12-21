@@ -134,7 +134,9 @@ class HttpLabApi implements LabApi {
       await _client.saveDrawnLine(
         session: _date(line.session),
         instrumentId: line.instrumentId,
-        body: line.toJson(),
+        // The backend refuses a field it does not know: the flag « aimanté / libre » waits for
+        // its route (asked to the engine session on 2026-12-21).
+        body: line.toJson(snapped: false),
       ) as Json,
     ),
   );
