@@ -88,3 +88,24 @@ def test_a_command_line_waits_and_says_which_command_runs(
         get_settings.cache_clear()
     err = capsys.readouterr().err
     assert "worker de l'API, run #7" in err and "attente" in err
+
+
+def test_a_command_line_never_creates_a_missing_data_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from noam.cli_support import heavy
+    from noam.settings import get_settings
+
+    absent = tmp_path / "absent"
+    monkeypatch.setenv("DATA_ROOT", str(absent))
+    get_settings.cache_clear()
+
+    @heavy("noam data verify")
+    def verify() -> str:
+        return "ran"
+
+    try:
+        assert verify() == "ran"
+    finally:
+        get_settings.cache_clear()
+    assert not absent.exists()

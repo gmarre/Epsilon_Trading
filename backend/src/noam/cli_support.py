@@ -66,14 +66,18 @@ def settings_error_message(error: ValidationError) -> str:
 @contextmanager
 def heavy_command(what: str) -> Generator[None]:
     """Run the block as the only heavy command of the machine (`noam.core.heavy_lock`): a second
-    one waits, with a message naming the command that runs. Without valid settings the block
-    runs unlocked, and reports the configuration error itself."""
+    one waits, with a message naming the command that runs. Without valid settings or without
+    the DATA_ROOT folder, the block runs unlocked and reports the error itself: the lock never
+    creates a missing DATA_ROOT."""
     from noam.core.heavy_lock import heavy_lock
     from noam.settings import get_settings
 
     try:
         data_root = get_settings().data_root
     except ValidationError:
+        yield
+        return
+    if not data_root.is_dir():
         yield
         return
     with heavy_lock(data_root, what, on_wait=lambda m: typer.echo(m, err=True)):
