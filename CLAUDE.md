@@ -14,8 +14,10 @@ Le but n'est **pas** d'optimiser des paramètres : on apporte une stratégie et 
 
 **P1 — backtest, migration vers le VPS en cours** (décembre 2026). Le travail passe du PC Windows (données sur le disque USB `N:`) à un VPS OVH Linux (VPS-3, Strasbourg, disque supplémentaire de 50 Go) : `DATA_ROOT` sur le VPS, `raw/` et sauvegardes dans le stockage objet, accès par Tailscale seulement. Suivre `docs/DEPLOIEMENT_VPS.md` (DEP-02 à DEP-11) ; les commandes `sudo` sont proposées une par une et validées par le propriétaire. Pas d'IBKR, pas de mobile.
 
+État au 21/12 : DEP-02 à DEP-09 faits (rejeu du verdict identique, mesures dans `docs/perf/vps_2026-12.md`, ADR 0036). **Avant la bascule (DEP-11)** : le propriétaire peut encore relire des setups sous Windows. Ne rien écrire dans le registre principal (`/srv/noam_data/db/noam.sqlite`) ni dans `review/` du VPS : tout essai se fait dans un `DATA_ROOT` à part (`scripts/vps/`), et l'API tourne sur la préproduction `~/staging_data` (`deploy/noam-api-staging.conf`). **Une seule commande lourde à la fois** sur la machine (12 Go de RAM) : verrou `DATA_ROOT/tmp/heavy.lock`, pris par la CLI et le worker.
+
 Après la bascule, dans l'ordre :
-1. **DEP-07, rejeu du verdict** (run 2, D78) : résultats identiques à Windows avant toute modification des données. Rejeu technique, hors compteur d'essais, verrou de la validation en place.
+1. ~~**DEP-07, rejeu du verdict**~~ (run 2, D78) : **fait le 20/12** avant toute modification des données, identique et accepté par le propriétaire (`docs/perf/vps_2026-12.md`).
 2. **Corrections de données de D85** (`docs/data_issues.md` §10 à 12) : liens titre → société, nombres d'actions ×1000, dépôts d'une ancienne société.
 3. **`candidates_v3`** avec les mesures de D86 (plafond, mèches, qualité de tendance, escalier, assèchement du volume, `pivot_line_v1` ; ADR 0032 et 0033), puis bascule de l'app sur ce jeu, une seule fois (D85), et phase 2 relancée dessus (`noam lab explore --name candidates_v3`).
 4. **Séances de revue supplémentaires** (D86) : 2019-11-04 et 2020-05-07 (tirées par le moteur, `review/sessions_extra.json`), plus 2021-09-23 et 2022-07-27 encore sans réponse ; trait tracé **avant** la réponse ; viser au moins 40 traits à l'aveugle pour régler `pivot_line_v1`.
@@ -79,11 +81,11 @@ noam/
 │  └─ tests/          unit/, golden/ (cas SPEC V01–V32), causality/, e2e/
 ├─ app/               Flutter (lib/features/<écran>/…)
 ├─ strategies/        <id>/strategy.yaml + README.md (hypothèse) ; _template/ ; _drafts/
-├─ deploy/            services systemd et Caddyfile du VPS
-└─ scripts/           sauvegarde, déploiement de l'app web, disque supplémentaire (bash)
+├─ deploy/            services systemd, Caddyfile, surcharge de préproduction, modèle de noam.env (VPS)
+└─ scripts/           sauvegarde, déploiement de l'app web, disque supplémentaire (bash) ; vps/ : rejeu, comparaison, mesures, préproduction
 ```
 
-`DATA_ROOT` (disque dur USB externe, hors dépôt) : `raw/`, `base/`, `features/`, `events/`, `runs/`, `dataset/`, `db/noam.sqlite`, `logs/`.
+`DATA_ROOT` (hors dépôt) : `raw/`, `base/`, `features/`, `events/`, `runs/`, `dataset/`, `review/`, `db/noam.sqlite`, `logs/`, `tmp/`. Sur le VPS : `/srv/noam_data` (NVMe ; `features/`, `runs/`, `dataset/` sur le disque supplémentaire, montés en *bind*), sans `raw/`, qui reste dans le bucket `ovh:noam-data`. Sous Windows : disque USB `N:`.
 
 ## Commandes
 
@@ -103,6 +105,17 @@ flutter pub get
 flutter run -d chrome                 # API factice tant que P1-14 n'est pas fait
 flutter test ; flutter analyze ; dart format lib test tool
 ```
+
+Sur le VPS (bash, en `noam`, Claude Code dans tmux : `tmux new -s moteur`, puis `tmux attach -t moteur`) :
+
+```bash
+set -a && source /etc/noam/noam.env && set +a   # DATA_ROOT=/srv/noam_data (CLI sur les données principales)
+systemctl status noam-api ; journalctl -u noam-api -f    # API + worker (préproduction jusqu'à DEP-11)
+scripts/deploy_web.sh                                    # build web publié dans /srv/noam_web (Caddy :8080)
+systemctl list-timers noam-backup.timer                  # sauvegarde quotidienne vers ovh:noam-backup
+```
+
+App et API : `http://noam-vps:8080` (Tailscale seulement).
 
 ## Conventions de code
 
