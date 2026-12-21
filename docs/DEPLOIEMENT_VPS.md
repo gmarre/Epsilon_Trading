@@ -266,6 +266,7 @@ df -h /srv/noam_data /mnt/noam_extra && du -sh /srv/noam_data/*
    SEC_USER_AGENT="<nom e-mail>"   # entre guillemets : la valeur contient une espace ; si une commande EDGAR est relancée
    ```
    Les clés Massive ne sont ajoutées que si un téléchargement est nécessaire.
+   Modèle sans secret : `deploy/noam.env.example` (`sudo install -m 640 -o root -g noam deploy/noam.env.example /etc/noam/noam.env`). `POLARS_MAX_THREADS` n'y est pas fixé (voir DEP-07).
 2. Installation et tests :
    ```bash
    cd ~/Epsilon_Trading/backend
@@ -293,6 +294,8 @@ df -h /srv/noam_data /mnt/noam_extra && du -sh /srv/noam_data/*
    - lecture des barres minute de 200 tickers d'une séance, à froid et en cache : rétablir l'objectif initial de P1-02 (< 1 s à froid) pour les tests `perf` lancés sur le VPS (D47, D73).
    - essayer 2 ou 3 réglages `NOAM_WORKERS` × `POLARS_MAX_THREADS` (ex. 5×1, 3×2, 6×1) et garder le plus rapide ; relever le pic de RAM (`/usr/bin/time -v` ou `htop`). Si le pic dépasse ~9 Go (12 Go de RAM au total) ou si le swap sert pendant un run : ✋ décision, en réduisant d'abord `NOAM_WORKERS` avant toute autre option.
 
+Fait le 20/12 (`docs/perf/vps_2026-12.md`, scripts `scripts/vps/replay_run.sh`, `compare_runs.py`, `perf_dep07.sh`) : rejeu identique, accepté ; `POLARS_MAX_THREADS` laissé non défini (6 threads, le plus rapide ; une valeur fixée bride aussi les passes du moteur, qui tournent dans un seul processus) ; `NOAM_WORKERS` sans effet sur le VPS (commandes de données qui lisent `raw/`). Pic de 8,5 Go en passe A : le propriétaire garde le VPS-3 avec **une seule commande lourde à la fois**, garantie par le verrou `DATA_ROOT/tmp/heavy.lock` (ADR 0036).
+
 **Acceptation** : résultats identiques au run Windows ; tableau de performance rempli ; réglages retenus écrits dans `/etc/noam/noam.env`.
 
 ### DEP-08 Services : API, app web, accès
@@ -318,6 +321,8 @@ Les fichiers sont dans le dépôt (`deploy/`, `scripts/`) : les installer, ne pa
    ```
    Variante possible : `tailscale serve` pour obtenir une URL HTTPS sur le domaine Tailscale ; à n'adopter que si un besoin apparaît (ex. fonctionnalités web qui exigent HTTPS).
 4. **Développement Flutter** (rechargement à chaud), si besoin : `flutter run -d web-server --web-hostname 0.0.0.0 --web-port 8081 --dart-define=API_BASE_URL=http://noam-vps:8080/api`, avec `NOAM_CORS_ORIGINS=http://noam-vps:8081` le temps du développement (redémarrer `noam-api`). Le port 8081 n'est joignable que par Tailscale.
+
+**Jusqu'à la bascule** : le service est installé avec la surcharge de préproduction (`sudo install -D -m 644 deploy/noam-api-staging.conf /etc/systemd/system/noam-api.service.d/staging.conf`, après `scripts/vps/staging_data.sh`), retirée en DEP-11. Contrôle depuis le VPS : `scripts/vps/check_api_job.py http://noam-vps:8080/api` (backtest d'entraînement lancé à travers Caddy et suivi par WebSocket).
 
 **Acceptation** : depuis le PC et depuis le téléphone connectés à Tailscale, `http://noam-vps:8080` ouvre l'app ; liste des runs affichée ; lancement d'un backtest court depuis l'app avec suivi de la progression par WebSocket ; `curl http://<IP publique>:8080` échoue depuis l'extérieur ; `noam-api` redémarre seul après `sudo reboot`.
 
@@ -374,6 +379,12 @@ Le VPS héberge aussi le **poste de développement** d'un second projet personne
 ### DEP-11 Bascule et retour arrière
 
 - La bascule est effective quand DEP-07 et DEP-08 sont acceptés.
+- **Jusqu'à la bascule** (décision du propriétaire du 20/12) : il peut encore relire des setups sous Windows. Sur le VPS, rien n'est écrit dans `db/noam.sqlite` ni dans `review/` de `/srv/noam_data` ; l'API tourne sur la préproduction `~/staging_data` (copie de `db/`, `runs/`, `review/` ; `scripts/vps/staging_data.sh`, surcharge `deploy/noam-api-staging.conf`) et tout essai se fait dans un `DATA_ROOT` à part.
+- **Marche de la bascule** :
+  1. ✋ Propriétaire, sous Windows, après sa dernière revue : synchronisation finale `rclone copy` de `db/` et `review/` (et des runs faits entre-temps) vers `ovh:noam-data`, puis `rclone check` sans différence.
+  2. Claude Code sur le VPS, après le « oui » du propriétaire (écrasement de `db/noam.sqlite` et de `review/`) : `rclone copy ovh:noam-data/db /srv/noam_data/db`, idem `review/` et `runs/`, `rclone check` de ces dossiers, `PRAGMA integrity_check`, nombre de runs comparé à celui de Windows.
+  3. ✋ Retrait de la surcharge : `sudo rm /etc/systemd/system/noam-api.service.d/staging.conf && sudo systemctl daemon-reload && sudo systemctl restart noam-api` ; `/health` doit montrer `data_root: /srv/noam_data`.
+  4. Première sauvegarde après la bascule (`sudo systemctl start noam-backup`), puis suppression de `~/staging_data` (avec l'accord du propriétaire).
 - **Retour arrière** : à tout moment, le PC avec N: fonctionne comme avant (code compatible Windows, données intactes). Rien n'est supprimé de N: dans le cadre de ce document.
 - Après un mois sans retour arrière, ✋ le propriétaire décide quoi faire de N: (archive froide hors ligne, par exemple).
 - Si les runs produits sur le VPS doivent être consultés sous Windows : `rclone copy ovh:noam-backup/runs ...` vers N:, ou consulter l'app sur le VPS.
