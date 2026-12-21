@@ -12,11 +12,11 @@ Le but n'est **pas** d'optimiser des paramètres : on apporte une stratégie et 
 
 ## Phase en cours
 
-**P1 — backtest, migration vers le VPS en cours** (décembre 2026). Le travail passe du PC Windows (données sur le disque USB `N:`) à un VPS OVH Linux (VPS-3, Strasbourg, disque supplémentaire de 50 Go) : `DATA_ROOT` sur le VPS, `raw/` et sauvegardes dans le stockage objet, accès par Tailscale seulement. Suivre `docs/DEPLOIEMENT_VPS.md` (DEP-02 à DEP-11) ; les commandes `sudo` sont proposées une par une et validées par le propriétaire. Pas d'IBKR, pas de mobile.
+**P1 — backtest, sur le VPS depuis le 21/12/2026** (D89). Le travail est passé du PC Windows (données sur le disque USB `N:`, gardé en retour arrière) à un VPS OVH Linux (VPS-3, Strasbourg, disque supplémentaire de 50 Go) : `DATA_ROOT` sur le VPS, `raw/` et sauvegardes dans le stockage objet, accès par Tailscale seulement. Déploiement : `docs/DEPLOIEMENT_VPS.md` (DEP-02 à DEP-11, faits) ; les commandes `sudo` sont proposées une par une et validées par le propriétaire. Pas d'IBKR, pas de mobile.
 
-État au 21/12 : DEP-02 à DEP-09 faits (rejeu du verdict identique, mesures dans `docs/perf/vps_2026-12.md`, ADR 0036). **Avant la bascule (DEP-11)** : le propriétaire peut encore relire des setups sous Windows. Ne rien écrire dans le registre principal (`/srv/noam_data/db/noam.sqlite`) ni dans `review/` du VPS : tout essai se fait dans un `DATA_ROOT` à part (`scripts/vps/`), et l'API tourne sur la préproduction `~/staging_data` (`deploy/noam-api-staging.conf`). **Une seule commande lourde à la fois** sur la machine (12 Go de RAM) : verrou `DATA_ROOT/tmp/heavy.lock`, pris par la CLI et le worker.
+Depuis la bascule (DEP-11, 21/12) : le registre principal `/srv/noam_data/db/noam.sqlite` et `review/` du VPS font foi ; rien n'est plus écrit sous Windows. L'API sert `/srv/noam_data`. Un rejeu technique ou une mesure se fait toujours dans un `DATA_ROOT` à part (`scripts/vps/`), pour ne toucher ni le compteur d'essais ni le verrou de la validation. **Une seule commande lourde à la fois** sur la machine (12 Go de RAM) : verrou `DATA_ROOT/tmp/heavy.lock`, pris par la CLI et le worker.
 
-Après la bascule, dans l'ordre :
+Prochaines étapes, dans l'ordre :
 1. ~~**DEP-07, rejeu du verdict**~~ (run 2, D78) : **fait le 20/12** avant toute modification des données, identique et accepté par le propriétaire (`docs/perf/vps_2026-12.md`).
 2. **Corrections de données de D85** (`docs/data_issues.md` §10 à 12) : liens titre → société, nombres d'actions ×1000, dépôts d'une ancienne société.
 3. **`candidates_v3`** sur les données corrigées (D85), avec l'**entonnoir élargi de D87** (ADR20 > 3, note de momentum > 75, divergence baissière et extension non bloquantes ; chaque critère de Noam gardé en colonne, l'entonnoir strict restant un sous-ensemble) et les mesures de D86 (plafond, mèches, qualité de tendance, escalier, assèchement du volume, `pivot_line_v1` ; ADR 0032 et 0033), puis bascule de l'app sur ce jeu, une seule fois (D85), et phase 2 relancée dessus (`noam lab explore --name candidates_v3`).
@@ -110,7 +110,7 @@ Sur le VPS (bash, en `noam`, Claude Code dans tmux : `tmux new -s moteur`, puis 
 
 ```bash
 set -a && source /etc/noam/noam.env && set +a   # DATA_ROOT=/srv/noam_data (CLI sur les données principales)
-systemctl status noam-api ; journalctl -u noam-api -f    # API + worker (préproduction jusqu'à DEP-11)
+systemctl status noam-api ; journalctl -u noam-api -f    # API + worker
 scripts/deploy_web.sh                                    # build web publié dans /srv/noam_web (Caddy :8080)
 systemctl list-timers noam-backup.timer                  # sauvegarde quotidienne vers ovh:noam-backup
 ```

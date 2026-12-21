@@ -326,6 +326,8 @@ Les fichiers sont dans le dépôt (`deploy/`, `scripts/`) : les installer, ne pa
 
 **Acceptation** : depuis le PC et depuis le téléphone connectés à Tailscale, `http://noam-vps:8080` ouvre l'app ; liste des runs affichée ; lancement d'un backtest court depuis l'app avec suivi de la progression par WebSocket ; `curl http://<IP publique>:8080` échoue depuis l'extérieur ; `noam-api` redémarre seul après `sudo reboot`.
 
+Fait et accepté le 21/12 : app ouverte depuis le PC et le téléphone, backtest lancé depuis l'app suivi jusqu'au bout (run 9 de la préproduction), IP publique muette sur le port 8080 ; contrôle `check_api_job.py` réussi (88 s) ; services revenus seuls après trois redémarrages brutaux (incident OVH du 20/12).
+
 ### DEP-09 Sauvegardes automatiques
 
 À sauvegarder : `db/noam.sqlite` (registre des runs, jobs, compteur d'essais, étiquettes et traits de la revue : **irremplaçable**), `review/`, `runs/` (sur le disque supplémentaire), `logs/`. Le code et les stratégies sont dans git. `base/` et `features/` sont régénérables (et `base/` est déjà dans `noam-data`) ; `dataset/` aussi (commande `noam lab`), à partir de `base/` et `features/`.
@@ -347,6 +349,8 @@ sudo systemctl start noam-backup && journalctl -u noam-backup -n 20    # premiè
 
 **Acceptation** : une exécution manuelle réussit (dernière ligne du journal : `backup … done`) ; ✋ **test de restauration** : télécharger la dernière base dans `/tmp` (`rclone copy ovh:noam-backup/db /tmp/restore --max-age 2d`), l'ouvrir avec `sqlite3`, compter les runs ; la minuterie apparaît dans `systemctl list-timers`.
 
+Fait le 21/12 : minuterie active (03:30 UTC), exécution par le service réussie ; restauration testée dans un dossier à part (base intègre, ses tables identiques au registre, `review/` et `runs/2` identiques au bit près).
+
 ### DEP-10 Poste de travail et documentation
 
 1. **Travailler sur le VPS** : depuis le PC, VS Code + extension Remote-SSH vers `noam@noam-vps`, ou un terminal SSH. Lancer Claude Code **dans tmux** (`tmux new -s claude`, puis `claude` dans `~/Epsilon_Trading`) pour qu'une coupure réseau n'interrompe pas une session. Se réattacher avec `tmux attach -t claude`.
@@ -359,6 +363,8 @@ sudo systemctl start noam-backup && journalctl -u noam-backup -n 20    # premiè
    - `docs/reference/NOAM_Contexte_et_decisions.md` : ✋ proposer au propriétaire une décision (D87 ou suivante, D86 étant déjà prise) du type : « Données de travail et backtest déplacés sur un VPS OVH Linux (VPS-3, NVMe, disque supplémentaire de 50 Go) ; `raw/` et sauvegardes sur OVH Object Storage ; accès uniquement par Tailscale ; remplace la piste SSD externe de D47 ; le live (P3) aura son propre petit VPS. » avec les temps mesurés en DEP-07.
 
 **Acceptation** : documentation à jour et poussée ; une session Claude Code complète (tâche du backlog) menée sur le VPS.
+
+Fait le 21/12 : `CLAUDE.md`, `ARCHITECTURE.md`, ADR 0036 (acceptée avec D89, journal r40).
 
 ### DEP-12 Second projet personnel (développement seulement) ✋
 
@@ -380,6 +386,7 @@ Le VPS héberge aussi le **poste de développement** d'un second projet personne
 
 - La bascule est effective quand DEP-07 et DEP-08 sont acceptés.
 - **Jusqu'à la bascule** (décision du propriétaire du 20/12) : il peut encore relire des setups sous Windows. Sur le VPS, rien n'est écrit dans `db/noam.sqlite` ni dans `review/` de `/srv/noam_data` ; l'API tourne sur la préproduction `~/staging_data` (copie de `db/`, `runs/`, `review/` ; `scripts/vps/staging_data.sh`, surcharge `deploy/noam-api-staging.conf`) et tout essai se fait dans un `DATA_ROOT` à part.
+- **Bascule faite le 21/12** : synchronisation finale du PC vers le bucket sans fichier nouveau (rien d'écrit sous Windows depuis le 20/12) ; `db/`, `review/` et `runs/` du bucket déjà identiques au VPS (`rclone check` : 0 différence), donc rien recopié ; surcharge de préproduction retirée, `/health` sur `/srv/noam_data` avec les runs 1 à 6 ; sauvegarde lancée ; `~/staging_data` supprimé (essais 7 à 9 seulement), le magasin de features `b09fb630f96c6efd` calculé à travers lui gardé dans `/srv/noam_data/features`. Depuis, plus rien n'est écrit sous Windows.
 - **Marche de la bascule** :
   1. ✋ Propriétaire, sous Windows, après sa dernière revue : synchronisation finale `rclone copy` de `db/` et `review/` (et des runs faits entre-temps) vers `ovh:noam-data`, puis `rclone check` sans différence.
   2. Claude Code sur le VPS, après le « oui » du propriétaire (écrasement de `db/noam.sqlite` et de `review/`) : `rclone copy ovh:noam-data/db /srv/noam_data/db`, idem `review/` et `runs/`, `rclone check` de ces dossiers, `PRAGMA integrity_check`, nombre de runs comparé à celui de Windows.
