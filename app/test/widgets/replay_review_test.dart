@@ -1,0 +1,161 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:noam_app/core/api/fixture_noam_api.dart';
+import 'package:noam_app/core/api/lab/fabricated_replay_api.dart';
+import 'package:noam_app/core/api/lab/replay_models.dart';
+import 'package:noam_app/features/blind_replay/presentation/intraday_chart.dart';
+import 'package:noam_app/features/laboratory/presentation/resistance_chart.dart';
+
+import '../helpers/pump_app.dart';
+
+void main() {
+  const context = FabricatedReplayApi.contextSessions;
+
+  testWidgets('lists the replays and opens one at its start', (tester) async {
+    await pumpApp(tester, location: '/labo/rejeu');
+    expect(find.text('6 titres à rejouer'), findsOneWidget);
+    expect(find.textContaining('À commencer · 0/40 séances'), findsNWidgets(6));
+    await tester.tap(find.text('ZQAK'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('séance 0/40'), findsOneWidget);
+    expect(tester.widget<ResistanceChart>(find.byType(ResistanceChart)).bars, hasLength(context));
+  });
+
+  testWidgets('→ reveals one session at a time, nothing more ever reaches the chart', (
+    tester,
+  ) async {
+    final api = FixtureNoamApi();
+    final id = (await api.replay.listReplays()).first.id;
+    await pumpApp(tester, api: api, location: '/labo/rejeu?id=$id');
+    for (var i = 1; i <= 3; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      final chart = tester.widget<ResistanceChart>(find.byType(ResistanceChart));
+      final served = await api.replay.getReplay(id);
+      expect(served.revealed, i);
+      expect(chart.bars, hasLength(context + i));
+      expect(chart.bars.last.bar.time, served.current);
+      expect(find.textContaining('séance $i/40'), findsOneWidget);
+    }
+    // The zoom keeps the last sessions up to the current one, never beyond.
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.pumpAndSettle();
+    final zoomed = tester.widget<ResistanceChart>(find.byType(ResistanceChart));
+    expect(zoomed.zoomed, isTrue);
+    expect(zoomed.bars, hasLength(context + 3));
+  });
+
+  testWidgets('a ready setup with its line, then the next session in 5 minutes and an entry', (
+    tester,
+  ) async {
+    final api = FixtureNoamApi();
+    final id = (await api.replay.listReplays()).first.id;
+    await pumpApp(tester, api: api, location: '/labo/rejeu?id=$id');
+    for (var i = 0; i < 4; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+    }
+
+    // C, then a click: the consolidation starts on the candle clicked.
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.pumpAndSettle();
+    expect(find.byType(ResistanceChart), findsNothing);
+    final picking = tester.getRect(find.text('Cliquez la bougie où la consolidation commence.'));
+    await tester.tapAt(Offset(picking.left + 400, picking.top - 200));
+    await tester.pumpAndSettle();
+    final start = (await api.replay.getReplay(id)).marks.single;
+    expect(start.kind, ReplayMarkKind.consolidationStart);
+    expect(start.position, 4);
+
+    // S, then two clicks on the chart: the line goes with the mark.
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.pumpAndSettle();
+    final area = tester.getRect(find.byType(ResistanceChart));
+    await tester.tapAt(Offset(area.left + area.width * 0.55, area.top + 150));
+    await tester.pumpAndSettle();
+    await tester.tapAt(Offset(area.left + area.width * 0.78, area.top + 150));
+    await tester.pumpAndSettle();
+    var served = await api.replay.getReplay(id);
+    final setup = served.marks.singleWhere((m) => m.kind == ReplayMarkKind.setupReady);
+    expect(setup.line, isNotNull);
+    expect(setup.session, served.current);
+    expect(find.textContaining('Setup prêt : « j\'achète demain'), findsOneWidget);
+
+    // → opens the next session in 5 minutes, without its daily candle.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(find.byType(IntradayChart), findsOneWidget);
+    expect(find.textContaining('0/78 bougies'), findsOneWidget);
+    for (var k = 1; k <= 4; k++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(tester.widget<IntradayChart>(find.byType(IntradayChart)).bars, hasLength(k));
+    }
+    expect(find.textContaining('dernière à 09:45'), findsOneWidget);
+    served = await api.replay.getReplay(id);
+    expect(served.revealed, 4, reason: 'the daily candle of the session stays hidden');
+
+    // E, a click on the third candle: entry there, stop at the low of the day so far.
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+    await tester.pumpAndSettle();
+    final chart = tester.getRect(find.byType(IntradayChart));
+    final scale = IntradayScale(served.intraday!.bars, 78, chart.size);
+    await tester.tapAt(chart.topLeft + Offset(scale.x(2), chart.height / 3));
+    await tester.pumpAndSettle();
+    final bars = served.intraday!.bars;
+    final low = [bars[0].low, bars[1].low, bars[2].low].reduce((a, b) => a < b ? a : b);
+    expect(find.textContaining('Entrée sur la bougie de 09:40'), findsOneWidget);
+    expect(find.textContaining('(${low.toStringAsFixed(2).replaceAll('.', ',')})'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    served = await api.replay.getReplay(id);
+    final decision = served.intraday!.decision!;
+    expect(decision.kind, DecisionKind.entry);
+    expect(decision.time, bars[2].time);
+    expect(decision.stop, low);
+    expect(decision.revealed, 4);
+    expect(decision.price, inInclusiveRange(bars[2].low, bars[2].high));
+
+    // → closes the session: its daily candle, never its next 5-minute candles.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(find.byType(IntradayChart), findsNothing);
+    expect(find.textContaining('séance 5/40'), findsOneWidget);
+    expect(
+      tester.widget<ResistanceChart>(find.byType(ResistanceChart)).bars,
+      hasLength(context + 5),
+    );
+  });
+
+  testWidgets('a mark is deleted; a refusal of the server is shown', (tester) async {
+    final api = FixtureNoamApi();
+    final id = (await api.replay.listReplays()).first.id;
+    await pumpApp(tester, api: api, location: '/labo/rejeu?id=$id');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pumpAndSettle();
+    expect((await api.replay.getReplay(id)).marks.single.kind, ReplayMarkKind.missed);
+    await tester.tap(find.byTooltip('Effacer la marque'));
+    await tester.pumpAndSettle();
+    expect((await api.replay.getReplay(id)).marks, isEmpty);
+
+    for (var i = 1; i <= 40; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+    }
+    // The button is off at the end; the key still asks, and the server says no.
+    expect(find.textContaining('séance 40/40'), findsOneWidget);
+    expect(find.text('Fin du rejeu : toute la fenêtre est révélée.'), findsNWidgets(2));
+  });
+
+  for (final location in ['/labo/rejeu', '/labo/rejeu?id=rj-2018-01']) {
+    testWidgets('$location is usable on a phone', (tester) async {
+      await pumpApp(tester, location: location, size: phone);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      if (location.contains('id=')) expect(find.textContaining('séance 1/40'), findsOneWidget);
+    });
+  }
+}

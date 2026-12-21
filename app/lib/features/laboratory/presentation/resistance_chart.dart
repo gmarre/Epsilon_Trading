@@ -23,7 +23,12 @@ class ResistanceChart extends StatefulWidget {
     this.lines = const [],
     this.height = 420,
     this.zoomed = false,
+    this.markers = const [],
+    this.slotLabel = 'D',
   });
+
+  final List<ChartMarker> markers;
+  final String slotLabel;
 
   /// The last [zoomSessions] sessions only.
   final bool zoomed;
@@ -121,6 +126,8 @@ class _ResistanceChartState extends State<ResistanceChart> {
           named: named,
           height: widget.height,
           first: first,
+          markers: widget.markers,
+          slotLabel: widget.slotLabel,
         );
         if (editable && widget.drawing) {
           chart = MouseRegion(
@@ -173,7 +180,7 @@ class _ResistanceChartState extends State<ResistanceChart> {
       final price = lineAtD(widget.bars, a, b);
       return [
         '${point(a)} → ${point(b)}',
-        if (price != null) 'à D : ${Fr.number(price, decimals: 2)}',
+        if (price != null) 'à ${widget.slotLabel} : ${Fr.number(price, decimals: 2)}',
       ].join(' · ');
     }
     if (!widget.drawing) return 'Aucune résistance tracée.';

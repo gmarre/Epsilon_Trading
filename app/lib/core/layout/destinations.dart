@@ -43,6 +43,7 @@ const navSections = [
     NavDestination('Mesures', Icons.bar_chart, '/labo/mesures'),
     NavDestination('Titre × jour', Icons.candlestick_chart, '/labo/titre'),
     NavDestination('Revue des setups', Icons.rule, '/labo/revue'),
+    NavDestination('Revue en rejeu', Icons.slow_motion_video, '/labo/rejeu'),
     NavDestination('Régime par mois', Icons.calendar_view_month, '/labo/regime'),
   ]),
   NavSection('Plus tard', [

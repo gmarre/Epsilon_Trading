@@ -69,6 +69,9 @@ class SetupScale {
   bool shows(int i) => i >= first && i < bars.length;
 }
 
+/// A sign under a candle: a mark of the replay review (ADR 0106).
+typedef ChartMarker = ({DateTime session, String sign, Color color});
+
 /// Daily candles of a setup up to D−1, with MM10, MM20, MM50, volume and an empty place for D.
 /// Light on purpose: a page shows a dozen of them. [levels] and [lines] are those of the engine,
 /// given once the chart is judged; [drawn] is the line of the owner.
@@ -83,9 +86,17 @@ class SetupChartView extends StatelessWidget {
     this.named = false,
     this.height = 220,
     this.first = 0,
+    this.markers = const [],
+    this.slotLabel = 'D',
   });
 
   final List<SetupBar> bars;
+
+  /// Signs under the candles they mark.
+  final List<ChartMarker> markers;
+
+  /// Name of the empty place after the last candle.
+  final String slotLabel;
 
   /// The first bar in sight: a zoom on the last sessions.
   final int first;
@@ -112,6 +123,8 @@ class SetupChartView extends StatelessWidget {
         pointed: pointed,
         named: named,
         first: first,
+        markers: markers,
+        slotLabel: slotLabel,
         colors: context.noam,
         own: drawnLineColor(context),
         mono: context.mono,
@@ -132,9 +145,13 @@ class _SetupPainter extends CustomPainter {
     required this.colors,
     required this.own,
     required this.mono,
+    this.markers = const [],
+    this.slotLabel = 'D',
   });
 
   final int first;
+  final List<ChartMarker> markers;
+  final String slotLabel;
 
   final List<SetupBar> bars;
   final Set<SetupPivot> levels;
@@ -294,6 +311,24 @@ class _SetupPainter extends CustomPainter {
       }
     }
 
+    // Signs of the marks, stacked under the low of their candle.
+    final stacked = <int, int>{};
+    for (final m in markers) {
+      final i = indexOf(bars, m.session);
+      if (i == null || !s.shows(i)) continue;
+      final row = stacked.update(i, (n) => n + 1, ifAbsent: () => 0);
+      final at = math.min(y(bars[i].bar.low) + 9 + 12.0 * row, s.bottom - 4);
+      final painter = TextPainter(
+        text: TextSpan(
+          text: m.sign,
+          style: mono.copyWith(fontSize: 10, fontWeight: FontWeight.w700, color: m.color),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      painter.paint(canvas, Offset(x(i) - painter.width / 2, at - painter.height / 2));
+      painter.dispose();
+    }
+
     final under = size.height - SetupScale.dates / 2 + 1;
     text(Fr.date(bars[first].bar.time), Offset(0, under));
     text(
@@ -302,7 +337,7 @@ class _SetupPainter extends CustomPainter {
       end: true,
       color: colors.text,
     );
-    text('D', Offset(x(bars.length) - slot / 2, under), color: colors.text);
+    text(slotLabel, Offset(x(bars.length) - slot / 2, under), color: colors.text);
   }
 
   void _line(Canvas canvas, Offset a, Offset b, double thickness, (double, double) dash) {
@@ -331,6 +366,8 @@ class _SetupPainter extends CustomPainter {
       old.pointed != pointed ||
       old.named != named ||
       old.first != first ||
+      !listEquals(old.markers, markers) ||
+      old.slotLabel != slotLabel ||
       old.colors != colors;
 }
 
