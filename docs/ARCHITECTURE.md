@@ -24,6 +24,25 @@ Version 0.1 du 12/12/2026. Document de référence technique. Les règles métie
  P3 : VPS Linux ── noam-live (mêmes paquets core/strategy/guards) ── IB Gateway ── IBKR
 ```
 
+### Déploiement (décembre 2026, ADR 0036, `DEPLOIEMENT_VPS.md`)
+
+```
+PC Windows / téléphone ──Tailscale──► VPS OVH « noam-vps » (VPS-3 : 6 vCores, 12 Go, NVMe ; Ubuntu 24.04)
+                                       ├─ /home/noam/Epsilon_Trading   dépôt git, Claude Code (tmux)
+                                       ├─ /srv/noam_data               DATA_ROOT : base/ events/ db/ review/ logs/ tmp/ (NVMe)
+                                       │     features/ runs/ dataset/  disque supplémentaire 50 Go, montés en bind
+                                       ├─ noam-api (systemd)           FastAPI + worker, 127.0.0.1:8000
+                                       ├─ Caddy :8080                  app web (/srv/noam_web) + /api → 127.0.0.1:8000
+                                       └─ noam-backup.timer            sauvegarde quotidienne
+                                                  │ rclone
+                                       OVH Object Storage (SBG, privé)
+                                       ├─ noam-data/    copie de DATA_ROOT, dont raw/ (archive immuable, pas sur le VPS)
+                                       └─ noam-backup/  base (45 jours), runs/, review/, logs/
+P3 : un second petit VPS « noam-live » (IB Gateway), sans historique minute.
+```
+
+Pare-feu limité à l'interface Tailscale : ni SSH ni l'app ne sont joignables depuis Internet. La copie Windows (`N:`) reste un retour arrière possible.
+
 ### Principes
 
 1. **Un moteur, plusieurs horloges.** Les blocs de stratégie sont des fonctions pures. Le backtest les applique à l'historique ; le live les applique au flux IBKR. Seuls les adaptateurs changent (`MarketData`, `Broker`, `Clock`).
@@ -35,6 +54,8 @@ Version 0.1 du 12/12/2026. Document de référence technique. Les règles métie
 ## 2. Données
 
 ### 2.1 Organisation de `DATA_ROOT`
+
+Sur le VPS, `DATA_ROOT=/srv/noam_data` sans `raw/` (rapatrié du bucket `ovh:noam-data` seulement si une reconstruction l'exige) ; `features/`, `runs/` et `dataset/` sont sur le disque supplémentaire (ADR 0036). `tmp/heavy.lock` est le verrou des commandes lourdes.
 
 ```
 DATA_ROOT/
@@ -176,7 +197,7 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
 - **Verdict** (ADR 0029 et 0102) : `GET /runs/{id}/verdict`, écran `/verdict` de l'application.
 - Les règles (hard rules, verrou D62, compteur d'essais) passent par le registre partagé `noam/research/registry.py`, pour la CLI comme pour l'API.
 - Le worker joue le même calcul que `noam backtest` (passes A, B et C) : le run finit `succeeded` avec son résumé. Un run qui s'arrête sans passe C reste `partial` : aucune métrique de gain, jamais un essai.
-- Sécurité P1 : écoute sur `127.0.0.1` uniquement. P3 : authentification (jeton) et accès via VPN.
+- Sécurité P1 : écoute sur `127.0.0.1` uniquement. Sur le VPS, Caddy la sert sous `/api` (préfixe retiré, WebSocket compris) avec l'app web, sur le port 8080 joignable par Tailscale seulement ; réglages hors dépôt dans `/etc/noam/noam.env` (`root:noam`, 640). P3 : authentification (jeton).
 
 ## 8. Application Flutter
 
@@ -188,7 +209,7 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
 
 ## 9. Live (P3, aperçu)
 
-- Service `noam-live` sur un VPS Linux, avec IB Gateway piloté par IBC. Il importe `core`, `strategy`, `guards` et les blocs : aucune logique dupliquée.
+- Service `noam-live` sur un **second VPS Linux dédié** (`noam-live`, distinct du VPS de recherche, même réseau Tailscale), avec IB Gateway piloté par IBC : un backtest ne retarde jamais un ordre, et aucune clé capable de passer des ordres n'est sur la machine de recherche. Il importe `core`, `strategy`, `guards` et les blocs : aucune logique dupliquée.
 - Boucle : rapprochement au démarrage (état `RECONCILIATION`), calcul de la liste ACTIONNABLE la veille (passe A sur le daily à jour), abonnements aux candidats et aux positions, évaluation minute par minute, ordres réels, protections.
 - Le VPS n'a besoin que du daily récent (quelques Go) et du flux IBKR, pas de l'historique minute.
 - Cycle de vie d'une stratégie : `draft → backtested → validated → paper → live`. La promotion (« bouton ») vérifie une checklist (run sur période verrouillée fait, métriques minimales, hard rules actives, compte paper connecté) et ne change que les adaptateurs.
@@ -199,6 +220,8 @@ Avantages : la passe B, la plus lourde, se parallélise et se met en cache ; on 
 - Passe A sur 10 ans : < 2 min.
 - Passe B : ~50–300 candidats par séance × ~2 500 séances, en parallèle : < 15 min la première fois, puis cache.
 - Passe C : < 30 s. Un rerun de règles de risque doit sembler instantané dans l'interface.
+
+Mesuré sur le VPS (20/12/2026, `docs/perf/vps_2026-12.md`), entraînement 2018–2022 sauf mention : features d'une stratégie 1 min 30 à 3 min à froid ; passe A v0.7.1 sur 2018–2024 1 min 51 s (pic 8,5 Go) ; passe B avec fantômes 1 min 56 s ; passe C 2 s ; verdict complet 1 min 45 à 3 min 48 s ; lecture de la minute de 200 titres d'une séance ~0,05 s. Sous Windows (disque USB) : passe B 17 à 31 min, entrée au hasard du verdict ~34 min.
 
 ## 11. Décisions d'architecture (ADR à créer en P1-00)
 
