@@ -43,7 +43,7 @@ Numérotation (D74) : la session moteur tient la suite principale ; les ADR de l
 | [0033](0033-droite-de-resistance-sur-les-corps.md) | Droite de résistance sur les corps, traits du propriétaire (D84) | Acceptée, v0 provisoire (D85) |
 | [0034](0034-donnees-et-reglages-portables-windows-linux.md) | Données et réglages portables entre Windows et Linux (DEP-01) | Acceptée |
 | [0035](0035-exploration-des-mesures-phase-2.md) | Exploration des mesures, phase 2 du plan v2 : déciles, bonnes mesures contre le hasard (D65, D83) | Proposée |
-| [0036](0036-deploiement-vps-linux-et-stockage-objet.md) | Déploiement sur un VPS Linux et stockage objet ; une seule commande lourde à la fois | Proposée (D89) |
+| [0036](0036-deploiement-vps-linux-et-stockage-objet.md) | Déploiement sur un VPS Linux et stockage objet ; une seule commande lourde à la fois | Acceptée (D89) |
 | [0100](0100-affichage-des-paliers-et-des-trades-a-blanc.md) | Affichage des paliers, des trades à blanc et du résultat nul | Acceptée |
 | [0101](0101-deux-profils-par-run-dans-l-api-et-les-ecrans.md) | Deux profils par run dans l'API et les écrans | Acceptée |
 | [0102](0102-ecran-du-verdict.md) | Écran du verdict | Acceptée |

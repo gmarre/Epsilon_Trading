@@ -19,8 +19,8 @@ Le but n'est **pas** d'optimiser des paramètres : on apporte une stratégie et 
 Après la bascule, dans l'ordre :
 1. ~~**DEP-07, rejeu du verdict**~~ (run 2, D78) : **fait le 20/12** avant toute modification des données, identique et accepté par le propriétaire (`docs/perf/vps_2026-12.md`).
 2. **Corrections de données de D85** (`docs/data_issues.md` §10 à 12) : liens titre → société, nombres d'actions ×1000, dépôts d'une ancienne société.
-3. **`candidates_v3`** avec les mesures de D86 (plafond, mèches, qualité de tendance, escalier, assèchement du volume, `pivot_line_v1` ; ADR 0032 et 0033), puis bascule de l'app sur ce jeu, une seule fois (D85), et phase 2 relancée dessus (`noam lab explore --name candidates_v3`).
-4. **Séances de revue supplémentaires** (D86) : 2019-11-04 et 2020-05-07 (tirées par le moteur, `review/sessions_extra.json`), plus 2021-09-23 et 2022-07-27 encore sans réponse ; trait tracé **avant** la réponse ; viser au moins 40 traits à l'aveugle pour régler `pivot_line_v1`.
+3. **`candidates_v3`** sur les données corrigées (D85), avec l'**entonnoir élargi de D87** (ADR20 > 3, note de momentum > 75, divergence baissière et extension non bloquantes ; chaque critère de Noam gardé en colonne, l'entonnoir strict restant un sous-ensemble) et les mesures de D86 (plafond, mèches, qualité de tendance, escalier, assèchement du volume, `pivot_line_v1` ; ADR 0032 et 0033), puis bascule de l'app sur ce jeu, une seule fois (D85), et phase 2 relancée dessus (`noam lab explore --name candidates_v3`).
+4. **Revues** : d'abord la revue classique des séances 2021-09-23 et 2022-07-27 (trait tracé **avant** la réponse, D86), puis la **revue en rejeu à deux niveaux** (D88 ; journalier bougie par bougie sans futur visible, puis intraday en 5 min le jour qui suit un « setup prêt » ; révélations horodatées par le serveur, ADR 0105), qui remplace les séances 2019-11-04 et 2020-05-07. Viser au moins 40 traits à l'aveugle pour régler `pivot_line_v1`.
 
 Aucun résultat de trade de la phase 2 ne doit être montré au propriétaire avant ces revues. Laboratoire et périodes : `docs/PLAN_V2.md` (D83), D62.
 

@@ -1,6 +1,6 @@
 # 0036 — Déploiement sur un VPS Linux et stockage objet
 
-- Statut : Proposée (acceptée avec la décision D89 du propriétaire)
+- Statut : Acceptée (D89, 21/12/2026)
 - Date : 2026-12-20
 - Plan : `docs/DEPLOIEMENT_VPS.md` (DEP-02 à DEP-11) ; décision du propriétaire D89
 - Fichiers : `deploy/` (services systemd, Caddyfile, surcharge de préproduction, modèle de `noam.env`), `scripts/setup_extra_disk.sh`, `scripts/backup_vps.sh`, `scripts/deploy_web.sh`, `scripts/vps/`
