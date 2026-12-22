@@ -30,6 +30,7 @@ from noam.api.market import MarketNotFound, MarketViews
 from noam.core.calendar import TradingCalendar
 from noam.data.base.minute import minute_partition
 from noam.data.base.quality import corrections_partition, read_clean_minute, read_corrections
+from noam.data.events.earnings import earnings_path
 from noam.data.reference.build import daily_adj_partition, reference_dir, universe_partition
 from noam.engine.session_note import off_watchlist_ids, watchlist_expr
 from noam.features.store import bucket_of
@@ -222,7 +223,7 @@ class InstrumentViews:
         ]
 
     def _earnings(self, instrument_id: str) -> list[dict[str, Any]]:
-        path = self.data_root / "events" / "earnings.parquet"
+        path = earnings_path(self.data_root)
         if not path.is_file():
             return []
         rows = (

@@ -3325,10 +3325,10 @@
             "title": "Symbol"
           },
           "start": {
-            "$ref": "#/components/schemas/LinePoint"
+            "$ref": "#/components/schemas/DrawnPoint"
           },
           "end": {
-            "$ref": "#/components/schemas/LinePoint"
+            "$ref": "#/components/schemas/DrawnPoint"
           },
           "drawn_at": {
             "type": "string",
@@ -3379,7 +3379,7 @@
           },
           "points": {
             "items": {
-              "$ref": "#/components/schemas/LinePoint"
+              "$ref": "#/components/schemas/DrawnPoint"
             },
             "type": "array",
             "maxItems": 2,
@@ -3412,6 +3412,40 @@
           "items"
         ],
         "title": "DrawnLineList"
+      },
+      "DrawnPoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "price": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Price"
+          },
+          "snapped": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapped",
+            "description": "Point aimanté sur une bougie (`true`) ou posé libre au prix du curseur (`false`) ; `null` pour les traits enregistrés avant ce drapeau (ADR 0105)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "price"
+        ],
+        "title": "DrawnPoint",
+        "description": "Point of a line drawn by the owner."
       },
       "EarningsCount": {
         "properties": {

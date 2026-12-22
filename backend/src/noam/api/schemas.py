@@ -880,6 +880,16 @@ class LinePoint(Model):
     price: float = Field(gt=0, allow_inf_nan=False)
 
 
+class DrawnPoint(LinePoint):
+    """Point of a line drawn by the owner."""
+
+    snapped: bool | None = Field(
+        default=None,
+        description="Point aimanté sur une bougie (`true`) ou posé libre au prix du curseur "
+        "(`false`) ; `null` pour les traits enregistrés avant ce drapeau (ADR 0105).",
+    )
+
+
 class DrawnLine(Model):
     """Resistance drawn by the owner on a chart to label (D84)."""
 
@@ -888,8 +898,8 @@ class DrawnLine(Model):
     session: date = Field(description="Séance D ; le graphique finit à D-1.")
     instrument_id: str
     symbol: str
-    start: LinePoint
-    end: LinePoint
+    start: DrawnPoint
+    end: DrawnPoint
     drawn_at: datetime
     shown_at: datetime | None = Field(
         description="Première fois que le serveur a montré, pour ce titre, les droites du "
@@ -907,7 +917,7 @@ class DrawnLineList(Model):
 
 class DrawnLineIn(Model):
     symbol: str = Field(min_length=1, max_length=16)
-    points: list[LinePoint] = Field(
+    points: list[DrawnPoint] = Field(
         min_length=2,
         max_length=2,
         description="Deux points du graphique, dans n'importe quel ordre, prix à l'échelle de D.",

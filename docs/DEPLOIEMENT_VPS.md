@@ -376,7 +376,7 @@ Le VPS héberge aussi le **poste de développement** d'un second projet personne
    ```bash
    sudo -u racine ls /home/noam /srv/noam_data /etc/noam     # trois « Permission denied » attendus
    ```
-2. **Ressources** : `racine` est plafonné (`MemoryMax=6G`, `CPUWeight=50` sur sa tranche systemd). Les réglages `NOAM_WORKERS` de DEP-07 sont mesurés sans activité de `racine`, puis vérifiés une fois avec ses tests en cours.
+2. **Ressources** : `racine` est plafonné (`MemoryMax=4G`, `CPUWeight=50` sur sa tranche systemd `user-<uid>.slice` ; 4 Go décidés par le propriétaire le 22/12, sur 12 Go). Les réglages `NOAM_WORKERS` de DEP-07 sont mesurés sans activité de `racine`, puis vérifiés une fois avec ses tests en cours.
 3. **Ports** réservés au second projet, joignables seulement par Tailscale : 5173, 4173, 9323. NOAM garde 8000 (local), 8080 et 8081.
 4. **Aucun service public** pour ce projet sur ce VPS : sa mise en ligne se fera ailleurs.
 

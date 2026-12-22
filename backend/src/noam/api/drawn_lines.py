@@ -3,7 +3,8 @@
 Two points (date, price) on a daily chart that ends at D-1: they will be compared with the
 computed line (`noam.lab.lines`). Made by hand, they cannot be regenerated: they live in
 `DATA_ROOT/db/noam.sqlite`, never in the repository. Prices are those of the chart, at the
-scale of D.
+scale of D. Each point records whether it was snapped to a candle (`snapped`, null for the
+lines saved before the flag existed, ADR 0105 amendment of 21/12/2026).
 """
 
 from __future__ import annotations
@@ -32,7 +33,11 @@ lines_table = sa.Table(
     sa.Column("end_date", sa.String(10), nullable=False),
     sa.Column("end_price", sa.Float, nullable=False),
     sa.Column("drawn_at", sa.String(32), nullable=False),
+    sa.Column("start_snapped", sa.Boolean, nullable=True),
+    sa.Column("end_snapped", sa.Boolean, nullable=True),
 )
+# columns added after the table was first created: added in place, null for the old rows
+ADDED_COLUMNS = ("start_snapped", "end_snapped")
 
 
 class LineRefused(ValueError):
@@ -43,6 +48,7 @@ class LineRefused(ValueError):
 class Point:
     date: date
     price: float
+    snapped: bool | None = None  # on a candle (magnet) or free; None when not sent
 
 
 @dataclass(frozen=True)
@@ -60,6 +66,7 @@ class DrawnLineStore:
         self.engine = engine
         self.clock = clock
         lines_metadata.create_all(engine)
+        _add_missing_columns(engine)
 
     def list(self, session: date | None = None) -> list[DrawnLine]:
         query = sa.select(lines_table).order_by(lines_table.c.session, lines_table.c.instrument_id)
@@ -91,6 +98,8 @@ class DrawnLineStore:
             "end_date": end.date.isoformat(),
             "end_price": end.price,
             "drawn_at": line.drawn_at.isoformat(),
+            "start_snapped": start.snapped,
+            "end_snapped": end.snapped,
         }
         statement = insert(lines_table).values(
             session=session.isoformat(), instrument_id=instrument_id, **values
@@ -116,12 +125,28 @@ class DrawnLineStore:
         return result.rowcount > 0
 
 
+def _add_missing_columns(engine: Engine) -> None:
+    """Migration of a table created before ADDED_COLUMNS: SQLite adds a nullable column in
+    place, the existing rows get null."""
+    with engine.begin() as conn:
+        present = {c["name"] for c in sa.inspect(conn).get_columns(lines_table.name)}
+        for name in ADDED_COLUMNS:
+            if name not in present:
+                column = lines_table.c[name]
+                conn.execute(
+                    sa.text(
+                        f"ALTER TABLE {lines_table.name} ADD COLUMN {name} "
+                        f"{column.type.compile(dialect=engine.dialect)}"
+                    )
+                )
+
+
 def _line(row: sa.Row[Any]) -> DrawnLine:
     return DrawnLine(
         session=date.fromisoformat(row.session),
         instrument_id=row.instrument_id,
         symbol=row.symbol,
-        start=Point(date.fromisoformat(row.start_date), row.start_price),
-        end=Point(date.fromisoformat(row.end_date), row.end_price),
+        start=Point(date.fromisoformat(row.start_date), row.start_price, row.start_snapped),
+        end=Point(date.fromisoformat(row.end_date), row.end_price, row.end_snapped),
         drawn_at=datetime.fromisoformat(row.drawn_at),
     )
