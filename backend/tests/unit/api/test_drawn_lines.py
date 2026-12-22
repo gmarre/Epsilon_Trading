@@ -8,11 +8,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
 
 from noam.api.app import ApiConfig, create_app
+from noam.api.drawn_lines import DrawnLineStore
 from noam.core.clock import FixedClock
-from noam.research.registry import default_db_url
+from noam.research.registry import default_db_url, open_engine
 
 CLOCK = FixedClock(datetime(2026, 12, 16, 10, 0, tzinfo=UTC))
 CHART = "/lab/drawn-lines/2019-01-17/tkr:CROX:2018-01-31"
@@ -41,8 +43,8 @@ def test_a_line_is_saved_replaced_and_deleted(client: TestClient) -> None:
         "session": "2019-01-17",
         "instrument_id": "tkr:CROX:2018-01-31",
         "symbol": "CROX",
-        "start": A,
-        "end": B,
+        "start": {**A, "snapped": None},  # no flag sent
+        "end": {**B, "snapped": None},
         "drawn_at": "2026-12-16T10:00:00Z",
         "shown_at": None,
         "blind": True,
@@ -87,3 +89,41 @@ def test_lines_live_in_the_database_of_data_root(config: ApiConfig) -> None:
         first.put(CHART, json=_body(A, B))
     with TestClient(create_app(config)) as second:
         assert len(second.get("/lab/drawn-lines").json()["items"]) == 1
+
+
+def test_each_point_records_whether_it_was_snapped(client: TestClient) -> None:
+    saved = client.put(CHART, json=_body({**B, "snapped": False}, {**A, "snapped": True}))
+    assert saved.status_code == 200, saved.text
+    assert (saved.json()["start"]["snapped"], saved.json()["end"]["snapped"]) == (True, False)
+    item = client.get("/lab/drawn-lines").json()["items"][0]
+    assert (item["start"]["snapped"], item["end"]["snapped"]) == (True, False)
+    refused = client.put(CHART, json=_body({**A, "snapped": "oui"}, B))
+    assert refused.status_code == 422
+
+
+def test_a_table_without_the_flag_is_migrated_in_place(config: ApiConfig) -> None:
+    # setup_lines as created before the flag, with one line already drawn
+    engine = open_engine(config.db_url)
+    with engine.begin() as conn:
+        conn.execute(
+            sa.text(
+                "CREATE TABLE setup_lines (session VARCHAR(10) NOT NULL, "
+                "instrument_id VARCHAR(64) NOT NULL, symbol VARCHAR(16) NOT NULL, "
+                "start_date VARCHAR(10) NOT NULL, start_price FLOAT NOT NULL, "
+                "end_date VARCHAR(10) NOT NULL, end_price FLOAT NOT NULL, "
+                "drawn_at VARCHAR(32) NOT NULL, PRIMARY KEY (session, instrument_id))"
+            )
+        )
+        conn.execute(
+            sa.text(
+                "INSERT INTO setup_lines VALUES ('2019-01-17', 'tkr:CROX:2018-01-31', 'CROX', "
+                "'2019-01-04', 27.5, '2019-01-16', 28.25, '2026-12-16T10:00:00+00:00')"
+            )
+        )
+    store = DrawnLineStore(engine, CLOCK)
+    DrawnLineStore(engine, CLOCK)  # a second opening changes nothing
+    [old] = store.list()
+    assert (old.start.price, old.start.snapped, old.end.snapped) == (27.5, None, None)
+    with TestClient(create_app(config)) as c:
+        new = c.put(CHART, json=_body({**A, "snapped": False}, {**B, "snapped": False}))
+        assert new.json()["end"]["snapped"] is False

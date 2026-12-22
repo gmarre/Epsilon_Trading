@@ -1028,7 +1028,7 @@ def save_drawn_line(
     session: date, instrument_id: str, body: s.DrawnLineIn, request: Request
 ) -> dict[str, Any]:
     """One line per chart, kept in DATA_ROOT; a new one replaces the previous one."""
-    first, second = (Point(p.date, p.price) for p in body.points)
+    first, second = (Point(p.date, p.price, p.snapped) for p in body.points)
     try:
         services = _services(request)
         line = services.drawn.save(
