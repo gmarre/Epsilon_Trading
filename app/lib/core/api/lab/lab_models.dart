@@ -596,16 +596,12 @@ class DrawnLine {
   /// of D. Null on a line not saved yet.
   final bool? blind;
 
-  /// Body of the `PUT`. [snapped]: with the flag of each end, where the server takes it.
-  Json toJson({bool snapped = true}) => {
+  /// Body of the `PUT`: each end with its flag « aimanté / libre » when known (`DrawnPoint`).
+  Json toJson() => {
     'symbol': symbol,
     'points': [
       for (final (p, s) in [(start, startSnapped), (end, endSnapped)])
-        {
-          'date': p.session.toIso8601String().substring(0, 10),
-          'price': p.price,
-          if (snapped && s != null) 'snapped': s,
-        },
+        {'date': p.session.toIso8601String().substring(0, 10), 'price': p.price, 'snapped': ?s},
     ],
   };
 }

@@ -390,8 +390,8 @@ void main() {
       'points': [line['start'], line['end']],
     });
     expect((drawn.startSnapped, drawn.endSnapped), (null, null));
-    // The flag « aimanté / libre » is not sent until the backend takes it: it refuses an
-    // unknown field.
+    // The flag « aimanté / libre » goes with each point (`DrawnPoint`); an unknown one is not
+    // sent.
     final flagged = DrawnLine(
       session: drawn.session,
       instrumentId: drawn.instrumentId,
@@ -404,7 +404,10 @@ void main() {
     final kept = await lab.saveDrawnLine(flagged);
     expect(jsonDecode(seen.last.body), {
       'symbol': 'CROX',
-      'points': [line['start'], line['end']],
+      'points': [
+        {...line['start']! as Map<String, Object?>, 'snapped': true},
+        {...line['end']! as Map<String, Object?>, 'snapped': false},
+      ],
     });
     expect(flagged.marked(kept).endSnapped, isFalse);
     expect(
