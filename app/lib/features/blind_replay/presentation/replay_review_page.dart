@@ -443,7 +443,7 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
                 child: Text(
                   _gesture == _Gesture.drawing
                       ? 'Annuler le tracé'
-                      : (pending == null ? 'Setup prêt' : 'Retracer le setup'),
+                      : (pending == null ? 'Setup prêt (tracer la ligne)' : 'Retracer le setup'),
                 ),
               ),
               OutlinedButton(
@@ -497,6 +497,10 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
               guides: guides,
               slotLabel: 'demain',
               zoomed: _zoomed,
+              howToDraw: canMark
+                  ? 'Pour tracer : cliquez « Setup prêt (tracer la ligne) » (touche S), puis deux '
+                        'points sur le graphique. Le trait est la ligne du setup.'
+                  : null,
             ),
           if (_gesture == _Gesture.stop && placed != null)
             Wrap(

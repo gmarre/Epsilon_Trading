@@ -346,6 +346,10 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
                     levels: lines?.value == null ? const {} : shown.pivots,
                     lines: shown.among(lines?.value),
                     zoomed: zoomed,
+                    howToDraw: drawn == null
+                        ? null
+                        : 'Pour tracer : cliquez « ${line == null ? 'Tracer la résistance' : 'Retracer'} » '
+                              '(touche T), puis deux points sur le graphique.',
                   ),
                   if (drawn != null)
                     SaveState(

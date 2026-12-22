@@ -8,6 +8,7 @@ import 'package:noam_app/features/blind_replay/presentation/intraday_chart.dart'
 import 'package:noam_app/features/laboratory/presentation/resistance_chart.dart';
 import 'package:noam_app/features/laboratory/presentation/setup_chart.dart';
 
+import '../helpers/mouse.dart';
 import '../helpers/pump_app.dart';
 
 void main() {
@@ -127,6 +128,32 @@ void main() {
       tester.widget<ResistanceChart>(find.byType(ResistanceChart)).bars,
       hasLength(context + 5),
     );
+  });
+
+  testWidgets('with a mouse: a click out of the drawing mode says how, then two clicks draw', (
+    tester,
+  ) async {
+    final api = FixtureNoamApi();
+    final id = (await api.replay.listReplays()).first.id;
+    await pumpApp(tester, api: api, location: '/labo/rejeu?id=$id');
+    var area = tester.getRect(find.byType(ResistanceChart));
+    await mouseClick(tester, Offset(area.left + area.width * 0.5, area.top + 150));
+    expect(
+      find.textContaining('Pour tracer : cliquez « Setup prêt (tracer la ligne) »'),
+      findsOneWidget,
+    );
+    expect((await api.replay.getReplay(id)).marks, isEmpty);
+
+    await tester.tap(find.text('Setup prêt (tracer la ligne)'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Pour tracer :'), findsNothing);
+    area = tester.getRect(find.byType(ResistanceChart));
+    await mouseClick(tester, Offset(area.left + area.width * 0.5, area.top + 150));
+    expect(find.textContaining('cliquez le second point'), findsOneWidget);
+    await mouseClick(tester, Offset(area.left + area.width * 0.7, area.top + 150));
+    final mark = (await api.replay.getReplay(id)).marks.single;
+    expect(mark.kind, ReplayMarkKind.setupReady);
+    expect(mark.line, isNotNull);
   });
 
   testWidgets('without the magnet, the line of the setup is drawn freely', (tester) async {

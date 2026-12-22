@@ -29,7 +29,11 @@ class ResistanceChart extends StatefulWidget {
     this.markers = const [],
     this.slotLabel = 'D',
     this.guides = const [],
+    this.howToDraw,
   });
+
+  /// Said when the chart is clicked out of the drawing mode: a click there does nothing else.
+  final String? howToDraw;
 
   final List<ChartMarker> markers;
   final List<ChartGuide> guides;
@@ -61,10 +65,16 @@ class _ResistanceChartState extends State<ResistanceChart> {
   /// The line while one of its ends is dragged.
   (DrawnEnd, DrawnEnd)? _moved;
 
+  /// Clicked out of the drawing mode: [ResistanceChart.howToDraw] is shown.
+  bool _nudged = false;
+
   @override
   void didUpdateWidget(ResistanceChart old) {
     super.didUpdateWidget(old);
-    if (widget.drawing != old.drawing) _first = _pointed = null;
+    if (widget.drawing != old.drawing) {
+      _first = _pointed = null;
+      _nudged = false;
+    }
   }
 
   DrawnEnd _take(SetupScale s, Offset at) {
@@ -149,6 +159,13 @@ class _ResistanceChartState extends State<ResistanceChart> {
               child: chart,
             ),
           );
+        } else if (widget.howToDraw != null) {
+          // Under the handles: they still take their drags.
+          chart = GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (_) => setState(() => _nudged = true),
+            child: chart,
+          );
         }
         final ends = line == null || widget.drawing ? const <DrawnEnd>[] : [line.$1, line.$2];
         return Column(
@@ -177,6 +194,11 @@ class _ResistanceChartState extends State<ResistanceChart> {
               ),
             ),
             Text(_words(line, pointed), style: context.mono.copyWith(fontSize: 12, color: c.muted)),
+            if (_nudged && !widget.drawing && widget.howToDraw != null)
+              Text(
+                widget.howToDraw!,
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.accent),
+              ),
           ],
         );
       },

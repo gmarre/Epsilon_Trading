@@ -17,6 +17,7 @@ import 'package:noam_app/features/laboratory/presentation/resistance_chart.dart'
 import 'package:noam_app/features/laboratory/presentation/setup_chart.dart';
 import 'package:noam_app/features/laboratory/presentation/setup_details.dart';
 
+import '../helpers/mouse.dart';
 import '../helpers/pump_app.dart';
 
 const _size = Size(1440, 2400);
@@ -141,6 +142,24 @@ void main() {
       expect(find.textContaining('(aimanté) → '), findsOneWidget);
       expect(find.textContaining('à D : '), findsOneWidget);
       expect(find.text('Tracer la résistance'), findsNothing);
+    });
+
+    testWidgets('with a mouse: a click out of the drawing mode says how, then two clicks draw', (
+      tester,
+    ) async {
+      final api = _Api();
+      await pumpApp(tester, location: _sheet, size: _size, api: api);
+      final bars = _chart(tester).bars;
+      await mouseClick(tester, _at(tester, 60, bars[60].bar.high));
+      expect(find.textContaining('Pour tracer : cliquez « Tracer la résistance »'), findsOneWidget);
+      expect(api.lab.lines, isEmpty);
+      await tester.tap(find.text('Tracer la résistance'));
+      await tester.pumpAndSettle();
+      await mouseClick(tester, _at(tester, 60, bars[60].bar.high));
+      await mouseClick(tester, _at(tester, 66, bars[66].bar.high));
+      final line = api.lab.lines.single;
+      expect(line.start.session, bars[60].bar.time);
+      expect(line.end.session, bars[66].bar.time);
     });
 
     testWidgets('without the magnet, a click keeps its price', (tester) async {
