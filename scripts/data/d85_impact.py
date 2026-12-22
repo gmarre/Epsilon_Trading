@@ -100,12 +100,21 @@ def compare_caps(old: pl.DataFrame, new: pl.DataFrame, label: str) -> pl.DataFra
     per = (
         both.filter("changed")
         .group_by("ticker")
-        .agg(pl.len().alias("rows"), (pl.col("cap_new") / pl.col("cap")).median().alias("ratio"))
+        .agg(
+            pl.len().alias("rows"),
+            (pl.col("cap").is_null() & pl.col("cap_new").is_not_null()).sum().alias("known"),
+            (pl.col("cap").is_not_null() & pl.col("cap_new").is_null()).sum().alias("unknown"),
+            (pl.col("cap_new") / pl.col("cap")).median().alias("ratio"),
+        )
         .sort("rows", descending=True)
     )
-    print("  titres les plus touchés (lignes, rapport médian après / avant) :")
-    for t, n, r in per.head(25).iter_rows():
-        print(f"    {t:8} {n:5}  {'inconnue' if r is None else f'{r:.4g}'}")
+    print(
+        "  titres les plus touchés (lignes ; devenues connues ; devenues inconnues ; "
+        "rapport médian après / avant des autres) :"
+    )
+    for t, n, k, u, r in per.head(30).iter_rows():
+        ratio = "-" if r is None else f"{r:.4g}"
+        print(f"    {t:8} {n:5}  connues {k:5}  inconnues {u:5}  rapport {ratio}")
     return both
 
 

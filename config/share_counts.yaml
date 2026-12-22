@@ -1,0 +1,18 @@
+# Corrections manuelles du nombre d'actions de la page de garde (D85, data_issues §10).
+# Pour les dépôts que le contrôle d'échelle automatique ne peut pas juger (premier dépôt d'une
+# société, sans dépôt précédent pour confirmer). Lu par noam data build-shares.
+# divide : nombre publié divisé par `factor` ; ignore : nombre ignoré (le dépôt précédent reste).
+schema_version: 1
+filings:
+  - cik: "0001776985"
+    accession: "0001564590-20-014536"
+    ticker: "BNTX"
+    action: divide
+    factor: 1000
+    note: "20-F 2019 : 226,8 G d'actions publiées ; 229 M en moyenne pondérée dans le même dépôt, 246,8 M au 20-F 2021"
+  - cik: "0001776985"
+    accession: "0001564590-21-016723"
+    ticker: "BNTX"
+    action: divide
+    factor: 1000
+    note: "20-F 2020 : 241,5 G d'actions publiées ; 241 M en moyenne pondérée dans le même dépôt"

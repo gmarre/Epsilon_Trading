@@ -14,12 +14,15 @@ import pytest
 from fixtures.features_factory import bars, frame, sessions
 from noam.data.fundamentals.shares import (
     SHARES_FORMS,
+    ShareCountFix,
+    ShareCountFixes,
     attach_shares,
     check_scale,
     facts_rows,
+    load_share_count_fixes,
     read_shares,
+    statement_rows,
     to_instruments,
-    wavg_rows,
 )
 from noam.features import library as lib
 from noam.features.evaluate import evaluate
@@ -75,9 +78,14 @@ def test_to_instruments_keeps_one_filing_per_filing_date() -> None:
             "shares": [1.0, 2.0, 3.0],
             "raw_shares": [1.0, 2.0, 3.0],
             "wavg_shares": [None, None, None],
+            "balance_shares": [None, None, None],
             "fix": [None, None, None],
         },
-        schema_overrides={"wavg_shares": pl.Float64, "fix": pl.String},
+        schema_overrides={
+            "wavg_shares": pl.Float64,
+            "balance_shares": pl.Float64,
+            "fix": pl.String,
+        },
     )
     links = pl.DataFrame({"instrument_id": ["A", "B", "B"], "cik": ["1", "1", "2"]}).with_columns(
         valid_from=pl.lit(None, pl.Date), valid_to=pl.lit(None, pl.Date)
@@ -182,8 +190,9 @@ def _filings(*rows: tuple[str, str, float, float | None]) -> pl.DataFrame:
             "filed": [date.fromisoformat(r[1]) for r in rows],
             "shares": [r[2] for r in rows],
             "wavg_shares": [r[3] for r in rows],
+            "balance_shares": [None] * len(rows),
         },
-        schema_overrides={"wavg_shares": pl.Float64},
+        schema_overrides={"wavg_shares": pl.Float64, "balance_shares": pl.Float64},
     )
 
 
@@ -201,16 +210,41 @@ def test_a_count_1000_times_too_large_is_corrected_when_both_references_agree() 
     ]
 
 
-def test_two_wrong_counts_in_a_row_are_both_corrected() -> None:
-    # BNTX: the first two 20-F give 226.8 G and 241.5 G shares, the third 246.8 M
+def test_a_first_filing_needs_the_manual_table() -> None:
+    # BNTX: the first two 20-F give 226.8 G and 241.5 G shares, the third 246.8 M; without a
+    # previous filing, the statements alone (often tagged in thousands) prove nothing
+    filings = _filings(
+        ("b", "2020-03-31", 226.8e9, 229.0e6),
+        ("b", "2021-03-30", 241.5e9, 241.0e6),
+        ("b", "2022-03-30", 246.8e6, 243.0e6),
+    )
+    assert check_scale(filings)["fix"].to_list() == [None, None, None]
+    fixes = ShareCountFixes(
+        schema_version=1,
+        filings=tuple(
+            ShareCountFix(cik="b", accession=a, action="divide", factor=1000) for a in ("a0", "a1")
+        ),
+    )
+    out = check_scale(filings, fixes)
+    assert out["shares"].to_list() == [226.8e6, 241.5e6, 246.8e6]
+    assert out["fix"].to_list() == ["manual_divide", "manual_divide", None]
+
+
+def test_statements_in_thousands_alone_change_nothing() -> None:
+    # DB: 2.07 G shares, weighted average tagged 2 070 (in millions) year after year
     out = check_scale(
         _filings(
-            ("b", "2020-03-31", 226.8e9, 229.0e6),
-            ("b", "2021-03-30", 241.5e9, 241.0e6),
-            ("b", "2022-03-30", 246.8e6, 243.0e6),
+            ("d", "2018-03-16", 2.07e9, 1.97e3),
+            ("d", "2019-03-25", 2.07e9, 2.10e3),
         )
     )
-    assert out["shares"].to_list() == [226.8e6, 241.5e6, 246.8e6]
+    assert out["fix"].to_list() == [None, None]
+
+
+def test_the_repository_share_count_table_loads() -> None:
+    assert load_share_count_fixes().filings
+    with pytest.raises(ValueError, match="factor"):
+        ShareCountFix(cik="1", accession="a", action="ignore", factor=1000)
 
 
 def test_a_wrong_weighted_average_alone_changes_nothing() -> None:
@@ -255,7 +289,7 @@ def test_the_check_never_looks_at_a_later_filing() -> None:
     assert check_scale(first).row(0) == check_scale(later).row(0)
 
 
-def test_wavg_rows_take_the_latest_period_of_each_filing() -> None:
+def test_statement_rows_take_the_latest_period_of_each_filing() -> None:
     facts = {
         "facts": {
             "us-gaap": {
@@ -272,4 +306,6 @@ def test_wavg_rows_take_the_latest_period_of_each_filing() -> None:
             }
         }
     }
-    assert wavg_rows("1", facts) == [{"cik": "1", "accession": "a", "wavg_shares": 120.0}]
+    assert statement_rows("1", facts) == [
+        {"cik": "1", "accession": "a", "wavg_shares": 120.0, "balance_shares": None}
+    ]

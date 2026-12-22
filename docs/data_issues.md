@@ -13,9 +13,9 @@ Registre des défauts de données relevés, avec leur impact estimé et leur tra
 | 7 | VIX absent du magasin de features | À brancher en P1-08 | Bloque les régimes à base de VIX |
 | 8 | Barres entièrement fausses (corps compris) | Pas de règle (D63) | Inconnu, non mesuré |
 | 9 | Nombre d'actions des sociétés à plusieurs catégories d'actions | Aucun (D70) : limite notée | Faible sur le seuil de 10 Md$ ; voir § 9 |
-| 10 | Nombres d'actions EDGAR aberrants (× 1 000) | Aucun : à décider | 82 lignes sur 39 584 de `candidates_v2` ; voir § 10 |
-| 11 | Dépôts d'une ancienne société encore lus après son remplacement | Aucun : à décider | 163 lignes ; voir § 11 |
-| 12 | Titre rattaché au CIK d'une autre société | Aucun : à décider | Au moins 5 titres, 115 lignes ; voir § 12 |
+| 10 | Nombres d'actions EDGAR aberrants (× 1 000) | Contrôle d'échelle à deux sources (D85), `config/share_counts.yaml` | Corrigé ; voir § 10 et § 13 |
+| 11 | Dépôts d'une ancienne société encore lus après son remplacement | Liens bornés dans le temps (D85) | Corrigé ; voir § 11 et § 13 |
+| 12 | Titre rattaché au CIK d'une autre société | Table `config/cik_links.yaml` (D85), 198 liens | Corrigé ; voir § 12 et § 13 |
 
 ## 1. Bad ticks minute (D63)
 
@@ -97,7 +97,9 @@ Quelques sociétés ont publié sur leur page de garde un nombre d'actions 1 000
 
 AZPN (12 lignes, 2022) est le cas inverse : le premier dépôt de la nouvelle société déclare 1 000 actions, celles de la coquille d'avant la fusion.
 
-Traitement : aucun. Impact sur ENT-002 (seuil de 10 Md$) : WTW, VSLR et WWD, soit 19 lignes, sont dispensées à tort du RVOL. Un modèle qui lirait `mkt_cap` verrait ces valeurs telles quelles.
+Impact avant correction sur ENT-002 (seuil de 10 Md$) : WTW, VSLR et WWD, soit 19 lignes, étaient dispensées à tort du RVOL.
+
+Traitement (D85, 21/12/2026) : contrôle d'échelle à deux sources dans `noam data build-shares`, et table manuelle `config/share_counts.yaml` pour les premiers dépôts d'une société. Voir § 13.
 
 ## 11. Dépôts d'une ancienne société encore lus
 
@@ -105,7 +107,9 @@ Traitement : aucun. Impact sur ENT-002 (seuil de 10 Md$) : WTW, VSLR et WWD, soi
 
 Relevé dans `candidates_v2` : 163 lignes, 6 titres (APA 90, NNDM 22, ANGI 17, OCGN 16, MBOT 11, LLIT 7). Une partie est normale : la nouvelle société n'a pas encore déposé. Les dates de résultats utilisent les mêmes liens et n'ont pas été contrôlées sur ce point.
 
-Traitement : aucun. Correction possible : ne lire un dépôt que pendant les mois où l'instrument porte ce CIK. Elle change `MKT_CAP`, donc les features et les runs.
+Traitement (D85, 21/12/2026) : chaque lien titre → CIK reçoit une fenêtre de validité, et un dépôt n'est lu que s'il est déposé pendant cette fenêtre (nombre d'actions et dates de résultats). Voir § 13.
+
+ANGI et LLIT ne changent pas : leurs lignes de `candidates_v2` avaient déjà une capitalisation inconnue, le dernier dépôt lu ayant dépassé l'âge maximal de FON-001 (D70).
 
 ## 12. Titre rattaché au CIK d'une autre société
 
@@ -121,4 +125,29 @@ Les instantanés de référence donnent parfois le CIK d'une société sans rapp
 
 La comparaison des noms ne voit pas tout : deux noms proches passent, et 22 liens n'ont pas de fichier companyfacts. Les autres titres de l'univers n'ont pas été contrôlés.
 
-Traitement : aucun. Correction possible : une table de corrections titre → CIK, comme pour les splits.
+Traitement (D85, 21/12/2026) : audit de tous les liens de l'univers 2017-2026 (`scripts/data/audit_cik_links.py`) et table de corrections `config/cik_links.yaml`, relue à la main. Voir § 13.
+
+## 13. Traitement de D85 (21/12/2026)
+
+Les tables d'origine restent en place, intactes, pour rejouer les runs passés à leur commit. Les corrections produisent de nouvelles versions, lues par le code depuis D85 :
+
+| Table | Commande | Remplace |
+|---|---|---|
+| `base/reference/instrument_ciks_v2.parquet` | `noam data build-links` | `instrument_ciks.parquet` (liens bruts des instantanés) |
+| `base/fundamentals/shares_outstanding_v2.parquet` | `noam data build-shares` | `shares_outstanding.parquet` |
+| `events/earnings_v2.parquet` | `noam data build-earnings` | `earnings.parquet` |
+
+Les trois commandes prennent le verrou des commandes lourdes. Le magasin de features change de clé avec la nouvelle table des nombres d'actions ; `candidates_v2` n'est pas modifié (D85 : `candidates_v3` sur les données corrigées).
+
+**Liens titre → société.** `scripts/data/audit_cik_links.py` compare, pour chaque lien d'un titre de l'univers, les noms du titre aux noms actuel et anciens de la société dans SEC submissions. Un lien sans mot distinctif commun ni ticker commun est suspect ; il est remplacé seulement si une seule société porte exactement le nom du titre et a déposé des rapports périodiques pendant le lien. 8 568 liens contrôlés, 207 suspects, dont 198 corrigés dans `config/cik_links.yaml` : 151 remplacés, 42 retirés (aucune société sûre ; nombre d'actions et dates de résultats inconnus), 5 anciennes sociétés (APA, ANGI, QDEL, MTAL, OCGN). Les 9 autres suspects sont de vraies sociétés aux noms traduits ou abrégés (COPEL, O2Micro, GOL, Unit, etc.).
+
+**Fenêtres de validité.** Les liens d'un titre sont rangés par premier instantané. Un lien vaut jusqu'au premier instantané du lien suivant, et à partir du dernier instantané du lien précédent (le changement a eu lieu entre deux instantanés mensuels). Un dépôt, ou une date de résultats, n'est attribué au titre que s'il tombe dans la fenêtre.
+
+**Contrôle d'échelle (causal).** Un nombre de page de garde est comparé à deux sources connues à sa date de dépôt : les comptes du même dépôt (moyenne pondérée du nombre d'actions et nombre au bilan, us-gaap ou ifrs-full) et le dernier nombre accepté de la même société, déposé moins de 550 jours avant. Il n'est corrigé que si le nombre précédent et au moins un des nombres des comptes concordent sur un rapport de 1 000^k (à un facteur 2 près) : division par 1 000^k si k > 0, nombre ignoré si k < 0 (le dépôt précédent reste en vigueur). Une seule source ne suffit pas : les comptes des sociétés étrangères sont souvent publiés en milliers ou en millions (DB, SUZ, RY, GFS, PAGS seraient faussement corrigés). Un nombre inférieur à 10 000 actions est ignoré (coquille, AZPN). Un premier dépôt n'a pas de dépôt précédent : les deux 20-F de BNTX (2019, 2020) sont corrigés par `config/share_counts.yaml`. Résultat : 173 dépôts divisés, 26 ignorés pour l'échelle, 466 ignorés car inférieurs à 10 000, 2 corrigés à la main ; `raw_shares` garde la valeur publiée et `fix` la raison.
+
+**Effet sur l'univers 2018-2022** (6 087 348 lignes, `scripts/data/d85_impact.py`) : `MKT_CAP` de D−1 modifiée sur 54 098 lignes (176 titres) ; connue sur 4 996 415 lignes avant, 5 005 711 après ; dispense du RVOL d'ENT-002 sur 789 743 lignes avant, 785 666 après (5 740 retirées, 1 663 ajoutées). Cinq titres passent en capitalisation inconnue sur toute la période (FCNCA, IMKTA, BELFB, BATRK, NBN) : ils portaient le nombre d'actions d'une autre société, et la bonne société, à plusieurs catégories d'actions, ne publie pas de total sans dimension (§ 9).
+
+**Effet sur `candidates_v2`** (39 584 lignes) : `MKT_CAP` modifiée sur 480 lignes (22 titres) ; connue sur 32 923 lignes avant, 33 066 après, aucune ne devient inconnue ; dispense du RVOL sur 5 100 lignes avant, 5 145 après : retirée sur 40 (WTW 15, VSLR 12, ARRY 9, WWD 3, ARQL 1), ajoutée sur 85 (APA 73, AZPN 12).
+
+**Dates de résultats 2018-2022** : 100 587 avant, 100 404 après ; 746 retirées (66 titres, dates d'une autre société), 563 ajoutées (61 titres), 71 attribuées à une autre société pour la même séance.
+

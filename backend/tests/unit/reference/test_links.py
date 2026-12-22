@@ -113,9 +113,14 @@ def test_filings_of_a_former_company_stop_at_the_change() -> None:
             "shares": [378e6, 378e6, 1000.0, 378e6],
             "raw_shares": [378e6, 378e6, 1000.0, 378e6],
             "wavg_shares": [None] * 4,
+            "balance_shares": [None] * 4,
             "fix": [None] * 4,
         },
-        schema_overrides={"wavg_shares": pl.Float64, "fix": pl.String},
+        schema_overrides={
+            "wavg_shares": pl.Float64,
+            "balance_shares": pl.Float64,
+            "fix": pl.String,
+        },
     )
     out = to_instruments(shares, links)
     # Apache's 10-Q of May 2021 (1 000 shares of the subsidiary) is no longer read

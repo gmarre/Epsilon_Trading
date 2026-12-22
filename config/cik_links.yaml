@@ -3,8 +3,8 @@
 # replace : le CIK lié est celui d'une autre société, remplacé par `by` (même nom, seule candidate).
 # drop : CIK d'une autre société sans remplaçant sûr ; nombre d'actions et dates de résultats inconnus.
 # predecessor : ancienne société du titre ; ses dépôts ne sont lus que jusqu'au changement de CIK.
-# Liste établie le 21/12/2026 en comparant le nom du titre aux noms (actuel et anciens) de la société
-# dans SEC submissions (2026-12-07), sur tous les titres de l'univers 2017-2026.
+# Liste établie le 21/12/2026 avec scripts/data/audit_cik_links.py (noms du titre comparés aux noms
+# actuel et anciens de la société dans SEC submissions 2026-12-07, univers 2017-2026), relue à la main.
 schema_version: 1
 links:
   - instrument_id: "figi:BBG001S6MJF1"
@@ -72,6 +72,12 @@ links:
     action: replace
     by: "0001692787"
     note: "lié à Archaea Energy Inc. ; société du titre : Kinetik Holdings Inc."
+  - instrument_id: "figi:BBG001S8QH49"
+    ticker: "ALXN"
+    cik: "0001347178"
+    action: replace
+    by: "0000899866"
+    note: "lié à Vanda Pharmaceuticals Inc. ; société du titre : ALEXION PHARMACEUTICALS, INC."
   - instrument_id: "cik:0000919192:AMAL:2018-08-31"
     ticker: "AMAL"
     cik: "0000919192"
@@ -141,6 +147,12 @@ links:
     action: replace
     by: "0001100412"
     note: "lié à Gadsden Properties, Inc. ; société du titre : ARRAY BIOPHARMA INC"
+  - instrument_id: "figi:BBG001T8KDC4"
+    ticker: "ATXS,CATB"
+    cik: "0001805387"
+    action: replace
+    by: "0001454789"
+    note: "lié à Cerevel Therapeutics Holdings ; société du titre : Astria Therapeutics, Inc. (ex-Catabasis)"
   - instrument_id: "figi:BBG00H3P9MJ5"
     ticker: "AVCT,WRLS"
     cik: "0001671161"
@@ -164,14 +176,14 @@ links:
     action: replace
     by: "0000867665"
     note: "lié à CIK non périodique (investisseur ou fonds) ; société du titre : ABRAXAS PETROLEUM CORP"
+  - instrument_id: "cik:0001740547:AXON:2017-01-31"
+    ticker: "AXGT,AXON"
+    cik: "0001740547"
+    action: replace
+    by: "0001636050"
+    note: "lié à Urovant Sciences Ltd. ; société du titre : Sio Gene Therapies Inc. (ex-Axovant)"
   - instrument_id: "figi:BBG00BFHD1F8"
     ticker: "BATRA"
-    cik: "0001560385"
-    action: replace
-    by: "0001958140"
-    note: "lié à Liberty Media Corp ; société du titre : Atlanta Braves Holdings, Inc."
-  - instrument_id: "figi:BBG00BFHD5S5"
-    ticker: "BATRK"
     cik: "0001560385"
     action: replace
     by: "0001958140"
@@ -182,6 +194,12 @@ links:
     action: replace
     by: "0001958140"
     note: "lié à URBAN OUTFITTERS INC ; société du titre : Atlanta Braves Holdings, Inc."
+  - instrument_id: "figi:BBG00BFHD5S5"
+    ticker: "BATRK"
+    cik: "0001560385"
+    action: replace
+    by: "0001958140"
+    note: "lié à Liberty Media Corp ; société du titre : Atlanta Braves Holdings, Inc."
   - instrument_id: "cik:0000887211:BBOX:2017-01-31"
     ticker: "BBOX"
     cik: "0000887211"
@@ -276,6 +294,12 @@ links:
     action: replace
     by: "0001060523"
     note: "lié à CIK non périodique (investisseur ou fonds) ; société du titre : CARDINAL FINANCIAL CORP"
+  - instrument_id: "figi:BBG001S8H4V8"
+    ticker: "CHK"
+    cik: "0000019731"
+    action: replace
+    by: "0000895126"
+    note: "lié à CANAL Corp (ex-Chesapeake Corp de Virginie) ; société du titre : CHESAPEAKE ENERGY CORP"
   - instrument_id: "cik:0001177719:CKH:2017-01-31"
     ticker: "CKH"
     cik: "0001177719"
@@ -300,6 +324,12 @@ links:
     action: replace
     by: "0000908311"
     note: "lié à CIK non périodique (investisseur ou fonds) ; société du titre : Creative Media & Community Trust Corp"
+  - instrument_id: "figi:BBG001S5PYJ3"
+    ticker: "CMS"
+    cik: "0000201533"
+    action: replace
+    by: "0000811156"
+    note: "lié à Consumers Energy Co (filiale) ; société du titre : CMS ENERGY CORP"
   - instrument_id: "cik:0001095981:CYTX:2017-01-31"
     ticker: "CNSY,CYTX,PSTV"
     cik: "0000799698"
@@ -330,16 +360,16 @@ links:
     note: "lié à CIK non périodique (investisseur ou fonds) ; aucune société de même nom trouvée"
   - instrument_id: "figi:BBG001S7XKP3"
     ticker: "CRESY"
-    cik: "0001034962"
-    action: replace
-    by: "0001034957"
-    note: "lié à CIK non périodique (investisseur ou fonds) ; société du titre : CRESUD INC"
-  - instrument_id: "figi:BBG001S7XKP3"
-    ticker: "CRESY"
     cik: "0000887023"
     action: replace
     by: "0001034957"
     note: "lié à ENCYSIVE PHARMACEUTICALS INC ; société du titre : CRESUD INC"
+  - instrument_id: "figi:BBG001S7XKP3"
+    ticker: "CRESY"
+    cik: "0001034962"
+    action: replace
+    by: "0001034957"
+    note: "lié à CIK non périodique (investisseur ou fonds) ; société du titre : CRESUD INC"
   - instrument_id: "figi:BBG001SJHR25"
     ticker: "CYOU"
     cik: "0001681662"
@@ -398,6 +428,12 @@ links:
     action: replace
     by: "0000730464"
     note: "lié à AeroVironment Inc ; société du titre : Covista Inc."
+  - instrument_id: "cik:0001012569:EEP:2017-01-31"
+    ticker: "EEP"
+    cik: "0001012569"
+    action: replace
+    by: "0000880285"
+    note: "lié à Energy Transfer, LP ; société du titre : ENBRIDGE ENERGY PARTNERS LP"
   - instrument_id: "figi:BBG001S73H28"
     ticker: "EFII"
     cik: "0001483934"
@@ -472,6 +508,12 @@ links:
     cik: "0001091491"
     action: drop
     note: "lié à HCSB FINANCIAL CORP ; aucune société de même nom trouvée"
+  - instrument_id: "figi:BBG001S5R2V7"
+    ticker: "FCNCA"
+    cik: "0001057706"
+    action: replace
+    by: "0000798941"
+    note: "lié à FIRST BANCORP /PR/ ; société du titre : FIRST CITIZENS BANCSHARES INC /DE/"
   - instrument_id: "figi:BBG001SPFPR0"
     ticker: "FNJN"
     cik: "0001581655"
@@ -497,16 +539,16 @@ links:
     note: "lié à CIK non périodique (investisseur ou fonds) ; société du titre : Liberty Media Corp"
   - instrument_id: "figi:BBG00BFHDFQ5"
     ticker: "FWONK"
-    cik: "0001805284"
-    action: replace
-    by: "0001560385"
-    note: "lié à Rocket Companies, Inc. ; société du titre : Liberty Media Corp"
-  - instrument_id: "figi:BBG00BFHDFQ5"
-    ticker: "FWONK"
     cik: "0000869614"
     action: replace
     by: "0001560385"
     note: "lié à CIK non périodique (investisseur ou fonds) ; société du titre : Liberty Media Corp"
+  - instrument_id: "figi:BBG00BFHDFQ5"
+    ticker: "FWONK"
+    cik: "0001805284"
+    action: replace
+    by: "0001560385"
+    note: "lié à Rocket Companies, Inc. ; société du titre : Liberty Media Corp"
   - instrument_id: "figi:BBG001S5QG38"
     ticker: "GEN,NLOK,SYMC"
     cik: "0001011722"
@@ -536,12 +578,6 @@ links:
     cik: "0000899647"
     action: drop
     note: "lié à RIVIERA HOLDINGS CORP ; aucune société de même nom trouvée"
-  - instrument_id: "figi:BBG010R8CF04"
-    ticker: "GRUB"
-    cik: "0001594109"
-    action: replace
-    by: "0001792627"
-    note: "lié à GrubHub Inc. ; société du titre : Just Eat Takeaway.com N.V."
   - instrument_id: "cik:0000067088:HBANO:2017-01-31"
     ticker: "HBANO"
     cik: "0000067088"
@@ -572,9 +608,8 @@ links:
   - instrument_id: "figi:BBG001TG1LS2"
     ticker: "HSGX,OCGN"
     cik: "0001446159"
-    action: replace
-    by: "0001372299"
-    note: "lié à AXE COMPUTE INC. ; société du titre : Ocugen, Inc."
+    action: predecessor
+    note: "Histogenics (AXE COMPUTE INC.) : ancienne société du titre avant la fusion avec Ocugen (D85 §11)"
   - instrument_id: "figi:BBG00HWHQ028"
     ticker: "IHTA"
     cik: "0001698508"
@@ -688,6 +723,12 @@ links:
     cik: "0000869614"
     action: drop
     note: "lié à CIK non périodique (investisseur ou fonds) ; aucune société de même nom trouvée"
+  - instrument_id: "cik:0001500198:MBOT:2017-01-31"
+    ticker: "MBOT"
+    cik: "0001500198"
+    action: replace
+    by: "0000883975"
+    note: "lié à NEUROONE MEDICAL TECHNOLOGIES ; société du titre : Microbot Medical Inc."
   - instrument_id: "cik:0001009215:MCC:2020-07-31"
     ticker: "MCC"
     cik: "0001009215"
@@ -700,6 +741,12 @@ links:
     action: replace
     by: "0001527709"
     note: "lié à MV Oil Trust ; société du titre : Mid-Con Energy Partners, LP"
+  - instrument_id: "figi:BBG001ZSNTH0"
+    ticker: "MCEP"
+    cik: "0001505413"
+    action: replace
+    by: "0001527709"
+    note: "lié à VOC Energy Trust ; société du titre : Mid-Con Energy Partners, LP"
   - instrument_id: "figi:BBG0070HYRJ9"
     ticker: "MDLY"
     cik: "0001533363"
@@ -820,6 +867,12 @@ links:
     action: replace
     by: "0001800347"
     note: "lié à CIK non périodique (investisseur ou fonds) ; société du titre : E2open Parent Holdings, Inc."
+  - instrument_id: "figi:BBG006BFYZQ7"
+    ticker: "PE"
+    cik: "0001527709"
+    action: replace
+    by: "0001594466"
+    note: "lié à Mid-Con Energy Partners, LP ; société du titre : Pioneer PE Holding LLC (ex-Parsley Energy)"
   - instrument_id: "cik:0001303202:PHH:2017-01-31"
     ticker: "PHH"
     cik: "0001303202"
