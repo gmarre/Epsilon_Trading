@@ -1,0 +1,16 @@
+# User service: start the Claude Code sessions in tmux at boot (DEPLOIEMENT_VPS.md, DEP-13).
+# Installed as ~/.config/systemd/user/claude-sessions.service (link to this file);
+# needs `sudo loginctl enable-linger noam` so the user manager starts without a login.
+[Unit]
+Description=Claude Code sessions of NOAM in tmux (moteur, app)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# the tmux server started here must outlive the script: only the script is stopped
+KillMode=process
+ExecStart=%h/Epsilon_Trading/deploy/claude-sessions.sh
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

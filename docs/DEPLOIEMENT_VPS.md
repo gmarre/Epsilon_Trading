@@ -382,6 +382,19 @@ Le VPS héberge aussi le **poste de développement** d'un second projet personne
 
 **Acceptation** : la vérification du point 1 donne trois refus ; `sudo -l -U racine` n'autorise rien.
 
+### DEP-13 Relance des sessions Claude Code après un redémarrage
+
+Demandée le 23/12 après les redémarrages d'OVH des 21 et 22/12 (le VPS a aussi changé d'hôte) : les sessions Claude Code `moteur` et `app` reprennent seules dans tmux, sans attendre une connexion SSH.
+
+- **Script** `deploy/claude-sessions.sh`, idempotent : pour chaque paire (`moteur`, `~/Epsilon_Trading`) et (`app`, `~/Epsilon_Trading_app`), si la session tmux n'existe pas, il la crée détachée et y lance `claude --continue "<message>"` quand le dossier a une conversation à reprendre (`~/.claude/projects/<chemin>/*.jsonl`), sinon `claude`, puis un shell de connexion pour que la fenêtre reste ouverte. Message envoyé : « Le VPS a redémarré. Fais le point (git status, ce qui était en cours, montages, verrou des commandes lourdes) puis attends mes instructions, sans relancer de calcul lourd. » (`claude --help` : `claude [options] [prompt]`, le message suit `--continue`.) Il attend d'abord le réseau (résolution de `api.anthropic.com`, 2 min au plus). Une session déjà ouverte n'est pas touchée.
+- **Service utilisateur** `deploy/claude-sessions.service` (oneshot, `KillMode=process` pour que le serveur tmux survive au script), lié dans `~/.config/systemd/user/` et activé (`systemctl --user enable claude-sessions`).
+- ✋ **Linger** (une fois, propriétaire) : `sudo loginctl enable-linger noam`, pour que le gestionnaire systemd de `noam` démarre au boot sans connexion.
+- **Contrôle à distance** : `"remoteControlAtStartup": true` dans `~/.claude/settings.json` (hors dépôt), pour reprendre les sessions depuis l'application Claude.
+- **Essai du 23/12, sans redémarrer le serveur** : avec `CLAUDE_SESSIONS` pointé sur une session `ztest` (dossier vide), le service a ouvert `claude` (écran « Trust this folder? »), la session tuée a été recréée au lancement suivant ; avec les paires par défaut, `moteur` et `app` sont restées telles quelles (« already running »). La branche `--continue` et son message ont été vérifiés avec un faux `claude` (`CLAUDE_BIN`, `CLAUDE_CONFIG_DIR`), pour ne pas reprendre une vraie conversation.
+- Commandes : `systemctl --user status claude-sessions`, `journalctl --user -u claude-sessions`, `tmux attach -t moteur`.
+
+**Acceptation** : après le prochain redémarrage, `tmux ls` montre `moteur` et `app` et chacune a fait le point sans rien lancer de lourd.
+
 ### DEP-11 Bascule et retour arrière
 
 - La bascule est effective quand DEP-07 et DEP-08 sont acceptés.
