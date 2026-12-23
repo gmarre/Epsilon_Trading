@@ -19,6 +19,8 @@ Outputs (`DATA_ROOT/dataset/`, regenerable): `<name>.parquet`, `<name>_colonnes.
 
 from __future__ import annotations
 
+import gc
+import hashlib
 import json
 import shutil
 import time
@@ -26,6 +28,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import polars as pl
 
@@ -298,39 +301,52 @@ def build_dataset(
     _, macro, earnings, _ = account_context(
         data_root, data_root / "dataset" / "-", config, calendar, start, end
     )
-    simulation = Simulation(
-        data_root,
-        loaded,
-        entries,
-        calendar,
-        start,
-        end,
-        params,
-        market,
-        note_watchlist(data_root, calendar, picked.watchlist, plan, strategy, cands),
-        earnings,
-    )
-    results = simulation.run(cands, log)
-    opening_market = simulation.opening_frame()
-    lap("Signaux et trades simulés")
+    saved = SimulationCheckpoint(data_root, name, _checkpoint_key(loaded, store, start, end, cands))
+    reused = saved.read()
+    if reused is not None:
+        results, opening_market = reused
+        lap("Signaux et trades repris de la simulation interrompue")
+    else:
+        simulation = Simulation(
+            data_root,
+            loaded,
+            entries,
+            calendar,
+            start,
+            end,
+            params,
+            market,
+            note_watchlist(data_root, calendar, picked.watchlist, plan, strategy, cands),
+            earnings,
+        )
+        results = simulation.run(cands, log)
+        opening_market = simulation.opening_frame()
+        del simulation
+        saved.write(results, opening_market)
+        lap("Signaux et trades simulés")
+    measures = daily.measures
+    del picked, daily
+    gc.collect()  # the minute bars and paths of the simulation, before the assembly
 
     hr03 = pl.lit(None, pl.Boolean) if macro is None else pl.col("session").is_in(sorted(macro))
     columns = dataset_columns(list(entries), context_columns(strategy))
     table = (
-        cands.with_columns(hr03.alias("hr03"))
-        .join(daily.measures, on=["d1", "instrument_id"], how="left")
-        .join(market, on="session", how="left")
-        .join(opening_market, on="session", how="left")
-        .join(announced, on=["session", "instrument_id"], how="left")
-        .join(opening, on=["session", "instrument_id"], how="left")
-        .join(ceilings, on=["session", "instrument_id"], how="left")
-        .join(results, on=["session", "instrument_id"], how="left")
+        cands.lazy()
+        .with_columns(hr03.alias("hr03"))
+        .join(measures.lazy(), on=["d1", "instrument_id"], how="left")
+        .join(market.lazy(), on="session", how="left")
+        .join(opening_market.lazy(), on="session", how="left")
+        .join(announced.lazy(), on=["session", "instrument_id"], how="left")
+        .join(opening.lazy(), on=["session", "instrument_id"], how="left")
+        .join(ceilings.lazy(), on=["session", "instrument_id"], how="left")
+        .join(results.lazy(), on=["session", "instrument_id"], how="left")
         .with_columns(
             *[pl.col(f"{p}_signals").fill_null(0) for p in entries],
             pl.col("ctx_base_len").cast(pl.Int32).alias(BASE_LEN.name),
         )
         .select([c.name for c in columns])
         .sort("session", "instrument_id")
+        .collect()
     )
     report = report_text(table, list(entries), loaded, start, end)
     manifest = {
@@ -365,8 +381,76 @@ def build_dataset(
     copy = strategy_copy(out, name)
     copy.mkdir(exist_ok=True)
     shutil.copyfile(loaded.path, copy / loaded.path.name)
+    saved.remove()
     lap("Fichiers écrits")
     return Dataset(table, out, report)
+
+
+def _checkpoint_key(
+    loaded: Loaded, store: FeatureStore, start: date, end: date, cands: pl.DataFrame
+) -> dict[str, Any]:
+    """What the simulation depends on: the strategy, the features, the period, the candidates,
+    the code (the commit) and the version of the dataset."""
+    return {
+        "version": DATASET_VERSION,
+        "content_hash": loaded.content_hash,
+        "feature_store": store.key,
+        "period": [start.isoformat(), end.isoformat()],
+        "candidates": [
+            cands.height,
+            int(cands.select("session", "instrument_id").hash_rows().sum()),
+        ],
+        "code": simulation_code_hash(),
+        "data_quality_version": data_quality_version(),
+    }
+
+
+SIMULATION_CODE = ("engine", "strategy", "features", "guards", "core")
+
+
+def simulation_code_hash() -> str:
+    """Hash of the code the simulation runs: the engine and what it calls, and the lab but this
+    module (a change in the assembly keeps a checkpoint usable)."""
+    root = Path(__file__).resolve().parents[1]
+    files = sorted(f for d in SIMULATION_CODE for f in (root / d).rglob("*.py"))
+    files += sorted(f for f in (root / "lab").glob("*.py") if f.name != Path(__file__).name)
+    digest = hashlib.sha256()
+    for f in files:
+        digest.update(str(f.relative_to(root)).encode())
+        digest.update(f.read_bytes())
+    return digest.hexdigest()[:16]
+
+
+class SimulationCheckpoint:
+    """The result of the simulation (the longest step), kept in DATA_ROOT/tmp until the files of
+    the dataset are written: a build stopped after it (out of memory while assembling, 23/12)
+    starts again from it, when nothing it depends on has changed (`_checkpoint_key`)."""
+
+    def __init__(self, data_root: Path, name: str, key: dict[str, Any]) -> None:
+        folder = data_root / "tmp"
+        self.key = key
+        self.paths = {
+            "key": folder / f"dataset_{name}_simulation.json",
+            "results": folder / f"dataset_{name}_results.parquet",
+            "opening": folder / f"dataset_{name}_opening.parquet",
+        }
+
+    def read(self) -> tuple[pl.DataFrame, pl.DataFrame] | None:
+        if not all(p.is_file() for p in self.paths.values()):
+            return None
+        if json.loads(self.paths["key"].read_text("utf-8")) != self.key:
+            return None
+        return pl.read_parquet(self.paths["results"]), pl.read_parquet(self.paths["opening"])
+
+    def write(self, results: pl.DataFrame, opening: pl.DataFrame) -> None:
+        self.paths["key"].parent.mkdir(parents=True, exist_ok=True)
+        results.write_parquet(self.paths["results"])
+        opening.write_parquet(self.paths["opening"])
+        self.paths["key"].write_text(json.dumps(self.key), encoding="utf-8")  # last: complete
+
+    def remove(self) -> None:
+        for p in self.paths.values():
+            p.unlink(missing_ok=True)
 
 
 def dataset_columns(pivots: Sequence[str], context: Sequence[Column] = ()) -> list[Column]:
