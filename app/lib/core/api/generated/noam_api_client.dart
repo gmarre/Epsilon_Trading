@@ -12,6 +12,11 @@ abstract final class ApiEnums {
   static const barSeriesTf = <String>['1d', '5m', '1m'];
   static const baseVerdictVerdict = <String>['TRUE', 'FALSE', 'UNKNOWN', 'NOT_APPLICABLE'];
   static const companionProfileProfile = <String>['constant_risk', 'defensive'];
+  static const drawnLineEnded = <String>['replaced', 'deleted'];
+  static const drawnLineKind = <String>['resistance', 'support'];
+  static const drawnLineRole = <String>['consolidation_low', 'wider'];
+  static const drawnLineInKind = <String>['resistance', 'support'];
+  static const drawnLineInRole = <String>['consolidation_low', 'wider'];
   static const equityPointLevel = <String>['START', 'DD1', 'DD2', 'DD3', 'DD4'];
   static const followedSessionOutcome = <String>['hit', 'held', 'not_set'];
   static const funnelPresenceLevel = <String>['universe', 'watchlist', 'actionable'];
@@ -30,6 +35,41 @@ abstract final class ApiEnums {
   static const labDayStatus = <String>['trade', 'rejected', 'no_breakout'];
   static const phaseProgressState = <String>['waiting', 'running', 'done'];
   static const pieceCheckVerdict = <String>['TRUE', 'FALSE', 'UNKNOWN', 'NOT_APPLICABLE'];
+  static const replayDecisionKind = <String>['entry', 'no_entry'];
+  static const replayDecisionReason = <String>[
+    'false_breakout',
+    'low_rvol',
+    'gap_too_large',
+    'weak_market',
+    'other',
+  ];
+  static const replayDecisionInKind = <String>['entry', 'no_entry'];
+  static const replayDecisionInReason = <String>[
+    'false_breakout',
+    'low_rvol',
+    'gap_too_large',
+    'weak_market',
+    'other',
+  ];
+  static const replayItemStatus = <String>['new', 'started', 'done'];
+  static const replayLineKind = <String>['resistance', 'support'];
+  static const replayLineRole = <String>['consolidation_low', 'wider'];
+  static const replayMarkKind = <String>[
+    'consolidation_start',
+    'setup_ready',
+    'missed',
+    'anticipation',
+    'support',
+    'note',
+  ];
+  static const replayMarkInKind = <String>[
+    'consolidation_start',
+    'setup_ready',
+    'missed',
+    'anticipation',
+    'support',
+    'note',
+  ];
   static const ruleCheckVerdict = <String>['TRUE', 'FALSE', 'UNKNOWN', 'NOT_APPLICABLE'];
   static const runCreateEngine = <String>['fast', 'reference'];
   static const runCreateTouched = <String>['train', 'test', 'validation'];
@@ -378,8 +418,8 @@ class NoamApiClient {
   );
 
   /// `GET /lab/drawn-lines`: List Drawn Lines.
-  Future<Object?> listDrawnLines({String? session}) =>
-      _send('GET', '/lab/drawn-lines', query: {'session': session}, json: true);
+  Future<Object?> listDrawnLines({String? session, bool? history}) =>
+      _send('GET', '/lab/drawn-lines', query: {'session': session, 'history': history}, json: true);
 
   /// `PUT /lab/drawn-lines/{session}/{instrument_id}`: Save Drawn Line.
   Future<Object?> saveDrawnLine({
@@ -394,9 +434,53 @@ class NoamApiClient {
   );
 
   /// `DELETE /lab/drawn-lines/{session}/{instrument_id}`: Delete Drawn Line.
-  Future<Object?> deleteDrawnLine({required String session, required String instrumentId}) => _send(
+  Future<Object?> deleteDrawnLine({
+    required String session,
+    required String instrumentId,
+    String? kind,
+    String? role,
+  }) => _send(
     'DELETE',
     '/lab/drawn-lines/${Uri.encodeComponent(session.toString())}/${Uri.encodeComponent(instrumentId.toString())}',
+    query: {'kind': kind, 'role': role},
+    json: true,
+  );
+
+  /// `GET /lab/replays`: List Replays.
+  Future<Object?> listReplays() => _send('GET', '/lab/replays', json: true);
+
+  /// `GET /lab/replays/{replay_id}`: Get Replay.
+  Future<Object?> getReplay({required String replayId}) =>
+      _send('GET', '/lab/replays/${Uri.encodeComponent(replayId.toString())}', json: true);
+
+  /// `POST /lab/replays/{replay_id}/next`: Next Replay Step.
+  Future<Object?> nextReplayStep({required String replayId, required Object body}) => _send(
+    'POST',
+    '/lab/replays/${Uri.encodeComponent(replayId.toString())}/next',
+    body: body,
+    json: true,
+  );
+
+  /// `POST /lab/replays/{replay_id}/marks`: Add Replay Mark.
+  Future<Object?> addReplayMark({required String replayId, required Object body}) => _send(
+    'POST',
+    '/lab/replays/${Uri.encodeComponent(replayId.toString())}/marks',
+    body: body,
+    json: true,
+  );
+
+  /// `DELETE /lab/replays/{replay_id}/marks/{mark_id}`: Delete Replay Mark.
+  Future<Object?> deleteReplayMark({required String replayId, required int markId}) => _send(
+    'DELETE',
+    '/lab/replays/${Uri.encodeComponent(replayId.toString())}/marks/${Uri.encodeComponent(markId.toString())}',
+    json: true,
+  );
+
+  /// `PUT /lab/replays/{replay_id}/decision`: Decide Replay.
+  Future<Object?> decideReplay({required String replayId, required Object body}) => _send(
+    'PUT',
+    '/lab/replays/${Uri.encodeComponent(replayId.toString())}/decision',
+    body: body,
     json: true,
   );
 

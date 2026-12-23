@@ -1321,8 +1321,8 @@ class ReplayMarkIn(Model):
 
 class ReplayDecisionIn(Model):
     kind: Literal["entry", "no_entry"]
-    time: str | None = Field(
-        default=None, description="Heure UTC d'une bougie révélée, `AAAA-MM-JJTHH:MM:SSZ`."
+    time: datetime | None = Field(
+        default=None, description="Ouverture d'une bougie de 5 minutes révélée (UTC)."
     )
     price: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     stop: float | None = Field(

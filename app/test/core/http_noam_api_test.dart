@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:noam_app/core/api/generated/noam_api_client.dart';
 import 'package:noam_app/core/api/http_noam_api.dart';
 import 'package:noam_app/core/api/lab/lab_models.dart';
+import 'package:noam_app/core/api/lab/replay_models.dart';
 import 'package:noam_app/core/api/models.dart';
 import 'package:noam_app/core/api/noam_api.dart';
 
@@ -417,22 +418,27 @@ void main() {
       }).startSnapped,
       isTrue,
     );
-    // No support goes to a route that knows one line per chart: it would erase the resistance.
-    expect(lab.keepsSupports, isFalse);
+    // A support goes with its type and its role (ADR 0107, § 6); the resistance without them.
+    expect(lab.keepsSupports, isTrue);
     final support = DrawnLine(
       session: drawn.session,
       instrumentId: drawn.instrumentId,
       symbol: drawn.symbol,
       start: drawn.start,
       end: drawn.end,
-      slot: DrawnSlot.support,
+      slot: DrawnSlot.widerSupport,
     );
-    await expectLater(lab.saveDrawnLine(support), throwsA(isA<RefusedException>()));
-    await expectLater(
-      lab.deleteDrawnLine(d, id, slot: DrawnSlot.support),
-      throwsA(isA<RefusedException>()),
-    );
+    await lab.saveDrawnLine(support);
+    expect(jsonDecode(seen.last.body), {
+      'symbol': 'CROX',
+      'kind': 'support',
+      'role': 'wider',
+      'points': [line['start'], line['end']],
+    });
+    await lab.deleteDrawnLine(d, id, slot: DrawnSlot.support);
+    expect(seen.last.url.queryParameters, {'kind': 'support', 'role': 'consolidation_low'});
     await lab.deleteDrawnLine(d, id);
+    expect(seen.last.url.queryParameters, {'kind': 'resistance'});
 
     final read = (await lab.listNotes()).single;
     expect(read.tags, {SetupTag.descendingFlag});
@@ -442,7 +448,17 @@ void main() {
       for (final k in ['symbol', 'comment', 'tags', 'timing']) k: note[k],
     });
     await lab.deleteNote(d, id);
-    expect(seen.map((r) => r.method), ['GET', 'PUT', 'PUT', 'DELETE', 'GET', 'PUT', 'DELETE']);
+    expect(seen.map((r) => r.method), [
+      'GET',
+      'PUT',
+      'PUT',
+      'PUT',
+      'DELETE',
+      'DELETE',
+      'GET',
+      'PUT',
+      'DELETE',
+    ]);
   });
 
   test('the lines of the engine and the other days are read by stock and session', () async {
@@ -527,5 +543,105 @@ void main() {
     expect(query(), {'pivot': 'pivot3', 'signal': 'sig'});
     expect(await lab.getReview(session), isNotEmpty);
     await expectLater(lab.getReview(DateTime.utc(2018, 10, 30)), throwsA(isA<NotFoundException>()));
+  });
+
+  test('the replay review goes to the backend, which holds its state (ADR 0107)', () async {
+    final seen = <http.Request>[];
+    const base = '/lab/replays/20190315-ABC';
+    final state = {
+      'id': '20190315-ABC',
+      'instrument_id': 'I1',
+      'ticker': 'ABC',
+      'sessions': 40,
+      'revealed': 1,
+      'next_session': '2019-02-26',
+      'done': false,
+      'daily': [
+        for (final (day, at) in [('2019-02-22', null), ('2019-02-25', '2026-12-23T21:00:00Z')])
+          {
+            'time': day,
+            'open': 10.0,
+            'high': 11.0,
+            'low': 9.5,
+            'close': 10.5,
+            'volume': 1000,
+            'ma10': null,
+            'ma20': null,
+            'ma50': null,
+            'revealed_at': at,
+          },
+      ],
+      'marks': [
+        {
+          'id': 7,
+          'kind': 'setup_ready',
+          'session': '2019-02-25',
+          'position': 1,
+          'created_at': '2026-12-23T21:00:01Z',
+          'line': {
+            'kind': 'resistance',
+            'role': null,
+            'start': {'date': '2019-02-22', 'price': 11.0, 'snapped': true},
+            'end': {'date': '2019-02-25', 'price': 11.0, 'snapped': false},
+          },
+          'comment': '',
+        },
+      ],
+      'intraday': {
+        'session': '2019-02-26',
+        'setup_mark_id': 7,
+        'slots': 78,
+        'bars': <Object?>[],
+        'decision': null,
+        'line_level': 11.0,
+        'prev_close': 10.5,
+        'prev_high': 11.0,
+        'low_of_day': null,
+      },
+    };
+    final replay = _api({
+      'GET /lab/replays': (
+        200,
+        {
+          'items': [
+            {
+              'id': '20190315-ABC',
+              'instrument_id': 'I1',
+              'ticker': 'ABC',
+              'year': 2019,
+              'sessions': 40,
+              'revealed': 1,
+              'status': 'started',
+            },
+          ],
+        },
+      ),
+      'GET $base': (200, state),
+      'POST $base/next': (200, state),
+      'POST $base/marks': (200, state),
+      'DELETE $base/marks/7': (409, {'detail': 'la séance en 5 minutes du 2019-02-26 en dépend'}),
+      'PUT $base/decision': (200, state),
+    }, seen: seen).replay;
+
+    expect((await replay.listReplays()).single.status, ReplayStatus.started);
+    final read = await replay.getReplay('20190315-ABC');
+    expect((read.context, read.revealed), (1, 1));
+    expect(read.marks.single.id, '7');
+    expect(read.intraday!.setupMarkId, '7');
+    expect(read.openSetup?.slot, DrawnSlot.resistance);
+    await replay.next('20190315-ABC');
+    expect(seen.last.method, 'POST');
+    final entry = DateTime.utc(2019, 2, 26, 14, 35);
+    await replay.decide(
+      '20190315-ABC',
+      IntradayDecision.entry(time: entry, price: 11.02, stop: 10.8),
+    );
+    expect(jsonDecode(seen.last.body), {
+      'kind': 'entry',
+      'time': '2019-02-26T14:35:00.000Z',
+      'price': 11.02,
+      'stop': 10.8,
+    });
+    await expectLater(replay.deleteMark('20190315-ABC', '7'), throwsA(isA<RefusedException>()));
   });
 }

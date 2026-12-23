@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
 
@@ -435,6 +435,8 @@ class ReplayStore:
         values: dict[str, Any] = {"time": None, "price": None, "stop": None, "reason": None}
         if body["kind"] == "entry":
             at = body.get("time")
+            if isinstance(at, datetime):  # the instant, whatever its writing
+                at = at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
             if at is None or body.get("price") is None:
                 raise ReplayRefused("entrée : l'heure et le prix sont obligatoires")
             index = next((i for i, b in enumerate(bars) if b["time"] == at), None)

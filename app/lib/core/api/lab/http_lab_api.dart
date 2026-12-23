@@ -122,16 +122,9 @@ class HttpLabApi implements LabApi {
     return [for (final l in json['lines'] as List<Object?>) PivotLine.fromJson(l as Json)];
   });
 
-  /// Not yet: `/lab/drawn-lines` has one line per chart, without a type (ADR 0106, supports).
+  /// `/lab/drawn-lines` keeps a resistance and two supports per chart (ADR 0107, § 6).
   @override
-  bool get keepsSupports => false;
-
-  /// Without a type, the route would take a support for the resistance, or erase the resistance.
-  static void _onlyResistance(DrawnSlot slot) {
-    if (slot.isSupport) {
-      throw const RefusedException('Le serveur ne garde pas encore les supports.', statusCode: 501);
-    }
-  }
+  bool get keepsSupports => true;
 
   @override
   Future<List<DrawnLine>> listDrawnLines() => _guard(() async {
@@ -141,7 +134,6 @@ class HttpLabApi implements LabApi {
 
   @override
   Future<DrawnLine> saveDrawnLine(DrawnLine line) => _guard(() async {
-    _onlyResistance(line.slot);
     return DrawnLine.fromJson(
       await _client.saveDrawnLine(
         session: _date(line.session),
@@ -157,8 +149,12 @@ class HttpLabApi implements LabApi {
     String instrumentId, {
     DrawnSlot slot = DrawnSlot.resistance,
   }) => _guard(() async {
-    _onlyResistance(slot);
-    await _client.deleteDrawnLine(session: _date(session), instrumentId: instrumentId);
+    await _client.deleteDrawnLine(
+      session: _date(session),
+      instrumentId: instrumentId,
+      kind: slot.kind,
+      role: slot.role,
+    );
   });
 
   @override

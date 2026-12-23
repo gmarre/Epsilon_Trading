@@ -324,3 +324,14 @@ def test_a_year_short_of_windows_is_an_error() -> None:
             years=(2019,),
             per_year=6,
         )
+
+
+def test_the_time_of_an_entry_is_an_instant(store: FakeStore) -> None:
+    state = store.next(_id())
+    last = date.fromisoformat(state["daily"][-1]["time"])
+    store.add_mark(_id(), {"kind": "setup_ready", "line": _line(CAL.previous_session(last), last)})
+    store.next(_id())
+    store.next(_id())
+    open_ = CAL.session_open(CAL.next_session(last))  # as the application writes it
+    state = store.decide(_id(), {"kind": "entry", "time": open_, "price": 20.0})
+    assert state["intraday"]["decision"]["time"] == open_.strftime("%Y-%m-%dT%H:%M:%SZ")

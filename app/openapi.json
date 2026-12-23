@@ -6363,14 +6363,15 @@
           "time": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
               }
             ],
             "title": "Time",
-            "description": "Heure UTC d'une bougie révélée, `AAAA-MM-JJTHH:MM:SSZ`."
+            "description": "Ouverture d'une bougie de 5 minutes révélée (UTC)."
           },
           "price": {
             "anyOf": [

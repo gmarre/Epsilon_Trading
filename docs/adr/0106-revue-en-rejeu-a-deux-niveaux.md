@@ -2,6 +2,7 @@
 
 - Statut : Proposée (côté application). Le **contrat d'API** est celui de l'ADR du moteur, qui prime ; la section « Contrat suivi en attendant » n'est que ce que l'application attend, pour travailler sur des données fabriquées d'ici là.
 - Date : 2026-12-21
+- Amendement du 23/12/2026 : le contrat du moteur est l'**ADR 0107** ; l'application le suit (`HttpReplayApi`), et `/lab/drawn-lines` garde les supports (`LabApi.keepsSupports` vrai pour l'API réelle). La section « Contrat suivi en attendant » et le paragraphe « En attendant » des supports ne décrivent plus que l'API factice. Écarts de l'ADR 0107 que l'application prend en compte : identifiants de marque entiers (lus en texte), heure d'entrée lue comme un instant.
 - Décision du propriétaire : D88, complétée par D90 (21/12 : anticipation, tracé à main levée, raison de « pas d'entrée », trois questions tranchées), puis la demande des supports (23/12) ; s'appuie sur D62 (entraînement seulement), D84 et D86 (trait sur les corps), ADR 0105 (révélations horodatées par le serveur)
 
 ## Contexte

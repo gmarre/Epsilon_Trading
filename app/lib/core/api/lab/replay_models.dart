@@ -108,7 +108,7 @@ class ReplayMark {
   });
 
   factory ReplayMark.fromJson(Json j) => ReplayMark(
-    id: j['id'] as String,
+    id: '${j['id']}', // an integer on the server (ADR 0107)
     kind: ReplayMarkKind.parse(j['kind']),
     session: _day(j['session']),
     position: j['position'] as int,
@@ -317,7 +317,7 @@ class IntradayReplay {
     final bars = [for (final b in j['bars'] as List<Object?>) Bar.fromJson(b as Json)];
     return IntradayReplay(
       session: _day(j['session']),
-      setupMarkId: j['setup_mark_id'] as String,
+      setupMarkId: '${j['setup_mark_id']}',
       slots: slots,
       // Never more candles than the session holds, in the order of time.
       bars: (bars..sort((a, b) => a.time.compareTo(b.time))).take(slots).toList(),
