@@ -1,6 +1,6 @@
 # Plan v2 — Laboratoire breakout (proposition du 15/12/2026)
 
-Statut : validé par le propriétaire le 15/12/2026 (D83). On garde ce qui fait la force de la méthode de Noam (entonnoir de tendance et de momentum, entrée RVOL + opening range de 5 min, gestion) ; seule la détection de la consolidation est revue et apprise sur les données.
+Statut : validé par le propriétaire le 15/12/2026 (D83), complété le 20/12/2026 (D86 à D88 : retard de l'entonnoir, entonnoir élargi, revue en rejeu à deux niveaux), puis les 21 et 22/12/2026 (D90 : anticipation ou cassure ; D91 : analyse automatique d'abord, SA à l'ouverture). On garde ce qui fait la force de la méthode de Noam (entonnoir de tendance et de momentum, entrée RVOL + opening range de 5 min, gestion) ; seule la détection de la consolidation est revue et apprise sur les données.
 
 ## 1. Pourquoi repartir
 
@@ -30,6 +30,41 @@ Mesures candidates, toutes normalisées par l'ADR, sur plusieurs fenêtres (3, 5
 - volume : pente du volume dans la base, volume des dernières séances rapporté à l'impulsion et à la moyenne 50 j ;
 - position : distance au pivot et au sommet de l'impulsion, en ADR ; distance aux MM10/20/50 ;
 - contexte : RS, extension, ADR, momentum, SA et ses 4 conditions, largeur du marché.
+
+## 3bis. Revue en rejeu à deux niveaux (D88)
+
+Constat de la première revue (D86) : le bon moment était souvent 1 à 5 séances avant le jour montré, et l'entonnoir écartait encore le titre ces jours-là (critères qui ne passent qu'après la cassure). D'où l'entonnoir élargi (D87) et une revue qui marque le **moment** et pas seulement la qualité du setup.
+
+- **Échantillon** : environ 60 titres de l'entonnoir élargi, entraînement seulement (2018–2022), répartis par année et par SA ; fenêtre d'environ 40 séances commençant avant l'impulsion.
+- **Niveau 1, journalier** : le graphique avance bougie par bougie, sans jamais montrer le futur. Marques : « début de consolidation », « setup prêt : j'achète demain si ma ligne casse » (avec le trait sur les corps), « raté / trop tard ». Un jour sans marque vaut « pas encore » (exemple négatif). Le serveur horodate chaque révélation.
+- **Niveau 2, intraday** : le jour qui suit un « setup prêt », rejeu en bougies de 5 min depuis 09:30. Marques : « j'entre ici » (bougie et niveau, stop au plus bas du jour par défaut) ou « pas d'entrée ». Point critique relevé par le propriétaire : fort momentum sur les 5 premières minutes, entrée juste après, poursuite puis retour sous le plus bas du jour.
+- **Analyse en deux étapes** :
+  1. sans aucun résultat de trade : un détecteur qui reproduit les marques (réglé sur 2018–2020, vérifié sur 2021–2022) ;
+  2. ensuite seulement, avec les résultats : application à tout l'entraînement avec l'entrée et la gestion de Noam ; R gagné par une entrée plus précoce ; part des cassures qui reviennent sous le plus bas du jour, à quelle heure, et mesures connues à l'instant de l'entrée qui les annoncent ; variantes d'entrée (opening range 5, 15 ou 30 min, clôture de bougie 5 min au-dessus du seuil, retest, confirmation du marché), chacune comptée comme un essai de `breakout_lab`.
+
+## 3ter. Feuille de route : anticipation ou cassure (D90, 21/12)
+
+**La question centrale.** Deux façons d'entrer sur une consolidation, comparées avec la même gestion :
+
+| Famille | Entrée | Stop | Force | Faiblesse |
+|---|---|---|---|---|
+| **A. Anticipation** | pendant la consolidation, avant la cassure | sous le bas de la consolidation | prix d'entrée bas, gros mouvement capté en entier | beaucoup de consolidations ne cassent jamais par le haut ; capital immobilisé plus longtemps |
+| **A'. Cassure de la droite oblique** (D84) | quand la droite du drapeau, sur les corps, est franchie | plus bas du jour ou bas du drapeau | plus tôt que B, déjà une confirmation | dépend de la qualité du tracé |
+| **B. Cassure (Noam)** | résistance franchie, après l'opening range de 5 min | plus bas du jour | confirmation par le prix et le volume | entrée tardive, fausses cassures qui reviennent sous le plus bas du jour |
+
+**Étapes.**
+1. **Inventaire des cassures** : le moteur détecte les cassures de consolidation candidates sur tout l'entraînement. Définition en unités relatives : clôture au-dessus du plus haut des corps de la consolidation d'au moins k ADR, volume nettement au-dessus de sa moyenne, après une phase de resserrement. On mesure en ADR et pas en pourcentage : +3 % est énorme pour un titre calme et banal pour un titre nerveux.
+2. **Confirmation par le propriétaire** : l'app montre chaque cassure candidate, le propriétaire la confirme ou l'infirme. Les étiquettes deviennent la cible. On montre aussi des **exemples négatifs** : consolidations semblables qui n'ont pas cassé, ou qui ont cassé par le bas. Sans eux, toute mesure semble annoncer la cassure.
+3. **Ce qui précède les vraies cassures** : pour chaque jour d'une consolidation, les mesures connues ce soir-là, et la question « une vraie cassure a-t-elle lieu dans les k séances ? ». Analyse par déciles, puis sélection des mesures utiles : stables par année, par secteur, par tranche de prix et de capitalisation. Les autres sont écartées.
+4. **Apprentissage** sur les mesures retenues (règles simples, puis LightGBM), réglé sur 2018–2020, contrôlé sur 2021–2022.
+5. **Comparaison A / A' / B** avec la même gestion : R par trade, taux de réussite, R gagné ou perdu par l'entrée anticipée, chacune comptée comme un essai de `breakout_lab`.
+6. **Test 2023–2024 une seule fois** sur la version retenue, puis validation.
+
+**Principe multi-titres.** Aucun paramètre propre à un titre. Toutes les mesures sont relatives (ADR, ATR, rapports, rangs parmi les titres du jour). Une règle qui ne marche que sur quelques titres, une année ou un secteur est rejetée.
+
+**Analyse automatique d'abord (D91).** La base est l'inventaire systématique, jour par jour : titres de l'entonnoir élargi, cassures qui s'y produisent, configurations qui précèdent les cassures gagnantes, distinguées des fausses cassures. Les marques du propriétaire (revue, rejeu) servent de complément et de contrôle. Jugement avec l'entrée de Noam (opening range 5 min, stop sous le plus bas du jour) et le critère d'espérance : taux de réussite × gain moyen − taux de perte × perte moyenne, nette de coûts.
+
+**Régime à l'ouverture (D91).** Deux mesures de SA, chacune n'utilisant que ce qui est connu à son heure : **SA à 09:30** (clôture et VIX de la veille, gap d'ouverture de SPY, QQQ et IWM) et **SA à 09:35** (plus les 5 premières minutes : direction de SPY et QQQ, part des titres de la watchlist en hausse). Les résultats sont découpés par régime ; hypothèse à vérifier : en régime défavorable, davantage de fausses cassures.
 
 ## 4. Apprentissage automatique : simple d'abord
 
@@ -64,9 +99,11 @@ Garde-fous :
 
 | Phase | Contenu | Livrable | Critère de sortie |
 |---|---|---|---|
-| 0. Assainir | Test de conformité D82, nouvelle famille | Journal à jour (D83) | Fait |
-| 1. Jeu de données | Candidats tendance + momentum, mesures, trade simulé, régime | `dataset/candidates_*.parquet` | Contrôles de causalité verts |
-| 2. Laboratoire | Écrans 1 à 7, étiquetage de 5 séances | Constats écrits | 3 à 5 mesures qui séparent les gagnants, stables par régime |
-| 3. Modèle | Règles simples puis LightGBM, walk-forward interne | 1 YAML candidat | Bat V2 et le hasard sur chaque année de l'entraînement |
+| 0. Assainir | Nouvelle famille, plan validé (D83) ; test de conformité D82 reporté après la phase 3 | Journal à jour (D83) | Fait |
+| 1. Jeu de données | Candidats tendance + momentum, mesures, trade simulé, régime | `dataset/candidates_v1.parquet` (39 584 lignes, ADR 0032) | Fait le 15/12 : contrôles de causalité verts |
+| 1bis. Jeu v3 | Corrections de données (D85), entonnoir élargi (D87), mesures de D86, SA à 09:30 et 09:35 (D91) | `dataset/candidates_v3.parquet` | Contrôles de causalité verts |
+| 2. Laboratoire | Écrans 1 à 7, revue classique (5 séances), revue en rejeu à deux niveaux (D88) | Marques du propriétaire, constats écrits | Détecteur fidèle aux marques sur 2021–2022 ; 3 à 5 mesures qui séparent les gagnants, stables par régime |
+| 2bis. Cassures | Inventaire automatique des cassures jour par jour (D91), confirmation par le propriétaire, exemples négatifs, sélection des mesures (D90) | Cassures étiquetées, liste des mesures retenues | Mesures stables par année et par groupe de titres |
+| 3. Modèle | Règles simples puis LightGBM, walk-forward interne ; comparaison des entrées A, A' et B | 1 YAML candidat | Bat V2 et le hasard sur chaque année de l'entraînement |
 | 4. Test | Un run sur 2023–2024 | Verdict D64 | Tous les critères |
 | 5. Paper trading | IBKR paper | Journal de trades | Quelques mois conformes au backtest |
