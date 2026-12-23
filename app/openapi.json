@@ -2457,7 +2457,7 @@
           "lab"
         ],
         "summary": "List Drawn Lines",
-        "description": "Lines drawn by the owner on the charts to label, of one session or all of them.",
+        "description": "Lines drawn by the owner on the charts to label, of one session or all of them: those in\nview, up to one per slot (resistance, low of the consolidation, wider support); with\n`history`, also those drawn again or erased, in their order.",
         "operationId": "list_drawn_lines",
         "parameters": [
           {
@@ -2475,6 +2475,16 @@
                 }
               ],
               "title": "Session"
+            }
+          },
+          {
+            "name": "history",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "History"
             }
           }
         ],
@@ -2508,7 +2518,7 @@
           "lab"
         ],
         "summary": "Save Drawn Line",
-        "description": "One line per chart, kept in DATA_ROOT; a new one replaces the previous one.",
+        "description": "One line per chart and slot (`kind`, `role`), kept in DATA_ROOT; a new one replaces the\none of the same slot, which stays in the history.",
         "operationId": "save_drawn_line",
         "parameters": [
           {
@@ -2569,6 +2579,7 @@
           "lab"
         ],
         "summary": "Delete Drawn Line",
+        "description": "The line of this slot (the resistance by default) is no longer in view; it is kept.",
         "operationId": "delete_drawn_line",
         "parameters": [
           {
@@ -2589,6 +2600,40 @@
               "type": "string",
               "title": "Instrument Id"
             }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "resistance",
+                "support"
+              ],
+              "type": "string",
+              "default": "resistance",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "consolidation_low",
+                    "wider"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role"
+            }
           }
         ],
         "responses": {
@@ -2606,11 +2651,394 @@
             "description": "Not Found"
           },
           "422": {
-            "description": "Validation Error",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/lab/replays": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "List Replays",
+        "description": "The replays drawn on the widened funnel, training only, with their progress.",
+        "operationId": "list_replays",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/replays/{replay_id}": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Get Replay",
+        "description": "What was revealed, never beyond; reveals nothing.",
+        "operationId": "get_replay",
+        "parameters": [
+          {
+            "name": "replay_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Replay Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayState"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "L'état a changé, ou ce pas n'est pas possible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Refusé par les règles du rejeu (ADR 0107).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/replays/{replay_id}/next": {
+      "post": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Next Replay Step",
+        "description": "One step: a 5-minute bar, the close of a decided 5-minute session, the opening of\nthe session after a setup ready, or the next daily bar. Each reveal is timestamped here.",
+        "operationId": "next_replay_step",
+        "parameters": [
+          {
+            "name": "replay_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Replay Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReplayNextIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayState"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "L'état a changé, ou ce pas n'est pas possible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Refusé par les règles du rejeu (ADR 0107).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/replays/{replay_id}/marks": {
+      "post": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Add Replay Mark",
+        "description": "A mark on the last session shown (`consolidation_start`: any session shown).",
+        "operationId": "add_replay_mark",
+        "parameters": [
+          {
+            "name": "replay_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Replay Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplayMarkIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayState"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "L'état a changé, ou ce pas n'est pas possible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Refusé par les règles du rejeu (ADR 0107).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/replays/{replay_id}/marks/{mark_id}": {
+      "delete": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Delete Replay Mark",
+        "description": "The mark no longer counts (kept, with its end); 409 if a 5-minute session depends on\nit.",
+        "operationId": "delete_replay_mark",
+        "parameters": [
+          {
+            "name": "replay_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Replay Id"
+            }
+          },
+          {
+            "name": "mark_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Mark Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayState"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "L'état a changé, ou ce pas n'est pas possible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Refusé par les règles du rejeu (ADR 0107).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/replays/{replay_id}/decision": {
+      "put": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Decide Replay",
+        "description": "Entry or no entry on the open 5-minute session; a new decision replaces the last one\n(all are kept).",
+        "operationId": "decide_replay",
+        "parameters": [
+          {
+            "name": "replay_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Replay Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplayDecisionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayState"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "L'état a changé, ou ce pas n'est pas possible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Refusé par les règles du rejeu (ADR 0107).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -3352,6 +3780,71 @@
             "type": "boolean",
             "title": "Blind",
             "description": "Tracé avant `shown_at` : seul ce qui est à l'aveugle sert au réglage du détecteur (D85)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "resistance",
+              "support"
+            ],
+            "title": "Kind",
+            "description": "Résistance ou support ; les traits d'avant le 23/12 sont des résistances."
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "consolidation_low",
+                  "wider"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role",
+            "description": "Pour un support : bas de la consolidation ou support large ; `null` pour une résistance."
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At",
+            "description": "Avec `history` : quand le trait a cessé d'être en vue."
+          },
+          "ended": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "replaced",
+                  "deleted"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended",
+            "description": "Avec `history` : retracé ou effacé ; `null` s'il est en vue."
           }
         },
         "additionalProperties": false,
@@ -3364,10 +3857,12 @@
           "end",
           "drawn_at",
           "shown_at",
-          "blind"
+          "blind",
+          "kind",
+          "role"
         ],
         "title": "DrawnLine",
-        "description": "Resistance drawn by the owner on a chart to label (D84)."
+        "description": "Line drawn by the owner on a chart to label (D84): the resistance, or one of the two\nsupports (ADR 0106, 23/12/2026)."
       },
       "DrawnLineIn": {
         "properties": {
@@ -3376,6 +3871,31 @@
             "maxLength": 16,
             "minLength": 1,
             "title": "Symbol"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "resistance",
+              "support"
+            ],
+            "title": "Kind",
+            "default": "resistance"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "consolidation_low",
+                  "wider"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role",
+            "description": "Obligatoire pour un support, absent pour une résistance."
           },
           "points": {
             "items": {
@@ -5654,6 +6174,255 @@
         ],
         "title": "RegimeStats"
       },
+      "ReplayDailyBar": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date",
+            "title": "Time"
+          },
+          "open": {
+            "type": "number",
+            "title": "Open"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "volume": {
+            "type": "number",
+            "title": "Volume"
+          },
+          "ma10": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma10"
+          },
+          "ma20": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma20"
+          },
+          "ma50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma50"
+          },
+          "revealed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revealed At",
+            "description": "Instant de la révélation par le serveur ; `null` pour le contexte."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "time",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "ma10",
+          "ma20",
+          "ma50",
+          "revealed_at"
+        ],
+        "title": "ReplayDailyBar"
+      },
+      "ReplayDecision": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "entry",
+              "no_entry"
+            ],
+            "title": "Kind"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "stop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "false_breakout",
+                  "low_rvol",
+                  "gap_too_large",
+                  "weak_market",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "revealed": {
+            "type": "integer",
+            "title": "Revealed",
+            "description": "Bougies de 5 minutes révélées à la décision."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "time",
+          "price",
+          "stop",
+          "reason",
+          "revealed",
+          "created_at"
+        ],
+        "title": "ReplayDecision"
+      },
+      "ReplayDecisionIn": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "entry",
+              "no_entry"
+            ],
+            "title": "Kind"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time",
+            "description": "Heure UTC d'une bougie révélée, `AAAA-MM-JJTHH:MM:SSZ`."
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "stop": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop",
+            "description": "Par défaut : plus bas du jour connu jusqu'à la bougie d'entrée."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "false_breakout",
+                  "low_rvol",
+                  "gap_too_large",
+                  "weak_market",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "ReplayDecisionIn"
+      },
       "ReplayEvent": {
         "properties": {
           "time": {
@@ -5722,6 +6491,539 @@
           "remaining"
         ],
         "title": "ReplayEvent"
+      },
+      "ReplayIntraday": {
+        "properties": {
+          "session": {
+            "type": "string",
+            "format": "date",
+            "title": "Session"
+          },
+          "setup_mark_id": {
+            "type": "integer",
+            "title": "Setup Mark Id"
+          },
+          "slots": {
+            "type": "integer",
+            "title": "Slots",
+            "description": "78 bougies une séance pleine, 42 une demi-séance."
+          },
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/ReplayIntradayBar"
+            },
+            "type": "array",
+            "title": "Bars"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplayDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "line_level": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Level",
+            "description": "Niveau du trait du « setup prêt » à la séance."
+          },
+          "prev_close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev Close"
+          },
+          "prev_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prev High"
+          },
+          "low_of_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low Of Day",
+            "description": "Plus bas connu jusqu'à la dernière bougie."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "session",
+          "setup_mark_id",
+          "slots",
+          "bars",
+          "decision",
+          "line_level",
+          "prev_close",
+          "prev_high",
+          "low_of_day"
+        ],
+        "title": "ReplayIntraday"
+      },
+      "ReplayIntradayBar": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time"
+          },
+          "open": {
+            "type": "number",
+            "title": "Open"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "volume": {
+            "type": "number",
+            "title": "Volume"
+          },
+          "revealed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revealed At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "time",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "revealed_at"
+        ],
+        "title": "ReplayIntradayBar"
+      },
+      "ReplayItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "instrument_id": {
+            "type": "string",
+            "title": "Instrument Id"
+          },
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "sessions": {
+            "type": "integer",
+            "title": "Sessions",
+            "description": "Séances de la fenêtre."
+          },
+          "revealed": {
+            "type": "integer",
+            "title": "Revealed",
+            "description": "Séances de la fenêtre déjà révélées."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "started",
+              "done"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "instrument_id",
+          "ticker",
+          "year",
+          "sessions",
+          "revealed",
+          "status"
+        ],
+        "title": "ReplayItem"
+      },
+      "ReplayLine": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "resistance",
+              "support"
+            ],
+            "title": "Kind",
+            "default": "resistance"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "consolidation_low",
+                  "wider"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role",
+            "description": "Pour un support seulement : bas de la consolidation ou large."
+          },
+          "start": {
+            "$ref": "#/components/schemas/DrawnPoint"
+          },
+          "end": {
+            "$ref": "#/components/schemas/DrawnPoint"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "ReplayLine"
+      },
+      "ReplayList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReplayItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ReplayList"
+      },
+      "ReplayMark": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "consolidation_start",
+              "setup_ready",
+              "missed",
+              "anticipation",
+              "support",
+              "note"
+            ],
+            "title": "Kind"
+          },
+          "session": {
+            "type": "string",
+            "format": "date",
+            "title": "Session"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position",
+            "description": "Séances de la fenêtre révélées à la pose de la marque."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplayLine"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "next_open"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry"
+          },
+          "comment": {
+            "type": "string",
+            "title": "Comment",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "session",
+          "position",
+          "created_at"
+        ],
+        "title": "ReplayMark"
+      },
+      "ReplayMarkIn": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "consolidation_start",
+              "setup_ready",
+              "missed",
+              "anticipation",
+              "support",
+              "note"
+            ],
+            "title": "Kind"
+          },
+          "session": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session",
+            "description": "`consolidation_start` : une séance montrée (la dernière par défaut) ; les autres marques : la dernière séance montrée seulement."
+          },
+          "line": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplayLine"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "stop": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "next_open"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "ReplayMarkIn"
+      },
+      "ReplayNextIn": {
+        "properties": {
+          "revealed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revealed",
+            "description": "État attendu : sinon 409 et rien n'avance (double clic)."
+          },
+          "intraday_revealed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intraday Revealed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ReplayNextIn"
+      },
+      "ReplayState": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "instrument_id": {
+            "type": "string",
+            "title": "Instrument Id"
+          },
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "sessions": {
+            "type": "integer",
+            "title": "Sessions"
+          },
+          "revealed": {
+            "type": "integer",
+            "title": "Revealed"
+          },
+          "next_session": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Session",
+            "description": "« Demain » : la séance suivante, non révélée."
+          },
+          "done": {
+            "type": "boolean",
+            "title": "Done"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/ReplayDailyBar"
+            },
+            "type": "array",
+            "title": "Daily",
+            "description": "Le contexte puis les séances révélées, rien après ; prix à l'échelle de la dernière séance montrée."
+          },
+          "marks": {
+            "items": {
+              "$ref": "#/components/schemas/ReplayMark"
+            },
+            "type": "array",
+            "title": "Marks"
+          },
+          "intraday": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplayIntraday"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "instrument_id",
+          "ticker",
+          "sessions",
+          "revealed",
+          "next_session",
+          "done",
+          "daily",
+          "marks",
+          "intraday"
+        ],
+        "title": "ReplayState"
       },
       "ReviewBar": {
         "properties": {
