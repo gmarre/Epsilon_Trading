@@ -51,6 +51,7 @@ Numérotation (D74) : la session moteur tient la suite principale ; les ADR de l
 | [0104](0104-laboratoire-dans-l-application.md) | Le laboratoire dans l'application | Acceptée |
 | [0105](0105-revue-des-setups-enrichie.md) | Revue des setups : trait, étiquettes rapides, commentaire, jours voisins, aveugle prouvé par le serveur (D84, D85) | Acceptée |
 | [0106](0106-revue-en-rejeu-a-deux-niveaux.md) | Revue en rejeu à deux niveaux : l'écran, et le contrat suivi en attendant celui du moteur (D88) | Proposée |
+| [0107](0107-rejeu-contrat-du-moteur.md) | Revue en rejeu : le contrat du moteur (tirage, révélations, marques, décisions) ; traits typés avec historique (D88, D90) | Proposée |
 
 ## Modèle
 
