@@ -151,3 +151,13 @@ Les trois commandes prennent le verrou des commandes lourdes. Le magasin de feat
 
 **Dates de résultats 2018-2022** : 100 587 avant, 100 404 après ; 746 retirées (66 titres, dates d'une autre société), 563 ajoutées (61 titres), 71 attribuées à une autre société pour la même séance.
 
+
+## 14. Deux lignes pour un titre la même séance (constaté le 23/12/2026)
+
+**Constat.** Le magasin de features (donc la base journalière dont il vient) a 947 couples (titre, séance) en double, sur 30 titres, dont 632 entre 2018 et 2022 : deux symboles du même `instrument_id` ont coté le même jour. Trois cas : cotation « when-issued » à côté du titre (`ATUSw`, `IFFw`, `BBWIw`|`LB`, symboles suffixés `V`), chevauchement d'un changement de symbole (`AAN`|`PRG`, `ARNC`|`HWM`, `ADEA`|`XPER`), fusion de fonds (`ZF`|`ZTR`, 724 séances). L'univers MAR-001 écarte les when-issued (D48), mais le magasin garde leurs barres sous l'identifiant du titre. Les deux lignes faussent les indicateurs glissants du titre (deux barres pour une séance), jusqu'à ce que la plus longue fenêtre soit sortie de la zone.
+
+**Effet.** Déjà présent dans le magasin de `candidates_v2` (43 lignes de la v2 dans ces fenêtres, aucune sur un jour en double). L'entonnoir élargi retient des jours en double : chaque jointure les doublait, jusqu'à 1 024 copies d'une ligne, et la construction de `candidates_v3` manquait de mémoire (arrêtée trois fois le 23/12).
+
+**Traitement provisoire (23/12, à valider).** `noam lab dataset` écarte un titre touché, candidats et watchlist de la note, de sa première séance en double jusqu'à `warmup_sessions` (252) séances après la dernière (`duplicated_windows`), et compte ces lignes dans le manifeste (`excluded_duplicated_rows`) : 164 lignes de la v3 sur 127 522, 8 titres. Toute table jointe aux candidats doit avoir une ligne par clé : sinon la construction s'arrête avec le nom de la table (`check_unique`).
+
+**Correction à faire** (comme D85, avec l'accord du propriétaire) : une ligne par (titre, séance) dans la base journalière, en gardant le symbole de l'univers point-in-time, puis magasin de features recalculé. Elle touche aussi les runs du moteur (passe A sur ces titres) : à décider avec le prochain rejeu de référence.

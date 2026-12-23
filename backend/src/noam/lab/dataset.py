@@ -119,6 +119,7 @@ class Selection:
     rows: pl.DataFrame  # candidates of each session D, with d1 and scans
     watchlist: pl.DataFrame  # funnel log of the members of the watchlist of the session note
     regime: pl.DataFrame  # `regime_sessions` of the sessions with a candidate
+    excluded: int = 0  # candidates left out: two rows of the base on a session (data_issues § 14)
 
 
 def select_rows(
@@ -138,6 +139,16 @@ def select_rows(
     log = run_funnel(
         results, refs, calendar, plan, start=calendar.previous_session(first), end=end
     ).log
+    spoilt = duplicated_windows(results, calendar, strategy.research.periods.warmup_sessions)
+    log = log.join(spoilt, on="instrument_id", how="left")
+    in_window = pl.col("session").is_between(pl.col("__from"), pl.col("__until")).fill_null(False)
+    excluded = log.filter(
+        in_window
+        & pl.col("selected")
+        & (pl.col("session") >= first)
+        & pl.col("ticker").is_not_null()
+    ).height
+    log = log.filter(~in_window).drop("__from", "__until")
     off = open_scan_ids(strategy)
     # the session note of the SA reads Noam's watchlist: the candidates of the strict funnel
     in_watchlist = watchlist_expr(off) & strict_expr(strategy, "ctx_").fill_null(False)
@@ -160,7 +171,27 @@ def select_rows(
         rows,
         log.filter(in_watchlist),
         regime_sessions(plan.regime, refs, calendar, days),
+        excluded,
     )
+
+
+def duplicated_windows(
+    results: pl.DataFrame, calendar: TradingCalendar, warmup: int
+) -> pl.DataFrame:
+    """Stocks with two rows of the base on a session (two symbols of one instrument trading
+    together: when-issued, change of symbol, merger of funds; docs/data_issues.md § 14): their
+    indicators are wrong from the first such session until `warmup` sessions after the last one
+    (the longest window). instrument_id, __from, __until; until the base is corrected, they are
+    left out of the dataset over this window."""
+    dup = (
+        results.group_by("instrument_id", "session")
+        .len()
+        .filter(pl.col("len") > 1)
+        .group_by("instrument_id")
+        .agg(pl.col("session").min().alias("__from"), pl.col("session").max().alias("__last"))
+    )
+    until = [calendar.session_offset(d, warmup) for d in dup.get_column("__last").to_list()]
+    return dup.with_columns(pl.Series("__until", until, pl.Date)).drop("__last")
 
 
 @dataclass(frozen=True)
@@ -268,8 +299,8 @@ def build_dataset(
     store = strategy_store(data_root, plan)
     store.build(calendar, log=log)
     picked = select_rows(store, strategy, plan, calendar, start, end)
-    rows = picked.rows
-    lap(f"Sélection : {rows.height} lignes")
+    rows, excluded = picked.rows, picked.excluded
+    lap(f"Sélection : {rows.height} lignes ({excluded} écartées : doublons de la base)")
 
     watchlist = picked.watchlist.select("session", "instrument_id")
     daily = daily_part(store, rows.select("d1", "instrument_id"), watchlist, end)
@@ -290,6 +321,7 @@ def build_dataset(
     cands = to_session_scale(
         rows.join(context, on=["session", "instrument_id"], how="left"), plan
     ).join(lines, on=["session", "instrument_id"], how="left")
+    check_unique("candidats", cands, ["session", "instrument_id"])  # before the simulation
     adr = daily.measures.select("d1", "instrument_id", "adr20")
     ceilings = ceiling_frame(
         daily.sessions,
@@ -330,6 +362,17 @@ def build_dataset(
     release_free_memory()
     lap("Mémoire de la simulation rendue")
 
+    pair = ["session", "instrument_id"]
+    for what, frame, key in (
+        ("mesures à D-1", measures, ["d1", "instrument_id"]),
+        ("marché", market, ["session"]),
+        ("marché à l'ouverture", opening_market, ["session"]),
+        ("résultats publiés", announced, pair),
+        ("volume d'ouverture", opening, pair),
+        ("plafonds", ceilings, pair),
+        ("signaux et trades", results, pair),
+    ):
+        check_unique(what, frame, key)
     hr03 = pl.lit(None, pl.Boolean) if macro is None else pl.col("session").is_in(sorted(macro))
     columns = dataset_columns(list(entries), context_columns(strategy))
     table = (
@@ -370,6 +413,7 @@ def build_dataset(
         "hard_rules_version": load_hard_rules().version,
         "git_commit": git_commit(),
         "rows": table.height,
+        "excluded_duplicated_rows": excluded,
         "columns": table.width,
     }
     out.mkdir(parents=True, exist_ok=True)
@@ -388,6 +432,18 @@ def build_dataset(
     saved.remove()
     lap("Fichiers écrits")
     return Dataset(table, out, report)
+
+
+def check_unique(what: str, frame: pl.DataFrame, key: Sequence[str]) -> None:
+    """One row per key in a part joined to the candidates: a duplicate would multiply the rows
+    (the build of 23/12 ran out of memory on it)."""
+    dup = frame.group_by(key).len().filter(pl.col("len") > 1)
+    if dup.height:
+        sample = ", ".join(str(r) for r in dup.head(5).iter_rows())
+        raise LabError(
+            f"{what} : {dup.height} clés ({', '.join(key)}) en double, "
+            f"{int(dup.get_column('len').sum())} lignes ; par exemple {sample}"
+        )
 
 
 def _checkpoint_key(
