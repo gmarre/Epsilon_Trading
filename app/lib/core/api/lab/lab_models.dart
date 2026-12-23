@@ -538,13 +538,39 @@ typedef DrawnEnd = ({LinePoint point, bool? snapped});
 (DrawnEnd, DrawnEnd) drawnEnds(LinePoint a, LinePoint b, {bool? aSnapped, bool? bSnapped}) =>
     ((point: a, snapped: aSnapped), (point: b, snapped: bSnapped));
 
+/// What a line of the owner is (ADR 0106, supports): the resistance, the low of the consolidation,
+/// or a wider support. At most one of each on a chart.
+enum DrawnSlot {
+  resistance('resistance', null, 'résistance'),
+  support('support', 'consolidation_low', 'support'),
+  widerSupport('support', 'wider', 'support large');
+
+  const DrawnSlot(this.kind, this.role, this.label);
+
+  /// Its type, and which of the two supports it is.
+  final String kind;
+  final String? role;
+  final String label;
+
+  bool get isSupport => this != resistance;
+  static const supports = [support, widerSupport];
+
+  /// A line kept without a type is a resistance: there was nothing else.
+  static DrawnSlot parse(Json line) {
+    final kind = line['kind'] ?? resistance.kind, role = line['role'];
+    return values.firstWhere((s) => s.kind == kind && s.role == role);
+  }
+
+  Json toJson() => {'kind': kind, 'role': ?role};
+}
+
 LinePoint _point(Object? v) {
   final j = v as Json;
   return (session: _day(j['date']), price: _number(j['price'])!);
 }
 
-/// `GET /lab/drawn-lines`: the resistance as the owner draws it (ADR 0033), straight by session
-/// and prolonged to D. One per chart.
+/// `GET /lab/drawn-lines`: a line as the owner draws it (ADR 0033), straight by session and
+/// prolonged to D. One per chart and [slot].
 class DrawnLine {
   const DrawnLine({
     required this.session,
@@ -555,6 +581,7 @@ class DrawnLine {
     this.startSnapped,
     this.endSnapped,
     this.blind,
+    this.slot = DrawnSlot.resistance,
   });
 
   factory DrawnLine.fromJson(Json j) => DrawnLine(
@@ -566,7 +593,10 @@ class DrawnLine {
     startSnapped: (j['start'] as Json)['snapped'] as bool?,
     endSnapped: (j['end'] as Json)['snapped'] as bool?,
     blind: j['blind'] as bool,
+    slot: DrawnSlot.parse(j),
   );
+
+  final DrawnSlot slot;
 
   final DateTime session;
   final String instrumentId;
@@ -590,6 +620,7 @@ class DrawnLine {
     startSnapped: kept.startSnapped ?? startSnapped,
     endSnapped: kept.endSnapped ?? endSnapped,
     blind: kept.blind,
+    slot: slot,
   );
 
   /// Said by the backend (ADR 0105): drawn before it showed the lines of the engine or the bar
@@ -597,8 +628,10 @@ class DrawnLine {
   final bool? blind;
 
   /// Body of the `PUT`: each end with its flag « aimanté / libre » when known (`DrawnPoint`).
+  /// The type goes with a support only: the backend refuses it until it keeps the supports.
   Json toJson() => {
     'symbol': symbol,
+    if (slot.isSupport) ...slot.toJson(),
     'points': [
       for (final (p, s) in [(start, startSnapped), (end, endSnapped)])
         {'date': p.session.toIso8601String().substring(0, 10), 'price': p.price, 'snapped': ?s},

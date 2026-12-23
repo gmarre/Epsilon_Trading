@@ -79,7 +79,7 @@ class SetupSheet extends ConsumerStatefulWidget {
 
 class _SetupSheetState extends ConsumerState<SetupSheet> {
   final _focus = FocusNode(debugLabel: 'setup sheet');
-  bool _drawing = false;
+  DrawnSlot? _drawing;
   String? _error;
 
   SetupChart get _reviewed => widget.charts[widget.index];
@@ -94,7 +94,7 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
   void didUpdateWidget(SetupSheet old) {
     super.didUpdateWidget(old);
     if (old.day != widget.day || old.index != widget.index) {
-      _drawing = false;
+      _drawing = null;
       _error = null;
     }
   }
@@ -132,12 +132,19 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
     if (mounted) setState(() => _error = error);
   }
 
-  void _toggleDrawing() {
+  void _toggleDrawing(DrawnSlot slot) {
     _focus.requestFocus();
-    setState(() => _drawing = !_drawing);
+    setState(() => _drawing = _drawing == slot ? null : slot);
   }
 
-  void _draw(SetupChart chart, DrawnEnd start, DrawnEnd end) {
+  bool get _keepsSupports => ref.read(labApiProvider).keepsSupports;
+
+  bool _canDraw(DrawnSlot slot) =>
+      _chart != null &&
+      (!slot.isSupport || _keepsSupports) &&
+      ref.read(drawnSlotProvider(slot)).hasValue;
+
+  void _draw(SetupChart chart, DrawnSlot slot, DrawnEnd start, DrawnEnd end) {
     final line = DrawnLine(
       session: chart.session,
       instrumentId: chart.instrumentId,
@@ -146,9 +153,10 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
       end: end.point,
       startSnapped: start.snapped,
       endSnapped: end.snapped,
+      slot: slot,
     );
-    ref.read(drawnLinesProvider.notifier).edit(_key, line);
-    setState(() => _drawing = false);
+    ref.read(drawnSlotProvider(slot).notifier).edit(_key, line);
+    setState(() => _drawing = null);
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -169,12 +177,16 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
         byDay ? _goTo(chart?.nextSession) : _open(widget.index + 1);
       case LogicalKeyboardKey.backspace || LogicalKeyboardKey.delete:
         _answer(null);
-      case LogicalKeyboardKey.keyT when chart != null && ref.read(drawnLinesProvider).hasValue:
-        _toggleDrawing();
+      case LogicalKeyboardKey.keyT when _canDraw(DrawnSlot.resistance):
+        _toggleDrawing(DrawnSlot.resistance);
+      case LogicalKeyboardKey.keyB when _canDraw(DrawnSlot.support):
+        _toggleDrawing(DrawnSlot.support);
+      case LogicalKeyboardKey.keyL when _canDraw(DrawnSlot.widerSupport):
+        _toggleDrawing(DrawnSlot.widerSupport);
       case LogicalKeyboardKey.keyZ:
         ref.read(zoomProvider.notifier).toggle();
       case LogicalKeyboardKey.escape:
-        _drawing ? _toggleDrawing() : _close();
+        _drawing == null ? _close() : setState(() => _drawing = null);
       default:
         return KeyEventResult.ignored;
     }
@@ -247,7 +259,7 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
             _content(_reviewed, notes.value, drawn.value),
           Text(
             'Clavier : 1 = oui, 2 = non, 3 = bof, flèches pour changer de titre, Maj + flèches pour '
-            'changer de jour, T pour tracer, Z pour le zoom, Échap pour annuler le tracé ou revenir à '
+            'changer de jour, T pour tracer la résistance, B le support, L un support large, Z pour le zoom, Échap pour annuler le tracé ou revenir à '
             'la liste.',
             style: muted,
           ),
@@ -270,12 +282,43 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
       : 'Trait tracé après que les droites du moteur ou la bougie de ce jour ont été montrées : '
             'il ne sert pas au réglage du détecteur.';
 
+  static (DrawnEnd, DrawnEnd)? _ends(DrawnLine? l) => l == null
+      ? null
+      : drawnEnds(l.start, l.end, aSnapped: l.startSnapped, bSnapped: l.endSnapped);
+
+  /// Whether a support reached the backend, and its mark; nothing for one never drawn.
+  Widget _supportState(SetupChart chart, DrawnSlot slot) {
+    final kept = ref.watch(drawnSlotProvider(slot)).value;
+    final touched =
+        kept != null &&
+        (kept.of(chart) != null || kept.saving.contains(_key) || kept.errors.containsKey(_key));
+    if (!touched) return const SizedBox();
+    final name = slot == DrawnSlot.support ? 'Support' : 'Support large';
+    final muted = TextStyle(fontSize: 12, color: context.noam.muted);
+    return Wrap(
+      spacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('$name :', style: muted),
+        SaveState(notifier: drawnSlotProvider(slot), chart: chart, empty: 'effacé.'),
+        if (kept.of(chart)?.blind case final blind?)
+          Text(blind ? 'Tracé à l\'aveugle.' : 'Tracé après coup, pas à l\'aveugle.', style: muted),
+      ],
+    );
+  }
+
   Widget _content(SetupChart chart, Kept<SetupNote>? notes, Kept<DrawnLine>? drawn) {
     final muted = TextStyle(fontSize: 12, color: context.noam.muted);
     final label = _label, judged = label != null;
     ref.read(seenChartsProvider).showBars(chart);
     final line = drawn?.of(chart);
     final shown = ref.watch(engineLinesProvider);
+    final keepsSupports = _keepsSupports;
+    final supports = {
+      if (keepsSupports)
+        for (final slot in DrawnSlot.supports)
+          slot: ref.watch(drawnSlotProvider(slot)).value?.of(chart),
+    };
     final lines = judged ? ref.watch(pivotLinesProvider(_key)) : null;
     final magnet = ref.watch(magnetProvider), zoomed = ref.watch(zoomProvider);
     return Column(
@@ -298,20 +341,42 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       OutlinedButton.icon(
-                        onPressed: drawn == null ? null : _toggleDrawing,
-                        icon: Icon(_drawing ? Icons.close : Icons.show_chart, size: 18),
+                        onPressed: drawn == null
+                            ? null
+                            : () => _toggleDrawing(DrawnSlot.resistance),
+                        icon: Icon(
+                          _drawing == DrawnSlot.resistance ? Icons.close : Icons.show_chart,
+                          size: 18,
+                        ),
                         label: Text(
-                          _drawing
+                          _drawing == DrawnSlot.resistance
                               ? 'Annuler le tracé'
                               : (line == null ? 'Tracer la résistance' : 'Retracer'),
                         ),
                       ),
-                      if (line != null && !_drawing)
+                      if (line != null && _drawing == null)
                         OutlinedButton.icon(
                           onPressed: () => ref.read(drawnLinesProvider.notifier).edit(_key, null),
                           icon: const Icon(Icons.delete_outline, size: 18),
                           label: const Text('Effacer le tracé'),
                         ),
+                      for (final MapEntry(key: slot, value: support) in supports.entries) ...[
+                        OutlinedButton(
+                          onPressed: _canDraw(slot) ? () => _toggleDrawing(slot) : null,
+                          child: Text(
+                            _drawing == slot
+                                ? 'Annuler le ${slot.label}'
+                                : '${support == null ? 'Tracer' : 'Retracer'} le ${slot.label}',
+                          ),
+                        ),
+                        if (support != null && _drawing == null)
+                          IconButton(
+                            tooltip: 'Effacer le ${slot.label}',
+                            onPressed: () =>
+                                ref.read(drawnSlotProvider(slot).notifier).edit(_key, null),
+                            icon: const Icon(Icons.delete_outline, size: 18),
+                          ),
+                      ],
                       OutlinedButton.icon(
                         onPressed: ref.read(zoomProvider.notifier).toggle,
                         icon: Icon(zoomed ? Icons.zoom_out : Icons.zoom_in, size: 18),
@@ -322,7 +387,7 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
                         ),
                       ),
                       LabCheckbox(
-                        label: 'Aimanter sur le haut des corps',
+                        label: 'Aimanter sur les corps',
                         value: magnet,
                         onChanged: (v) => ref.read(magnetProvider.notifier).set(v),
                       ),
@@ -330,17 +395,14 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
                   ),
                   ResistanceChart(
                     bars: chart.bars,
-                    drawn: line == null
-                        ? null
-                        : drawnEnds(
-                            line.start,
-                            line.end,
-                            aSnapped: line.startSnapped,
-                            bSnapped: line.endSnapped,
-                          ),
+                    drawn: _ends(line),
+                    supports: {
+                      for (final MapEntry(key: slot, value: support) in supports.entries)
+                        slot: ?_ends(support),
+                    },
                     drawing: _drawing,
                     magnet: magnet,
-                    onDrawn: drawn == null ? null : (a, b) => _draw(chart, a, b),
+                    onDrawn: drawn == null ? null : (slot, a, b) => _draw(chart, slot, a, b),
                     // The pivots come with the lines: the backend has then recorded that they
                     // were shown (ADR 0105).
                     levels: lines?.value == null ? const {} : shown.pivots,
@@ -359,6 +421,18 @@ class _SetupSheetState extends ConsumerState<SetupSheet> {
                           'Deux clics tracent la résistance ; chaque bout se déplace ensuite. Pour '
                           'régler le détecteur, tracez avant de répondre.',
                     ),
+                  if (_drawing?.isSupport ?? false)
+                    Text(
+                      _drawing == DrawnSlot.support
+                          ? 'Support : le bas de la consolidation, en deux clics. L\'aimant prend le '
+                                'bas des corps.'
+                          : 'Support large : plus bas ou plus long que la consolidation, si besoin, '
+                                'en deux clics. L\'aimant prend le bas des corps.',
+                      style: muted,
+                    ),
+                  for (final slot in supports.keys) _supportState(chart, slot),
+                  if (drawn != null && !keepsSupports)
+                    Text('Les supports se traceront quand le serveur les gardera.', style: muted),
                   if (line?.blind case final blind?) Text(_lineMark(blind), style: muted),
                   if (lines?.error case final e?)
                     Text(

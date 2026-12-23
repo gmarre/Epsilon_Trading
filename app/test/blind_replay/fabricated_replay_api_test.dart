@@ -87,6 +87,47 @@ void main() {
     expect(s.marks.single.position, 2);
   });
 
+  test('a support is kept by role and session; the last one drawn is in force', () async {
+    var s = await api.next(id);
+    NewReplayMark support(ReplayState s, DrawnSlot slot, [int from = 5]) => NewReplayMark.support(
+      session: s.current!,
+      slot: slot,
+      line: (
+        (point: (session: s.bars[s.bars.length - from].bar.time, price: 10), snapped: true),
+        (point: (session: s.current!, price: 11), snapped: false),
+      ),
+    );
+    expect(support(s, DrawnSlot.support).toJson()['line'], {
+      'kind': 'support',
+      'role': 'consolidation_low',
+      'start': isA<Map<String, Object?>>(),
+      'end': isA<Map<String, Object?>>(),
+    });
+    await api.addMark(id, support(s, DrawnSlot.support, 7));
+    await api.addMark(id, support(s, DrawnSlot.widerSupport));
+    s = await api.addMark(id, support(s, DrawnSlot.support)); // replaces the first
+    expect(s.marks.map((m) => m.slot), [DrawnSlot.widerSupport, DrawnSlot.support]);
+
+    // Drawn again on a later session: the earlier one stays, for what was in sight then.
+    s = await api.next(id);
+    s = await api.addMark(id, support(s, DrawnSlot.support, 3));
+    expect(s.marks, hasLength(3));
+    expect(s.supports, hasLength(2));
+    expect(s.supports[DrawnSlot.support]!.$1.point.session, s.bars[s.bars.length - 3].bar.time);
+
+    // The type of a line is that of its mark.
+    await expectLater(
+      api.addMark(id, support(s, DrawnSlot.resistance)),
+      throwsA(isA<RefusedException>()),
+    );
+    s = await api.addMark(
+      id,
+      NewReplayMark(kind: ReplayMarkKind.setupReady, session: s.current!, line: lineOf(s)),
+    );
+    expect(s.pendingSetup!.slot, DrawnSlot.resistance);
+    expect(s.supports, hasLength(2));
+  });
+
   test('the session after a ready setup comes in 5 minutes, one candle at a time', () async {
     var s = await api.next(id);
     for (var i = 0; i < 5; i++) {

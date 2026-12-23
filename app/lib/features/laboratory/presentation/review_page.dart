@@ -304,6 +304,11 @@ class _BoardState extends ConsumerState<_Board> {
     ].join(', ');
     final notes = ref.watch(setupNotesProvider).value;
     final drawn = ref.watch(drawnLinesProvider).value;
+    final keepsSupports = ref.watch(labApiProvider).keepsSupports;
+    final supports = {
+      if (keepsSupports)
+        for (final slot in DrawnSlot.supports) slot: ref.watch(drawnSlotProvider(slot)).value,
+    };
     final lines = ref.watch(engineLinesProvider);
     final seen = ref.read(seenChartsProvider);
     for (final i in _shown) {
@@ -355,6 +360,14 @@ class _BoardState extends ConsumerState<_Board> {
                     LegendDash(color: c.muted, label: 'MM20'),
                     LegendDash(color: c.muted, label: 'MM50', dashed: true),
                     LegendDash(color: drawnLineColor(context), label: 'Votre résistance'),
+                    if (keepsSupports) ...[
+                      LegendDash(color: supportLineColor(context), label: 'Votre support'),
+                      LegendDash(
+                        color: supportLineColor(context),
+                        label: 'Votre support large',
+                        dashed: true,
+                      ),
+                    ],
                   ],
                 ),
                 if (done > 0) const EngineLinePicker(),
@@ -380,6 +393,10 @@ class _BoardState extends ConsumerState<_Board> {
                         label: _labels[_charts[i].instrumentId],
                         note: notes?.of(_charts[i]),
                         drawn: drawn?.of(_charts[i]),
+                        supports: {
+                          for (final MapEntry(key: slot, value: kept) in supports.entries)
+                            slot: ?kept?.of(_charts[i]),
+                        },
                         shown: lines,
                         selected: i == _selected,
                         measures: widget.measures,
@@ -447,6 +464,7 @@ class _Card extends ConsumerWidget {
     required this.label,
     required this.note,
     required this.drawn,
+    required this.supports,
     required this.shown,
     required this.selected,
     required this.measures,
@@ -460,6 +478,7 @@ class _Card extends ConsumerWidget {
   final SetupLabel? label;
   final SetupNote? note;
   final DrawnLine? drawn;
+  final Map<DrawnSlot, DrawnLine> supports;
   final EngineLines shown;
   final bool selected;
   final List<LabMeasure> measures;
@@ -517,6 +536,10 @@ class _Card extends ConsumerWidget {
                 drawn: switch (drawn) {
                   null => null,
                   final l => (l.start, l.end),
+                },
+                supports: {
+                  for (final MapEntry(key: slot, value: l) in supports.entries)
+                    slot: (l.start, l.end),
                 },
               ),
               if (note case final n?) NoteSummary(note: n),

@@ -15,6 +15,12 @@ Color drawnLineColor(BuildContext context) => Theme.of(context).brightness == Br
     ? const Color(0xFFE34C9F)
     : const Color(0xFFBF3989);
 
+/// Colour of the supports the owner draws: apart from the resistance and from the candles, by its
+/// lightness too. The wider one is dashed.
+Color supportLineColor(BuildContext context) => Theme.of(context).brightness == Brightness.dark
+    ? const Color(0xFF56D4B0)
+    : const Color(0xFF0B6E5B);
+
 /// Dashes of the lines of the engine, on then off; null for a solid line.
 const _solid = (1.0, 0.0), _longDash = (9.0, 4.0), _dash = (4.0, 3.0), _dots = (1.5, 2.5);
 
@@ -77,7 +83,7 @@ typedef ChartGuide = ({double price, String name, Color color});
 
 /// Daily candles of a setup up to D−1, with MM10, MM20, MM50, volume and an empty place for D.
 /// Light on purpose: a page shows a dozen of them. [levels] and [lines] are those of the engine,
-/// given once the chart is judged; [drawn] is the line of the owner.
+/// given once the chart is judged; [drawn] and [supports] are the lines of the owner.
 class SetupChartView extends StatelessWidget {
   const SetupChartView({
     super.key,
@@ -85,6 +91,7 @@ class SetupChartView extends StatelessWidget {
     this.levels = const {},
     this.lines = const [],
     this.drawn,
+    this.supports = const {},
     this.pointed,
     this.named = false,
     this.height = 220,
@@ -110,6 +117,7 @@ class SetupChartView extends StatelessWidget {
   final Set<SetupPivot> levels;
   final List<PivotLine> lines;
   final (LinePoint, LinePoint)? drawn;
+  final Map<DrawnSlot, (LinePoint, LinePoint)> supports;
 
   /// A point to mark: the one a click would take.
   final LinePoint? pointed;
@@ -127,6 +135,7 @@ class SetupChartView extends StatelessWidget {
         levels: levels,
         lines: lines,
         drawn: drawn,
+        supports: supports,
         pointed: pointed,
         named: named,
         first: first,
@@ -135,6 +144,7 @@ class SetupChartView extends StatelessWidget {
         guides: guides,
         colors: context.noam,
         own: drawnLineColor(context),
+        under: supportLineColor(context),
         mono: context.mono,
       ),
     ),
@@ -147,11 +157,13 @@ class _SetupPainter extends CustomPainter {
     required this.levels,
     required this.lines,
     required this.drawn,
+    required this.supports,
     required this.pointed,
     required this.named,
     required this.first,
     required this.colors,
     required this.own,
+    required this.under,
     required this.mono,
     this.markers = const [],
     this.slotLabel = 'D',
@@ -167,10 +179,14 @@ class _SetupPainter extends CustomPainter {
   final Set<SetupPivot> levels;
   final List<PivotLine> lines;
   final (LinePoint, LinePoint)? drawn;
+  final Map<DrawnSlot, (LinePoint, LinePoint)> supports;
   final LinePoint? pointed;
   final bool named;
   final NoamColors colors;
   final Color own;
+
+  /// Of the supports.
+  final Color under;
   final TextStyle mono;
 
   @override
@@ -226,7 +242,7 @@ class _SetupPainter extends CustomPainter {
         )
         ..drawLine(Offset(x(i), y(b.bar.high)), Offset(x(i), y(b.bar.low)), paint);
       final top = y(bodyTop(b));
-      final end = y(math.min(b.bar.open, b.bar.close));
+      final end = y(bodyBottom(b));
       canvas.drawRect(
         Rect.fromLTRB(x(i) - body / 2, top, x(i) + body / 2, math.max(end, top + 1)),
         paint,
@@ -290,20 +306,19 @@ class _SetupPainter extends CustomPainter {
       }
       names.add((at, '${g.name} ${Fr.number(g.price, decimals: 2)}', g.color));
     }
-    if (drawn case (final from, final to)?) {
+    for (final (line, name, color, dash) in [
+      (drawn, 'votre trait', own, _solid),
+      (supports[DrawnSlot.support], 'support', under, _solid),
+      (supports[DrawnSlot.widerSupport], 'sup. large', under, _longDash),
+    ]) {
+      if (line == null) continue;
+      final (from, to) = line;
       final price = lineAtD(bars, from, to);
-      if (price != null) {
-        final first = from.session.isBefore(to.session) ? from : to;
-        final end = Offset(x(bars.length), y(price));
-        canvas.drawLine(
-          s.at(first)!,
-          end,
-          Paint()
-            ..color = own
-            ..strokeWidth = 2,
-        );
-        names.add((end.dy, 'votre trait', own));
-      }
+      if (price == null) continue;
+      final first = from.session.isBefore(to.session) ? from : to;
+      final end = Offset(x(bars.length), y(price));
+      _line(canvas, s.at(first)!, end, 2, dash, color: color);
+      names.add((end.dy, name, color));
     }
     if (pointed == null ? null : s.at(pointed!) case final p?) {
       canvas.drawCircle(
@@ -349,20 +364,27 @@ class _SetupPainter extends CustomPainter {
       painter.dispose();
     }
 
-    final under = size.height - SetupScale.dates / 2 + 1;
-    text(Fr.date(bars[first].bar.time), Offset(0, under));
+    final foot = size.height - SetupScale.dates / 2 + 1;
+    text(Fr.date(bars[first].bar.time), Offset(0, foot));
     text(
       Fr.date(bars.last.bar.time),
-      Offset(x(bars.length) - slot / 2 - 4, under),
+      Offset(x(bars.length) - slot / 2 - 4, foot),
       end: true,
       color: colors.text,
     );
-    text(slotLabel, Offset(x(bars.length) - slot / 2, under), color: colors.text);
+    text(slotLabel, Offset(x(bars.length) - slot / 2, foot), color: colors.text);
   }
 
-  void _line(Canvas canvas, Offset a, Offset b, double thickness, (double, double) dash) {
+  void _line(
+    Canvas canvas,
+    Offset a,
+    Offset b,
+    double thickness,
+    (double, double) dash, {
+    Color? color,
+  }) {
     final paint = Paint()
-      ..color = colors.accent
+      ..color = color ?? colors.accent
       ..strokeWidth = thickness;
     final length = (b - a).distance;
     if (length == 0) return;
@@ -383,6 +405,7 @@ class _SetupPainter extends CustomPainter {
       !setEquals(old.levels, levels) ||
       !listEquals(old.lines, lines) ||
       old.drawn != drawn ||
+      !mapEquals(old.supports, supports) ||
       old.pointed != pointed ||
       old.named != named ||
       old.first != first ||

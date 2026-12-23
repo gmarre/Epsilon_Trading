@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:noam_app/core/api/fixture_noam_api.dart';
 import 'package:noam_app/core/api/lab/fabricated_replay_api.dart';
+import 'package:noam_app/core/api/lab/lab_models.dart';
 import 'package:noam_app/core/api/lab/replay_models.dart';
 import 'package:noam_app/features/blind_replay/presentation/intraday_chart.dart';
+import 'package:noam_app/features/laboratory/domain/resistance.dart';
 import 'package:noam_app/features/laboratory/presentation/resistance_chart.dart';
 import 'package:noam_app/features/laboratory/presentation/setup_chart.dart';
 
@@ -164,7 +166,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       await tester.pumpAndSettle();
     }
-    await tester.tap(find.text('Aimanter sur le haut des corps'));
+    await tester.tap(find.text('Aimanter sur les corps'));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
     await tester.pumpAndSettle();
@@ -186,6 +188,52 @@ void main() {
     expect((b.point.session, b.snapped), (bars[n - 1].bar.time, false));
     expect(b.point.price, closeTo(low, 0.011));
     expect(find.textContaining('libre →'), findsOneWidget);
+  });
+
+  testWidgets('B then two clicks: a support, kept with its type and the session', (tester) async {
+    final api = FixtureNoamApi();
+    final id = (await api.replay.listReplays()).first.id;
+    await pumpApp(tester, api: api, location: '/labo/rejeu?id=$id');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    final view = find.descendant(
+      of: find.byType(ResistanceChart),
+      matching: find.byType(SetupChartView),
+    );
+    Future<void> draw(LogicalKeyboardKey key, int from, int to) async {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+      final box = tester.getRect(view), chart = tester.widget<SetupChartView>(view);
+      final scale = SetupScale(chart.bars, box.size, named: chart.named, first: chart.first);
+      for (final i in [from, to]) {
+        final at = Offset(scale.x(i), scale.y(chart.bars[i].bar.high));
+        await tester.tapAt(box.topLeft + at);
+        await tester.pumpAndSettle();
+      }
+    }
+
+    await draw(LogicalKeyboardKey.keyB, 50, 58);
+    await draw(LogicalKeyboardKey.keyL, 30, 55);
+    final s = await api.replay.getReplay(id);
+    expect(s.marks.map((m) => (m.kind, m.slot)), [
+      (ReplayMarkKind.support, DrawnSlot.support),
+      (ReplayMarkKind.support, DrawnSlot.widerSupport),
+    ]);
+    final (a, b) = s.marks.first.line!;
+    expect(a, (
+      point: (session: s.bars[50].bar.time, price: bodyBottom(s.bars[50])),
+      snapped: true,
+    ));
+    expect(b.point.price, bodyBottom(s.bars[58]));
+    expect(s.pendingSetup, isNull, reason: 'a support alone buys nothing');
+    expect(tester.widget<SetupChartView>(view).supports, hasLength(2));
+
+    // The support is in sight, with its level of tomorrow, while the stop is placed.
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SetupChartView>(find.byType(SetupChartView).first).supports, hasLength(2));
+    expect(find.textContaining('Votre support vaut'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Stop'), findsNothing, reason: 'the stop stays his');
   });
 
   testWidgets('A, a click for the stop, then Enter: an anticipation, entry at the next open', (

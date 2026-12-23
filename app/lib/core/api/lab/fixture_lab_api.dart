@@ -15,7 +15,7 @@ class FixtureLabApi implements LabApi {
 
   final _labels = <(DateTime, String), SetupLabel>{};
   final _notes = <(DateTime, String), SetupNote>{};
-  final _lines = <(DateTime, String), DrawnLine>{};
+  final _lines = <(DateTime, String, DrawnSlot), DrawnLine>{};
 
   late final Future<CandidateTable> _table = _get('lab/candidates_v1.json')
       .then(CandidateTable.new);
@@ -214,11 +214,14 @@ class FixtureLabApi implements LabApi {
       _notes.remove((session, instrumentId));
 
   @override
+  bool get keepsSupports => true;
+
+  @override
   Future<List<DrawnLine>> listDrawnLines() async => [..._lines.values];
 
   @override
   Future<DrawnLine> saveDrawnLine(DrawnLine line) async =>
-      _lines[(line.session, line.instrumentId)] = DrawnLine(
+      _lines[(line.session, line.instrumentId, line.slot)] = DrawnLine(
         session: line.session,
         instrumentId: line.instrumentId,
         symbol: line.symbol,
@@ -227,9 +230,13 @@ class FixtureLabApi implements LabApi {
         startSnapped: line.startSnapped,
         endSnapped: line.endSnapped,
         blind: _blind(line.session, line.instrumentId, _now()),
+        slot: line.slot,
       );
 
   @override
-  Future<void> deleteDrawnLine(DateTime session, String instrumentId) async =>
-      _lines.remove((session, instrumentId));
+  Future<void> deleteDrawnLine(
+    DateTime session,
+    String instrumentId, {
+    DrawnSlot slot = DrawnSlot.resistance,
+  }) async => _lines.remove((session, instrumentId, slot));
 }

@@ -77,13 +77,16 @@ enum ReplayMarkKind {
 
   /// « J'achète ici, pendant la consolidation » (D90, strategy A, against the breakout B).
   anticipation('anticipation', 'Anticipation', 'A'),
+
+  /// A support of the chart, with its line (the low of the consolidation, or a wider one).
+  support('support', 'Support', ''),
   note('note', 'Commentaire', '✎');
 
   const ReplayMarkKind(this.wire, this.label, this.symbol);
   final String wire;
   final String label;
 
-  /// Under the candle it marks.
+  /// Under the candle it marks; empty for a line, in sight by itself.
   final String symbol;
 
   static ReplayMarkKind parse(Object? v) => values.firstWhere((k) => k.wire == v);
@@ -98,6 +101,7 @@ class ReplayMark {
     required this.position,
     required this.createdAt,
     this.line,
+    this.slot,
     this.comment = '',
     this.stop,
     this.entry,
@@ -112,6 +116,10 @@ class ReplayMark {
     line: switch (j['line']) {
       null => null,
       final l => (_end((l as Json)['start']), _end(l['end'])),
+    },
+    slot: switch (j['line']) {
+      null => null,
+      final l => DrawnSlot.parse(l as Json),
     },
     comment: j['comment'] as String? ?? '',
     stop: _number(j['stop']),
@@ -131,9 +139,12 @@ class ReplayMark {
   final int position;
   final DateTime createdAt;
 
-  /// The resistance of a ready setup, earlier end first, prolonged to the next session; each
+  /// The resistance of a ready setup, or a support, earlier end first, prolonged to the next session; each
   /// end says whether the magnet placed it (« aimanté ») or not (« libre »).
   final (DrawnEnd, DrawnEnd)? line;
+
+  /// What the line is; null without a line.
+  final DrawnSlot? slot;
   final String comment;
 
   /// Of an anticipation: the stop, under the low of the consolidation, and when it enters.
@@ -161,18 +172,32 @@ class NewReplayMark {
     this.comment = '',
     this.stop,
     this.entry,
-  });
+  }) : slot = DrawnSlot.resistance;
+
+  /// A support drawn on [session], the current one.
+  const NewReplayMark.support({
+    required this.session,
+    required this.slot,
+    required (DrawnEnd, DrawnEnd) this.line,
+  }) : kind = ReplayMarkKind.support,
+       comment = '',
+       stop = null,
+       entry = null;
 
   /// « J'achète ici » on [session], the current one, with its stop.
   const NewReplayMark.anticipation({required this.session, required double this.stop})
     : kind = ReplayMarkKind.anticipation,
       line = null,
+      slot = DrawnSlot.resistance,
       comment = '',
       entry = AnticipationEntry.nextOpen;
 
   final ReplayMarkKind kind;
   final DateTime session;
   final (DrawnEnd, DrawnEnd)? line;
+
+  /// What [line] is, sent with it.
+  final DrawnSlot slot;
   final String comment;
   final double? stop;
   final AnticipationEntry? entry;
@@ -180,7 +205,8 @@ class NewReplayMark {
   Json toJson() => {
     'kind': kind.wire,
     'session': _date(session),
-    if (line case (final a, final b)?) 'line': {'start': _endJson(a), 'end': _endJson(b)},
+    if (line case (final a, final b)?)
+      'line': {...slot.toJson(), 'start': _endJson(a), 'end': _endJson(b)},
     if (comment.trim().isNotEmpty) 'comment': comment.trim(),
     'stop': ?stop,
     'entry': ?entry?.wire,
@@ -402,6 +428,19 @@ class ReplayState {
   final IntradayReplay? intraday;
 
   DateTime? get current => bars.lastOrNull?.bar.time;
+
+  /// The supports in force: of each, the last one drawn. The earlier ones stay in [marks], for
+  /// what was in sight then.
+  Map<DrawnSlot, (DrawnEnd, DrawnEnd)> get supports {
+    final last = <DrawnSlot, ReplayMark>{};
+    for (final m in marks) {
+      final slot = m.slot;
+      if (m.kind != ReplayMarkKind.support || slot == null || m.line == null) continue;
+      final held = last[slot];
+      if (held == null || !m.createdAt.isBefore(held.createdAt)) last[slot] = m;
+    }
+    return {for (final MapEntry(:key, :value) in last.entries) key: value.line!};
+  }
 
   /// A ready setup on the current session: the next step opens it in 5 minutes.
   ReplayMark? get pendingSetup {

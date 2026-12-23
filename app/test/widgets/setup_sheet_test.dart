@@ -72,6 +72,9 @@ class _Lab extends FixtureLabApi {
 
   final bool _served;
   bool refusing = false;
+
+  @override
+  bool keepsSupports = true;
   final notes = <SetupNote>[], lines = <DrawnLine>[];
 
   @override
@@ -165,7 +168,7 @@ void main() {
     testWidgets('without the magnet, a click keeps its price', (tester) async {
       final api = _Api();
       await pumpApp(tester, location: _sheet, size: _size, api: api);
-      await tester.tap(find.text('Aimanter sur le haut des corps'));
+      await tester.tap(find.text('Aimanter sur les corps'));
       await tester.pumpAndSettle();
       await _drawLine(tester, 60, 66);
       final bars = _chart(tester).bars, line = api.lab.lines.single;
@@ -178,7 +181,7 @@ void main() {
     ) async {
       final api = _Api();
       await pumpApp(tester, location: _sheet, size: _size, api: api);
-      await tester.tap(find.text('Aimanter sur le haut des corps'));
+      await tester.tap(find.text('Aimanter sur les corps'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tracer la résistance'));
       await tester.pumpAndSettle();
@@ -208,7 +211,7 @@ void main() {
       final api = _Api();
       await pumpApp(tester, location: _sheet, size: _size, api: api);
       await _drawLine(tester, 60, 66);
-      await tester.tap(find.text('Aimanter sur le haut des corps'));
+      await tester.tap(find.text('Aimanter sur les corps'));
       await tester.pumpAndSettle();
       final bars = _chart(tester).bars;
       final target = bars[68].bar.high + 0.8;
@@ -230,11 +233,11 @@ void main() {
     testWidgets('the magnet stays as last chosen, from a visit to the next', (tester) async {
       final settings = MemorySettingsStore();
       bool magnet() => tester
-          .widget<LabCheckbox>(find.widgetWithText(LabCheckbox, 'Aimanter sur le haut des corps'))
+          .widget<LabCheckbox>(find.widgetWithText(LabCheckbox, 'Aimanter sur les corps'))
           .value;
       await pumpApp(tester, location: _sheet, size: _size, api: _Api(), settings: settings);
       expect(magnet(), isTrue);
-      await tester.tap(find.text('Aimanter sur le haut des corps'));
+      await tester.tap(find.text('Aimanter sur les corps'));
       await tester.pumpAndSettle();
       expect(settings.read('resistance_magnet'), 'false');
 
@@ -242,7 +245,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await pumpApp(tester, location: _sheet, size: _size, api: _Api(), settings: settings);
       expect(magnet(), isFalse);
-      await tester.tap(find.text('Aimanter sur le haut des corps'));
+      await tester.tap(find.text('Aimanter sur les corps'));
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
       await pumpApp(tester, location: _sheet, size: _size, api: _Api(), settings: settings);
@@ -281,6 +284,102 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Tracer la résistance'), findsOneWidget);
       expect(api.lab.lines, isEmpty);
+    });
+  });
+
+  group('the supports of the owner', () {
+    Future<void> twoClicks(WidgetTester tester, int from, int to) async {
+      final bars = _chart(tester).bars;
+      for (final i in [from, to]) {
+        await tester.tapAt(_at(tester, i, bars[i].bar.high));
+        await tester.pumpAndSettle();
+      }
+    }
+
+    testWidgets('two at most beside the resistance, on the bottom of the bodies', (tester) async {
+      final api = _Api();
+      await pumpApp(tester, location: _sheet, size: _size, api: api);
+      await _drawLine(tester, 60, 66);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+      await tester.pumpAndSettle();
+      await twoClicks(tester, 61, 67);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+      await tester.pumpAndSettle();
+      await twoClicks(tester, 45, 65);
+      final bars = _chart(tester).bars;
+      expect(api.lab.lines.map((l) => l.slot), DrawnSlot.values);
+      final support = api.lab.lines[1];
+      expect(support.start, (session: bars[61].bar.time, price: bodyBottom(bars[61])));
+      expect(support.end, (session: bars[67].bar.time, price: bodyBottom(bars[67])));
+      expect((support.startSnapped, support.endSnapped), (true, true));
+      expect(await api.lab.listDrawnLines(), hasLength(3));
+      expect(_chart(tester).drawn, isNotNull);
+      expect(_chart(tester).supports.keys, DrawnSlot.supports);
+
+      // Drawn again, a support replaces itself only.
+      await tester.tap(find.text('Retracer le support'));
+      await tester.pumpAndSettle();
+      await twoClicks(tester, 62, 68);
+      expect(await api.lab.listDrawnLines(), hasLength(3));
+
+      // A reload gives the three back.
+      await tester.pumpWidget(const SizedBox());
+      await pumpApp(tester, location: _sheet, size: _size, api: api);
+      expect(_chart(tester).supports[DrawnSlot.support]!.$1.session, bars[62].bar.time);
+      expect(_chart(tester).supports, hasLength(2));
+
+      // Erased, it leaves the two others.
+      await tester.tap(find.byTooltip('Effacer le support'));
+      await tester.pumpAndSettle();
+      expect((await api.lab.listDrawnLines()).map((l) => l.slot).toSet(), {
+        DrawnSlot.resistance,
+        DrawnSlot.widerSupport,
+      });
+    });
+
+    testWidgets('free without the magnet; an end dragged moves the support alone', (tester) async {
+      final api = _Api();
+      await pumpApp(tester, location: _sheet, size: _size, api: api);
+      await _drawLine(tester, 50, 56);
+      await tester.tap(find.text('Aimanter sur les corps'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tracer le support'));
+      await tester.pumpAndSettle();
+      final bars = _chart(tester).bars;
+      final level = (bars[60].bar.low + bars[60].bar.high) / 2;
+      for (final i in [60, 66]) {
+        await tester.tapAt(_at(tester, i, level));
+        await tester.pumpAndSettle();
+      }
+      expect(api.lab.lines.last.start.price, closeTo(level, 0.011));
+      expect(api.lab.lines.last.endSnapped, isFalse);
+
+      await tester.tap(find.text('Aimanter sur les corps'));
+      await tester.pumpAndSettle();
+      expect(_handle('Fin du support'), findsOneWidget);
+      final finger = await tester.startGesture(
+        _at(tester, 66, api.lab.lines.last.end.price),
+        kind: PointerDeviceKind.touch,
+      );
+      await finger.moveTo(_at(tester, 67, level));
+      await finger.moveTo(_at(tester, 68, level));
+      await finger.up();
+      await tester.pumpAndSettle();
+      final moved = api.lab.lines.last;
+      expect(moved.slot, DrawnSlot.support);
+      expect(moved.end, (session: bars[68].bar.time, price: bodyBottom(bars[68])));
+      expect((moved.startSnapped, moved.endSnapped), (false, true));
+      expect(_chart(tester).drawn!.$1.session, bars[50].bar.time);
+    });
+
+    testWidgets('none is offered while the backend does not keep them', (tester) async {
+      final api = _Api()..lab.keepsSupports = false;
+      await pumpApp(tester, location: _sheet, size: _size, api: api);
+      expect(find.text('Tracer le support'), findsNothing);
+      expect(find.textContaining('quand le serveur les gardera'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+      await tester.pumpAndSettle();
+      expect(find.text('Cliquez le premier point.'), findsNothing);
     });
   });
 

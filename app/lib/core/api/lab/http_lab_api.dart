@@ -122,6 +122,17 @@ class HttpLabApi implements LabApi {
     return [for (final l in json['lines'] as List<Object?>) PivotLine.fromJson(l as Json)];
   });
 
+  /// Not yet: `/lab/drawn-lines` has one line per chart, without a type (ADR 0106, supports).
+  @override
+  bool get keepsSupports => false;
+
+  /// Without a type, the route would take a support for the resistance, or erase the resistance.
+  static void _onlyResistance(DrawnSlot slot) {
+    if (slot.isSupport) {
+      throw const RefusedException('Le serveur ne garde pas encore les supports.', statusCode: 501);
+    }
+  }
+
   @override
   Future<List<DrawnLine>> listDrawnLines() => _guard(() async {
     final json = await _client.listDrawnLines() as Json;
@@ -129,19 +140,26 @@ class HttpLabApi implements LabApi {
   });
 
   @override
-  Future<DrawnLine> saveDrawnLine(DrawnLine line) => _guard(
-    () async => DrawnLine.fromJson(
+  Future<DrawnLine> saveDrawnLine(DrawnLine line) => _guard(() async {
+    _onlyResistance(line.slot);
+    return DrawnLine.fromJson(
       await _client.saveDrawnLine(
         session: _date(line.session),
         instrumentId: line.instrumentId,
         body: line.toJson(),
       ) as Json,
-    ),
-  );
+    );
+  });
 
   @override
-  Future<void> deleteDrawnLine(DateTime session, String instrumentId) =>
-      _guard(() => _client.deleteDrawnLine(session: _date(session), instrumentId: instrumentId));
+  Future<void> deleteDrawnLine(
+    DateTime session,
+    String instrumentId, {
+    DrawnSlot slot = DrawnSlot.resistance,
+  }) => _guard(() async {
+    _onlyResistance(slot);
+    await _client.deleteDrawnLine(session: _date(session), instrumentId: instrumentId);
+  });
 
   @override
   Future<List<SetupNote>> listNotes() => _guard(() async {
