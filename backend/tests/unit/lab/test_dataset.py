@@ -20,13 +20,29 @@ from noam.engine.funnel import compile_plan
 from noam.engine.signals import compile_entry
 from noam.features import library as lib
 from noam.lab.columns import BEFORE_ENTRY, fields_of
+from noam.lab.criteria import context_columns
 from noam.lab.dataset import Dataset, dataset_columns
 from noam.lab.lines import lines_at_d1
+from noam.lab.opening_market import OPENING_MARKET_COLUMNS
 from noam.lab.trades import LabError
 from noam.settings import REPO_ROOT
 from noam.strategy.validate import load_strategy
 
 CUT = date(2024, 11, 14)
+
+
+def all_columns() -> list[str]:
+    """Every column of the dataset of the lab strategy (its context columns included)."""
+    loaded = load_strategy(REPO_ROOT / "strategies" / "breakout_lab")
+    assert loaded.strategy is not None
+    return [c.name for c in dataset_columns(PIVOTS, context_columns(loaded.strategy))]
+
+
+def known_columns(*moments: str) -> list[str]:
+    loaded = load_strategy(REPO_ROOT / "strategies" / "breakout_lab")
+    assert loaded.strategy is not None
+    columns = dataset_columns(PIVOTS, context_columns(loaded.strategy))
+    return [c.name for c in columns if c.known_at in moments]
 
 
 def test_one_row_per_candidate_and_session(built: Dataset) -> None:
@@ -38,7 +54,7 @@ def test_one_row_per_candidate_and_session(built: Dataset) -> None:
     for d, d1 in rows.select("session", "d1").unique().iter_rows():
         assert calendar.previous_session(d) == d1
     # no scan is required: the stocks of the branch `tous` alone have no scan
-    assert rows.columns == [c.name for c in dataset_columns(PIVOTS)]
+    assert rows.columns == all_columns()
 
 
 def test_every_pivot_has_signals_and_trades(built: Dataset) -> None:
@@ -159,7 +175,7 @@ def test_the_pivots_on_the_bodies(built: Dataset, data_root: Path) -> None:
 
 
 def d1_columns() -> list[str]:
-    return [c.name for c in dataset_columns(PIVOTS) if c.known_at == "D-1"]
+    return known_columns("D-1")
 
 
 def test_what_is_known_at_0935_ignores_the_rest_of_the_session(
@@ -179,8 +195,8 @@ def test_what_is_known_at_0935_ignores_the_rest_of_the_session(
             ]
         ).write_parquet(file)
     other = build(tmp_path, load_strategy(folder))
-    columns = [c.name for c in dataset_columns(PIVOTS) if c.known_at in BEFORE_ENTRY]
-    assert {"or_range_atr", "or_vol_to_avg20"} <= set(columns)
+    columns = known_columns(*BEFORE_ENTRY)
+    assert {"or_range_atr", "or_vol_to_avg20", "sa_0930", "sa_0935"} <= set(columns)
     assert_frame_equal(built.rows.select(columns), other.rows.select(columns))
     assert not built.rows.equals(other.rows)
 
@@ -210,7 +226,7 @@ def test_truncating_the_data_changes_no_measure(
     events = earnings_path(tmp_path)
     pl.read_parquet(events).filter(pl.col("filing_date") <= CUT).write_parquet(events)
     other = build(tmp_path, load_strategy(folder))
-    opening = ["or_range_atr", "or_vol_to_avg20"]
+    opening = ["or_range_atr", "or_vol_to_avg20", *(c.name for c in OPENING_MARKET_COLUMNS)]
     early = [x.rows.filter(pl.col("session") <= CUT).select(opening) for x in (built, other)]
     assert_frame_equal(*early)
     columns = d1_columns()

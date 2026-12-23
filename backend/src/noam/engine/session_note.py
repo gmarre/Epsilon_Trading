@@ -82,12 +82,18 @@ def watchlist_expr(open_ids: set[str]) -> pl.Expr:
 
 def spy_gaps(data_root: Path, sessions: Sequence[date]) -> dict[date, float | None]:
     """SPY gap in % of each session (adjusted open of D / adjusted close of D-1 - 1)."""
+    return proxy_gaps(data_root, sessions, "SPY")
+
+
+def proxy_gaps(data_root: Path, sessions: Sequence[date], ticker: str) -> dict[date, float | None]:
+    """Gap in % of a proxy of base/market (SPY, QQQ, IWM...) at each session (adjusted open
+    of D / adjusted close of D-1 - 1)."""
     path = market_dir(data_root) / "proxies.parquet"
     if not sessions or not path.is_file():
         return dict.fromkeys(sessions)
     spy = (
         pl.read_parquet(path, columns=["session", "ticker", "open", "close"])
-        .filter(pl.col("ticker") == "SPY")
+        .filter(pl.col("ticker") == ticker)
         .sort("session")
         .with_columns(pl.col("close").shift(1).alias("prev"))
     )

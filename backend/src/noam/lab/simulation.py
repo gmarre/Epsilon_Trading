@@ -22,13 +22,15 @@ from noam.engine.pass_b import NoteWatchlist, management_of, sessions_minutes
 from noam.engine.pass_c import config_of
 from noam.engine.path_book import PathBook, earnings_reviews, path_context
 from noam.engine.portfolio import Config
-from noam.engine.session_note import note_rows, spy_gaps
+from noam.engine.session_note import note_rows, proxy_gaps, spy_gaps
 from noam.engine.signals import FILLED, EntryPlan
 from noam.features.intraday import opening_range, session_state
 from noam.guards.entry import EarningsIndex
 from noam.lab.columns import fields_of, result_schema
 from noam.lab.market import HOLDINGS_NEUTRAL
 from noam.lab.opening import OPENING_MINUTES, OR_RANGE
+from noam.lab.opening_market import DIRECTION_TICKERS, GAP_TICKERS, opening_row
+from noam.lab.opening_market import SCHEMA as OPENING_SCHEMA
 from noam.lab.trades import (
     Request,
     chosen,
@@ -82,6 +84,7 @@ class Simulation:
             count = None if any(v is None for v in values) else sum(1 for v in values if v)
             self.daily_sa[row["session"]] = (count, row["proxies_up"])
         self.rows: dict[Row, dict[str, Any]] = {}
+        self.opening: list[dict[str, Any]] = []  # OPENING_MARKET row of each session (D91)
         self.waiting: dict[str, list[Request]] = {}  # path id -> trades that follow this path
 
     def run(self, cands: pl.DataFrame, log: Log) -> pl.DataFrame:
@@ -107,6 +110,7 @@ class Simulation:
             by_day[part.item(0, "session")] = part
         sessions = calendar.sessions_in_range(min(by_day), self.end)
         self.gaps = spy_gaps(root, sessions)
+        self.proxy_gaps = {t: proxy_gaps(root, sessions, t) for t in GAP_TICKERS}
 
         def column(day: date, name: str) -> list[str]:
             return by_day[day].get_column(name).to_list() if day in by_day else []
@@ -115,7 +119,8 @@ class Simulation:
             # called before the session before `day` is run: its fills may open paths
             before = column(calendar.previous_session(day), "instrument_id")
             held = self.book.held_tickers(day, before)
-            return sorted(set(column(day, "ticker")) | held | self.watchlist.tickers(day))
+            wanted = set(column(day, "ticker")) | held | self.watchlist.tickers(day)
+            return sorted(wanted | set(DIRECTION_TICKERS) if day in by_day else wanted)
 
         quality = load_quality().minute_bad_ticks
         began = time.perf_counter()
@@ -143,10 +148,25 @@ class Simulation:
             schema=result_schema(list(self.entries)) | {OR_RANGE.name: pl.Float64},
         )
 
+    def opening_frame(self) -> pl.DataFrame:
+        """OPENING_MARKET columns of the sessions run (D91), after `run`."""
+        return pl.DataFrame(self.opening, schema=OPENING_SCHEMA)
+
     def _row(self, key: Row) -> dict[str, Any]:
         return self.rows.setdefault(key, {})
 
     def _session(self, day: date, cands: pl.DataFrame, state: pl.DataFrame) -> None:
+        self.opening.append(
+            opening_row(
+                day,
+                state,
+                self.watchlist.members(day, cands),
+                {t: g.get(day) for t, g in self.proxy_gaps.items()},
+                self.daily_sa[day],
+                self.params,
+                self.watchlist.empty_share,
+            )
+        )
         ranges = cands.join(opening_range(state, OPENING_MINUTES), on="ticker", how="inner")
         for iid, high, low, atr in ranges.select(
             "instrument_id", "or_high", "or_low", "D1.ATR14"

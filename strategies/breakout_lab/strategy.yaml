@@ -10,7 +10,7 @@ meta:
   id: breakout_lab
   family: breakout_lab               # D83 : nouvelle famille, son propre compteur d'essais (D72)
   name: "Laboratoire breakout"
-  version: 0.2.0
+  version: 0.3.0                     # D87 : entonnoir élargi (candidates_v3)
   status: draft
   direction: long
   scope: multi
@@ -90,15 +90,13 @@ funnel:
       all:
         - { id: TEC-002, label: "Prix > MM", when: "C > AVGC20 AND C > AVGC50 AND C > AVGC200" }
         - { id: TEC-003, label: "Alignement", when: "AVGC20 > AVGC50 AND AVGC50 > AVGC200" }
-    - id: momentum                   # V2
+    - id: momentum                   # V2 élargi (D87) : ADR20 > 3, rating > 75, MOM-004 et TEC-005 non bloquants
       kind: filter
       all:
         - { id: MOM-001, label: "Force relative", when: "RS25 > 0" }
-        - { id: MOM-002, label: "Rating de momentum", when: "MOM_RATING > 85" }
-        - { id: MOM-003, label: "ADR", when: "ADR20 > 4" }
-        - { id: MOM-004, label: "Extension", when: "EXT50 < 5" }
+        - { id: MOM-002, label: "Rating de momentum (élargi)", when: "MOM_RATING > 75" }
+        - { id: MOM-003, label: "ADR (élargi)", when: "ADR20 > 3" }
         - { id: TEC-004, label: "RSI", when: "RSI14 >= 50" }
-        - { id: TEC-005, label: "Pas de divergence", when: "NOT bear_div(2, 2, 3, 10)" }
   # pivots du jeu de données (D83, D84) ; s'y ajoutent ceux de la droite de résistance,
   # pivot_line5 et pivot_line10, calculés par le laboratoire (ADR 0033)
   levels:
@@ -111,6 +109,21 @@ funnel:
     pivot_body5: "max(greatest(O, C), 5)"
   context:
     base_len: "base_len(5, 25, least(4 * ADR20, 35), 20, 15)"
+    # D87 : chaque critère de l'entonnoir strict de Noam (V2) en colonne, à D−1 ; une ligne
+    # passe l'entonnoir strict quand ils sont tous vrais (`noam_strict` du laboratoire). Les
+    # valeurs sont les mesures du jeu (rs25, mom_rating, adr20, ext50, rsi14, close_d1) et
+    # les moyennes ci-dessous ; TEC-005 n'a pas de valeur.
+    noam_tec002: "C > AVGC20 AND C > AVGC50 AND C > AVGC200"
+    noam_tec003: "AVGC20 > AVGC50 AND AVGC50 > AVGC200"
+    noam_mom001: "RS25 > 0"
+    noam_mom002: "MOM_RATING > 85"
+    noam_mom003: "ADR20 > 4"
+    noam_mom004: "EXT50 < 5"
+    noam_tec004: "RSI14 >= 50"
+    noam_tec005: "NOT bear_div(2, 2, 3, 10)"
+    avgc20: "AVGC20"
+    avgc50: "AVGC50"
+    avgc200: "AVGC200"
 
 entry:                               # ENT-001 à ENT-008, MAR-003 ; déclencheur D68
   triggers:

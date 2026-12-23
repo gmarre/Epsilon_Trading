@@ -5,7 +5,9 @@ the trend and the momentum stages of the strategy at the close of D-1. No scan n
 required: the union stage of the file carries a branch that lets every tradable stock through.
 
 Columns (`lab.columns`): identity, measures known at D-1 (`lab.measures`, `lab.market`,
-`lab.earnings`, `lab.lines`), opening range known at 09:35 (`lab.opening`), then, per pivot
+`lab.earnings`, `lab.lines`), the criteria of the strict funnel (`lab.criteria`, D87), the SA
+known at 09:30 and 09:35 (`lab.opening_market`, D91), opening range known at 09:35
+(`lab.opening`), then, per pivot
 (each level of the strategy, and the resistance lines), the first signal of D, the first filled
 signal that passes the entry filters and the first signal bought at the market, each with its
 simulated trade (`lab.trades`, `lab.simulation`).
@@ -55,11 +57,13 @@ from noam.lab.columns import (
     dictionary_text,
     pivot_columns,
 )
+from noam.lab.criteria import context_columns, strict_expr, with_context_columns
 from noam.lab.earnings import EARNINGS_COLUMNS, earnings_frame
 from noam.lab.lines import line_columns, line_frame
 from noam.lab.market import MARKET_COLUMNS, closing_note, market_frame
 from noam.lab.measures import language_programs, measure_columns, with_daily_measures
 from noam.lab.opening import OR_RANGE, OR_VOLUME, opening_volume
+from noam.lab.opening_market import OPENING_MARKET_COLUMNS
 from noam.lab.simulation import Simulation
 from noam.lab.trades import LabError, pivot_entries
 from noam.lab.views import strategy_copy
@@ -70,7 +74,7 @@ from noam.strategy.hard_rules import load_hard_rules
 from noam.strategy.validate import Loaded
 
 Log = Callable[[str], None]
-DATASET_VERSION = "3"  # 3: pivot_line_v1, ceilings and the measures of D86
+DATASET_VERSION = "4"  # 4: widened funnel and criteria columns (D87), SA of the open (D91)
 SESSION_COLUMNS = ("session", "instrument_id", "ticker", "open", "close", lib.FACTOR)
 MEMBER_PROGRAMS = {"up": "C > C1", "rvol": "100 * V_RTH / ref(AVGV_RTH50, 1)"}
 
@@ -132,26 +136,26 @@ def select_rows(
         results, refs, calendar, plan, start=calendar.previous_session(first), end=end
     ).log
     off = open_scan_ids(strategy)
+    # the session note of the SA reads Noam's watchlist: the candidates of the strict funnel
+    in_watchlist = watchlist_expr(off) & strict_expr(strategy, "ctx_").fill_null(False)
     scans = pl.col("labels").list.eval(pl.element().filter(~pl.element().is_in(sorted(off))))
-    rows = (
+    rows = with_context_columns(
         log.filter(
             pl.col("selected") & (pl.col("session") >= first) & pl.col("ticker").is_not_null()
-        )
-        .with_columns(
-            scans.list.join(",").alias("scans"),
-            pl.col("session")
-            .map_elements(calendar.previous_session, return_dtype=pl.Date)
-            .alias("d1"),
-            pl.lit(ACTIONABLE).alias("kind"),
-        )
-        .sort("session", "instrument_id")
+        ),
+        strategy,
     )
+    rows = rows.with_columns(
+        scans.list.join(",").alias("scans"),
+        pl.col("session").map_elements(calendar.previous_session, return_dtype=pl.Date).alias("d1"),
+        pl.lit(ACTIONABLE).alias("kind"),
+    ).sort("session", "instrument_id")
     if rows.height == 0:
         raise LabError("aucun candidat sur la période")
     days = rows.get_column("session").unique().sort().to_list()
     return Selection(
         rows,
-        log.filter(watchlist_expr(off)),
+        log.filter(in_watchlist),
         regime_sessions(plan.regime, refs, calendar, days),
     )
 
@@ -294,7 +298,7 @@ def build_dataset(
     _, macro, earnings, _ = account_context(
         data_root, data_root / "dataset" / "-", config, calendar, start, end
     )
-    results = Simulation(
+    simulation = Simulation(
         data_root,
         loaded,
         entries,
@@ -305,15 +309,18 @@ def build_dataset(
         market,
         note_watchlist(data_root, calendar, picked.watchlist, plan, strategy, cands),
         earnings,
-    ).run(cands, log)
+    )
+    results = simulation.run(cands, log)
+    opening_market = simulation.opening_frame()
     lap("Signaux et trades simulés")
 
     hr03 = pl.lit(None, pl.Boolean) if macro is None else pl.col("session").is_in(sorted(macro))
-    columns = dataset_columns(list(entries))
+    columns = dataset_columns(list(entries), context_columns(strategy))
     table = (
         cands.with_columns(hr03.alias("hr03"))
         .join(daily.measures, on=["d1", "instrument_id"], how="left")
         .join(market, on="session", how="left")
+        .join(opening_market, on="session", how="left")
         .join(announced, on=["session", "instrument_id"], how="left")
         .join(opening, on=["session", "instrument_id"], how="left")
         .join(ceilings, on=["session", "instrument_id"], how="left")
@@ -362,10 +369,11 @@ def build_dataset(
     return Dataset(table, out, report)
 
 
-def dataset_columns(pivots: Sequence[str]) -> list[Column]:
-    """Every column of the file, in order."""
-    out = [*IDENTITY, *measure_columns(), BASE_LEN, *line_columns(), *EARNINGS_COLUMNS]
-    out += MARKET_COLUMNS
+def dataset_columns(pivots: Sequence[str], context: Sequence[Column] = ()) -> list[Column]:
+    """Every column of the file, in order; `context`: the context columns of the strategy
+    (`lab.criteria.context_columns`)."""
+    out = [*IDENTITY, *measure_columns(), BASE_LEN, *context, *line_columns(), *EARNINGS_COLUMNS]
+    out += [*MARKET_COLUMNS, *OPENING_MARKET_COLUMNS]
     out += [*SESSION, OR_RANGE, OR_VOLUME]
     for pivot in pivots:
         out += pivot_columns(pivot)
@@ -482,7 +490,7 @@ def report_text(
     for kind in sorted({*last, *coming}, key=lambda k: (k is None, k or "")):
         cells = [kind or "aucune date connue", last.get(kind, 0), coming.get(kind, 0)]
         lines.append("| " + " | ".join(str(c) for c in cells) + " |")
-    columns = dataset_columns(pivots)
+    columns = dataset_columns(pivots, context_columns(loaded.strategy))
     lines += ["", "## Colonnes par moment de connaissance", ""]
     lines += [f"- {fr} : {sum(c.known_at == k for c in columns)}" for k, fr in KNOWN_FR.items()]
     lines += ["", "## Mesures inconnues", ""]
