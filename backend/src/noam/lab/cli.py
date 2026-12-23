@@ -140,3 +140,46 @@ def explore(
         f"{len(found.measures)} mesures, {len(found.pivots)} pivots "
         f"({sum(p.tested for p in found.pivots)} couples testés) : {folder}"
     )
+
+
+@lab_app.command(cls=FrenchCommand)
+def replays(
+    name: str = typer.Option("candidates_v3", "--name", help="Jeu de données où tirer."),
+    seed: int | None = typer.Option(None, "--seed", help="Graine du tirage (20261223)."),
+) -> None:
+    """Tire les fenêtres de la revue en rejeu (ADR 0107) et les écrit dans la base.
+
+    60 fenêtres de 40 séances, 12 par an de 2018 à 2022, moitié en SA favorable à l'ancre ;
+    un titre une fois, sans split. Un tirage déjà écrit n'est pas réécrit."""
+    from noam.api.replays import ReplayStore
+    from noam.api.setup_labels import TRAIN_END
+    from noam.core.calendar import xnys
+    from noam.core.clock import SystemClock
+    from noam.engine.cli import _data_root  # pyright: ignore[reportPrivateUsage]
+    from noam.lab.replay import SEED, ReplayError, dataset_store, draw_from_dataset
+    from noam.research.registry import default_db_url, open_engine
+
+    data_root = _data_root()
+    calendar = xnys()
+    drawn_seed = SEED if seed is None else seed
+    try:
+        windows = draw_from_dataset(data_root, name, calendar, TRAIN_END, drawn_seed)
+    except (ReplayError, FileNotFoundError) as exc:
+        fail(str(exc))
+    store = ReplayStore(
+        open_engine(default_db_url(data_root)),
+        SystemClock(),
+        calendar,
+        data_root,
+        lambda n: dataset_store(data_root, n),
+    )
+    added = store.add_windows(windows, name, drawn_seed)
+    by_year: dict[int, int] = {}
+    for w in windows:
+        by_year[w.anchor.year] = by_year.get(w.anchor.year, 0) + 1
+    good = sum(1 for w in windows if (w.sa or 0) >= 1)
+    typer.echo(
+        f"{len(windows)} fenêtres ({added} nouvelles) : "
+        + ", ".join(f"{y} : {n}" for y, n in sorted(by_year.items()))
+        + f" ; SA favorable à l'ancre : {good}"
+    )

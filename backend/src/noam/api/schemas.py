@@ -890,8 +890,13 @@ class DrawnPoint(LinePoint):
     )
 
 
+DrawnLineKind = Literal["resistance", "support"]
+DrawnSupportRole = Literal["consolidation_low", "wider"]
+
+
 class DrawnLine(Model):
-    """Resistance drawn by the owner on a chart to label (D84)."""
+    """Line drawn by the owner on a chart to label (D84): the resistance, or one of the two
+    supports (ADR 0106, 23/12/2026)."""
 
     model_config = ConfigDict(extra="forbid", from_attributes=True)
 
@@ -909,6 +914,20 @@ class DrawnLine(Model):
         description="Tracé avant `shown_at` : seul ce qui est à l'aveugle sert au réglage "
         "du détecteur (D85)."
     )
+    kind: DrawnLineKind = Field(
+        description="Résistance ou support ; les traits d'avant le 23/12 sont des résistances."
+    )
+    role: DrawnSupportRole | None = Field(
+        description="Pour un support : bas de la consolidation ou support large ; `null` pour "
+        "une résistance."
+    )
+    id: int | None = None
+    ended_at: datetime | None = Field(
+        default=None, description="Avec `history` : quand le trait a cessé d'être en vue."
+    )
+    ended: Literal["replaced", "deleted"] | None = Field(
+        default=None, description="Avec `history` : retracé ou effacé ; `null` s'il est en vue."
+    )
 
 
 class DrawnLineList(Model):
@@ -917,6 +936,10 @@ class DrawnLineList(Model):
 
 class DrawnLineIn(Model):
     symbol: str = Field(min_length=1, max_length=16)
+    kind: DrawnLineKind = "resistance"
+    role: DrawnSupportRole | None = Field(
+        default=None, description="Obligatoire pour un support, absent pour une résistance."
+    )
     points: list[DrawnPoint] = Field(
         min_length=2,
         max_length=2,
@@ -1166,3 +1189,146 @@ class ReviewChart(Model):
 class ReviewCharts(Model):
     session: date
     items: list[ReviewChart]
+
+
+# --- replay review (D88, ADR 0107) ----------------------------------------------------------
+
+ReplayStatus = Literal["new", "started", "done"]
+ReplayMarkKind = Literal[
+    "consolidation_start", "setup_ready", "missed", "anticipation", "support", "note"
+]
+SupportRole = Literal["consolidation_low", "wider"]
+NoEntryReason = Literal["false_breakout", "low_rvol", "gap_too_large", "weak_market", "other"]
+
+
+class ReplayItem(Model):
+    id: str
+    instrument_id: str
+    ticker: str
+    year: int
+    sessions: int = Field(description="Séances de la fenêtre.")
+    revealed: int = Field(description="Séances de la fenêtre déjà révélées.")
+    status: ReplayStatus
+
+
+class ReplayList(Model):
+    items: list[ReplayItem]
+
+
+class ReplayDailyBar(Model):
+    time: date
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+    ma10: float | None
+    ma20: float | None
+    ma50: float | None
+    revealed_at: datetime | None = Field(
+        description="Instant de la révélation par le serveur ; `null` pour le contexte."
+    )
+
+
+class ReplayLine(Model):
+    kind: Literal["resistance", "support"] = "resistance"
+    role: SupportRole | None = Field(
+        default=None, description="Pour un support seulement : bas de la consolidation ou large."
+    )
+    start: DrawnPoint
+    end: DrawnPoint
+
+
+class ReplayMark(Model):
+    id: int
+    kind: ReplayMarkKind
+    session: date
+    position: int = Field(description="Séances de la fenêtre révélées à la pose de la marque.")
+    created_at: datetime
+    line: ReplayLine | None = None
+    stop: float | None = None
+    entry: Literal["next_open"] | None = None
+    comment: str = ""
+
+
+class ReplayIntradayBar(Model):
+    time: datetime
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+    revealed_at: datetime | None
+
+
+class ReplayDecision(Model):
+    kind: Literal["entry", "no_entry"]
+    time: datetime | None
+    price: float | None
+    stop: float | None
+    reason: NoEntryReason | None
+    revealed: int = Field(description="Bougies de 5 minutes révélées à la décision.")
+    created_at: datetime
+
+
+class ReplayIntraday(Model):
+    session: date
+    setup_mark_id: int
+    slots: int = Field(description="78 bougies une séance pleine, 42 une demi-séance.")
+    bars: list[ReplayIntradayBar]
+    decision: ReplayDecision | None
+    line_level: float | None = Field(description="Niveau du trait du « setup prêt » à la séance.")
+    prev_close: float | None
+    prev_high: float | None
+    low_of_day: float | None = Field(description="Plus bas connu jusqu'à la dernière bougie.")
+
+
+class ReplayState(Model):
+    id: str
+    instrument_id: str
+    ticker: str
+    sessions: int
+    revealed: int
+    next_session: date | None = Field(description="« Demain » : la séance suivante, non révélée.")
+    done: bool
+    daily: list[ReplayDailyBar] = Field(
+        description="Le contexte puis les séances révélées, rien après ; prix à l'échelle de la "
+        "dernière séance montrée."
+    )
+    marks: list[ReplayMark]
+    intraday: ReplayIntraday | None
+
+
+class ReplayNextIn(Model):
+    revealed: int | None = Field(
+        default=None, description="État attendu : sinon 409 et rien n'avance (double clic)."
+    )
+    intraday_revealed: int | None = None
+
+
+class ReplayMarkIn(Model):
+    kind: ReplayMarkKind
+    session: date | None = Field(
+        default=None,
+        description="`consolidation_start` : une séance montrée (la dernière par défaut) ; les "
+        "autres marques : la dernière séance montrée seulement.",
+    )
+    line: ReplayLine | None = None
+    comment: str | None = Field(default=None, max_length=2000)
+    stop: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    entry: Literal["next_open"] | None = None
+
+
+class ReplayDecisionIn(Model):
+    kind: Literal["entry", "no_entry"]
+    time: str | None = Field(
+        default=None, description="Heure UTC d'une bougie révélée, `AAAA-MM-JJTHH:MM:SSZ`."
+    )
+    price: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    stop: float | None = Field(
+        default=None,
+        gt=0,
+        allow_inf_nan=False,
+        description="Par défaut : plus bas du jour connu jusqu'à la bougie d'entrée.",
+    )
+    reason: NoEntryReason | None = None

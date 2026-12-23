@@ -48,6 +48,11 @@ def test_a_line_is_saved_replaced_and_deleted(client: TestClient) -> None:
         "drawn_at": "2026-12-16T10:00:00Z",
         "shown_at": None,
         "blind": True,
+        "kind": "resistance",  # by default
+        "role": None,
+        "id": 1,
+        "ended_at": None,
+        "ended": None,
     }
     client.put(CHART, json=_body(A, {**B, "price": 29.0}))
     items = client.get("/lab/drawn-lines", params={"session": "2019-01-17"}).json()["items"]
@@ -127,3 +132,65 @@ def test_a_table_without_the_flag_is_migrated_in_place(config: ApiConfig) -> Non
     with TestClient(create_app(config)) as c:
         new = c.put(CHART, json=_body({**A, "snapped": False}, {**B, "snapped": False}))
         assert new.json()["end"]["snapped"] is False
+        history = c.get("/lab/drawn-lines", params={"history": True}).json()["items"]
+        assert [(i["kind"], i["ended"]) for i in history] == [
+            ("resistance", "replaced"),  # the old one, copied with its instant
+            ("resistance", None),
+        ]
+        assert history[0]["drawn_at"] == "2026-12-16T10:00:00Z"
+    with engine.begin() as conn:  # setup_lines is left as it was
+        assert conn.execute(
+            sa.text("SELECT count(*), max(start_snapped) FROM setup_lines")
+        ).one() == (1, None)
+    DrawnLineStore(engine, CLOCK)  # nor copied twice
+    assert len(store.list(history=True)) == 2
+
+
+def _slot(kind: str, role: str | None = None) -> dict[str, Any]:
+    return {"kind": kind, **({} if role is None else {"role": role})}
+
+
+def test_a_resistance_and_two_supports_per_chart(client: TestClient) -> None:
+    low = {**A, "price": 25.0}, {**B, "price": 25.5}
+    assert client.put(CHART, json=_body(A, B)).status_code == 200
+    for role in ("consolidation_low", "wider"):
+        saved = client.put(CHART, json=_body(*low) | _slot("support", role))
+        assert saved.status_code == 200, saved.text
+        assert (saved.json()["kind"], saved.json()["role"]) == ("support", role)
+    again = client.put(CHART, json=_body(*low) | _slot("support", "wider"))  # drawn again
+    assert again.status_code == 200
+    items = client.get("/lab/drawn-lines").json()["items"]
+    assert sorted((i["kind"], i["role"]) for i in items) == [
+        ("resistance", None),
+        ("support", "consolidation_low"),
+        ("support", "wider"),
+    ]
+    gone = client.delete(CHART, params={"kind": "support", "role": "wider"})
+    assert gone.status_code == 204
+    assert client.delete(CHART, params={"kind": "support", "role": "wider"}).status_code == 404
+    items = client.get("/lab/drawn-lines").json()["items"]
+    assert sorted((i["kind"], i["role"]) for i in items) == [
+        ("resistance", None),
+        ("support", "consolidation_low"),
+    ]
+    history = client.get("/lab/drawn-lines", params={"history": True}).json()["items"]
+    assert [(i["role"], i["ended"]) for i in history if i["role"] == "wider"] == [
+        ("wider", "replaced"),
+        ("wider", "deleted"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "slot",
+    [
+        {"kind": "support"},  # no role
+        {"kind": "support", "role": "deep"},
+        {"kind": "resistance", "role": "wider"},
+        {"kind": "trend"},
+    ],
+)
+def test_a_slot_the_chart_does_not_have_is_refused(
+    client: TestClient, slot: dict[str, Any]
+) -> None:
+    assert client.put(CHART, json=_body(A, B) | slot).status_code == 422
+    assert client.get("/lab/drawn-lines").json() == {"items": []}

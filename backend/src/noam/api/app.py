@@ -39,6 +39,7 @@ from noam.api.instruments import InstrumentNotFound, InstrumentViews, Prices, Ti
 from noam.api.jobs import Job, JobStore, initial_state
 from noam.api.lab import LabViews
 from noam.api.market import MarketNotFound, MarketViews
+from noam.api.replays import ReplayConflict, ReplayNotFound, ReplayRefused, ReplayStore
 from noam.api.setup_labels import LabelStore, OutsideTraining, SetupLabel
 from noam.api.setup_notes import NoteStore, SetupNote, Timing
 from noam.api.setup_reveals import RevealStore, is_blind
@@ -52,10 +53,12 @@ from noam.api.strategy_files import (
     save_document,
     strategy_ids,
 )
+from noam.core.calendar import xnys
 from noam.core.clock import Clock, SystemClock
 from noam.engine.funnel import compile_plan
 from noam.engine.pass_a import stage_columns
 from noam.engine.pass_c import CONSTANT, DEFENSIVE
+from noam.lab.replay import dataset_store
 from noam.lab.views import LabNotFound, Reading
 from noam.research.registry import (
     MANIFEST,
@@ -100,6 +103,7 @@ class Services:
     notes: NoteStore
     reveals: RevealStore
     lab: LabViews
+    replays: ReplayStore
 
 
 def _services(request: Request) -> Services:
@@ -1012,11 +1016,14 @@ def get_pivot_lines(instrument_id: str, session: date, request: Request) -> dict
 
 @lab.get("/drawn-lines", response_model=s.DrawnLineList)
 def list_drawn_lines(
-    request: Request, session: date | None = None
+    request: Request, session: date | None = None, history: bool = False
 ) -> dict[str, list[dict[str, Any]]]:
-    """Lines drawn by the owner on the charts to label, of one session or all of them."""
+    """Lines drawn by the owner on the charts to label, of one session or all of them: those in
+    view, up to one per slot (resistance, low of the consolidation, wider support); with
+    `history`, also those drawn again or erased, in their order."""
     services = _services(request)
-    return {"items": _marked(services, services.drawn.list(session), _line_saved)}
+    lines = services.drawn.list(session, history=history)
+    return {"items": _marked(services, lines, _line_saved)}
 
 
 @lab.put(
@@ -1027,12 +1034,18 @@ def list_drawn_lines(
 def save_drawn_line(
     session: date, instrument_id: str, body: s.DrawnLineIn, request: Request
 ) -> dict[str, Any]:
-    """One line per chart, kept in DATA_ROOT; a new one replaces the previous one."""
+    """One line per chart and slot (`kind`, `role`), kept in DATA_ROOT; a new one replaces the
+    one of the same slot, which stays in the history."""
     first, second = (Point(p.date, p.price, p.snapped) for p in body.points)
     try:
         services = _services(request)
         line = services.drawn.save(
-            session, instrument_id, symbol=body.symbol, points=(first, second)
+            session,
+            instrument_id,
+            symbol=body.symbol,
+            points=(first, second),
+            kind=body.kind,
+            role=body.role,
         )
         return _marked(services, [line], _line_saved)[0]
     except LineRefused as exc:
@@ -1042,11 +1055,79 @@ def save_drawn_line(
 @lab.delete(
     "/drawn-lines/{session}/{instrument_id}",
     status_code=204,
-    responses={404: {"model": s.ApiError}},
+    responses={404: {"model": s.ApiError}, 422: {"model": s.ApiError}},
 )
-def delete_drawn_line(session: date, instrument_id: str, request: Request) -> None:
-    if not _services(request).drawn.delete(session, instrument_id):
-        raise HTTPException(404, f"pas de trait pour {instrument_id} le {session}")
+def delete_drawn_line(
+    session: date,
+    instrument_id: str,
+    request: Request,
+    kind: s.DrawnLineKind = "resistance",
+    role: s.DrawnSupportRole | None = None,
+) -> None:
+    """The line of this slot (the resistance by default) is no longer in view; it is kept."""
+    try:
+        found = _services(request).drawn.delete(session, instrument_id, kind, role)
+    except LineRefused as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if not found:
+        raise HTTPException(
+            404, f"pas de trait {kind} {role or ''} pour {instrument_id} le {session}"
+        )
+
+
+# --- replay review (D88, ADR 0107) -----------------------------------------------------------
+
+_REPLAY_ERRORS: dict[int | str, dict[str, Any]] = {
+    404: {"model": s.ApiError},
+    409: {"model": s.ApiError, "description": "L'état a changé, ou ce pas n'est pas possible."},
+    422: {"model": s.ApiError, "description": "Refusé par les règles du rejeu (ADR 0107)."},
+}
+
+
+@lab.get("/replays", response_model=s.ReplayList)
+def list_replays(request: Request) -> dict[str, Any]:
+    """The replays drawn on the widened funnel, training only, with their progress."""
+    return {"items": _services(request).replays.list()}
+
+
+@lab.get("/replays/{replay_id}", response_model=s.ReplayState, responses=_REPLAY_ERRORS)
+def get_replay(replay_id: str, request: Request) -> dict[str, Any]:
+    """What was revealed, never beyond; reveals nothing."""
+    return _services(request).replays.state(replay_id)
+
+
+@lab.post("/replays/{replay_id}/next", response_model=s.ReplayState, responses=_REPLAY_ERRORS)
+def next_replay_step(
+    replay_id: str, request: Request, body: s.ReplayNextIn | None = None
+) -> dict[str, Any]:
+    """One step: a 5-minute bar, the close of a decided 5-minute session, the opening of
+    the session after a setup ready, or the next daily bar. Each reveal is timestamped here."""
+    expected = body or s.ReplayNextIn()
+    return _services(request).replays.next(replay_id, expected.revealed, expected.intraday_revealed)
+
+
+@lab.post("/replays/{replay_id}/marks", response_model=s.ReplayState, responses=_REPLAY_ERRORS)
+def add_replay_mark(replay_id: str, body: s.ReplayMarkIn, request: Request) -> dict[str, Any]:
+    """A mark on the last session shown (`consolidation_start`: any session shown)."""
+    return _services(request).replays.add_mark(replay_id, body.model_dump())
+
+
+@lab.delete(
+    "/replays/{replay_id}/marks/{mark_id}",
+    response_model=s.ReplayState,
+    responses=_REPLAY_ERRORS,
+)
+def delete_replay_mark(replay_id: str, mark_id: int, request: Request) -> dict[str, Any]:
+    """The mark no longer counts (kept, with its end); 409 if a 5-minute session depends on
+    it."""
+    return _services(request).replays.delete_mark(replay_id, mark_id)
+
+
+@lab.put("/replays/{replay_id}/decision", response_model=s.ReplayState, responses=_REPLAY_ERRORS)
+def decide_replay(replay_id: str, body: s.ReplayDecisionIn, request: Request) -> dict[str, Any]:
+    """Entry or no entry on the open 5-minute session; a new decision replaces the last one
+    (all are kept)."""
+    return _services(request).replays.decide(replay_id, body.model_dump())
 
 
 # --- application ---------------------------------------------------------------------------
@@ -1067,6 +1148,13 @@ def create_app(config: ApiConfig) -> FastAPI:
         NoteStore(engine, config.clock),
         RevealStore(engine, config.clock),
         LabViews(config.data_root, config.strategies_root),
+        ReplayStore(
+            engine,
+            config.clock,
+            xnys(),
+            config.data_root,
+            lambda n: dataset_store(config.data_root, n),
+        ),
     )
     app = FastAPI(
         # operationId = name of the route function: names of the generated Dart client
@@ -1093,6 +1181,16 @@ def create_app(config: ApiConfig) -> FastAPI:
         return JSONResponse({"detail": str(exc)}, status_code=404)
 
     app.add_exception_handler(LabNotFound, lab_not_found)
+    app.add_exception_handler(ReplayNotFound, lab_not_found)
+
+    def replay_refused(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=422)
+
+    def replay_conflict(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status_code=409)
+
+    app.add_exception_handler(ReplayRefused, replay_refused)
+    app.add_exception_handler(ReplayConflict, replay_conflict)
 
     @app.get("/health", response_model=s.Health, tags=["system"])
     def health() -> dict[str, Any]:
