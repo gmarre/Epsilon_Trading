@@ -417,6 +417,21 @@ void main() {
       }).startSnapped,
       isTrue,
     );
+    // No support goes to a route that knows one line per chart: it would erase the resistance.
+    expect(lab.keepsSupports, isFalse);
+    final support = DrawnLine(
+      session: drawn.session,
+      instrumentId: drawn.instrumentId,
+      symbol: drawn.symbol,
+      start: drawn.start,
+      end: drawn.end,
+      slot: DrawnSlot.support,
+    );
+    await expectLater(lab.saveDrawnLine(support), throwsA(isA<RefusedException>()));
+    await expectLater(
+      lab.deleteDrawnLine(d, id, slot: DrawnSlot.support),
+      throwsA(isA<RefusedException>()),
+    );
     await lab.deleteDrawnLine(d, id);
 
     final read = (await lab.listNotes()).single;

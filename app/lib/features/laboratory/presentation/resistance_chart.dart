@@ -10,15 +10,17 @@ import '../../../core/theme/noam_colors.dart';
 import '../domain/resistance.dart';
 import 'setup_chart.dart';
 
-/// The large chart of a setup, on which the owner draws the resistance: two clicks while
-/// [drawing], then each end can be dragged. A click takes the session under it and, with [magnet],
-/// the top of the body of its candle; without, the exact price under the pointer, free of any
+/// The large chart of a setup, on which the owner draws the resistance and up to two supports: two
+/// clicks while [drawing] one of them, then each end can be dragged. A click takes the session
+/// under it and, with [magnet], the top of the body of its candle (its bottom for a support);
+/// without, the exact price under the pointer, free of any
 /// candle. Each end keeps what the magnet did.
 class ResistanceChart extends StatefulWidget {
   const ResistanceChart({
     super.key,
     required this.bars,
     required this.drawn,
+    this.supports = const {},
     required this.drawing,
     required this.magnet,
     required this.onDrawn,
@@ -45,11 +47,14 @@ class ResistanceChart extends StatefulWidget {
 
   final List<SetupBar> bars;
   final (DrawnEnd, DrawnEnd)? drawn;
-  final bool drawing;
+  final Map<DrawnSlot, (DrawnEnd, DrawnEnd)> supports;
+
+  /// The line being drawn, if any.
+  final DrawnSlot? drawing;
   final bool magnet;
 
   /// Both ends, the earlier one first; null leaves the chart read only.
-  final void Function(DrawnEnd from, DrawnEnd to)? onDrawn;
+  final void Function(DrawnSlot slot, DrawnEnd from, DrawnEnd to)? onDrawn;
   final Set<SetupPivot> levels;
   final List<PivotLine> lines;
   final double height;
@@ -63,7 +68,14 @@ class _ResistanceChartState extends State<ResistanceChart> {
   DrawnEnd? _first, _pointed;
 
   /// The line while one of its ends is dragged.
-  (DrawnEnd, DrawnEnd)? _moved;
+  (DrawnSlot, (DrawnEnd, DrawnEnd))? _moved;
+
+  /// The lines in sight, the one being dragged where it is.
+  Map<DrawnSlot, (DrawnEnd, DrawnEnd)> get _lines => {
+    DrawnSlot.resistance: ?widget.drawn,
+    ...widget.supports,
+    if (_moved case (final slot, final line)?) slot: line,
+  };
 
   /// Clicked out of the drawing mode: [ResistanceChart.howToDraw] is shown.
   bool _nudged = false;
@@ -77,40 +89,45 @@ class _ResistanceChartState extends State<ResistanceChart> {
     }
   }
 
-  DrawnEnd _take(SetupScale s, Offset at) {
+  DrawnEnd _take(SetupScale s, DrawnSlot slot, Offset at) {
     final bar = widget.bars[s.barAt(at.dx)];
-    if (widget.magnet) return (point: (session: bar.bar.time, price: bodyTop(bar)), snapped: true);
+    if (widget.magnet) {
+      final price = slot.isSupport ? bodyBottom(bar) : bodyTop(bar);
+      return (point: (session: bar.bar.time, price: price), snapped: true);
+    }
     // Above the volume, and never at zero or below: the price of the pointer, to the cent.
     final price = (s.priceAt(at.dy.clamp(0, s.bottom)) * 100).roundToDouble() / 100;
     return (point: (session: bar.bar.time, price: math.max(price, 0.01)), snapped: false);
   }
 
-  void _click(SetupScale s, Offset at) {
-    final point = _take(s, at), first = _first;
+  void _click(SetupScale s, DrawnSlot slot, Offset at) {
+    final point = _take(s, slot, at), first = _first;
     if (first == null) {
       setState(() => _first = _pointed = point);
     } else if (first.point.session != point.point.session) {
       setState(() => _first = _pointed = null);
-      _give(first, point);
+      _give(slot, first, point);
     }
   }
 
-  void _give(DrawnEnd a, DrawnEnd b) =>
-      a.point.session.isBefore(b.point.session) ? widget.onDrawn!(a, b) : widget.onDrawn!(b, a);
+  void _give(DrawnSlot slot, DrawnEnd a, DrawnEnd b) => a.point.session.isBefore(b.point.session)
+      ? widget.onDrawn!(slot, a, b)
+      : widget.onDrawn!(slot, b, a);
 
-  void _drag(SetupScale s, int end, Offset at) {
-    final (a, b) = _moved ?? widget.drawn!;
-    final point = _take(s, at);
+  void _drag(SetupScale s, DrawnSlot slot, int end, Offset at) {
+    final (a, b) = _lines[slot]!;
+    final point = _take(s, slot, at);
     // Two ends on one session make no line: the end waits beside the other.
     if (point.point.session == (end == 0 ? b : a).point.session) return;
-    setState(() => _moved = end == 0 ? (point, b) : (a, point));
+    setState(() => _moved = (slot, end == 0 ? (point, b) : (a, point)));
   }
 
   void _drop() {
     final moved = _moved;
     if (moved == null) return;
     setState(() => _moved = null);
-    if (moved != widget.drawn) _give(moved.$1, moved.$2);
+    final (slot, line) = moved;
+    if (line != _lines[slot]) _give(slot, line.$1, line.$2);
   }
 
   @override
@@ -134,13 +151,19 @@ class _ResistanceChartState extends State<ResistanceChart> {
             start != null && pointed != null && pointed.point.session != start.point.session
             ? (start, pointed)
             : null;
-        final line = widget.drawing ? preview : (_moved ?? widget.drawn);
+        final drawing = widget.drawing;
+        final lines = {..._lines}..remove(drawing);
+        if (drawing != null && preview != null) lines[drawing] = preview;
+        final points = {
+          for (final MapEntry(:key, :value) in lines.entries) key: (value.$1.point, value.$2.point),
+        };
         Widget chart = SetupChartView(
           bars: widget.bars,
           levels: widget.levels,
           lines: widget.lines,
-          drawn: line == null ? null : (line.$1.point, line.$2.point),
-          pointed: widget.drawing ? (preview == null ? pointed : start)?.point : null,
+          drawn: points.remove(DrawnSlot.resistance),
+          supports: points,
+          pointed: drawing != null ? (preview == null ? pointed : start)?.point : null,
           named: named,
           height: widget.height,
           first: first,
@@ -148,14 +171,14 @@ class _ResistanceChartState extends State<ResistanceChart> {
           slotLabel: widget.slotLabel,
           guides: widget.guides,
         );
-        if (editable && widget.drawing) {
+        if (editable && drawing != null) {
           chart = MouseRegion(
             cursor: SystemMouseCursors.precise,
-            onHover: (e) => setState(() => _pointed = _take(s, e.localPosition)),
+            onHover: (e) => setState(() => _pointed = _take(s, drawing, e.localPosition)),
             onExit: (_) => setState(() => _pointed = _first),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTapUp: (d) => _click(s, d.localPosition),
+              onTapUp: (d) => _click(s, drawing, d.localPosition),
               child: chart,
             ),
           );
@@ -167,7 +190,6 @@ class _ResistanceChartState extends State<ResistanceChart> {
             child: chart,
           );
         }
-        final ends = line == null || widget.drawing ? const <DrawnEnd>[] : [line.$1, line.$2];
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 6,
@@ -178,23 +200,40 @@ class _ResistanceChartState extends State<ResistanceChart> {
                 clipBehavior: Clip.none,
                 children: [
                   Positioned.fill(child: chart),
-                  if (editable)
-                    for (final (i, end) in ends.indexed)
-                      // an end out of the zoom stays where it is, out of reach
-                      if (s.at(end.point) case final at? when at.dx >= 0)
-                        _Handle(
-                          // The same handle while it moves.
-                          key: ValueKey(i),
-                          at: Offset(at.dx, at.dy.clamp(0, s.bottom)),
-                          label: i == 0 ? 'Début de la résistance' : 'Fin de la résistance',
-                          onMove: (p) => _drag(s, i, p),
-                          onEnd: _drop,
-                        ),
+                  if (editable && drawing == null)
+                    for (final MapEntry(key: slot, value: line) in lines.entries)
+                      for (final (i, end) in [line.$1, line.$2].indexed)
+                        // an end out of the zoom stays where it is, out of reach
+                        if (s.at(end.point) case final at? when at.dx >= 0)
+                          _Handle(
+                            // The same handle while it moves.
+                            key: ValueKey((slot, i)),
+                            at: Offset(at.dx, at.dy.clamp(0, s.bottom)),
+                            label:
+                                '${i == 0 ? 'Début' : 'Fin'} '
+                                '${slot.isSupport ? 'du' : 'de la'} ${slot.label}',
+                            color: slot.isSupport
+                                ? supportLineColor(context)
+                                : drawnLineColor(context),
+                            onMove: (p) => _drag(s, slot, i, p),
+                            onEnd: _drop,
+                          ),
                 ],
               ),
             ),
-            Text(_words(line, pointed), style: context.mono.copyWith(fontSize: 12, color: c.muted)),
-            if (_nudged && !widget.drawing && widget.howToDraw != null)
+            for (final words in [
+              if (drawing != null)
+                _words(preview, pointed)
+              else ...[
+                _words(lines[DrawnSlot.resistance], null),
+                for (final slot in DrawnSlot.supports)
+                  if (lines[slot] case final line?)
+                    '${slot == DrawnSlot.support ? 'Support' : 'Support large'} : '
+                        '${_words(line, null)}',
+              ],
+            ])
+              Text(words, style: context.mono.copyWith(fontSize: 12, color: c.muted)),
+            if (_nudged && drawing == null && widget.howToDraw != null)
               Text(
                 widget.howToDraw!,
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.accent),
@@ -221,7 +260,7 @@ class _ResistanceChartState extends State<ResistanceChart> {
         if (price != null) 'à ${widget.slotLabel} : ${Fr.number(price, decimals: 2)}',
       ].join(' · ');
     }
-    if (!widget.drawing) return 'Aucune résistance tracée.';
+    if (widget.drawing == null) return 'Aucune résistance tracée.';
     if (_first case final p?) return '${point(p)} → cliquez le second point';
     return pointed == null ? 'Cliquez le premier point.' : point(pointed);
   }
@@ -233,6 +272,7 @@ class _Handle extends StatelessWidget {
     super.key,
     required this.at,
     required this.label,
+    required this.color,
     required this.onMove,
     required this.onEnd,
   });
@@ -241,6 +281,7 @@ class _Handle extends StatelessWidget {
 
   final Offset at;
   final String label;
+  final Color color;
 
   /// Position on the chart.
   final ValueChanged<Offset> onMove;
@@ -278,7 +319,7 @@ class _Handle extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: context.noam.panel,
-                  border: Border.all(color: drawnLineColor(context), width: 2.5),
+                  border: Border.all(color: color, width: 2.5),
                 ),
               ),
             ),

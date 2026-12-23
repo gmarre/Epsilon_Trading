@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import '../../time/new_york.dart';
 import '../models.dart';
 import '../noam_api.dart';
+import 'lab_models.dart';
 import 'replay_api.dart';
 import 'replay_models.dart';
 
@@ -249,7 +250,14 @@ class _Replay {
     final kind = body['kind'] as String;
     final session = body['session'] as String;
     final comment = (body['comment'] as String? ?? '').trim();
-    const kinds = {'consolidation_start', 'setup_ready', 'missed', 'anticipation', 'note'};
+    const kinds = {
+      'consolidation_start',
+      'setup_ready',
+      'missed',
+      'anticipation',
+      'support',
+      'note',
+    };
     if (!kinds.contains(kind)) {
       _refuse('Marque inconnue : $kind.');
     }
@@ -263,9 +271,21 @@ class _Replay {
     }
     if (kind == 'note' && comment.isEmpty) _refuse('Commentaire vide.');
     Json? line;
-    if (kind == 'setup_ready') {
+    if (kind == 'setup_ready' || kind == 'support') {
       line = body['line'] as Json?;
-      if (line == null) _refuse('Un setup prêt demande le trait de la résistance.');
+      if (line == null) {
+        _refuse(
+          kind == 'support'
+              ? 'Un support demande son trait.'
+              : 'Un setup prêt demande le trait de la résistance.',
+        );
+      }
+      final type = line['kind'] ?? 'resistance', role = line['role'];
+      final slot = DrawnSlot.values.where((s) => s.kind == type && s.role == role).firstOrNull;
+      if (slot == null || slot.isSupport != (kind == 'support')) {
+        _refuse('Type de trait refusé pour cette marque : $type${role == null ? '' : ', $role'}.');
+      }
+      line = {...line, ...slot.toJson()};
       final a = _indexOf((line['start'] as Json)['date'] as String);
       final b = _indexOf((line['end'] as Json)['date'] as String);
       if (a == null || b == null) _refuse('Un point du trait est sur une séance non révélée.');
@@ -275,8 +295,11 @@ class _Replay {
           _refuse('« snapped » vaut vrai (aimanté) ou faux (libre) : $v.');
         }
       }
-      // A second ready setup on the session replaces the first.
-      _marks.removeWhere((m) => m['kind'] == 'setup_ready' && m['session'] == today);
+      // A second ready setup on the session replaces the first; a second support of one role too.
+      // Those of the earlier sessions stay, as they were seen then.
+      _marks.removeWhere(
+        (m) => m['kind'] == kind && m['session'] == today && (m['line'] as Json?)?['role'] == role,
+      );
     }
     final anticipation = <String, Object?>{};
     if (kind == 'anticipation') {

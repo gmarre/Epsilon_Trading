@@ -24,10 +24,14 @@ final setupNotesProvider = AsyncNotifierProvider<SetupNotesNotifier, Kept<SetupN
   SetupNotesNotifier.new,
 );
 
+/// Lines drawn on the charts, by what they are: the resistance, or one of the two supports.
+final drawnSlotProvider =
+    AsyncNotifierProvider.family<DrawnLinesNotifier, Kept<DrawnLine>, DrawnSlot>(
+      DrawnLinesNotifier.new,
+    );
+
 /// Resistances drawn on the charts.
-final drawnLinesProvider = AsyncNotifierProvider<DrawnLinesNotifier, Kept<DrawnLine>>(
-  DrawnLinesNotifier.new,
-);
+final drawnLinesProvider = drawnSlotProvider(DrawnSlot.resistance);
 
 /// An edit is in sight at once, then sent. One that was refused stays in sight, with the
 /// reason; the next edit of the chart sends it again.
@@ -141,16 +145,21 @@ class SetupNotesNotifier extends KeptNotifier<SetupNote> {
 }
 
 class DrawnLinesNotifier extends KeptNotifier<DrawnLine> {
+  DrawnLinesNotifier(this.slot);
+
+  final DrawnSlot slot;
+
   @override
   Future<Map<SetupKey, DrawnLine>> read(LabApi api) async => {
-    for (final l in await api.listDrawnLines()) (l.session, l.instrumentId): l,
+    for (final l in await api.listDrawnLines())
+      if (l.slot == slot) (l.session, l.instrumentId): l,
   };
 
   @override
   Future<DrawnLine> save(LabApi api, DrawnLine value) => api.saveDrawnLine(value);
 
   @override
-  Future<void> delete(LabApi api, SetupKey key) => api.deleteDrawnLine(key.$1, key.$2);
+  Future<void> delete(LabApi api, SetupKey key) => api.deleteDrawnLine(key.$1, key.$2, slot: slot);
 
   @override
   DrawnLine marked(DrawnLine sent, DrawnLine kept) => sent.marked(kept);

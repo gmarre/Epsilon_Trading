@@ -5,6 +5,7 @@
 - Décision du propriétaire : D84 et D85 ; complète l'ADR 0104 (revue aveugle) ; s'appuie sur l'ADR 0033 (droite du moteur, traits du propriétaire)
 - Amendement (20/12/2026) : droite v1 (D86) et rappel de tracer
 - Amendement (21/12/2026) : tracé libre, aimant retenu, indicateur « aimanté / libre »
+- Amendement (23/12/2026) : supports
 
 ## Contexte
 
@@ -68,3 +69,6 @@ Retour du propriétaire : les deux points étaient toujours pris sur un sommet d
 - **Enregistrement** : date, prix et `snapped` de chaque point. Le schéma `DrawnPoint` de l'API (`snapped: bool | null`, facultatif) porte le drapeau à l'entrée (`points`) et en sortie (`start`, `end`) ; deux colonnes de `setup_lines` le gardent, `null` pour les traits enregistrés avant (session moteur, 7dea5d4, servi depuis le redémarrage de `noam-api` du 22/12). L'application l'envoie depuis.
 - **Le mode tracé se voit** (22/12) : un clic sur le grand graphique hors du mode tracé n'y fait rien. Il affiche maintenant comment tracer : « Tracer la résistance » (T), puis deux points. Les petits graphiques de la liste ne se tracent pas : « Agrandir » d'abord.
 
+## Amendement du 23/12/2026 : supports
+
+La résistance n'est plus le seul trait : jusqu'à deux supports par graphique (bas de la consolidation, support large), chacun enregistré avec son type. Règles, aimant et contrat demandé à `/lab/drawn-lines` : ADR 0106, « Supports ». Tant que cette route ne les garde pas, l'écran ne les propose pas sur l'API réelle. La case de l'aimant s'appelle désormais « Aimanter sur les corps » : haut du corps pour la résistance, bas pour un support.

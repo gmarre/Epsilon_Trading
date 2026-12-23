@@ -5,6 +5,9 @@ import '../../../core/api/lab/lab_models.dart';
 /// Where a resistance leans: the top of the body of a candle, not its wick (D84).
 double bodyTop(SetupBar b) => math.max(b.bar.open, b.bar.close);
 
+/// Where a support leans: the bottom of the body of a candle, not its wick.
+double bodyBottom(SetupBar b) => math.min(b.bar.open, b.bar.close);
+
 /// Position of [session] in the chart; its length for D, the session after the last bar.
 int? indexOf(List<SetupBar> bars, DateTime session) {
   final i = bars.indexWhere((b) => b.bar.time == session);

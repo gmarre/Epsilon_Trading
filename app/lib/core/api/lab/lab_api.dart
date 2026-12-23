@@ -46,14 +46,22 @@ abstract interface class LabApi {
   /// impulse it does not know.
   Future<List<PivotLine>> getPivotLines(String instrumentId, DateTime session);
 
-  /// `GET /lab/drawn-lines`: every resistance drawn by the owner.
+  /// Whether the backend keeps the supports beside the resistance (ADR 0106, supports). Until it
+  /// does, none is offered to draw.
+  bool get keepsSupports;
+
+  /// `GET /lab/drawn-lines`: every line drawn by the owner.
   Future<List<DrawnLine>> listDrawnLines();
 
   /// `PUT /lab/drawn-lines/{session}/{instrument_id}`: the line as kept, with its mark.
   Future<DrawnLine> saveDrawnLine(DrawnLine line);
 
-  /// `DELETE /lab/drawn-lines/{session}/{instrument_id}`.
-  Future<void> deleteDrawnLine(DateTime session, String instrumentId);
+  /// `DELETE /lab/drawn-lines/{session}/{instrument_id}`, with `?kind=&role=` for a support.
+  Future<void> deleteDrawnLine(
+    DateTime session,
+    String instrumentId, {
+    DrawnSlot slot = DrawnSlot.resistance,
+  });
 
   /// `GET /lab/notes`: every comment and quick label (ADR 0105).
   Future<List<SetupNote>> listNotes();
