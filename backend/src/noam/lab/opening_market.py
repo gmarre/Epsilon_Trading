@@ -33,8 +33,8 @@ GROUP = "marché à l'ouverture"
 OPEN_MINUTES = 5  # bars 09:30 to 09:34: their closes are known at 09:35
 GAP_TICKERS = ("SPY", "QQQ", "IWM")
 DIRECTION_TICKERS = ("SPY", "QQQ")
-# TODO(RULE?): share of the watchlist and of its Top10 up at 09:30, before any trade: neutral
-# (0.5, as an empty watchlist, D81) in the note of 09:30; proposed to the owner on 23/12.
+# share of the watchlist and of its Top10 up at 09:30, before any trade: neutral (0.5, as an
+# empty watchlist, D81) in the note of 09:30; proposal A, validated by the owner on 23/12
 NEUTRAL_SHARE = 0.5
 
 OPENING_MARKET: tuple[tuple[Any, Column], ...] = (
