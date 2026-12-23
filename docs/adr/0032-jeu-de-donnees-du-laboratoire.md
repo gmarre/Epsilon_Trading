@@ -135,6 +135,27 @@ Code prêt, jeu non construit (D86) : il le sera sur le VPS, après DEP-07 et le
 
 **Mesures propres à un pivot.** Les trois colonnes du plafond sont dans le groupe du pivot. La phase 2 (`noam lab explore`, ADR 0035) les teste avec ce pivot seulement, en plus des mesures communes.
 
+## Version 4 (`candidates_v3`, construit sur le VPS le 23/12/2026)
+
+Le nom reste `candidates_v3` (prochaine étape 3 de CLAUDE.md) ; le format est la version 4 (`DATASET_VERSION`). Il remplace la v2 dans l'application une seule fois, après validation du propriétaire (D85).
+
+- **Données corrigées (D85)** : liens titre → société, nombres d'actions, résultats (`instrument_ciks_v2`, `shares_outstanding_v2`, `earnings_v2`, `docs/data_issues.md` § 13).
+- **Entonnoir élargi (D87)** : `breakout_lab` 0.3.0, ADR20 > 3, note de momentum > 75 ; divergence baissière et extension ne bloquent plus. Chaque critère de Noam est une colonne booléenne connue à D-1 (`noam_tec002` … `noam_tec005`, groupe « critères de Noam (D87) »), avec `avgc20`, `avgc50`, `avgc200`, et `noam_strict` = tous vrais (logique de Kleene : inconnu si l'un l'est et qu'aucun n'est faux). L'entonnoir strict est le sous-ensemble `noam_strict`.
+- **Mesures de D86 et droite v1** : celles de la version 3, ci-dessus.
+- **Marché à l'ouverture (D91)**, groupe « marché à l'ouverture » :
+
+| Colonnes | Connu à | Définition |
+|---|---|---|
+| `spy_gap`, `qqq_gap`, `iwm_gap` | open | Gap d'ouverture en % : ouverture de D / clôture de D-1 − 1 |
+| `note_0930`, `sa_0930` | open | Note et SA de Noam (SPEC § 14) avec ce qui est connu à 09:30 : clôture et VIX de la veille (dans le SA journalier), gap de SPY ; les parts de la watchlist et du Top 10 en hausse, pas encore connues, valent 0,5 (`NEUTRAL_SHARE`, `TODO(RULE?)`) |
+| `spy_dir5`, `qqq_dir5` | 09:35 | Direction des 5 premières minutes, en % : clôture de la barre de 09:34 / ouverture de celle de 09:30 − 1 |
+| `wl_up_0935`, `top_up_0935` | 09:35 | Part de la watchlist de la note et de son Top 10 en hausse (dernier prix des barres de 09:30 à 09:34 strictement au-dessus de la clôture de D-1 ; un titre sans barre n'est pas en hausse) |
+| `note_0935`, `sa_0935` | 09:35 | Note et SA de Noam avec les 5 premières minutes |
+
+La watchlist de la note est celle des scans de watchlist, comme dans le moteur (`pass_b.note_watchlist`) : elle ne dépend pas des étages de l'entonnoir, donc l'élargissement de D87 laisse le SA de Noam tel qu'en v2. (Une première construction la restreignait à l'entonnoir strict : la note de clôture s'écartait de la v2 de 0,15 point en moyenne ; corrigé le 23/12.) Holdings reste neutre (un jeu de données ne tient aucune position). Contrôle de causalité : changer les barres minute à partir de 09:35 ne change aucune colonne connue à 09:35 ou avant, dont `sa_0930` et `sa_0935`.
+
+**Contrôle de cohérence** : `scripts/lab/compare_datasets.py` compare `noam_strict` de la v4 avec la v2, en comptes seulement (aucun résultat de trade).
+
 ## Choix confirmés
 
 Réponses du propriétaire, 2026-12-15.

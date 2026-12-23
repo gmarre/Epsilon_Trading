@@ -31,7 +31,11 @@ def main() -> None:
     args = parser.parse_args()
     folder = get_settings().data_root / "dataset"
     dictionary = json.loads((folder / f"{args.new}_colonnes.json").read_text(encoding="utf-8"))
-    known = [c["name"] for c in dictionary if c["known_at"] in BEFORE_ENTRY]
+    known = [
+        c["name"]
+        for c in dictionary
+        if c["known_at"] in BEFORE_ENTRY and c["name"] not in [*KEYS, "ticker"]
+    ]
     old_names = pl.read_parquet_schema(folder / f"{args.old}.parquet")
     common = [c for c in known if c in old_names and c not in KEYS]
     new = pl.read_parquet(folder / f"{args.new}.parquet", columns=[*KEYS, "ticker", *known])
@@ -85,6 +89,20 @@ def main() -> None:
     widened = new.filter(~pl.col("noam_strict").fill_null(False))
     for c in criteria:
         print(f"  {c} faux : {widened.filter(pl.col(c) == False).height}")  # noqa: E712
+    print("\nLignes par niveau de SA (toutes / entonnoir strict) :")
+    for c in ("sa_d1", "sa_0930", "sa_0935"):
+        if c not in new.columns:
+            continue
+        levels = (
+            new.group_by(c)
+            .agg(
+                pl.len().alias("toutes"),
+                pl.col("noam_strict").fill_null(False).sum().alias("strict"),
+            )
+            .sort(c, nulls_last=True)
+        )
+        shown = " ; ".join(f"{v} : {n} / {k}" for v, n, k in levels.iter_rows())
+        print(f"  {c} : {shown}")
 
 
 if __name__ == "__main__":

@@ -60,7 +60,7 @@ from noam.lab.columns import (
     dictionary_text,
     pivot_columns,
 )
-from noam.lab.criteria import context_columns, strict_expr, with_context_columns
+from noam.lab.criteria import context_columns, with_context_columns
 from noam.lab.earnings import EARNINGS_COLUMNS, earnings_frame
 from noam.lab.lines import line_columns, line_frame
 from noam.lab.market import MARKET_COLUMNS, closing_note, market_frame
@@ -150,8 +150,9 @@ def select_rows(
     ).height
     log = log.filter(~in_window).drop("__from", "__until")
     off = open_scan_ids(strategy)
-    # the session note of the SA reads Noam's watchlist: the candidates of the strict funnel
-    in_watchlist = watchlist_expr(off) & strict_expr(strategy, "ctx_").fill_null(False)
+    # the session note of the SA reads the watchlist of the scans, as the engine (pass_b): it
+    # does not depend on the stages, so widening the funnel (D87) leaves Noam's SA as it was
+    in_watchlist = watchlist_expr(off)
     scans = pl.col("labels").list.eval(pl.element().filter(~pl.element().is_in(sorted(off))))
     rows = with_context_columns(
         log.filter(
@@ -333,7 +334,8 @@ def build_dataset(
     _, macro, earnings, _ = account_context(
         data_root, data_root / "dataset" / "-", config, calendar, start, end
     )
-    saved = SimulationCheckpoint(data_root, name, _checkpoint_key(loaded, store, start, end, cands))
+    key = _checkpoint_key(loaded, store, start, end, cands, picked.watchlist)
+    saved = SimulationCheckpoint(data_root, name, key)
     reused = saved.read()
     if reused is not None:
         results, opening_market = reused
@@ -447,7 +449,12 @@ def check_unique(what: str, frame: pl.DataFrame, key: Sequence[str]) -> None:
 
 
 def _checkpoint_key(
-    loaded: Loaded, store: FeatureStore, start: date, end: date, cands: pl.DataFrame
+    loaded: Loaded,
+    store: FeatureStore,
+    start: date,
+    end: date,
+    cands: pl.DataFrame,
+    watchlist: pl.DataFrame,
 ) -> dict[str, Any]:
     """What the simulation depends on: the strategy, the features, the period, the candidates,
     the code (the commit) and the version of the dataset."""
@@ -456,10 +463,8 @@ def _checkpoint_key(
         "content_hash": loaded.content_hash,
         "feature_store": store.key,
         "period": [start.isoformat(), end.isoformat()],
-        "candidates": [
-            cands.height,
-            int(cands.select("session", "instrument_id").hash_rows().sum()),
-        ],
+        "candidates": _rows_hash(cands),
+        "watchlist": _rows_hash(watchlist),
         "code": simulation_code_hash(),
         "data_quality_version": data_quality_version(),
     }
@@ -479,6 +484,10 @@ def simulation_code_hash() -> str:
         digest.update(str(f.relative_to(root)).encode())
         digest.update(f.read_bytes())
     return digest.hexdigest()[:16]
+
+
+def _rows_hash(frame: pl.DataFrame) -> list[int]:
+    return [frame.height, int(frame.select("session", "instrument_id").hash_rows().sum())]
 
 
 class SimulationCheckpoint:
