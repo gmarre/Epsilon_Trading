@@ -36,7 +36,7 @@ from noam.core.calendar import TradingCalendar
 from noam.data.base.quality import data_quality_version
 from noam.data.events.earnings import earnings_path
 from noam.data.ingest.runlog import human_duration
-from noam.data.memory import describe_peak_memory
+from noam.data.memory import describe_memory, release_free_memory
 from noam.engine.funnel import FunnelPlan, regime_sessions, run_funnel
 from noam.engine.pass_a import git_commit, strategy_store
 from noam.engine.pass_b import ACTIONABLE, daily_context, note_watchlist, to_session_scale
@@ -263,7 +263,7 @@ def build_dataset(
 
     def lap(step: str) -> None:
         spent = human_duration(time.perf_counter() - began)
-        log(f"{step} ({spent} depuis le début ; {describe_peak_memory()})")
+        log(f"{step} ({spent} depuis le début ; {describe_memory()})")
 
     store = strategy_store(data_root, plan)
     store.build(calendar, log=log)
@@ -327,6 +327,8 @@ def build_dataset(
     measures = daily.measures
     del picked, daily
     gc.collect()  # the minute bars and paths of the simulation, before the assembly
+    release_free_memory()
+    lap("Mémoire de la simulation rendue")
 
     hr03 = pl.lit(None, pl.Boolean) if macro is None else pl.col("session").is_in(sorted(macro))
     columns = dataset_columns(list(entries), context_columns(strategy))
@@ -348,6 +350,8 @@ def build_dataset(
         .sort("session", "instrument_id")
         .collect()
     )
+    size = table.estimated_size() / 2**30
+    lap(f"Table assemblée : {table.height} lignes, {table.width} colonnes, {size:.2f} Go")
     report = report_text(table, list(entries), loaded, start, end)
     manifest = {
         "kind": "dataset",

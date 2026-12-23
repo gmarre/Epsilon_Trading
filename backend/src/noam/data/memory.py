@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import sys
+from pathlib import Path
 
 
 class _Counters(ctypes.Structure):
@@ -51,3 +52,32 @@ def describe_peak_memory() -> str:
         return "pic mémoire inconnu"
     resident, committed = peak
     return f"pic mémoire : {resident / 2**30:.1f} Go en RAM, {committed / 2**30:.1f} Go engagés"
+
+
+def current_memory() -> int | None:
+    """Resident bytes of this process now (Linux only), None elsewhere."""
+    try:
+        pages = int(Path("/proc/self/statm").read_text("ascii").split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+    import os
+
+    return pages * os.sysconf("SC_PAGE_SIZE")
+
+
+def release_free_memory() -> None:
+    """Gives back to the system the memory Python has freed (glibc keeps it otherwise, and the
+    allocator of Polars cannot use it). Does nothing outside glibc."""
+    if sys.platform != "linux":
+        return
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        return
+
+
+def describe_memory() -> str:
+    """The peak and, on Linux, the resident memory now."""
+    now = current_memory()
+    peak = describe_peak_memory()
+    return peak if now is None else f"{peak} ; maintenant {now / 2**30:.1f} Go"
