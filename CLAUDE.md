@@ -106,7 +106,7 @@ flutter run -d chrome                 # API factice tant que P1-14 n'est pas fai
 flutter test ; flutter analyze ; dart format lib test tool
 ```
 
-Sur le VPS (bash, en `noam`, Claude Code dans tmux : `tmux new -s moteur`, puis `tmux attach -t moteur`) :
+Sur le VPS (bash, en `noam`, Claude Code dans tmux : `tmux new -s moteur`, puis `tmux attach -t moteur` ; relancé seul après un redémarrage, DEP-13) :
 
 ```bash
 set -a && source /etc/noam/noam.env && set +a   # DATA_ROOT=/srv/noam_data (CLI sur les données principales)
@@ -137,9 +137,11 @@ App et API : `http://noam-vps:8080` (Tailscale seulement).
 
 ## Manière de travailler
 
+**Une seule session Claude Code, sur `main`, pour le moteur comme pour l'app (D92)** : `~/Epsilon_Trading`, session tmux `moteur`. Pas d'autre branche ni de worktree de travail ; pas de messages entre sessions.
+
 1. Lire la tâche dans `docs/BACKLOG_P1.md` et les sections de doc citées.
 2. Proposer un plan court, puis implémenter par petits incréments testés.
 3. Lancer `pytest`, `ruff`, `pyright` avant de déclarer une tâche finie.
-4. Mettre à jour la doc concernée si un comportement change ; noter une décision technique structurante dans `docs/adr/NNNN-titre.md`.
+4. Mettre à jour la doc concernée si un comportement change ; noter une décision technique structurante dans `docs/adr/NNNN-titre.md` (une seule numérotation, prochain numéro libre : voir `docs/adr/README.md`).
 5. Finir par un résumé : ce qui est fait, ce qui reste, les `TODO(RULE?)` ouverts.
 6. Commits petits et atomiques, format Conventional Commits (`feat(engine): …`).

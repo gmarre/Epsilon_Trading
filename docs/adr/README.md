@@ -4,7 +4,7 @@ Une ADR consigne une décision technique structurante : contexte, décision, con
 
 Format des fichiers : `NNNN-titre-en-kebab-case.md`.
 
-Numérotation (D74) : la session moteur tient la suite principale ; les ADR de la session app prennent les numéros à partir de 0100.
+Numérotation : une seule suite depuis le 23/12 (D92), à partir du prochain numéro libre, **0108**. Jusque-là (D74), la session moteur tenait la suite principale (0001 à 0036) et la session app prenait les numéros à partir de 0100 (0100 à 0107).
 
 | ADR | Sujet | Statut |
 |---|---|---|

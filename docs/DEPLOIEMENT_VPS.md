@@ -354,7 +354,7 @@ Fait le 21/12 : minuterie active (03:30 UTC), exécution par le service réussie
 ### DEP-10 Poste de travail et documentation
 
 1. **Travailler sur le VPS** : depuis le PC, VS Code + extension Remote-SSH vers `noam@noam-vps`, ou un terminal SSH. Lancer Claude Code **dans tmux** (`tmux new -s claude`, puis `claude` dans `~/Epsilon_Trading`) pour qu'une coupure réseau n'interrompe pas une session. Se réattacher avec `tmux attach -t claude`.
-   **Deux sessions, comme sous Windows** : session moteur dans `~/Epsilon_Trading` (branche `main`) et session app dans un worktree `~/Epsilon_Trading_app` (branche `app`, créée depuis `main` : `git worktree add ~/Epsilon_Trading_app app`), chacune dans sa fenêtre tmux (`tmux new -s moteur`, `tmux new -s app`). Mêmes règles de fusion qu'avant (D74).
+   **Une seule session depuis le 23/12 (D92)** : la session `moteur`, dans `~/Epsilon_Trading`, sur `main`, fait le moteur et l'app (`tmux new -s moteur`, puis `tmux attach -t moteur`). Jusqu'au 23/12 (D74), une seconde session travaillait sur la branche `app` dans le worktree `~/Epsilon_Trading_app` ; branche et worktree sont supprimés.
 2. **Un seul endroit de travail à la fois** : avant de changer de machine, `git push` ; en arrivant, `git pull`. La copie Windows reste utilisable (avec `DATA_ROOT=N:\...`) mais n'est plus le poste principal.
 3. **Mettre à jour la documentation** :
    - `CLAUDE.md` : « Phase en cours » (backtest sur le VPS, données sur NVMe), commandes bash en plus de PowerShell, emplacement de `DATA_ROOT`, rappel de tmux.
@@ -384,16 +384,17 @@ Le VPS héberge aussi le **poste de développement** d'un second projet personne
 
 ### DEP-13 Relance des sessions Claude Code après un redémarrage
 
-Demandée le 23/12 après les redémarrages d'OVH des 21 et 22/12 (le VPS a aussi changé d'hôte) : les sessions Claude Code `moteur` et `app` reprennent seules dans tmux, sans attendre une connexion SSH.
+Demandée le 23/12 après les redémarrages d'OVH des 21 et 22/12 (le VPS a aussi changé d'hôte) : la session Claude Code `moteur` reprend seule dans tmux, sans attendre une connexion SSH. Depuis D92, elle est la seule (la session `app` est fermée).
 
-- **Script** `deploy/claude-sessions.sh`, idempotent : pour chaque paire (`moteur`, `~/Epsilon_Trading`) et (`app`, `~/Epsilon_Trading_app`), si la session tmux n'existe pas, il la crée détachée et y lance `claude --continue "<message>"` quand le dossier a une conversation à reprendre (`~/.claude/projects/<chemin>/*.jsonl`), sinon `claude`, puis un shell de connexion pour que la fenêtre reste ouverte. Message envoyé : « Le VPS a redémarré. Fais le point (git status, ce qui était en cours, montages, verrou des commandes lourdes) puis attends mes instructions, sans relancer de calcul lourd. » (`claude --help` : `claude [options] [prompt]`, le message suit `--continue`.) Il attend d'abord le réseau (résolution de `api.anthropic.com`, 2 min au plus). Une session déjà ouverte n'est pas touchée.
+- **Script** `deploy/claude-sessions.sh`, idempotent, pour la paire (`moteur`, `~/Epsilon_Trading`) : si la session tmux n'existe pas, il la crée détachée et y lance `claude --continue "<message>"` quand le dossier a une conversation à reprendre (`~/.claude/projects/<chemin>/*.jsonl`), sinon `claude`, puis un shell de connexion pour que la fenêtre reste ouverte. Message envoyé : « Le VPS a redémarré. Fais le point (git status, ce qui était en cours, montages, verrou des commandes lourdes) puis attends mes instructions, sans relancer de calcul lourd. » (`claude --help` : `claude [options] [prompt]`, le message suit `--continue`.) Il attend d'abord le réseau (résolution de `api.anthropic.com`, 2 min au plus). Si la session existe et qu'un processus `claude` tourne sous l'une de ses fenêtres (`claude --continue`, ou `claude attach` qui affiche une session du démon), il n'y touche pas. Si Claude Code en est sorti et que la fenêtre attend à l'invite du shell, il y tape la même commande ; une fenêtre occupée par autre chose est laissée telle quelle (correction du 23/12 : la première version ne regardait que l'existence de la session tmux).
 - **Service utilisateur** `deploy/claude-sessions.service` (oneshot, `KillMode=process` pour que le serveur tmux survive au script), lié dans `~/.config/systemd/user/` et activé (`systemctl --user enable claude-sessions`).
 - ✋ **Linger** (une fois, propriétaire) : `sudo loginctl enable-linger noam`, pour que le gestionnaire systemd de `noam` démarre au boot sans connexion.
 - **Contrôle à distance** : `"remoteControlAtStartup": true` dans `~/.claude/settings.json` (hors dépôt), pour reprendre les sessions depuis l'application Claude.
 - **Essai du 23/12, sans redémarrer le serveur** : avec `CLAUDE_SESSIONS` pointé sur une session `ztest` (dossier vide), le service a ouvert `claude` (écran « Trust this folder? »), la session tuée a été recréée au lancement suivant ; avec les paires par défaut, `moteur` et `app` sont restées telles quelles (« already running »). La branche `--continue` et son message ont été vérifiés avec un faux `claude` (`CLAUDE_BIN`, `CLAUDE_CONFIG_DIR`), pour ne pas reprendre une vraie conversation.
+- **Essai de la correction, 23/12** (faux `claude` nommé `claudestub`, session `ztest`) : session absente → créée ; Claude en cours → « already running » ; Claude arrêté, fenêtre au shell → relancé dans la fenêtre ; fenêtre occupée par `sleep` → laissée. Avec la paire par défaut : `moteur: already running` (la fenêtre affiche cette session par `claude attach`).
 - Commandes : `systemctl --user status claude-sessions`, `journalctl --user -u claude-sessions`, `tmux attach -t moteur`.
 
-**Acceptation** : après le prochain redémarrage, `tmux ls` montre `moteur` et `app` et chacune a fait le point sans rien lancer de lourd.
+**Acceptation** : après le prochain redémarrage, `tmux ls` montre `moteur`, et la session a fait le point sans rien lancer de lourd.
 
 ### DEP-11 Bascule et retour arrière
 
