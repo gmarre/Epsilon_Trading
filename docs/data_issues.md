@@ -158,6 +158,20 @@ Les trois commandes prennent le verrou des commandes lourdes. Le magasin de feat
 
 **Effet.** Déjà présent dans le magasin de `candidates_v2` (43 lignes de la v2 dans ces fenêtres, aucune sur un jour en double). L'entonnoir élargi retient des jours en double : chaque jointure les doublait, jusqu'à 1 024 copies d'une ligne, et la construction de `candidates_v3` manquait de mémoire (arrêtée trois fois le 23/12).
 
-**Traitement provisoire (23/12, à valider).** `noam lab dataset` écarte un titre touché, candidats et watchlist de la note, de sa première séance en double jusqu'à `warmup_sessions` (252) séances après la dernière (`duplicated_windows`), et compte ces lignes dans le manifeste (`excluded_duplicated_rows`) : 164 lignes de la v3 sur 127 522, 8 titres. Toute table jointe aux candidats doit avoir une ligne par clé : sinon la construction s'arrête avec le nom de la table (`check_unique`).
+**Traitement provisoire (23/12, validé par le propriétaire le 24/12).** `noam lab dataset` écarte un titre touché, candidats et watchlist de la note, de sa première séance en double jusqu'à `warmup_sessions` (252) séances après la dernière (`duplicated_windows`), et compte ces lignes dans le manifeste (`excluded_duplicated_rows`) : 199 lignes de la v3 (127 424 gardées), 8 titres. Toute table jointe aux candidats doit avoir une ligne par clé : sinon la construction s'arrête avec le nom de la table (`check_unique`).
 
-**Correction à faire** (comme D85, avec l'accord du propriétaire) : une ligne par (titre, séance) dans la base journalière, en gardant le symbole de l'univers point-in-time, puis magasin de features recalculé. Elle touche aussi les runs du moteur (passe A sur ces titres) : à décider avec le prochain rejeu de référence.
+**Correction préparée (24/12, pas encore appliquée).** `noam data reference` garde une ligne par (titre, séance) dans `daily_adj`, une fois toutes les années écrites (`data/reference/one_row.py`, version 5 du référentiel). La ligne gardée est, dans l'ordre : celle du symbole de l'univers point-in-time ; sinon celle qui n'est pas when-issued (suffixe `w`, D48) ; sinon celle du symbole que le titre garde à sa séance suivante sans doublon ; sinon le plus fort volume ; sinon le premier symbole par ordre alphabétique. Les originaux (`daily_raw`, `raw/`) ne changent pas.
+
+Effet mesuré sur la base actuelle, sans rien écrire (`scripts/data/one_row_report.py`, `~/logs/one_row_report.txt`) :
+
+- `daily_adj` : 24 843 593 lignes ; 1 065 clés en double sur 44 titres ; **1 065 lignes retirées** (0,004 %), dont **aucune n'est dans l'univers** ;
+- par année : 2017 306, 2018 292, 2019 275, 2020 79, 2021 48, 2022 20, 2023 20, 2025 21, 2026 4 ;
+- règle qui décide : symbole qui dure 754, univers 304, non when-issued 7 ; le volume et l'ordre alphabétique ne décident jamais.
+
+Cas à trancher avant d'appliquer :
+
+- **When-issued dans l'univers** : six symboles de l'univers sont eux-mêmes when-issued, avec un suffixe que D48 ne reconnaît pas (`AIMCV`, `NMRKV`, `DISHV`, `FVEVV`, `ANGIV`, `FTV.WD` ; 39 séances). La règle les garde. `FVEVV` (2019-12-27, regroupement d'actions de FVE) crée alors un saut de 62 % sur une séance, contre 0,8 % avec `FVE`.
+- **`ZF` et `ZTR`** : deux fonds fermés distincts sous un même identifiant pendant 724 séances (2017-01 à 2019-11). La règle garde `ZTR` et retire l'historique de `ZF`. C'est un défaut d'attribution : `ZF` devrait être un titre à part.
+- **`TWO` le 2017-11-01** : saut de 47 % sur une séance, avec la ligne de l'univers comme avec l'autre. C'est la date du regroupement d'actions qui est en cause, pas la règle.
+
+Appliquer veut dire, l'un après l'autre (une commande lourde à la fois) : `noam data reference`, puis le magasin de features, puis `noam lab dataset --name candidates_v3` (l'exclusion provisoire ne trouve plus rien et les 199 lignes reviennent), et le contrôle de cohérence. Les runs du moteur (passe A sur ces titres) sont à refaire avec le prochain rejeu de référence.

@@ -336,3 +336,12 @@ def test_linked_successor_keeps_the_cik_of_each_issuer(built: tuple[Path, BuildR
     knight = ciks.filter(pl.col("instrument_id") == "figi:SKNTA")
     assert knight["cik"].to_list() == ["0000000023", "0000000024"]
     assert knight["last_snapshot"].to_list() == [date(2019, 8, 31), date(2020, 12, 31)]
+
+
+def test_daily_adj_has_one_row_per_instrument_and_session(
+    built: tuple[Path, BuildResult],
+) -> None:
+    root, result = built
+    adj = pl.concat([pl.read_parquet(daily_adj_partition(root, y)) for y in YEARS])
+    assert adj.select("instrument_id", "session").is_unique().all()
+    assert sum(y.daily_adj_rows for y in result.years) == adj.height

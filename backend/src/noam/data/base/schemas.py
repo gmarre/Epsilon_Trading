@@ -106,7 +106,7 @@ MINUTE_CORRECTIONS_SCHEMA = pa.schema(
 
 # --- base/reference/ and base/daily_adj/ (P1-03, ADR 0008, ADR 0009) -------------------------
 # instrument_id: stable id independent of the symbol (ADR 0008), e.g. "figi:BBG001SQCQC5".
-REFERENCE_SCHEMA_VERSION = 4
+REFERENCE_SCHEMA_VERSION = 5  # 5: one row per (instrument, session) in daily_adj
 
 INSTRUMENTS_SCHEMA = pa.schema(
     [

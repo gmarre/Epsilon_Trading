@@ -5,7 +5,8 @@ Three passes over daily_raw, one year at a time (memory):
 1. attribute every (session, symbol) to an instrument (snapshots, ADR 0008), then link the
    successor securities that take a symbol over on the next session (rule 5);
 2. map and check the splits against the attributed raw prices; cumulative factors F(s);
-3. write daily_adj (ADR 0009) and the MAR-001 universe, year by year.
+3. write daily_adj (ADR 0009) and the MAR-001 universe, year by year; then keep one row
+   per (instrument, session) in daily_adj (one_row.py, data_issues.md § 14).
 
 Everything here is regenerable from raw/ and base/daily_raw.
 """
@@ -55,6 +56,7 @@ from noam.data.reference.classify import (
     when_issued_expr,
 )
 from noam.data.reference.identity import assign_instruments, smooth_transient
+from noam.data.reference.one_row import KEY, choose, duplicated
 from noam.data.reference.snapshots import load_snapshots, snapshot_files
 from noam.data.reference.splits import factor_steps, map_and_check, raw_splits, with_factors
 
@@ -86,6 +88,7 @@ class YearStats:
     unattributed_rows: int = 0
     switch_unknown_rows: int = 0
     daily_adj_rows: int = 0
+    duplicate_rows_dropped: int = 0  # one row per (instrument, session), one_row.py
 
 
 @dataclass
@@ -431,6 +434,13 @@ def build_reference(
             s.members_max,
         )
 
+    log.info("Une ligne par titre et par séance dans daily_adj…")
+    dropped_rows = _one_row_daily_adj(data_root, years, meta)
+    for year, n in dropped_rows.items():
+        stats[year].daily_adj_rows -= n
+        stats[year].duplicate_rows_dropped = n
+    log.info("  lignes retirées : %s", dropped_rows or "aucune")
+
     split_jumps = _jump_table(
         pl.concat(found_jumps), pl.concat(removed), index, split_jump_sessions
     )
@@ -460,6 +470,43 @@ def build_reference(
         split_jump_sessions=split_jump_sessions,
         seconds=time.monotonic() - started,
     )
+
+
+def _one_row_daily_adj(
+    data_root: Path, years: Sequence[int], meta: dict[str, str]
+) -> dict[int, int]:
+    """Keep one row per (instrument, session) in the daily_adj partitions just written
+    (one_row.py, data_issues.md § 14); rows dropped per year. Run once every year is
+    written: the symbol an instrument keeps may only show in the next year."""
+    adj_paths = [daily_adj_partition(data_root, y) for y in years]
+    adj = pl.scan_parquet(adj_paths)
+    ids = adj.group_by(KEY).len().filter(pl.col("len") > 1).select("instrument_id").unique()
+    rows = adj.select(*KEY, "ticker", "volume").join(ids, on="instrument_id").collect()
+    if rows.height == 0:
+        return {}
+    universe = (
+        pl.scan_parquet([universe_partition(data_root, y) for y in years])
+        .select(*KEY, "ticker")
+        .join(ids, on="instrument_id")
+        .collect()
+    )
+    kept = choose(rows, universe)
+    drop = duplicated(rows).join(kept.select(*KEY, "ticker"), on=[*KEY, "ticker"], how="anti")
+    out: dict[int, int] = {}
+    for year, path in zip(years, adj_paths, strict=True):
+        part = drop.filter(pl.col("session").dt.year() == year).select(*KEY, "ticker")
+        if part.height == 0:
+            continue
+        adj_year = pl.read_parquet(path).join(part, on=[*KEY, "ticker"], how="anti")
+        _write(
+            adj_year,
+            DAILY_ADJ_SCHEMA,
+            path,
+            {**meta, "year": str(year), "rows": str(adj_year.height)},
+            row_group_size=DAILY_ADJ_ROW_GROUP_SIZE,
+        )
+        out[year] = part.height
+    return out
 
 
 def _jump_table(
