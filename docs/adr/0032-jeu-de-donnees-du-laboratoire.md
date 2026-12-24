@@ -164,6 +164,19 @@ Résultat du 24/12/2026 (construction de 50 min, pic de 5,9 Go ; `~/logs/candida
 - **Lignes ajoutées par l'élargissement** : 87 883 ; critère de Noam faux parmi elles : `noam_mom002` (momentum > 85) 24 296, `noam_mom003` (ADR20 > 4) 48 680, `noam_mom004` (extension < 5) 38 451, `noam_tec005` (pas de divergence baissière) 13 769 ; les autres jamais faux.
 - **Lignes par SA** (toutes / strict) : `sa_d1` 0,25 : 50 248 / 17 299 ; 0,5 : 55 515 / 15 997 ; 1 : 21 038 / 6 053 ; 1,5 : 623 / 192. `sa_0930` 0,25 : 38 983 / 14 018 ; 0,5 : 57 108 / 16 499 ; 1 : 31 333 / 9 024 (jamais 1,5). `sa_0935` 0,25 : 55 844 / 18 636 ; 0,5 : 50 589 / 14 826 ; 1 : 19 629 / 5 657 ; 1,5 : 1 362 / 422.
 
+**Reconstruit le 24/12** après la correction de la base journalière (une ligne par titre et par séance, `data_issues.md` § 14 ; magasin de features `1364fa60f1b1f2e2`, 1 h 15, pic de 6,1 Go). Contre la construction du matin, en comptes :
+
+- **127 639 lignes** (+215), dont 39 603 dans l'entonnoir strict (+62) ; aucune ligne écartée pour doublon, aucune clé en double.
+- **229 lignes nouvelles.** Ce sont les jours rendus par la correction : CHX 66, HWM 55, CVI 34, VALE 22, LTHM 19, LB et BBWI 13, ATUS 4, AAN et PRG 4, et 9 titres pour un jour chacun. HWM revient aussi parce qu'un faux saut de type split ne l'écarte plus de l'univers.
+- **14 lignes disparues**, un jour chacune sur 14 grands titres de 2020–2021, toutes hors de l'entonnoir strict : la note de momentum passe sous 75.
+- **Colonnes connues avant l'entrée**, sur les 127 410 lignes communes. Seules bougent les mesures calculées sur l'univers entier, dont la composition a changé :
+  - rang de momentum : écart moyen 0,008, au plus 0,06 ;
+  - `breadth50` : au plus 0,0007 ;
+  - notes de séance `note_d1` et `note_0935` : écart moyen 0,003, au plus 0,11.
+
+  `sa_d1`, `sa_0930` et `sa_0935` ne changent sur aucune ligne ; 10 lignes entrent ou sortent de l'entonnoir strict (5 et 5).
+- **Les 60 rejeux et les 300 graphiques de l'ADR 0108** servent les mêmes bougies, au chiffre près (5 998 et 18 000), avec les mêmes identifiants.
+
 ## Choix confirmés
 
 Réponses du propriétaire, 2026-12-15.

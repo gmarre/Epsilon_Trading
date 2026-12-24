@@ -65,6 +65,8 @@ Pour lire ces comptes :
 - **SA 09:35** : elle se lit après les 5 premières minutes de D, la bougie journalière bien plus tard. C'est une clé de découpage, pas une cause.
 - **Rejets** : quatre fois plus nombreux que les cassures A. C'est la population sur laquelle l'hypothèse du propriétaire (plus de fausses cassures en SA défavorable) se testera.
 
+**Recomptés le 24/12** après la correction de la base (`data_issues.md` § 14) : A 3 313 (1 037), B 542 (199), C 98 (38), rejet 13 362, sans franchissement 14 572, par le bas 6 003. Les 300 lignes de l'échantillon sont toutes dans le nouveau jeu, avec la même strate.
+
 ### Échantillon à confirmer
 
 - **Tirage** : `noam lab breakouts --draw` (graine 20261224) tire 300 lignes de 2018–2022 :
