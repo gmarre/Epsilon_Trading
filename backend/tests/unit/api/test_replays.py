@@ -335,3 +335,9 @@ def test_the_time_of_an_entry_is_an_instant(store: FakeStore) -> None:
     open_ = CAL.session_open(CAL.next_session(last))  # as the application writes it
     state = store.decide(_id(), {"kind": "entry", "time": open_, "price": 20.0})
     assert state["intraday"]["decision"]["time"] == open_.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_the_id_of_a_replay_tells_nothing_of_its_window() -> None:
+    w = _window()
+    assert w.id.startswith("r") and len(w.id) == 11
+    assert str(w.anchor.year) not in w.id and w.ticker not in w.id

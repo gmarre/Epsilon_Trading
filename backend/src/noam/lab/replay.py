@@ -14,6 +14,7 @@ D63, prices of the day). Nothing after the last revealed bar is ever read by the
 
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 from collections.abc import Sequence
@@ -57,7 +58,9 @@ class Window:
 
     @property
     def id(self) -> str:
-        return f"{self.anchor:%Y%m%d}-{self.ticker}"
+        """Opaque: neither the anchor nor its date may tell the future of the window."""
+        digest = hashlib.sha256(f"{self.instrument_id}|{self.anchor}".encode()).hexdigest()
+        return f"r{digest[:10]}"
 
 
 def anchors(rows: pl.DataFrame, calendar: TradingCalendar) -> pl.DataFrame:

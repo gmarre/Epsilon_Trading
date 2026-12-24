@@ -19,7 +19,7 @@ L'ADR 0106 décrit l'écran du rejeu et le contrat que l'application attendait. 
 - **Répartition** : 60 rejeux, 12 par année de 2018 à 2022 ; dans chaque année, moitié avec un SA connu à D−1 favorable (1 ou 1,5) à l'ancre, moitié défavorable (0,25 ou 0,5), selon les ancres disponibles. Un titre une seule fois. Graine fixe : le tirage se refait à l'identique.
 - **Sans split** dans le contexte ni la fenêtre : les prix d'un rejeu restent à une seule échelle (celle de la séance la plus récente révélée, qui est donc la même tout du long), et les prix des marques n'ont jamais à être convertis.
 
-Le tirage est écrit dans la base (`replays`), avec sa graine et le jeu dont il vient. Il ne dépend d'aucun résultat : seules l'appartenance à l'entonnoir, la date et le SA connu à D−1 servent.
+Le tirage est écrit dans la base (`replays`), avec sa graine et le jeu dont il vient. L'identifiant d'un rejeu est opaque (`r` et 10 caractères d'une empreinte du titre et de l'ancre) et la liste est triée par année puis par identifiant : ni l'un ni l'autre ne dit où tombe l'ancre. Fait le 24/12 : 60 rejeux, 12 par an, 30 en SA favorable à l'ancre. Il ne dépend d'aucun résultat : seules l'appartenance à l'entonnoir, la date et le SA connu à D−1 servent.
 
 ### 2. Ce que le serveur garde (`DATA_ROOT/db/noam.sqlite`)
 

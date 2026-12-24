@@ -201,7 +201,8 @@ class ReplayStore:
                 )
             }
         out: list[dict[str, Any]] = []
-        for r in sorted(rows, key=lambda x: (x["anchor"], x["ticker"])):
+        # by year, then by the opaque id: nothing finer of the anchor shows (ADR 0107)
+        for r in sorted(rows, key=lambda x: (x["anchor"][:4], x["id"])):
             n = int(counts.get(r["id"], 0))
             total = len(self._window(r))
             status = "new" if n == 0 and r["id"] not in open_ else "started"
