@@ -167,7 +167,7 @@ Résultat du 24/12/2026 (construction de 50 min, pic de 5,9 Go ; `~/logs/candida
 **Reconstruit le 24/12** après la correction de la base journalière (une ligne par titre et par séance, `data_issues.md` § 14 ; magasin de features `1364fa60f1b1f2e2`, 1 h 15, pic de 6,1 Go). Contre la construction du matin, en comptes :
 
 - **127 639 lignes** (+215), dont 39 603 dans l'entonnoir strict (+62) ; aucune ligne écartée pour doublon, aucune clé en double.
-- **229 lignes nouvelles.** Ce sont les jours rendus par la correction : CHX 66, HWM 55, CVI 34, VALE 22, LTHM 19, LB et BBWI 13, ATUS 4, AAN et PRG 4, et 9 titres pour un jour chacun. HWM revient aussi parce qu'un faux saut de type split ne l'écarte plus de l'univers.
+- **229 lignes nouvelles.** 217 tombent dans les fenêtres écartées jusque-là (199 lignes y passaient l'entonnoir, 217 maintenant, dont 62 dans l'entonnoir strict) : CHX 66, HWM 55, CVI 34, VALE 22, LTHM 19, LB et BBWI 13, ATUS 4, AAN et PRG 4. HWM revient aussi parce qu'un faux saut de type split ne l'écarte plus de l'univers. Les 12 autres sont 12 titres, un jour chacun, dont la note de momentum passe au-dessus de 75.
 - **14 lignes disparues**, un jour chacune sur 14 grands titres de 2020–2021, toutes hors de l'entonnoir strict : la note de momentum passe sous 75.
 - **Colonnes connues avant l'entrée**, sur les 127 410 lignes communes. Seules bougent les mesures calculées sur l'univers entier, dont la composition a changé :
   - rang de momentum : écart moyen 0,008, au plus 0,06 ;
