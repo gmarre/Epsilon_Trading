@@ -45,8 +45,18 @@ _TEST_RE = re.compile(TEST_PATTERN)
 INCLUDE_WHEN_ISSUED = False
 
 
+# Extended on 24/12/2026 (owner, after data_issues.md § 14): Nasdaq when-issued symbols, four
+# letters and a fifth "V" (AIMCV, DISHV, FVEVV), and the NYSE suffixes ".WD" (when distributed)
+# and ".WI". Checked on the universe of 2017-2026: the 44 five-letter symbols ending in V all
+# traded 1 to 30 sessions around a spin-off or a reverse split; MKC.V (McCormick voting shares)
+# has a dot and stays.
+WHEN_ISSUED_PATTERN = r"^[A-Z]{4}V$|\.W[DI]$"
+
+
 def when_issued_expr(column: str = "ticker") -> pl.Expr:
-    return pl.col(column).str.ends_with("w")  # regular-way symbols are upper case
+    col = pl.col(column)
+    # regular-way symbols are upper case: a lowercase "w" is Massive's when-issued suffix
+    return col.str.ends_with("w") | col.str.contains(WHEN_ISSUED_PATTERN)
 
 
 SPAC_SIC = "6770"

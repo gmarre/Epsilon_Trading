@@ -5,8 +5,9 @@ beside the security, the old and the new symbol around a change, two funds about
 base/daily_adj then has two rows for the session, and every indicator of the instrument
 counts the session twice. The row kept is, in this order:
 
-1. ``universe``: the symbol of the MAR-001 universe that session (ADR 0008);
-2. ``not_when_issued``: a symbol that is not when-issued (suffix ``w``, D48);
+1. ``not_when_issued``: a symbol that is not when-issued (classify.when_issued_expr, D48
+   extended on 24/12: suffix ``w``, Nasdaq fifth letter ``V``, ``.WD``);
+2. ``universe``: the symbol of the MAR-001 universe that session (ADR 0008);
 3. ``lasting``: the symbol the instrument carries at its next session with a single row;
 4. ``volume``: the larger volume;
 5. ``alphabetical``: the first symbol, so that the choice never depends on the order of rows.
@@ -21,7 +22,7 @@ import polars as pl
 from noam.data.reference.classify import when_issued_expr
 
 KEY = ("session", "instrument_id")
-RULES = ("universe", "not_when_issued", "lasting", "volume", "alphabetical")
+RULES = ("not_when_issued", "universe", "lasting", "volume", "alphabetical")
 
 
 def duplicated(rows: pl.DataFrame) -> pl.DataFrame:
@@ -73,7 +74,7 @@ def choose(rows: pl.DataFrame, universe: pl.DataFrame) -> pl.DataFrame:
         )
     )
     ranked = scored.sort(
-        [*KEY, "__u", "__regular", "__lasts", "__volume", "ticker"],
+        [*KEY, "__regular", "__u", "__lasts", "__volume", "ticker"],
         descending=[False, False, True, True, True, True, False],
     )
     first = ranked.group_by(KEY, maintain_order=True).agg(pl.all().first())
@@ -87,10 +88,10 @@ def choose(rows: pl.DataFrame, universe: pl.DataFrame) -> pl.DataFrame:
         pl.col("__volume").max().alias("__o_volume"),
     )
     rule = (
-        pl.when(pl.col("__u") & ~pl.col("__o_u"))
-        .then(pl.lit("universe"))
-        .when(pl.col("__regular") & ~pl.col("__o_regular"))
+        pl.when(pl.col("__regular") & ~pl.col("__o_regular"))
         .then(pl.lit("not_when_issued"))
+        .when(pl.col("__u") & ~pl.col("__o_u"))
+        .then(pl.lit("universe"))
         .when(pl.col("__lasts") & ~pl.col("__o_lasts"))
         .then(pl.lit("lasting"))
         .when(pl.col("__volume") > pl.col("__o_volume"))
