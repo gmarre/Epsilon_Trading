@@ -598,7 +598,8 @@ def _universe_year(
     spac_sessions = grid.filter(reasons["spac"]).height
     members = (
         grid.filter(eligible)
-        .sort("session", "instrument_id", "first_session")
+        # the symbol breaks a tie of first sessions (ZF and ZTR): the same pick every build
+        .sort("session", "instrument_id", "first_session", "ticker")
         .unique(["session", "instrument_id"], keep="last", maintain_order=True)
         .select("session", "instrument_id", "ticker", "exchange", "security_class")
     )
@@ -632,11 +633,11 @@ def _instruments(
         )
     )
     spans = (
-        listings.sort("first_session")
+        listings.sort("first_session", "ticker")  # the symbol breaks a tie, as in the universe
         .group_by("instrument_id")
         .agg(
             pl.col("ticker").first().alias("first_ticker"),
-            pl.col("ticker").sort_by("last_session").last().alias("last_ticker"),
+            pl.col("ticker").sort_by("last_session", "ticker").last().alias("last_ticker"),
             pl.col("first_session").min(),
             pl.col("last_session").max(),
             pl.len().cast(pl.Int32).alias("n_tickers"),
