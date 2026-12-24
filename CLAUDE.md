@@ -19,10 +19,10 @@ Depuis la bascule (DEP-11, acceptée le 21/12 : `rclone check` final du PC sans 
 Prochaines étapes, dans l'ordre :
 1. ~~**DEP-07, rejeu du verdict**~~ (run 2, D78) : **fait le 20/12** avant toute modification des données, identique et accepté par le propriétaire (`docs/perf/vps_2026-12.md`).
 2. ~~**Corrections de données de D85**~~ (`docs/data_issues.md` §10 à 12) : faites et validées le 23/12.
-3. **`candidates_v3`** (D85, D87, D86, D91) : **construit le 24/12** et contrôlé contre la v2 en comptes (ADR 0032, version 4) ; 199 lignes de titres à deux lignes par séance écartées (§ 14, validé). Restent, **après les revues** : bascule de l'app sur ce jeu, une seule fois (`api/lab.py` lit encore `candidates_v1`), et phase 2 relancée dessus (`noam lab explore --name candidates_v3`).
+3. **`candidates_v3`** (D85, D87, D86, D91) : **construit le 24/12**, contrôlé contre la v2 en comptes (ADR 0032, version 4), puis reconstruit sur la base corrigée (127 639 lignes). Restent, **après les revues** : bascule de l'app sur ce jeu, une seule fois (`api/lab.py` lit encore `candidates_v1`), et phase 2 relancée dessus (`noam lab explore --name candidates_v3`).
 4. **Revues, en cours** : les 60 rejeux sont tirés (ADR 0107) et servis sur `/labo/rejeu`. La revue classique des séances 2021-09-23 et 2022-07-27 (trait tracé **avant** la réponse, D86) reste à faire. Viser au moins 40 traits à l'aveugle pour régler `pivot_line_v1`.
 5. **Inventaire des cassures** (D90, D91, ADR 0108) : comptes faits ; 300 graphiques tirés pour la confirmation à l'aveugle (`/labo/cassures`).
-6. **Une ligne par titre et par séance dans `daily_adj`** (§ 14) : préparée (référentiel version 5), **pas appliquée** ; en attente de l'accord du propriétaire, puis référentiel, magasin de features et `candidates_v3` reconstruits l'un après l'autre.
+6. ~~**Une ligne par titre et par séance dans `daily_adj`**~~ (§ 14) : appliquée le 24/12 (référentiel version 5, when-issued `V` et `.WD` hors de l'univers), `candidates_v3` reconstruit ; rejeux et graphiques tirés inchangés. Les runs du moteur sont à refaire avec le prochain rejeu de référence.
 
 Aucun résultat de trade de la phase 2 ne doit être montré au propriétaire avant ces revues. Laboratoire et périodes : `docs/PLAN_V2.md` (D83), D62.
 
