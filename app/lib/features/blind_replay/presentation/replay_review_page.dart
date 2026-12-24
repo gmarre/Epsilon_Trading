@@ -38,9 +38,9 @@ class ReplayReviewPage extends ConsumerWidget {
         PageHeader(
           title: 'Revue en rejeu',
           below: Text(
-            'Un titre avance séance par séance, sans jamais montrer la suite ; le lendemain d\'un '
-            '« setup prêt », la séance se rejoue en bougies de 5 minutes. Entraînement seulement, '
-            'aucun résultat de trade.',
+            'Un titre avance séance par séance, sans jamais montrer la suite. Une résistance '
+            'tracée arme une alerte : chaque séance où elle l\'est se rejoue en bougies de 5 '
+            'minutes, jusqu\'au franchissement. Entraînement seulement, aucun résultat de trade.',
             style: TextStyle(fontSize: 13, color: context.noam.muted),
           ),
         ),
@@ -213,10 +213,10 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
     await _call((c) => c.mark(NewReplayMark(kind: kind, session: session, line: line)));
   }
 
-  /// The two clicks of a line are done: a resistance makes the setup ready, a support is kept by
-  /// itself.
+  /// The two clicks of a line are done: a resistance arms an alert, the low of the consolidation
+  /// too (its break), a wider support is kept by itself.
   Future<void> _drawn(DateTime? session, DrawnSlot slot, DrawnEnd a, DrawnEnd b) async {
-    if (!slot.isSupport) return _mark(ReplayMarkKind.setupReady, session, line: (a, b));
+    if (!slot.isSupport) return _mark(ReplayMarkKind.resistance, session, line: (a, b));
     if (session == null) return;
     _focus.requestFocus();
     setState(() => _gesture = _Gesture.none);
@@ -278,6 +278,30 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
     }
   }
 
+  /// « J'entre ici » at the crossing: the server takes its candle and the line passed by a tick.
+  Future<void> _enterHere() async {
+    _focus.requestFocus();
+    setState(() {
+      _entryBar = null;
+      _gesture = _Gesture.none;
+    });
+    await _call((c) => c.decide(const IntradayDecision.here()));
+  }
+
+  Future<void> _advance() async {
+    _focus.requestFocus();
+    setState(() {
+      _gesture = _Gesture.none;
+      _entryBar = null;
+    });
+    await _call((c) => c.advance());
+  }
+
+  Future<void> _disarm(ReplayAlert alert) async {
+    _focus.requestFocus();
+    await _call((c) => c.disarm(alert.id));
+  }
+
   Future<void> _noEntry([NoEntryReason? reason]) async {
     _focus.requestFocus();
     setState(() {
@@ -310,8 +334,10 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
         setState(() => _zoomed = !_zoomed);
       case LogicalKeyboardKey.keyC when day == null:
         _set(_Gesture.picking);
-      case LogicalKeyboardKey.keyS || LogicalKeyboardKey.keyT when day == null:
+      case LogicalKeyboardKey.keyT when day == null && !state.done:
         _set(_Gesture.drawing);
+      case LogicalKeyboardKey.keyS when day == null && !state.done:
+        _mark(ReplayMarkKind.setupReady, state.current);
       case LogicalKeyboardKey.keyB when day == null && !state.done:
         _set(_Gesture.support);
       case LogicalKeyboardKey.keyL when day == null && !state.done:
@@ -323,6 +349,10 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
       case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter
           when day == null && _gesture == _Gesture.stop && _anticipationStop.text.isNotEmpty:
         _anticipate(state);
+      case LogicalKeyboardKey.keyV when day != null && !day.awaitingDecision:
+        _advance();
+      case LogicalKeyboardKey.keyE when day != null && day.awaitingDecision:
+        _enterHere();
       case LogicalKeyboardKey.keyE when day != null && day.bars.isNotEmpty:
         _set(_Gesture.entry);
       case LogicalKeyboardKey.keyN when day != null:
@@ -360,11 +390,15 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
             ),
             Text(
               s.intraday == null
-                  ? 'Clavier : → séance suivante, C début de consolidation (puis un clic), S setup '
-                        'prêt (puis deux clics pour le trait), B support, L support large (deux clics), R raté / trop tard, A anticipation (puis un clic pour le stop, Entrée), Z zoom sur les '
+                  ? 'Clavier : → séance suivante, T tracer la résistance (deux clics, arme '
+                        'l\'alerte), S setup prêt, C début de consolidation (puis un clic), B bas '
+                        'de la consolidation, L support large (deux clics), R raté / trop tard, A '
+                        'anticipation (puis un clic pour le stop, Entrée), Z zoom sur les '
                         '${ResistanceChart.zoomSessions} dernières séances, Échap pour annuler.'
-                  : 'Clavier : → bougie suivante, E j\'entre ici (puis un clic sur une bougie), '
-                        'Entrée pour valider, N pas d\'entrée (raison facultative d\'un clic), Échap pour annuler.',
+                  : 'Clavier : V avancer jusqu\'à l\'alerte, → bougie suivante ; au franchissement, '
+                        'E j\'entre ici ou N pas d\'entrée (raison facultative d\'un clic). Hors '
+                        'franchissement, E puis un clic choisit une bougie, Entrée valide. Échap pour '
+                        'annuler.',
               style: muted,
             ),
           ],
@@ -411,7 +445,7 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
           session: m.session,
           sign: m.kind.symbol,
           color: switch (m.kind) {
-            ReplayMarkKind.setupReady => drawnLineColor(context),
+            ReplayMarkKind.setupReady || ReplayMarkKind.resistance => drawnLineColor(context),
             ReplayMarkKind.missed => context.noam.loss,
             ReplayMarkKind.consolidationStart => context.noam.accent,
             ReplayMarkKind.anticipation => context.noam.gain,
@@ -423,9 +457,12 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
   Widget _daily(ReplayState s) {
     final muted = TextStyle(fontSize: 12, color: context.noam.muted);
     final magnet = ref.watch(magnetProvider);
-    final pending = s.pendingSetup;
+    final resistance = s.resistance;
     final busy = _controller.busy;
-    final canMark = !s.done && s.current != null;
+    final canMark = !s.done && !s.trial && s.current != null;
+    final setupToday = s.marks.any(
+      (m) => m.kind == ReplayMarkKind.setupReady && m.session == s.current,
+    );
     final c = context.noam;
     final anticipation = s.marks
         .where((m) => m.kind == ReplayMarkKind.anticipation && m.session == s.current)
@@ -454,11 +491,11 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               FilledButton.icon(
-                onPressed: s.done || busy ? null : _next,
+                onPressed: s.done || s.trial || busy ? null : _next,
                 iconAlignment: IconAlignment.end,
                 icon: const Icon(Icons.arrow_forward, size: 18),
                 label: Text(
-                  pending != null && s.nextSession != null
+                  s.watching && s.nextSession != null
                       ? 'Séance du ${Fr.date(s.nextSession!)} en 5 min'
                       : 'Séance suivante',
                 ),
@@ -476,8 +513,14 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
                 child: Text(
                   _gesture == _Gesture.drawing
                       ? 'Annuler le tracé'
-                      : (pending == null ? 'Setup prêt (tracer la ligne)' : 'Retracer le setup'),
+                      : (resistance == null ? 'Tracer la résistance' : 'Retracer la résistance'),
                 ),
+              ),
+              OutlinedButton(
+                onPressed: canMark && !setupToday
+                    ? () => _mark(ReplayMarkKind.setupReady, s.current)
+                    : null,
+                child: Text(setupToday ? 'Setup prêt (noté)' : 'Setup prêt'),
               ),
               for (final g in const [_Gesture.support, _Gesture.widerSupport])
                 OutlinedButton(
@@ -531,7 +574,7 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
           else
             ResistanceChart(
               bars: s.bars,
-              drawn: pending?.line,
+              drawn: resistance?.line,
               supports: supports,
               drawing: _gesture.slot,
               magnet: magnet,
@@ -541,10 +584,11 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
               slotLabel: 'demain',
               zoomed: _zoomed,
               howToDraw: canMark
-                  ? 'Pour tracer : cliquez « Setup prêt (tracer la ligne) » (touche S), puis deux '
-                        'points sur le graphique. Le trait est la ligne du setup.'
+                  ? 'Pour tracer : cliquez « Tracer la résistance » (touche T), puis deux points '
+                        'sur le graphique. Le trait arme une alerte.'
                   : null,
             ),
+          if (s.alerts.isNotEmpty) _alerts(s),
           if (_gesture == _Gesture.stop && placed != null)
             Wrap(
               spacing: 10,
@@ -583,11 +627,14 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
             _ when anticipation != null =>
               'Anticipation enregistrée : entrée à l\'ouverture suivante, stop '
                   '${_price(anticipation.stop!)}.',
+            _ when s.trial =>
+              'Rejeu d\'essai, ouvert avant les alertes : mis de côté, il se lit seulement.',
             _Gesture.drawing =>
-              'Deux clics tracent la résistance ; le setup prêt est enregistré avec elle.',
-            _ when pending != null =>
-              'Setup prêt : « j\'achète demain si ma ligne casse ». → ouvre la séance suivante en '
-                  'bougies de 5 minutes. Les bouts du trait se déplacent encore.',
+              'Deux clics tracent la résistance ; elle arme une alerte, active de séance en '
+                  'séance jusqu\'au franchissement ou jusqu\'à ce que vous la désarmiez.',
+            _ when s.watching =>
+              'Alerte armée : → ouvre la séance suivante en bougies de 5 minutes, vide, à 09:30. '
+                  '« Setup prêt » reste un jugement, il n\'ouvre rien seul.',
             _ => 'Aucune marque aujourd\'hui vaut « pas encore ».',
           }, style: muted),
         ],
@@ -615,10 +662,16 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
 
   Widget _intraday(ReplayState s, IntradayReplay day) {
     final c = context.noam, muted = TextStyle(fontSize: 12, color: c.muted);
-    final setup = s.openSetup?.line;
-    final linePrice = setup == null
-        ? null
-        : lineAt(s.bars, setup.$1.point, setup.$2.point, s.bars.length);
+    final setup = s.resistance?.line ?? s.openSetup?.line;
+    final breakout = day.breakout;
+    final up = s.alerts.where((a) => a.direction == AlertDirection.up).firstOrNull;
+    final linePrice = breakout?.level ?? up?.level;
+    final consolidationLow = [
+      for (final c in day.crossings)
+        if (c.direction == AlertDirection.down) c.level,
+      for (final a in s.alerts)
+        if (a.direction == AlertDirection.down && a.level != null) a.level!,
+    ].firstOrNull;
     final yesterday = s.bars.lastOrNull?.bar;
     final decision = day.decision;
     final draft = _entryBar;
@@ -630,7 +683,9 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
     final busy = _controller.busy;
     final levels = <IntradayLevel>[
       if (linePrice != null)
-        (price: linePrice, name: 'ma ligne', color: drawnLineColor(context), dashed: false),
+        (price: linePrice, name: 'résistance', color: drawnLineColor(context), dashed: false),
+      if (consolidationLow != null)
+        (price: consolidationLow, name: 'bas conso.', color: c.muted, dashed: false),
       if (yesterday != null) ...[
         (price: yesterday.high, name: 'haut veille', color: c.muted, dashed: true),
         (price: yesterday.close, name: 'clôt. veille', color: c.muted, dashed: true),
@@ -655,19 +710,35 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              FilledButton.icon(
-                onPressed: busy || (day.complete && decision == null) ? null : _next,
-                iconAlignment: IconAlignment.end,
-                icon: const Icon(Icons.arrow_forward, size: 18),
-                label: Text(
-                  decision != null
-                      ? 'Fermer la séance'
-                      : (day.bars.isEmpty ? '09:30' : 'Bougie suivante'),
+              if (decision != null)
+                FilledButton.icon(
+                  onPressed: busy ? null : _next,
+                  iconAlignment: IconAlignment.end,
+                  icon: const Icon(Icons.arrow_forward, size: 18),
+                  label: const Text('Fermer la séance'),
+                )
+              else if (day.awaitingDecision)
+                FilledButton(
+                  onPressed: busy ? null : _enterHere,
+                  child: const Text('J\'entre ici (E)'),
+                )
+              else ...[
+                FilledButton.icon(
+                  onPressed: busy ? null : _advance,
+                  iconAlignment: IconAlignment.end,
+                  icon: const Icon(Icons.fast_forward, size: 18),
+                  label: const Text('Avancer jusqu\'à l\'alerte'),
                 ),
-              ),
+                OutlinedButton(
+                  onPressed: busy ? null : _next,
+                  child: Text(day.bars.isEmpty ? '09:30' : 'Bougie suivante'),
+                ),
+              ],
               OutlinedButton(
-                onPressed: day.bars.isEmpty ? null : () => _set(_Gesture.entry),
-                child: Text(_gesture == _Gesture.entry ? 'Annuler l\'entrée' : 'J\'entre ici'),
+                onPressed: day.bars.isEmpty || decision != null ? null : () => _set(_Gesture.entry),
+                child: Text(
+                  _gesture == _Gesture.entry ? 'Annuler l\'entrée' : 'Entrée sur une autre bougie',
+                ),
               ),
               OutlinedButton(onPressed: busy ? null : _noEntry, child: const Text('Pas d\'entrée')),
               LabCheckbox(
@@ -677,6 +748,25 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
               ),
             ],
           ),
+          if (breakout != null)
+            NoticeBanner(
+              info: true,
+              child: Text(
+                'Résistance franchie à ${marketTime(breakout.time)} : un plus haut à '
+                '${_price(breakout.threshold)} ou plus (la ligne à ${_price(breakout.level)} et '
+                'un tick). E : j\'entre ici ; N : pas d\'entrée, avec sa raison.',
+              ),
+            ),
+          for (final cross in day.crossings)
+            if (cross.direction == AlertDirection.down)
+              NoticeBanner(
+                child: Text(
+                  'Bas de la consolidation cassé à ${marketTime(cross.time)} (sous '
+                  '${_price(cross.level)}) : setup invalidé. Désarmez la résistance, ou avancez ; '
+                  'vous pourrez retracer à la clôture.',
+                ),
+              ),
+          if (s.alerts.isNotEmpty) _alerts(s),
           IntradayChart(
             bars: day.bars,
             slots: day.slots,
@@ -738,10 +828,14 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
               'Stop par défaut : plus bas du jour connu jusqu\'à cette bougie '
                   '(${_price(day.lowThrough(draft)!)}). Il se modifie avant de valider.',
             _ when _gesture == _Gesture.entry => 'Cliquez la bougie et le niveau de l\'entrée.',
-            null when day.complete =>
-              'Séance finie sans décision : « j\'entre ici » ou « pas d\'entrée ».',
+            null when day.awaitingDecision =>
+              'Stop par défaut : plus bas du jour connu jusqu\'à la bougie du franchissement '
+                  '(${_price(day.lowThrough(day.bars.length - 1)!)}). Après la décision, rien '
+                  'n\'est montré de plus en 5 minutes.',
             null =>
-              'Une bougie à la fois. Les bougies suivantes ne sont jamais montrées d\'avance.',
+              '« Avancer jusqu\'à l\'alerte » révèle les bougies une à une et s\'arrête sur la '
+                  'première qui franchit une alerte (jamais avant 09:35 pour la résistance) ; sans '
+                  'franchissement, la séance se termine et sa bougie journalière apparaît.',
             IntradayDecision(kind: DecisionKind.noEntry) =>
               'Pas d\'entrée${decision.reason == null ? '' : ' (${decision.reason!.label.toLowerCase()})'}, '
                   'décidé après ${decision.revealed} bougies. → ferme la séance et révèle sa bougie '
@@ -763,6 +857,32 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// The armed alerts, each with its level of the session watched and a way to disarm it.
+  Widget _alerts(ReplayState s) {
+    final muted = TextStyle(fontSize: 12, color: context.noam.muted);
+    final busy = _controller.busy;
+    final watched = s.intraday == null ? 'demain' : 'ce jour';
+    return Wrap(
+      spacing: 10,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final a in s.alerts) ...[
+          Text(
+            'Alerte armée : ${a.direction.label}'
+            '${a.level == null ? '' : ' à ${_price(a.level!)} $watched (déclenche à '
+                      '${_price(a.threshold!)})'}',
+            style: muted,
+          ),
+          TextButton(
+            onPressed: busy || s.trial ? null : () => _disarm(a),
+            child: const Text('Désarmer'),
+          ),
+        ],
+      ],
     );
   }
 
@@ -806,7 +926,8 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
                       TextSpan(
                         text:
                             '${Fr.date(m.session)}  '
-                            '${m.slot == DrawnSlot.widerSupport ? 'Support large' : m.kind.label}',
+                            '${m.slot == DrawnSlot.widerSupport ? 'Support large' : m.kind.label}'
+                            '${s.alertOf(m) == null ? '' : ' · alerte armée'}',
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
                         children: [
                           if (m.line case (final a, final b)?)
@@ -827,7 +948,7 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
                   ),
                   IconButton(
                     tooltip: 'Effacer la marque',
-                    onPressed: busy || m.id == s.intraday?.setupMarkId
+                    onPressed: busy || s.trial || m.id == s.intraday?.setupMarkId
                         ? null
                         : () async {
                             await _call((c) => c.unmark(m.id));

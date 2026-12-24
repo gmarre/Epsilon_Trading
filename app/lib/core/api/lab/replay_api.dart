@@ -14,6 +14,13 @@ abstract interface class ReplayApi {
   /// `POST /lab/replays/{id}/next`: one more candle, daily or of 5 minutes.
   Future<ReplayState> next(String id);
 
+  /// `POST /lab/replays/{id}/advance`: « avancer jusqu'à l'alerte » in the open session in 5
+  /// minutes, up to the first crossing, else to its end.
+  Future<ReplayState> advance(String id);
+
+  /// `POST /lab/replays/{id}/alerts/{alert_id}/disarm`.
+  Future<ReplayState> disarm(String id, String alertId);
+
   /// `POST /lab/replays/{id}/marks`.
   Future<ReplayState> addMark(String id, NewReplayMark mark);
 
@@ -42,6 +49,12 @@ class UnservedReplayApi implements ReplayApi {
 
   @override
   Future<ReplayState> next(String id) async => _refuse();
+
+  @override
+  Future<ReplayState> advance(String id) async => _refuse();
+
+  @override
+  Future<ReplayState> disarm(String id, String alertId) async => _refuse();
 
   @override
   Future<ReplayState> addMark(String id, NewReplayMark mark) async => _refuse();

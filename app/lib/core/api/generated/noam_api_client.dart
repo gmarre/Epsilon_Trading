@@ -38,6 +38,8 @@ abstract final class ApiEnums {
   static const labDayStatus = <String>['trade', 'rejected', 'no_breakout'];
   static const phaseProgressState = <String>['waiting', 'running', 'done'];
   static const pieceCheckVerdict = <String>['TRUE', 'FALSE', 'UNKNOWN', 'NOT_APPLICABLE'];
+  static const replayAlertDirection = <String>['up', 'down'];
+  static const replayCrossingDirection = <String>['up', 'down'];
   static const replayDecisionKind = <String>['entry', 'no_entry'];
   static const replayDecisionReason = <String>[
     'false_breakout',
@@ -60,6 +62,7 @@ abstract final class ApiEnums {
   static const replayMarkKind = <String>[
     'consolidation_start',
     'setup_ready',
+    'resistance',
     'missed',
     'anticipation',
     'support',
@@ -68,6 +71,7 @@ abstract final class ApiEnums {
   static const replayMarkInKind = <String>[
     'consolidation_start',
     'setup_ready',
+    'resistance',
     'missed',
     'anticipation',
     'support',
@@ -476,6 +480,21 @@ class NoamApiClient {
     'POST',
     '/lab/replays/${Uri.encodeComponent(replayId.toString())}/next',
     body: body,
+    json: true,
+  );
+
+  /// `POST /lab/replays/{replay_id}/advance`: Advance Replay.
+  Future<Object?> advanceReplay({required String replayId, required Object body}) => _send(
+    'POST',
+    '/lab/replays/${Uri.encodeComponent(replayId.toString())}/advance',
+    body: body,
+    json: true,
+  );
+
+  /// `POST /lab/replays/{replay_id}/alerts/{alert_id}/disarm`: Disarm Replay Alert.
+  Future<Object?> disarmReplayAlert({required String replayId, required int alertId}) => _send(
+    'POST',
+    '/lab/replays/${Uri.encodeComponent(replayId.toString())}/alerts/${Uri.encodeComponent(alertId.toString())}/disarm',
     json: true,
   );
 

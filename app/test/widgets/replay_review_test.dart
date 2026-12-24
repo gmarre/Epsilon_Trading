@@ -72,19 +72,30 @@ void main() {
     expect(start.kind, ReplayMarkKind.consolidationStart);
     expect(start.position, 4);
 
-    // S, then two clicks on the chart: the line goes with the mark.
+    // S: the setup is ready, a judgment without line. T, then two clicks: the resistance, which
+    // arms an alert.
     await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
     await tester.pumpAndSettle();
-    final area = tester.getRect(find.byType(ResistanceChart));
-    await tester.tapAt(Offset(area.left + area.width * 0.55, area.top + 150));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
     await tester.pumpAndSettle();
-    await tester.tapAt(Offset(area.left + area.width * 0.78, area.top + 150));
+    // High on the chart, without the magnet: the next session does not reach it in its first
+    // candles.
+    await tester.tap(find.text('Aimanter sur les corps'));
+    await tester.pumpAndSettle();
+    final area = tester.getRect(find.byType(ResistanceChart));
+    await tester.tapAt(Offset(area.left + area.width * 0.55, area.top + 12));
+    await tester.pumpAndSettle();
+    await tester.tapAt(Offset(area.left + area.width * 0.78, area.top + 12));
     await tester.pumpAndSettle();
     var served = await api.replay.getReplay(id);
     final setup = served.marks.singleWhere((m) => m.kind == ReplayMarkKind.setupReady);
-    expect(setup.line, isNotNull);
-    expect(setup.session, served.current);
-    expect(find.textContaining('Setup prêt : « j\'achète demain'), findsOneWidget);
+    expect(setup.line, isNull);
+    final line = served.resistance!;
+    expect(line.line, isNotNull);
+    expect(line.session, served.current);
+    expect(served.alerts.single.markId, line.id);
+    expect(find.textContaining('Alerte armée : → ouvre la séance suivante'), findsOneWidget);
+    expect(find.textContaining('Alerte armée : résistance à'), findsOneWidget);
 
     // → opens the next session in 5 minutes, without its daily candle.
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
@@ -140,13 +151,10 @@ void main() {
     await pumpApp(tester, api: api, location: '/labo/rejeu?id=$id');
     var area = tester.getRect(find.byType(ResistanceChart));
     await mouseClick(tester, Offset(area.left + area.width * 0.5, area.top + 150));
-    expect(
-      find.textContaining('Pour tracer : cliquez « Setup prêt (tracer la ligne) »'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Pour tracer : cliquez « Tracer la résistance »'), findsOneWidget);
     expect((await api.replay.getReplay(id)).marks, isEmpty);
 
-    await tester.tap(find.text('Setup prêt (tracer la ligne)'));
+    await tester.tap(find.text('Tracer la résistance'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Pour tracer :'), findsNothing);
     area = tester.getRect(find.byType(ResistanceChart));
@@ -154,7 +162,7 @@ void main() {
     expect(find.textContaining('cliquez le second point'), findsOneWidget);
     await mouseClick(tester, Offset(area.left + area.width * 0.7, area.top + 150));
     final mark = (await api.replay.getReplay(id)).marks.single;
-    expect(mark.kind, ReplayMarkKind.setupReady);
+    expect(mark.kind, ReplayMarkKind.resistance);
     expect(mark.line, isNotNull);
   });
 
@@ -168,7 +176,7 @@ void main() {
     }
     await tester.tap(find.text('Aimanter sur les corps'));
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
     await tester.pumpAndSettle();
     final view = find.descendant(
       of: find.byType(ResistanceChart),
@@ -225,7 +233,7 @@ void main() {
       snapped: true,
     ));
     expect(b.point.price, bodyBottom(s.bars[58]));
-    expect(s.pendingSetup, isNull, reason: 'a support alone buys nothing');
+    expect(s.resistance, isNull, reason: 'a support alone buys nothing');
     expect(tester.widget<SetupChartView>(view).supports, hasLength(2));
 
     // The support is in sight, with its level of tomorrow, while the stop is placed.
@@ -286,17 +294,19 @@ void main() {
     await api.replay.addMark(
       id,
       NewReplayMark(
-        kind: ReplayMarkKind.setupReady,
+        kind: ReplayMarkKind.resistance,
         session: b.time,
         line: (
-          (point: (session: a.time, price: a.high), snapped: false),
-          (point: (session: b.time, price: b.high), snapped: false),
+          (point: (session: a.time, price: a.high * 3), snapped: false),
+          (point: (session: b.time, price: b.high * 3), snapped: false),
         ),
       ),
     );
     await api.replay.next(id);
     await pumpApp(tester, api: api, location: '/labo/rejeu?id=$id');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'RVOL faible'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'RVOL faible'));
     await tester.pumpAndSettle();
@@ -313,6 +323,45 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
     await tester.pumpAndSettle();
     expect((await api.replay.getReplay(id)).intraday!.decision!.reason, isNull);
+  });
+
+  testWidgets('V advances to the crossing of the resistance, then E enters there', (tester) async {
+    final api = FixtureNoamApi();
+    final id = (await api.replay.listReplays()).first.id;
+    var s = await api.replay.next(id);
+    final a = s.bars[s.bars.length - 4].bar, b = s.bars.last.bar;
+    await api.replay.addMark(
+      id,
+      NewReplayMark(
+        kind: ReplayMarkKind.resistance,
+        session: b.time,
+        line: (
+          (point: (session: a.time, price: 1), snapped: false),
+          (point: (session: b.time, price: 1), snapped: false),
+        ),
+      ),
+    );
+    await pumpApp(tester, api: api, location: '/labo/rejeu?id=$id');
+    expect(find.text('Séance du ${_frDate(s.nextSession!)} en 5 min'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(find.text('Avancer jusqu\'à l\'alerte'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+    await tester.pumpAndSettle();
+    s = await api.replay.getReplay(id);
+    expect(s.intraday!.bars, hasLength(2), reason: 'never before 09:35');
+    expect(find.textContaining('Résistance franchie à 09:35'), findsOneWidget);
+    expect(find.text('Avancer jusqu\'à l\'alerte'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+    await tester.pumpAndSettle();
+    s = await api.replay.getReplay(id);
+    final d = s.intraday!.decision!;
+    expect(d.kind, DecisionKind.entry);
+    expect(d.time, s.intraday!.bars[1].time);
+    expect(find.text('Fermer la séance'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(find.byType(IntradayChart), findsNothing);
   });
 
   testWidgets('a mark is deleted; a refusal of the server is shown', (tester) async {
@@ -347,3 +396,6 @@ void main() {
     });
   }
 }
+
+String _frDate(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';

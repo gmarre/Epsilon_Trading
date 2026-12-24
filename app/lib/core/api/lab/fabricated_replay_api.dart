@@ -53,6 +53,18 @@ class FabricatedReplayApi implements ReplayApi {
   });
 
   @override
+  Future<ReplayState> advance(String id) => _answer(() {
+    final r = _find(id)..advance(_now().toUtc());
+    return _state(r);
+  });
+
+  @override
+  Future<ReplayState> disarm(String id, String alertId) => _answer(() {
+    final r = _find(id)..disarm(alertId, _now().toUtc());
+    return _state(r);
+  });
+
+  @override
   Future<ReplayState> addMark(String id, NewReplayMark mark) => _answer(() {
     final r = _find(id)..mark(_wire(mark.toJson()), _now().toUtc());
     return _state(r);
@@ -60,7 +72,7 @@ class FabricatedReplayApi implements ReplayApi {
 
   @override
   Future<ReplayState> deleteMark(String id, String markId) => _answer(() {
-    final r = _find(id)..unmark(markId);
+    final r = _find(id)..unmark(markId, _now().toUtc());
     return _state(r);
   });
 
@@ -81,11 +93,12 @@ double _cents(double v) => (v * 100).roundToDouble() / 100;
 typedef _Daily = ({Bar bar, double? ma10, double? ma20, double? ma50});
 
 class _Open {
-  _Open(this.index, this.setupId);
+  _Open(this.index, this.setupId, this.alertId);
 
   /// Index in the series of the session replayed in 5 minutes.
   final int index;
   final String setupId;
+  final String alertId;
   final bars = <Bar>[];
   final revealedAt = <DateTime>[];
   Json? decision;
@@ -128,19 +141,45 @@ class _Replay {
   var _markCount = 0;
   _Open? _open;
 
-  /// Setups whose session in 5 minutes has been opened.
-  final _replayed = <String>{};
   final _decisions = <Json>[]; // every decision taken, kept as the server would
+
+  /// Every alert, armed or ended (`triggered`, `disarmed`, `replaced`, `deleted`).
+  final _alerts = <Json>[];
+  var _alertCount = 0;
 
   int get _firstShown => _warmUp;
   int get _current => _warmUp + _context + revealed - 1;
   DateTime get _currentSession => series[_current].bar.time;
-  bool get _done => revealed >= _sessions && _open == null && _pendingSetup == null;
+  bool get _done => revealed >= _sessions && _open == null;
 
-  Json? get _pendingSetup {
-    if (_open != null) return null;
-    final today = _date(_currentSession);
-    return _marks.where((m) => m['kind'] == 'setup_ready' && m['session'] == today).lastOrNull;
+  Iterable<Json> get _armed => _alerts.where((a) => a['ended'] == null);
+
+  Iterable<Json> _crossed(int index) => _alerts.where(
+    (a) => a['ended'] == 'triggered' && a['session'] == _date(series[index].bar.time),
+  );
+
+  bool get _awaiting {
+    final open = _open;
+    if (open == null || open.decision != null) return false;
+    return _crossed(open.index).any((a) => a['direction'] == 'up');
+  }
+
+  /// The line of [markId] at the session [index], by session.
+  double? _level(String markId, int index) {
+    final line = _marks.where((m) => m['id'] == markId).firstOrNull?['line'] as Json?;
+    if (line == null) return null;
+    final a = _indexOf((line['start'] as Json)['date'] as String, all: true)!;
+    final b = _indexOf((line['end'] as Json)['date'] as String, all: true)!;
+    final pa = ((line['start'] as Json)['price'] as num).toDouble();
+    final pb = ((line['end'] as Json)['price'] as num).toDouble();
+    return pa + (pb - pa) * (index - a) / (b - a);
+  }
+
+  static double _threshold(double level, String direction) {
+    final tick = level >= 1 ? 0.01 : 0.0001;
+    final ticks = (level + (direction == 'up' ? tick : -tick)) / tick;
+    final n = direction == 'up' ? (ticks - 1e-9).ceil() : (ticks + 1e-9).floor();
+    return double.parse((n * tick).toStringAsFixed(4));
   }
 
   Json summaryJson() => {
@@ -182,11 +221,37 @@ class _Replay {
           },
       ],
       'marks': _marks,
+      'alerts': [
+        for (final a in _armed)
+          () {
+            final watched =
+                _open?.index ?? (nextIndex != null && revealed < _sessions ? nextIndex : null);
+            final level = watched == null ? null : _level(a['mark_id'] as String, watched);
+            return {
+              for (final k in ['id', 'mark_id', 'direction', 'armed_at', 'position']) k: a[k],
+              'level': level,
+              'threshold': level == null ? null : _threshold(level, a['direction'] as String),
+            };
+          }(),
+      ],
       'intraday': switch (_open) {
         null => null,
         final o => {
           'session': _date(series[o.index].bar.time),
           'setup_mark_id': o.setupId,
+          'alert_id': o.alertId,
+          'line_level': _level(o.setupId, o.index),
+          'awaiting_decision': _awaiting,
+          'crossings': [
+            for (final a in _crossed(o.index))
+              {
+                'alert_id': a['id'],
+                'direction': a['direction'],
+                'time': a['time'],
+                'level': a['level'],
+                'threshold': a['threshold'],
+              },
+          ],
           'slots': _slots,
           'bars': [
             for (final (k, b) in o.bars.indexed)
@@ -208,30 +273,74 @@ class _Replay {
 
   static const _slots = 78;
 
-  void next(DateTime now) {
+  void next(DateTime now) => _move(now, toAlert: false);
+
+  void advance(DateTime now) => _move(now, toAlert: true);
+
+  void _move(DateTime now, {required bool toAlert}) {
+    if (_awaiting) {
+      _refuse('La résistance est franchie : décidez d\'abord (E ou N).', status: 409);
+    }
     final open = _open;
-    if (open != null) {
-      if (open.decision != null) {
-        // The session is decided: its daily candle comes, never its next 5-minute candles.
-        _open = null;
-        _reveal(now);
-      } else if (open.bars.length < _slots) {
-        final all = _intraday(open.index);
-        open.bars.add(all[open.bars.length]);
-        open.revealedAt.add(now);
+    if (open == null) {
+      if (toAlert) _refuse('Aucune séance en 5 minutes ouverte.', status: 409);
+      if (revealed >= _sessions) {
+        _refuse('Fin du rejeu : toute la fenêtre est révélée.', status: 409);
+      }
+      final armed = _armed.toList()
+        ..sort((a, b) => (a['direction'] == 'up' ? 0 : 1) - (b['direction'] == 'up' ? 0 : 1));
+      if (armed.isNotEmpty) {
+        _open = _Open(_current + 1, armed.first['mark_id'] as String, armed.first['id'] as String);
       } else {
-        _refuse('Séance finie : décidez « j\'entre ici » ou « pas d\'entrée ».', status: 409);
+        _reveal(now);
       }
       return;
     }
-    if (_pendingSetup case final setup?) {
-      if (_current + 1 >= series.length) _refuse('Plus de séance après celle-ci.', status: 409);
-      _open = _Open(_current + 1, setup['id'] as String);
-      _replayed.add(setup['id'] as String);
-      return;
+    if (open.decision != null) return _close(now); // nothing more in 5 minutes (D90, a)
+    final all = _intraday(open.index);
+    final watched = [for (final a in _armed) (a, _level(a['mark_id'] as String, open.index))];
+    while (open.bars.length < _slots) {
+      final k = open.bars.length, bar = all[k];
+      open.bars.add(bar);
+      open.revealedAt.add(now);
+      var hit = false;
+      for (final (a, level) in watched) {
+        if (level == null || a['ended'] != null) continue;
+        final up = a['direction'] == 'up';
+        final threshold = _threshold(level, a['direction'] as String);
+        // A resistance is never crossed before 09:35 (D68); a support is watched from 09:30.
+        final crossed = up ? k >= 1 && bar.high >= threshold - 1e-9 : bar.low <= threshold + 1e-9;
+        if (!crossed) continue;
+        a.addAll({
+          'ended': 'triggered',
+          'ended_at': now.toIso8601String(),
+          'session': _date(series[open.index].bar.time),
+          'time': bar.time.toIso8601String(),
+          'level': level,
+          'threshold': threshold,
+        });
+        hit = true;
+      }
+      if (hit || !toAlert) return;
     }
-    if (revealed >= _sessions) _refuse('Fin du rejeu : toute la fenêtre est révélée.', status: 409);
+    _close(now); // over without crossing: the alerts stay armed
+  }
+
+  void _close(DateTime now) {
+    _open = null;
     _reveal(now);
+  }
+
+  void disarm(String alertId, DateTime now) {
+    final a = _armed.where((a) => a['id'] == alertId).firstOrNull;
+    if (a == null) throw NotFoundException('Pas d\'alerte armée $alertId.');
+    a.addAll({'ended': 'disarmed', 'ended_at': now.toIso8601String()});
+  }
+
+  void _end(bool Function(Json a) which, String why, DateTime now) {
+    for (final a in _armed.where(which).toList()) {
+      a.addAll({'ended': why, 'ended_at': now.toIso8601String()});
+    }
   }
 
   void _reveal(DateTime now) {
@@ -239,8 +348,9 @@ class _Replay {
     _revealedAt.add(now);
   }
 
-  int? _indexOf(String date) {
-    for (var i = _firstShown; i <= _current; i++) {
+  /// Index of the session [date] among those shown; with [all], of the whole series.
+  int? _indexOf(String date, {bool all = false}) {
+    for (var i = _firstShown; i <= (all ? series.length - 1 : _current); i++) {
       if (_date(series[i].bar.time) == date) return i;
     }
     return null;
@@ -253,6 +363,7 @@ class _Replay {
     const kinds = {
       'consolidation_start',
       'setup_ready',
+      'resistance',
       'missed',
       'anticipation',
       'support',
@@ -271,13 +382,14 @@ class _Replay {
     }
     if (kind == 'note' && comment.isEmpty) _refuse('Commentaire vide.');
     Json? line;
-    if (kind == 'setup_ready' || kind == 'support') {
+    if (kind == 'setup_ready' && body['line'] != null) {
+      _refuse('Un setup prêt est un jugement, sans trait : tracez la résistance à part.');
+    }
+    if (kind == 'resistance' || kind == 'support') {
       line = body['line'] as Json?;
       if (line == null) {
         _refuse(
-          kind == 'support'
-              ? 'Un support demande son trait.'
-              : 'Un setup prêt demande le trait de la résistance.',
+          kind == 'support' ? 'Un support demande son trait.' : 'Une résistance demande son trait.',
         );
       }
       final type = line['kind'] ?? 'resistance', role = line['role'];
@@ -295,11 +407,17 @@ class _Replay {
           _refuse('« snapped » vaut vrai (aimanté) ou faux (libre) : $v.');
         }
       }
-      // A second ready setup on the session replaces the first; a second support of one role too.
-      // Those of the earlier sessions stay, as they were seen then.
-      _marks.removeWhere(
-        (m) => m['kind'] == kind && m['session'] == today && (m['line'] as Json?)?['role'] == role,
-      );
+      // One resistance in sight: a new one replaces it. A second support of one role on the
+      // session replaces the first; those of the earlier sessions stay, as they were seen then.
+      final replaced = [
+        for (final m in _marks)
+          if (m['kind'] == kind &&
+              (kind == 'resistance' ||
+                  (m['session'] == today && (m['line'] as Json?)?['role'] == role)))
+            m['id'],
+      ];
+      _marks.removeWhere((m) => replaced.contains(m['id']));
+      _end((a) => replaced.contains(a['mark_id']), 'replaced', now);
     }
     final anticipation = <String, Object?>{};
     if (kind == 'anticipation') {
@@ -315,9 +433,28 @@ class _Replay {
       // A second anticipation on the session replaces the first.
       _marks.removeWhere((m) => m['kind'] == 'anticipation' && m['session'] == today);
     }
+    if (kind == 'setup_ready') {
+      _marks.removeWhere((m) => m['kind'] == 'setup_ready' && m['session'] == today);
+    }
+    final markId = '$id-m${++_markCount}';
+    // The alert the line arms: a resistance (up), the low of the consolidation (down).
+    final direction = kind == 'resistance'
+        ? 'up'
+        : (kind == 'support' && line?['role'] == 'consolidation_low' ? 'down' : null);
+    if (direction != null) {
+      _end((a) => a['direction'] == direction, 'replaced', now);
+      _alerts.add({
+        'id': '$id-a${++_alertCount}',
+        'mark_id': markId,
+        'direction': direction,
+        'armed_at': now.toIso8601String(),
+        'position': revealed,
+        'ended': null,
+      });
+    }
     _marks.add({
       ...anticipation,
-      'id': '$id-m${++_markCount}',
+      'id': markId,
       'kind': kind,
       'session': session,
       'position': revealed,
@@ -327,13 +464,14 @@ class _Replay {
     });
   }
 
-  void unmark(String markId) {
-    if (_replayed.contains(markId)) {
-      _refuse('Une séance en 5 minutes dépend de ce setup : il reste.', status: 409);
+  void unmark(String markId, DateTime now) {
+    if (_open?.setupId == markId) {
+      _refuse('La séance en 5 minutes ouverte dépend de ce trait : il reste.', status: 409);
     }
     final before = _marks.length;
     _marks.removeWhere((m) => m['id'] == markId);
     if (_marks.length == before) throw NotFoundException('Marque inconnue : $markId.');
+    _end((a) => a['mark_id'] == markId, 'deleted', now);
   }
 
   void decide(Json body, DateTime now) {
@@ -346,10 +484,23 @@ class _Replay {
       'created_at': now.toIso8601String(),
     };
     if (kind == 'entry') {
-      final time = DateTime.parse(body['time'] as String).toUtc();
-      final bar = open.bars.where((b) => b.time == time).firstOrNull;
-      if (bar == null) _refuse('Bougie non révélée : ${time.toIso8601String()}.');
-      final price = (body['price'] as num).toDouble(), stop = (body['stop'] as num).toDouble();
+      final crossing = _crossed(open.index).where((a) => a['direction'] == 'up').firstOrNull;
+      var at = body['time'] as String?;
+      var price = (body['price'] as num?)?.toDouble();
+      if (at == null && price == null && crossing != null) {
+        // « J'entre ici »: the candle of the crossing, a buy stop at the threshold.
+        at = crossing['time'] as String;
+        final bar = open.bars.firstWhere((b) => b.time == DateTime.parse(at!));
+        price = math.max(bar.open, crossing['threshold'] as double);
+      }
+      if (at == null || price == null) _refuse('Entrée : l\'heure et le prix sont obligatoires.');
+      final time = DateTime.parse(at).toUtc();
+      final index = open.bars.indexWhere((b) => b.time == time);
+      if (index < 0) _refuse('Bougie non révélée : ${time.toIso8601String()}.');
+      final bar = open.bars[index];
+      final stop =
+          (body['stop'] as num?)?.toDouble() ??
+          open.bars.take(index + 1).map((b) => b.low).reduce(math.min);
       if (price < bar.low || price > bar.high) {
         _refuse('Le prix d\'entrée est hors de la bougie (${bar.low} à ${bar.high}).');
       }

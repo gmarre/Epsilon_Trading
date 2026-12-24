@@ -72,7 +72,13 @@ class ReplaySummary {
 /// What the owner marks on the daily chart (D88, level 1). A session without mark is « not yet ».
 enum ReplayMarkKind {
   consolidationStart('consolidation_start', 'Début de consolidation', 'C'),
+
+  /// A judgment: the setup is ready. It opens nothing by itself (24/12).
   setupReady('setup_ready', 'Setup prêt', 'S'),
+
+  /// The resistance drawn: it arms an alert, watched in 5 minutes each session until it is
+  /// crossed or disarmed. One in sight: a new one replaces it.
+  resistance('resistance', 'Résistance', ''),
   missed('missed', 'Raté / trop tard', 'R'),
 
   /// « J'achète ici, pendant la consolidation » (D90, strategy A, against the breakout B).
@@ -278,6 +284,17 @@ class IntradayDecision {
 
   final DecisionKind kind;
 
+  /// « J'entre ici », at the crossing of the resistance: the server takes its candle, the line
+  /// passed by a tick (or the open above it) and the low of the day known then.
+  const IntradayDecision.here()
+    : kind = DecisionKind.entry,
+      time = null,
+      price = null,
+      stop = null,
+      reason = null,
+      revealed = null,
+      createdAt = null;
+
   /// Open of the 5-minute candle of the entry (UTC), its price and the stop.
   final DateTime? time;
   final double? price;
@@ -293,16 +310,89 @@ class IntradayDecision {
   /// Body of `PUT /lab/replays/{id}/decision`.
   Json toJson() => {
     'kind': kind.wire,
-    if (kind == DecisionKind.entry) ...{
-      'time': time!.toUtc().toIso8601String(),
-      'price': price,
-      'stop': stop,
-    },
+    'time': ?time?.toUtc().toIso8601String(),
+    'price': ?price,
+    'stop': ?stop,
     'reason': ?reason?.wire,
   };
 }
 
-/// The session after a ready setup, in 5-minute candles revealed one by one.
+enum AlertDirection {
+  /// A resistance: crossed when a candle passes it by a tick, never before 09:35.
+  up('up', 'résistance'),
+
+  /// The low of the consolidation: its break invalidates the setup.
+  down('down', 'bas de la consolidation');
+
+  const AlertDirection(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static AlertDirection parse(Object? v) => values.firstWhere((d) => d.wire == v);
+}
+
+/// An armed alert: each session it watches opens in 5 minutes, empty, at 09:30.
+class ReplayAlert {
+  const ReplayAlert({
+    required this.id,
+    required this.markId,
+    required this.direction,
+    required this.armedAt,
+    required this.position,
+    this.level,
+    this.threshold,
+  });
+
+  factory ReplayAlert.fromJson(Json j) => ReplayAlert(
+    id: '${j['id']}',
+    markId: '${j['mark_id']}',
+    direction: AlertDirection.parse(j['direction']),
+    armedAt: _instant(j['armed_at'])!,
+    position: j['position'] as int,
+    level: _number(j['level']),
+    threshold: _number(j['threshold']),
+  );
+
+  final String id;
+
+  /// The line that arms it.
+  final String markId;
+  final AlertDirection direction;
+  final DateTime armedAt;
+  final int position;
+
+  /// The line at the session watched (in 5 minutes, or « tomorrow »), and the price that
+  /// triggers it: the line passed by a tick.
+  final double? level;
+  final double? threshold;
+}
+
+/// An alert triggered in the session in 5 minutes, at the candle of the crossing.
+class AlertCrossing {
+  const AlertCrossing({
+    required this.alertId,
+    required this.direction,
+    required this.time,
+    required this.level,
+    required this.threshold,
+  });
+
+  factory AlertCrossing.fromJson(Json j) => AlertCrossing(
+    alertId: '${j['alert_id']}',
+    direction: AlertDirection.parse(j['direction']),
+    time: _instant(j['time'])!,
+    level: _number(j['level'])!,
+    threshold: _number(j['threshold'])!,
+  );
+
+  final String alertId;
+  final AlertDirection direction;
+  final DateTime time;
+  final double level;
+  final double threshold;
+}
+
+/// A session in 5-minute candles revealed one by one: one watched by an armed alert.
 class IntradayReplay {
   const IntradayReplay({
     required this.session,
@@ -310,6 +400,10 @@ class IntradayReplay {
     required this.slots,
     required this.bars,
     this.decision,
+    this.alertId,
+    this.crossings = const [],
+    this.awaitingDecision = false,
+    this.lineLevel,
   });
 
   factory IntradayReplay.fromJson(Json j) {
@@ -325,11 +419,36 @@ class IntradayReplay {
         null => null,
         final d => IntradayDecision.fromJson(d as Json),
       },
+      alertId: j['alert_id'] == null ? null : '${j['alert_id']}',
+      crossings: [
+        for (final c in j['crossings'] as List<Object?>? ?? const [])
+          AlertCrossing.fromJson(c as Json),
+      ],
+      awaitingDecision: j['awaiting_decision'] as bool? ?? false,
+      lineLevel: _number(j['line_level']),
     );
   }
 
   final DateTime session;
+
+  /// The line that opened it.
   final String setupMarkId;
+
+  /// The alert that opened it; null for a session opened by a ready setup (trial).
+  final String? alertId;
+
+  /// Alerts triggered in the session.
+  final List<AlertCrossing> crossings;
+
+  /// The resistance is crossed: E or N before anything else.
+  final bool awaitingDecision;
+
+  /// The line that opened it, at this session.
+  final double? lineLevel;
+
+  /// The crossing of the resistance, if any.
+  AlertCrossing? get breakout =>
+      crossings.where((c) => c.direction == AlertDirection.up).firstOrNull;
 
   /// Candles of the whole session: 78, or 42 on a half day.
   final int slots;
@@ -361,6 +480,8 @@ class ReplayState {
     required this.done,
     this.nextSession,
     this.intraday,
+    this.alerts = const [],
+    this.trial = false,
   });
 
   factory ReplayState.fromJson(Json j) {
@@ -404,6 +525,10 @@ class ReplayState {
         null => null,
         final i => IntradayReplay.fromJson(i as Json),
       },
+      alerts: [
+        for (final a in j['alerts'] as List<Object?>? ?? const []) ReplayAlert.fromJson(a as Json),
+      ],
+      trial: j['trial'] as bool? ?? false,
     );
   }
 
@@ -427,6 +552,12 @@ class ReplayState {
   final DateTime? nextSession;
   final IntradayReplay? intraday;
 
+  /// The armed alerts: while one is, each session opens in 5 minutes.
+  final List<ReplayAlert> alerts;
+
+  /// Opened before the protocol of the alerts, set aside (24/12): read only.
+  final bool trial;
+
   DateTime? get current => bars.lastOrNull?.bar.time;
 
   /// The supports in force: of each, the last one drawn. The earlier ones stay in [marks], for
@@ -442,13 +573,15 @@ class ReplayState {
     return {for (final MapEntry(:key, :value) in last.entries) key: value.line!};
   }
 
-  /// A ready setup on the current session: the next step opens it in 5 minutes.
-  ReplayMark? get pendingSetup {
-    if (intraday != null) return null;
-    return marks
-        .where((m) => m.kind == ReplayMarkKind.setupReady && m.session == current)
-        .lastOrNull;
-  }
+  /// The resistance in sight, the last one drawn.
+  ReplayMark? get resistance =>
+      marks.where((m) => m.kind == ReplayMarkKind.resistance && m.line != null).lastOrNull;
+
+  /// The armed alert of [mark], if any.
+  ReplayAlert? alertOf(ReplayMark mark) => alerts.where((a) => a.markId == mark.id).firstOrNull;
+
+  /// An alert is armed and no session is open: the next step opens « tomorrow » in 5 minutes.
+  bool get watching => intraday == null && alerts.isNotEmpty;
 
   /// The mark of the open intraday session.
   ReplayMark? get openSetup {

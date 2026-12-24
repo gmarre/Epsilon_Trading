@@ -41,6 +41,20 @@ void main() {
     );
   }
 
+  /// A flat line at [price], over the last five sessions.
+  (DrawnEnd, DrawnEnd) flat(ReplayState s, double price) => (
+    (point: (session: s.bars[s.bars.length - 5].bar.time, price: price), snapped: false),
+    (point: (session: s.current!, price: price), snapped: false),
+  );
+
+  /// Far above any price of the replay: never crossed.
+  double above(ReplayState s) => s.bars.map((b) => b.bar.high).reduce(math.max) * 3;
+
+  Future<ReplayState> resistance(ReplayState s, (DrawnEnd, DrawnEnd) line) => api.addMark(
+    id,
+    NewReplayMark(kind: ReplayMarkKind.resistance, session: s.current!, line: line),
+  );
+
   test('lists the replays, none started', () async {
     final all = await api.listReplays();
     expect(all, hasLength(6));
@@ -62,13 +76,21 @@ void main() {
     expect((await api.listReplays()).first.status, ReplayStatus.done);
   });
 
-  test('a ready setup needs its line and the last session', () async {
+  test('a ready setup is a judgment on the last session, without line; it opens nothing', () async {
     var s = await api.next(id);
     s = await api.next(id);
     await expectLater(
-      api.addMark(id, NewReplayMark(kind: ReplayMarkKind.setupReady, session: s.current!)),
+      api.addMark(
+        id,
+        NewReplayMark(kind: ReplayMarkKind.setupReady, session: s.current!, line: lineOf(s)),
+      ),
       throwsA(isA<RefusedException>()),
     );
+    s = await api.addMark(id, NewReplayMark(kind: ReplayMarkKind.setupReady, session: s.current!));
+    expect(s.alerts, isEmpty);
+    s = await api.next(id);
+    expect(s.intraday, isNull);
+    expect(s.revealed, 3);
     await expectLater(
       api.addMark(
         id,
@@ -83,8 +105,8 @@ void main() {
         session: s.bars[s.bars.length - 2].bar.time,
       ),
     );
-    expect(s.marks.single.kind, ReplayMarkKind.consolidationStart);
-    expect(s.marks.single.position, 2);
+    expect(s.marks.last.kind, ReplayMarkKind.consolidationStart);
+    expect(s.marks.last.position, 3);
   });
 
   test('a support is kept by role and session; the last one drawn is in force', () async {
@@ -108,8 +130,12 @@ void main() {
     s = await api.addMark(id, support(s, DrawnSlot.support)); // replaces the first
     expect(s.marks.map((m) => m.slot), [DrawnSlot.widerSupport, DrawnSlot.support]);
 
-    // Drawn again on a later session: the earlier one stays, for what was in sight then.
+    // Drawn again on a later session: the earlier one stays, for what was in sight then. The low
+    // of the consolidation arms an alert: the session comes in 5 minutes, run to its end.
     s = await api.next(id);
+    expect(s.intraday, isNotNull);
+    s = await api.advance(id);
+    expect(s.intraday, isNull);
     s = await api.addMark(id, support(s, DrawnSlot.support, 3));
     expect(s.marks, hasLength(3));
     expect(s.supports, hasLength(2));
@@ -120,36 +146,38 @@ void main() {
       api.addMark(id, support(s, DrawnSlot.resistance)),
       throwsA(isA<RefusedException>()),
     );
-    s = await api.addMark(
-      id,
-      NewReplayMark(kind: ReplayMarkKind.setupReady, session: s.current!, line: lineOf(s)),
-    );
-    expect(s.pendingSetup!.slot, DrawnSlot.resistance);
+    s = await resistance(s, lineOf(s));
+    expect(s.resistance!.slot, DrawnSlot.resistance);
     expect(s.supports, hasLength(2));
+    // The low of the consolidation arms an alert, as the resistance: two armed.
+    expect(s.alerts.map((a) => a.direction).toSet(), {AlertDirection.up, AlertDirection.down});
   });
 
-  test('the session after a ready setup comes in 5 minutes, one candle at a time', () async {
+  test('a resistance arms an alert: the next session comes in 5 minutes, empty', () async {
     var s = await api.next(id);
     for (var i = 0; i < 5; i++) {
       s = await api.next(id);
     }
-    s = await api.addMark(
-      id,
-      NewReplayMark(kind: ReplayMarkKind.setupReady, session: s.current!, line: lineOf(s)),
-    );
-    expect(s.pendingSetup, isNotNull);
-    // Each end keeps its date, its price and what the magnet did.
-    final (a, b) = s.pendingSetup!.line!;
     final drawn = lineOf(s);
+    s = await resistance(s, drawn);
+    // Each end keeps its date, its price and what the magnet did.
+    final (a, b) = s.resistance!.line!;
     expect((a.point, a.snapped), (drawn.$1.point, true));
     expect((b.point, b.snapped), (drawn.$2.point, false));
+    expect(s.watching, isTrue);
+    // Never crossed below: drawn again far above, it replaces the first and its alert.
+    s = await resistance(s, flat(s, above(s)));
+    expect(s.marks.where((m) => m.kind == ReplayMarkKind.resistance), hasLength(1));
+    expect(s.alerts.single.level, closeTo(above(s), 1e-9));
+    expect(s.alerts.single.threshold, closeTo(above(s) + 0.01, 1e-9));
     final before = s.revealed;
     s = await api.next(id);
     final day = s.intraday!;
     expect(day.bars, isEmpty);
     expect(day.session, s.nextSession);
     expect(s.revealed, before, reason: 'the daily candle of the session stays hidden');
-    expect(s.openSetup!.kind, ReplayMarkKind.setupReady);
+    expect(s.openSetup!.kind, ReplayMarkKind.resistance);
+    expect(s.intraday!.alertId, s.alerts.single.id);
 
     s = await api.next(id);
     final first = s.intraday!.bars.single;
@@ -195,26 +223,88 @@ void main() {
     checkNoFuture(s);
   });
 
-  test('a whole session undecided is refused, then « no entry » closes it', () async {
+  test('a session without crossing ends by itself; the alert stays armed', () async {
     var s = await api.next(id);
-    s = await api.next(id);
-    s = await api.addMark(
-      id,
-      NewReplayMark(kind: ReplayMarkKind.setupReady, session: s.current!, line: lineOf(s)),
-    );
+    for (var i = 0; i < 4; i++) {
+      s = await api.next(id);
+    }
+    s = await resistance(s, flat(s, above(s)));
     s = await api.next(id);
     for (var k = 0; k < s.intraday!.slots; k++) {
       s = await api.next(id);
     }
     expect(s.intraday!.complete, isTrue);
     final day = s.intraday!.bars;
-    await expectLater(api.next(id), throwsA(isA<RefusedException>()));
-    s = await api.decide(id, const IntradayDecision.noEntry());
-    s = await api.next(id);
+    s = await api.next(id); // over: closed, its daily candle shown
+    expect(s.intraday, isNull);
     final daily = s.bars.last.bar;
     expect(daily.close, day.last.close);
     expect(daily.high, day.map((b) => b.high).reduce(math.max));
     expect(daily.low, day.map((b) => b.low).reduce(math.min));
+    expect(s.alerts, hasLength(1));
+    // The next session opens in 5 minutes again; « avancer » runs it to its end.
+    s = await api.next(id);
+    expect(s.intraday!.bars, isEmpty);
+    final before = s.revealed;
+    s = await api.advance(id);
+    expect(s.intraday, isNull);
+    expect(s.revealed, before + 1);
+    expect(s.alerts, hasLength(1));
+  });
+
+  test('advance stops on the crossing, never before 09:35, then E or N', () async {
+    var s = await api.next(id);
+    for (var i = 0; i < 4; i++) {
+      s = await api.next(id);
+    }
+    s = await resistance(s, flat(s, 1)); // under every price: crossed at once
+    s = await api.next(id);
+    await expectLater(api.next(id).then((_) => api.advance(id)), completes);
+    s = await api.getReplay(id);
+    final day = s.intraday!;
+    expect(day.bars, hasLength(2), reason: 'the 09:30 candle never triggers a resistance');
+    expect(day.awaitingDecision, isTrue);
+    expect(day.breakout!.time, day.bars[1].time);
+    final wall = newYorkWallClock(day.breakout!.time);
+    expect((wall.hour, wall.minute), (9, 35));
+    expect(s.alerts, isEmpty, reason: 'triggered');
+    await expectLater(api.next(id), throwsA(isA<RefusedException>()));
+    await expectLater(api.advance(id), throwsA(isA<RefusedException>()));
+    s = await api.decide(id, const IntradayDecision.here());
+    final d = s.intraday!.decision!;
+    expect(d.time, day.bars[1].time);
+    expect(d.price, day.bars[1].open, reason: 'opened above the line: at the open');
+    expect(d.stop, day.lowThrough(1));
+    expect(const IntradayDecision.here().toJson(), {'kind': 'entry'});
+    s = await api.advance(id); // closes it: nothing more in 5 minutes
+    expect(s.intraday, isNull);
+  });
+
+  test('the break of the low of the consolidation is signalled; disarm', () async {
+    var s = await api.next(id);
+    for (var i = 0; i < 4; i++) {
+      s = await api.next(id);
+    }
+    s = await resistance(s, flat(s, above(s)));
+    s = await api.addMark(
+      id,
+      NewReplayMark.support(session: s.current!, slot: DrawnSlot.support, line: flat(s, above(s))),
+    );
+    s = await api.next(id);
+    s = await api.advance(id); // a support over every price: broken at 09:30
+    final day = s.intraday!;
+    expect(day.bars, hasLength(1));
+    expect(day.crossings.single.direction, AlertDirection.down);
+    expect(day.awaitingDecision, isFalse);
+    final up = s.alerts.single;
+    expect(up.direction, AlertDirection.up);
+    s = await api.disarm(id, up.id);
+    expect(s.alerts, isEmpty);
+    expect(s.resistance, isNotNull, reason: 'the line stays in sight');
+    s = await api.advance(id);
+    expect(s.intraday, isNull);
+    s = await api.next(id);
+    expect(s.intraday, isNull, reason: 'nothing armed any more');
   });
 
   test(
@@ -257,10 +347,10 @@ void main() {
 
   test('no entry, with or without a reason', () async {
     var s = await api.next(id);
-    s = await api.addMark(
-      id,
-      NewReplayMark(kind: ReplayMarkKind.setupReady, session: s.current!, line: lineOf(s)),
-    );
+    for (var i = 0; i < 4; i++) {
+      s = await api.next(id);
+    }
+    s = await resistance(s, flat(s, above(s)));
     s = await api.next(id);
     s = await api.next(id);
     s = await api.decide(id, const IntradayDecision.noEntry());

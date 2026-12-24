@@ -53,6 +53,11 @@ class ReplayController extends AsyncNotifier<ReplayState> {
   /// One more candle, daily or of 5 minutes.
   Future<bool> next() => _send((api) => api.next(id));
 
+  /// To the first crossing of an armed alert, else to the end of the session.
+  Future<bool> advance() => _send((api) => api.advance(id));
+
+  Future<bool> disarm(String alertId) => _send((api) => api.disarm(id, alertId));
+
   Future<bool> mark(NewReplayMark mark) => _send((api) => api.addMark(id, mark));
 
   Future<bool> unmark(String markId) => _send((api) => api.deleteMark(id, markId));

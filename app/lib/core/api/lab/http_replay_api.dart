@@ -28,6 +28,14 @@ class HttpReplayApi implements ReplayApi {
       _state(() => _client.nextReplayStep(replayId: id, body: const <String, Object?>{}));
 
   @override
+  Future<ReplayState> advance(String id) =>
+      _state(() => _client.advanceReplay(replayId: id, body: const <String, Object?>{}));
+
+  @override
+  Future<ReplayState> disarm(String id, String alertId) =>
+      _state(() => _client.disarmReplayAlert(replayId: id, alertId: int.parse(alertId)));
+
+  @override
   Future<ReplayState> addMark(String id, NewReplayMark mark) =>
       _state(() => _client.addReplayMark(replayId: id, body: mark.toJson()));
 
