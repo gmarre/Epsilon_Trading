@@ -174,4 +174,14 @@ Choix du propriétaire (24/12) :
 - **`ZF` et `ZTR`** : perte de l'historique de `ZF` acceptée (fonds fermés, hors univers). Pas de correction de l'attribution : `ZF` reste mêlé à `ZTR` dans le référentiel, seule sa ligne en double disparaît de `daily_adj`.
 - **`TWO` le 2017-11-01** : noté pour plus tard. Le saut de 47 % sur une séance vient de la date du regroupement d'actions (1 pour 2), pas de la règle.
 
-Appliquer veut dire, l'un après l'autre (une commande lourde à la fois) : `noam data build-reference` (`raw/massive/reference`, 82 Mo, rapatrié du stockage objet le 24/12), puis le magasin de features, puis `noam lab dataset --name candidates_v3` (l'exclusion provisoire ne trouve plus rien et les 199 lignes reviennent), et le contrôle de cohérence. Les runs du moteur (passe A sur ces titres) sont à refaire avec le prochain rejeu de référence.
+**Appliquée le 24/12** (référentiel version 5, commits `be45e25`, `69c36a3`, `0a90f0c`). Deux défauts trouvés en l'appliquant, corrigés avant la reconstruction finale :
+
+- **Sauts de type split lus sur les deux lignes.** Les hausses « de type split » sans split validé (qui écartent un titre de l'univers 252 séances) étaient détectées sur les lignes brutes, doublons compris, dans un ordre aléatoire. Trois faux sauts écartaient à tort FVE (fin 2019), HWM (avril 2020) et SAFE (mars 2023), et ils changeaient d'une construction à l'autre. La ligne gardée est maintenant choisie **avant** la passe 3, sur toutes les années : les sauts, les facteurs d'ajustement et l'univers ne voient qu'elle. L'univers ne peut donc plus entrer dans ce choix, puisqu'il en est construit. L'ordre devient : symbole normal avant when-issued, puis symbole que le titre garde, puis premier symbole par ordre alphabétique. La construction vérifie qu'aucun membre de l'univers ne porte le symbole d'une ligne retirée (0 sur 2017–2026).
+- **Départage instable dans l'univers.** Deux symboles d'un même titre qui commencent le même jour (`ZF` et `ZTR`, 2017-01-03) étaient départagés par un tri instable : 106 séances de 2019 changeaient de symbole d'une construction à l'autre. Le symbole départage maintenant l'égalité, et `first_ticker` comme `last_ticker` suivent la même règle. Deux constructions de suite donnent les mêmes fichiers (28 sur 28).
+
+Effet, contre la construction précédente :
+
+- `daily_adj` : 24 842 528 lignes, 1 065 retirées, aucune clé en double.
+- `instruments`, `listings`, `splits`, `successors`, `instrument_ciks`, `sic` : identiques. `split_jumps` : 619 → 615 (les faux sauts de FVEVV, ARNC|HWM et SAFE).
+- Univers : 12 475 441 → 12 475 868 titre-séances ; 332 sortent (uniquement des when-issued `V` et `.WD`, dont 244 sur l'entraînement) ; 759 entrent (FVE du 2019-12-30 au 2020-12-29, HWM du 2020-04-03 au 2021-04-06, SAFE du 2023-03-29 au 2024-04-01, 253 séances chacun) ; 39 changent de symbole (les six when-issued remplacés par leur symbole normal).
+
