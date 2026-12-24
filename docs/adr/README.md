@@ -4,7 +4,7 @@ Une ADR consigne une décision technique structurante : contexte, décision, con
 
 Format des fichiers : `NNNN-titre-en-kebab-case.md`.
 
-Numérotation : une seule suite depuis le 23/12 (D92), à partir du prochain numéro libre, **0108**. Jusque-là (D74), la session moteur tenait la suite principale (0001 à 0036) et la session app prenait les numéros à partir de 0100 (0100 à 0107).
+Numérotation : une seule suite depuis le 23/12 (D92), à partir du prochain numéro libre, **0109**. Jusque-là (D74), la session moteur tenait la suite principale (0001 à 0036) et la session app prenait les numéros à partir de 0100 (0100 à 0107).
 
 | ADR | Sujet | Statut |
 |---|---|---|
@@ -52,6 +52,7 @@ Numérotation : une seule suite depuis le 23/12 (D92), à partir du prochain num
 | [0105](0105-revue-des-setups-enrichie.md) | Revue des setups : trait, étiquettes rapides, commentaire, jours voisins, aveugle prouvé par le serveur (D84, D85) | Acceptée |
 | [0106](0106-revue-en-rejeu-a-deux-niveaux.md) | Revue en rejeu à deux niveaux : l'écran, et le contrat suivi en attendant celui du moteur (D88) | Proposée |
 | [0107](0107-rejeu-contrat-du-moteur.md) | Revue en rejeu : le contrat du moteur (tirage, révélations, marques, décisions) ; traits typés avec historique (D88, D90) | Proposée |
+| [0108](0108-inventaire-des-cassures.md) | Inventaire des cassures de consolidation (trois définitions en ADR, contre-exemples) et confirmation à l'aveugle (D90, D91) | Proposée |
 
 ## Modèle
 
