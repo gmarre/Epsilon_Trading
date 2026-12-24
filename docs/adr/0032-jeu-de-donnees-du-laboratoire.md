@@ -162,7 +162,7 @@ Résultat du 24/12/2026 (construction de 50 min, pic de 5,9 Go ; `~/logs/candida
 - **Entonnoir strict** (`noam_strict`) : 39 541 lignes, toutes dans la v2 ; les 43 lignes de la v2 absentes sont celles des fenêtres écartées. `noam_strict` n'est jamais inconnu.
 - **Colonnes connues avant l'entrée communes aux deux (108)** : égales, sauf les corrections de D85 (`mkt_cap` : 480 lignes, 22 titres ; `earn_last_sessions` : 352 lignes ; `earn_last_type` : 227) et `note_d1` sur 5 152 lignes : 87 séances dont la veille tombe dans une fenêtre écartée (le titre sort aussi de la watchlist de la note), écart moyen 0,004 point. `sa_d1` est identique.
 - **Lignes ajoutées par l'élargissement** : 87 883 ; critère de Noam faux parmi elles : `noam_mom002` (momentum > 85) 24 296, `noam_mom003` (ADR20 > 4) 48 680, `noam_mom004` (extension < 5) 38 451, `noam_tec005` (pas de divergence baissière) 13 769 ; les autres jamais faux.
-- **Lignes par SA** (toutes / strict) : `sa_d1` 0,25 : 50 248 / 17 299 ; 0,5 : 55 515 / 15 997 ; 1 : 21 038 / 6 053 ; 1,5 : 623 / 192. `sa_0930` 0,25 : 38 983 / 14 018 ; 0,5 : 57 108 / 16 499 ; 1 : 31 333 / 9 024 (jamais 1,5 : sans les parts de 09:30, la note reste sous le seuil). `sa_0935` 0,25 : 55 844 / 18 636 ; 0,5 : 50 589 / 14 826 ; 1 : 19 629 / 5 657 ; 1,5 : 1 362 / 422.
+- **Lignes par SA** (toutes / strict) : `sa_d1` 0,25 : 50 248 / 17 299 ; 0,5 : 55 515 / 15 997 ; 1 : 21 038 / 6 053 ; 1,5 : 623 / 192. `sa_0930` 0,25 : 38 983 / 14 018 ; 0,5 : 57 108 / 16 499 ; 1 : 31 333 / 9 024 (jamais 1,5). `sa_0935` 0,25 : 55 844 / 18 636 ; 0,5 : 50 589 / 14 826 ; 1 : 19 629 / 5 657 ; 1,5 : 1 362 / 422.
 
 ## Choix confirmés
 
