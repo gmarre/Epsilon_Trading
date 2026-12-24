@@ -21,7 +21,7 @@ Prochaines étapes, dans l'ordre :
 2. ~~**Corrections de données de D85**~~ (`docs/data_issues.md` §10 à 12) : faites et validées le 23/12.
 3. **`candidates_v3`** (D85, D87, D86, D91) : **construit le 24/12**, contrôlé contre la v2 en comptes (ADR 0032, version 4), puis reconstruit sur la base corrigée (127 639 lignes). Restent, **après les revues** : bascule de l'app sur ce jeu, une seule fois (`api/lab.py` lit encore `candidates_v1`), et phase 2 relancée dessus (`noam lab explore --name candidates_v3`).
 4. **Revues, en cours** : les 60 rejeux sont tirés (ADR 0107) et servis sur `/labo/rejeu`, avec le protocole des alertes du 24/12 (passage en 5 minutes au franchissement de la résistance tracée) ; le rejeu ouvert avant (DK) est mis de côté comme essai et remplacé. La revue classique des séances 2021-09-23 et 2022-07-27 (trait tracé **avant** la réponse, D86) reste à faire. Viser au moins 40 traits à l'aveugle pour régler `pivot_line_v1`.
-5. **Inventaire des cassures** (D90, D91, ADR 0108) : comptes faits ; 300 graphiques tirés pour la confirmation à l'aveugle (`/labo/cassures`).
+5. **Inventaire des cassures** (D90, D91, ADR 0108) : comptes faits ; 300 graphiques tirés pour la confirmation à l'aveugle (`/labo/cassures`). Plan de l'analyse qui suit les revues : ADR 0109 (proposée, rien de lancé).
 6. ~~**Une ligne par titre et par séance dans `daily_adj`**~~ (§ 14) : appliquée le 24/12 (référentiel version 5, when-issued `V` et `.WD` hors de l'univers), `candidates_v3` reconstruit ; rejeux et graphiques tirés inchangés. Les runs du moteur sont à refaire avec le prochain rejeu de référence.
 
 Aucun résultat de trade de la phase 2 ne doit être montré au propriétaire avant ces revues. Laboratoire et périodes : `docs/PLAN_V2.md` (D83), D62.
