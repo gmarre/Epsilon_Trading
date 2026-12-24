@@ -160,7 +160,7 @@ Les trois commandes prennent le verrou des commandes lourdes. Le magasin de feat
 
 **Traitement provisoire (23/12, validé par le propriétaire le 24/12).** `noam lab dataset` écarte un titre touché, candidats et watchlist de la note, de sa première séance en double jusqu'à `warmup_sessions` (252) séances après la dernière (`duplicated_windows`), et compte ces lignes dans le manifeste (`excluded_duplicated_rows`) : 199 lignes de la v3 (127 424 gardées), 8 titres. Toute table jointe aux candidats doit avoir une ligne par clé : sinon la construction s'arrête avec le nom de la table (`check_unique`).
 
-**Correction préparée (24/12, pas encore appliquée).** `noam data reference` garde une ligne par (titre, séance) dans `daily_adj`, une fois toutes les années écrites (`data/reference/one_row.py`, version 5 du référentiel). La ligne gardée est, dans l'ordre : celle du symbole de l'univers point-in-time ; sinon celle qui n'est pas when-issued (suffixe `w`, D48) ; sinon celle du symbole que le titre garde à sa séance suivante sans doublon ; sinon le plus fort volume ; sinon le premier symbole par ordre alphabétique. Les originaux (`daily_raw`, `raw/`) ne changent pas.
+**Correction préparée (24/12 ; ordre revu à l’application, voir plus bas).** `noam data reference` garde une ligne par (titre, séance) dans `daily_adj`, une fois toutes les années écrites (`data/reference/one_row.py`, version 5 du référentiel). La ligne gardée est, dans l'ordre : celle du symbole de l'univers point-in-time ; sinon celle qui n'est pas when-issued (suffixe `w`, D48) ; sinon celle du symbole que le titre garde à sa séance suivante sans doublon ; sinon le plus fort volume ; sinon le premier symbole par ordre alphabétique. Les originaux (`daily_raw`, `raw/`) ne changent pas.
 
 Effet mesuré sur la base actuelle, sans rien écrire (`scripts/data/one_row_report.py`, `~/logs/one_row_report.txt`) :
 
@@ -183,5 +183,5 @@ Effet, contre la construction précédente :
 
 - `daily_adj` : 24 842 528 lignes, 1 065 retirées, aucune clé en double.
 - `instruments`, `listings`, `splits`, `successors`, `instrument_ciks`, `sic` : identiques. `split_jumps` : 619 → 615 (les faux sauts de FVEVV, ARNC|HWM et SAFE).
-- Univers : 12 475 441 → 12 475 868 titre-séances ; 332 sortent (uniquement des when-issued `V` et `.WD`, dont 244 sur l'entraînement) ; 759 entrent (FVE du 2019-12-30 au 2020-12-29, HWM du 2020-04-03 au 2021-04-06, SAFE du 2023-03-29 au 2024-04-01, 253 séances chacun) ; 39 changent de symbole (les six when-issued remplacés par leur symbole normal).
+- Univers : 12 475 441 → 12 475 868 titre-séances ; 332 sortent (uniquement des when-issued `V` et `.WD`, dont 243 sur l'entraînement) ; 759 entrent (FVE du 2019-12-30 au 2020-12-29, HWM du 2020-04-03 au 2021-04-06, SAFE du 2023-03-29 au 2024-04-01, 253 séances chacun) ; 39 changent de symbole (les six when-issued remplacés par leur symbole normal).
 
