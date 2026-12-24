@@ -588,6 +588,15 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
                         'sur le graphique. Le trait arme une alerte.'
                   : null,
             ),
+          for (final cross in s.crossings)
+            if (cross.direction == AlertDirection.down)
+              NoticeBanner(
+                child: Text(
+                  'Bas de la consolidation cassé ce jour : plus bas à ${_price(cross.threshold)} '
+                  'ou dessous (la ligne à ${_price(cross.level)}). Setup invalidé ; retracez ou '
+                  'désarmez la résistance s\'il y a lieu.',
+                ),
+              ),
           if (s.alerts.isNotEmpty) _alerts(s),
           if (_gesture == _Gesture.stop && placed != null)
             Wrap(
@@ -752,7 +761,7 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
             NoticeBanner(
               info: true,
               child: Text(
-                'Résistance franchie à ${marketTime(breakout.time)} : un plus haut à '
+                'Résistance franchie à ${marketTime(breakout.time!)} : un plus haut à '
                 '${_price(breakout.threshold)} ou plus (la ligne à ${_price(breakout.level)} et '
                 'un tick). E : j\'entre ici ; N : pas d\'entrée, avec sa raison.',
               ),
@@ -761,7 +770,7 @@ class _ReplayScreenState extends ConsumerState<_ReplayScreen> {
             if (cross.direction == AlertDirection.down)
               NoticeBanner(
                 child: Text(
-                  'Bas de la consolidation cassé à ${marketTime(cross.time)} (sous '
+                  'Bas de la consolidation cassé à ${marketTime(cross.time!)} (sous '
                   '${_price(cross.level)}) : setup invalidé. Désarmez la résistance, ou avancez ; '
                   'vous pourrez retracer à la clôture.',
                 ),

@@ -6794,10 +6794,17 @@
             "description": "`up` : résistance ; `down` : bas de conso."
           },
           "time": {
-            "type": "string",
-            "format": "date-time",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Time",
-            "description": "Bougie de 5 minutes du franchissement (UTC)."
+            "description": "Bougie de 5 minutes du franchissement (UTC) ; `null` : vu sur la bougie journalière (bas de la consolidation, jour sans séance en 5 minutes)."
           },
           "level": {
             "type": "number",
@@ -7691,6 +7698,14 @@
             "type": "array",
             "title": "Alerts",
             "description": "Alertes armées : chaque séance où l'une l'est s'ouvre en 5 minutes."
+          },
+          "crossings": {
+            "items": {
+              "$ref": "#/components/schemas/ReplayCrossing"
+            },
+            "type": "array",
+            "title": "Crossings",
+            "description": "Hors séance en 5 minutes : alertes déclenchées à la dernière séance montrée (le bas de la consolidation franchi par le plus bas du jour)."
           },
           "trial": {
             "type": "boolean",

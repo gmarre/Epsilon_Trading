@@ -234,6 +234,17 @@ class _Replay {
             };
           }(),
       ],
+      'crossings': [
+        if (_open == null && revealed > 0)
+          for (final a in _crossed(_current))
+            {
+              'alert_id': a['id'],
+              'direction': a['direction'],
+              'time': a['time'],
+              'level': a['level'],
+              'threshold': a['threshold'],
+            },
+      ],
       'intraday': switch (_open) {
         null => null,
         final o => {
@@ -287,12 +298,27 @@ class _Replay {
       if (revealed >= _sessions) {
         _refuse('Fin du rejeu : toute la fenêtre est révélée.', status: 409);
       }
-      final armed = _armed.toList()
-        ..sort((a, b) => (a['direction'] == 'up' ? 0 : 1) - (b['direction'] == 'up' ? 0 : 1));
-      if (armed.isNotEmpty) {
-        _open = _Open(_current + 1, armed.first['mark_id'] as String, armed.first['id'] as String);
-      } else {
-        _reveal(now);
+      final up = _armed.where((a) => a['direction'] == 'up').firstOrNull;
+      if (up != null) {
+        _open = _Open(_current + 1, up['mark_id'] as String, up['id'] as String);
+        return;
+      }
+      // The low of the consolidation alone: the daily candle, its break seen on its low.
+      _reveal(now);
+      final day = series[_current].bar;
+      for (final a in _armed.toList()) {
+        final level = _level(a['mark_id'] as String, _current);
+        if (level == null) continue;
+        final threshold = _threshold(level, 'down');
+        if (day.low > threshold + 1e-9) continue;
+        a.addAll({
+          'ended': 'triggered',
+          'ended_at': now.toIso8601String(),
+          'session': _date(day.time),
+          'time': null,
+          'level': level,
+          'threshold': threshold,
+        });
       }
       return;
     }

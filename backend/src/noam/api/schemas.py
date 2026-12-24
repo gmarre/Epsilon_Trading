@@ -1281,7 +1281,10 @@ class ReplayDecision(Model):
 class ReplayCrossing(Model):
     alert_id: int
     direction: AlertDirection = Field(description="`up` : résistance ; `down` : bas de conso.")
-    time: datetime = Field(description="Bougie de 5 minutes du franchissement (UTC).")
+    time: datetime | None = Field(
+        description="Bougie de 5 minutes du franchissement (UTC) ; `null` : vu sur la bougie "
+        "journalière (bas de la consolidation, jour sans séance en 5 minutes)."
+    )
     level: float = Field(description="Le trait à cette séance.")
     threshold: float = Field(description="Le trait dépassé d'un tick.")
 
@@ -1339,6 +1342,11 @@ class ReplayState(Model):
     alerts: list[ReplayAlert] = Field(
         default_factory=lambda: list[ReplayAlert](),
         description="Alertes armées : chaque séance où l'une l'est s'ouvre en 5 minutes.",
+    )
+    crossings: list[ReplayCrossing] = Field(
+        default_factory=lambda: list[ReplayCrossing](),
+        description="Hors séance en 5 minutes : alertes déclenchées à la dernière séance montrée "
+        "(le bas de la consolidation franchi par le plus bas du jour).",
     )
     trial: bool = Field(default=False, description="Rejeu d'essai, mis de côté (24/12).")
 

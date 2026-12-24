@@ -27,10 +27,10 @@ Le tirage est écrit dans la base (`replays`), avec sa graine et le jeu dont il 
 ### 1 bis. Le protocole des alertes (24/12)
 
 1. **Une résistance tracée arme une alerte** (marque `resistance`, une seule en vue : la retracer remplace la précédente et son alerte). L'alerte reste active de séance en séance jusqu'à ce qu'elle se déclenche ou que le propriétaire la désarme. Une droite oblique est surveillée à sa valeur du jour.
-2. **Chaque séance où une alerte est armée s'ouvre en 5 minutes, vide, à 09:30** (et plus seulement le lendemain d'un « setup prêt »).
+2. **Chaque séance où une résistance est armée s'ouvre en 5 minutes, vide, à 09:30** (et plus seulement le lendemain d'un « setup prêt »). Une séance où seule l'alerte du bas de la consolidation est armée ne s'ouvre pas en 5 minutes : sa bougie journalière est révélée, et la cassure est signalée si son plus bas atteint la ligne − 1 tick (choix du propriétaire, 24/12).
 3. **« Avancer jusqu'à l'alerte »** : le serveur révèle les bougies de 5 minutes une par une (chacune horodatée) et s'arrête sur la première dont le plus haut atteint le **seuil** (la ligne + 1 tick, arrondi au tick supérieur), **jamais sur la bougie de 09:30** (D68 : rien avant 09:35). Sans franchissement, la séance se termine, sa bougie journalière apparaît et l'alerte reste armée. La route répond de la même façon dans les deux cas : l'application ne sait jamais d'avance si la journée franchit.
 4. **Au franchissement**, plus rien n'avance avant la décision : E (« j'entre ici » : bougie du franchissement, prix au seuil, ou à l'ouverture si elle est au-dessus ; stop par défaut au plus bas du jour connu jusqu'à cette bougie) ou N (pas d'entrée, avec sa raison). Puis, comme avant, rien n'est montré en 5 minutes après la décision.
-5. **Le support « bas de la consolidation » arme une alerte inverse** : sa cassure (un plus bas à la ligne − 1 tick ou dessous, dès 09:30) est signalée, setup invalidé ; elle ne demande pas de décision. Le propriétaire désarme la résistance, avance, ou retrace après la clôture. Le support large n'arme rien.
+5. **Le support « bas de la consolidation » arme une alerte inverse** : sa cassure (un plus bas à la ligne − 1 tick ou dessous, dès 09:30 en 5 minutes, sur le plus bas du jour sinon) est signalée, setup invalidé ; elle ne demande pas de décision. Le propriétaire désarme la résistance, avance, ou retrace après la clôture. Le support large n'arme rien.
 6. **« Setup prêt » (S) reste une marque de jugement**, sans trait ; il n'ouvre plus rien seul.
 
 Tick : un cent, un centième de cent sous un dollar. Les prix des bougies de 5 minutes et ceux du trait sont à la même échelle (fenêtres sans split, § 1).
@@ -85,6 +85,7 @@ Celui de l'ADR 0106, avec :
 - `marks` : les marques actives, chacune avec `id`, `kind`, `session`, `position`, `created_at` et son contenu ; `line` porte `kind` et, pour un support, `role`.
 - `intraday` : la séance de 5 minutes ouverte (ou `null`) : `session`, `setup_mark_id`, `alert_id`, `slots` (78, ou 42 une demi-séance), `bars` révélées (heure UTC, OHLCV, `revealed_at`), `decision` (ou `null`) ; le niveau du trait à cette séance (`line_level`), la clôture et le plus haut de la veille, le plus bas du jour connu jusqu'à la dernière bougie révélée ; `crossings` (alertes déclenchées dans la séance : sens, bougie, niveau, seuil) et `awaiting_decision` (résistance franchie, pas encore de décision).
 - `alerts` : les alertes armées, chacune avec son trait, son sens, `armed_at`, sa position, son niveau et son seuil à la séance surveillée (celle de 5 minutes ouverte, sinon « demain »).
+- `crossings` : hors séance en 5 minutes, les alertes déclenchées à la dernière séance montrée (le bas de la consolidation vu sur la bougie journalière, `time` nul).
 - `trial` : vrai pour un rejeu d'essai mis de côté.
 - `next_session` : la séance qui suit la dernière révélée (« demain »), où le trait est prolongé ; `null` en fin de fenêtre.
 - `done` : la fenêtre est entièrement révélée et aucune séance de 5 minutes n'est ouverte.
@@ -96,8 +97,8 @@ Celui de l'ADR 0106, avec :
 1. Une décision est attendue (résistance franchie) : 409, rien n'avance.
 2. Une séance de 5 minutes est ouverte et **décidée** : elle est fermée, sans rien montrer de plus en 5 minutes (D90, a), et sa bougie journalière est révélée.
 3. Une séance de 5 minutes est ouverte, non décidée : la bougie suivante est révélée et comparée aux alertes armées (§ 1 bis) ; toutes révélées, le pas suivant ferme la séance et révèle sa bougie journalière.
-4. Aucune séance ouverte, une alerte est armée et la séance suivante est dans la fenêtre : la séance suivante s'ouvre en 5 minutes, **vide** ; la première bougie, 09:30, vient au pas suivant.
-5. Sinon, la bougie journalière suivante est révélée ; 409 en fin de fenêtre.
+4. Aucune séance ouverte, une résistance est armée et la séance suivante est dans la fenêtre : la séance suivante s'ouvre en 5 minutes, **vide** ; la première bougie, 09:30, vient au pas suivant.
+5. Sinon, la bougie journalière suivante est révélée (et le bas de la consolidation armé, s'il y en a un, comparé à son plus bas) ; 409 en fin de fenêtre.
 
 `advance` : dans une séance ouverte non décidée, le point 3 répété jusqu'à la première bougie qui déclenche une alerte, ou jusqu'à la fin de la séance, alors fermée avec sa bougie journalière ; dans une séance décidée, le point 2.
 

@@ -508,3 +508,26 @@ def test_replacements_keep_the_year_and_the_half_of_sa() -> None:
             {},
             1,
         )
+
+
+def test_a_support_alone_opens_nothing_and_its_break_shows_on_the_daily_candle(
+    store: FakeStore,
+) -> None:
+    state = store.next(_id())
+    last = date.fromisoformat(state["daily"][-1]["time"])
+    low = _line(CAL.previous_session(last), last, "support", "consolidation_low", level=5.0)
+    store.add_mark(_id(), {"kind": "support", "line": low})
+    state = store.next(_id())  # no resistance armed: the daily candle, no 5 minutes
+    assert state["intraday"] is None and state["revealed"] == 2
+    assert state["crossings"] == [] and len(state["alerts"]) == 1
+    last = date.fromisoformat(state["daily"][-1]["time"])
+    level = state["daily"][-1]["high"]  # the next low (rising by 0.10 a session) is under it
+    low = _line(CAL.previous_session(last), last, "support", "consolidation_low", level=level)
+    store.add_mark(_id(), {"kind": "support", "line": low})
+    state = store.next(_id())
+    assert state["intraday"] is None and state["revealed"] == 3
+    [crossing] = state["crossings"]
+    assert crossing["direction"] == "down" and crossing["time"] is None
+    assert crossing["threshold"] == pytest.approx(round(level - 0.01, 2))
+    assert state["alerts"] == []
+    assert store.next(_id())["crossings"] == []  # shown on its session only

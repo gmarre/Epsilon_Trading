@@ -131,10 +131,8 @@ void main() {
     expect(s.marks.map((m) => m.slot), [DrawnSlot.widerSupport, DrawnSlot.support]);
 
     // Drawn again on a later session: the earlier one stays, for what was in sight then. The low
-    // of the consolidation arms an alert: the session comes in 5 minutes, run to its end.
+    // of the consolidation alone opens nothing in 5 minutes.
     s = await api.next(id);
-    expect(s.intraday, isNotNull);
-    s = await api.advance(id);
     expect(s.intraday, isNull);
     s = await api.addMark(id, support(s, DrawnSlot.support, 3));
     expect(s.marks, hasLength(3));
@@ -265,7 +263,7 @@ void main() {
     expect(day.bars, hasLength(2), reason: 'the 09:30 candle never triggers a resistance');
     expect(day.awaitingDecision, isTrue);
     expect(day.breakout!.time, day.bars[1].time);
-    final wall = newYorkWallClock(day.breakout!.time);
+    final wall = newYorkWallClock(day.breakout!.time!);
     expect((wall.hour, wall.minute), (9, 35));
     expect(s.alerts, isEmpty, reason: 'triggered');
     await expectLater(api.next(id), throwsA(isA<RefusedException>()));
@@ -278,6 +276,28 @@ void main() {
     expect(const IntradayDecision.here().toJson(), {'kind': 'entry'});
     s = await api.advance(id); // closes it: nothing more in 5 minutes
     expect(s.intraday, isNull);
+  });
+
+  test('the low of the consolidation alone: the daily candle, its break signalled', () async {
+    var s = await api.next(id);
+    for (var i = 0; i < 4; i++) {
+      s = await api.next(id);
+    }
+    s = await api.addMark(
+      id,
+      NewReplayMark.support(session: s.current!, slot: DrawnSlot.support, line: flat(s, above(s))),
+    );
+    expect(s.watching, isFalse);
+    final before = s.revealed;
+    s = await api.next(id);
+    expect(s.intraday, isNull);
+    expect(s.revealed, before + 1);
+    final cross = s.crossings.single;
+    expect(cross.direction, AlertDirection.down);
+    expect(cross.time, isNull);
+    expect(s.alerts, isEmpty);
+    s = await api.next(id);
+    expect(s.crossings, isEmpty, reason: 'shown on its session only');
   });
 
   test('the break of the low of the consolidation is signalled; disarm', () async {

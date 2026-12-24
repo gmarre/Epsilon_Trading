@@ -380,14 +380,17 @@ class AlertCrossing {
   factory AlertCrossing.fromJson(Json j) => AlertCrossing(
     alertId: '${j['alert_id']}',
     direction: AlertDirection.parse(j['direction']),
-    time: _instant(j['time'])!,
+    time: _instant(j['time']),
     level: _number(j['level'])!,
     threshold: _number(j['threshold'])!,
   );
 
   final String alertId;
   final AlertDirection direction;
-  final DateTime time;
+
+  /// The 5-minute candle of the crossing; null when seen on the daily candle (the low of the
+  /// consolidation, a session without 5 minutes).
+  final DateTime? time;
   final double level;
   final double threshold;
 }
@@ -481,6 +484,7 @@ class ReplayState {
     this.nextSession,
     this.intraday,
     this.alerts = const [],
+    this.crossings = const [],
     this.trial = false,
   });
 
@@ -528,6 +532,10 @@ class ReplayState {
       alerts: [
         for (final a in j['alerts'] as List<Object?>? ?? const []) ReplayAlert.fromJson(a as Json),
       ],
+      crossings: [
+        for (final c in j['crossings'] as List<Object?>? ?? const [])
+          AlertCrossing.fromJson(c as Json),
+      ],
       trial: j['trial'] as bool? ?? false,
     );
   }
@@ -555,6 +563,9 @@ class ReplayState {
   /// The armed alerts: while one is, each session opens in 5 minutes.
   final List<ReplayAlert> alerts;
 
+  /// Out of 5 minutes: alerts triggered at the current session, seen on its daily candle.
+  final List<AlertCrossing> crossings;
+
   /// Opened before the protocol of the alerts, set aside (24/12): read only.
   final bool trial;
 
@@ -580,8 +591,9 @@ class ReplayState {
   /// The armed alert of [mark], if any.
   ReplayAlert? alertOf(ReplayMark mark) => alerts.where((a) => a.markId == mark.id).firstOrNull;
 
-  /// An alert is armed and no session is open: the next step opens « tomorrow » in 5 minutes.
-  bool get watching => intraday == null && alerts.isNotEmpty;
+  /// A resistance is armed and no session is open: the next step opens « tomorrow » in 5
+  /// minutes. The low of the consolidation alone opens nothing (24/12).
+  bool get watching => intraday == null && alerts.any((a) => a.direction == AlertDirection.up);
 
   /// The mark of the open intraday session.
   ReplayMark? get openSetup {

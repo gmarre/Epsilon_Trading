@@ -361,25 +361,47 @@ class ReplayStore:
         return self.state(replay_id)
 
     def _step_daily(self, conn: sa.Connection, r: _Replay, now: str) -> None:
-        """No session in 5 minutes open: an armed alert opens the next one, empty, at 09:30;
-        else its daily candle is revealed."""
+        """No session in 5 minutes open: an armed resistance opens the next one, empty, at
+        09:30; else its daily candle is revealed, and an armed low of the consolidation whose
+        line the low of the day reached is signalled broken (choice of the owner, 24/12)."""
         nxt = r.next_session
         if nxt is None:
             raise ReplayConflict("fin de la fenêtre")
-        armed = sorted(r.armed, key=lambda a: (a["direction"] != "up", a["id"]))
-        if armed and not self._intraday_done(conn, r, nxt):
+        up = [a for a in r.armed if a["direction"] == "up"]
+        if up and not self._intraday_done(conn, r, nxt):
             conn.execute(
                 intraday_table.insert().values(
                     replay_id=r.id,
                     session=nxt.isoformat(),
-                    setup_mark_id=armed[0]["mark_id"],
-                    alert_id=armed[0]["id"],
+                    setup_mark_id=up[0]["mark_id"],
+                    alert_id=up[0]["id"],
                     opened_at=now,
                     closed_at=None,
                 )
             )
-        else:
-            self._reveal_daily(conn, r, now)
+            return
+        self._reveal_daily(conn, r, now)
+        bar = next(
+            (b for b in rp.chart_bars(self._rows(r), nxt) if b["time"] == nxt.isoformat()), None
+        )
+        for a in r.armed:
+            level = self._alert_level(r, a, nxt)
+            if bar is None or level is None or a["direction"] != "down":
+                continue
+            threshold = rp.alert_threshold(level, "down")
+            if rp.crosses(bar, "down", threshold, 0):
+                conn.execute(
+                    alerts_table.update()
+                    .where(alerts_table.c.id == a["id"])
+                    .values(
+                        ended_at=now,
+                        ended="triggered",
+                        session=nxt.isoformat(),
+                        time=None,  # seen on the daily candle: no 5-minute candle
+                        level=round(level, 6),
+                        threshold=threshold,
+                    )
+                )
 
     def _reveal_five(
         self, conn: sa.Connection, r: _Replay, open_bars: int, now: str, to_alert: bool
@@ -914,6 +936,17 @@ class ReplayStore:
             "marks": marks,
             "intraday": intraday,
             "alerts": alerts,
+            "crossings": [
+                {
+                    "alert_id": a["id"],
+                    "direction": a["direction"],
+                    "time": a["time"],
+                    "level": a["level"],
+                    "threshold": a["threshold"],
+                }
+                for a in r.crossed(last)
+                if r.intraday is None
+            ],
             "trial": r.row["retired"] == "trial",
         }
 
