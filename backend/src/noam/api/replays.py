@@ -24,9 +24,16 @@ from noam.core.clock import Clock
 from noam.lab import replay as rp
 
 MarkKind = Literal[
-    "consolidation_start", "setup_ready", "missed", "anticipation", "support", "note"
+    "consolidation_start",
+    "setup_ready",
+    "resistance",
+    "missed",
+    "anticipation",
+    "support",
+    "note",
 ]
-LAST_SESSION_KINDS = ("setup_ready", "missed", "anticipation", "support", "note")
+LAST_SESSION_KINDS = ("setup_ready", "resistance", "missed", "anticipation", "support", "note")
+ALERT_ROLE = "consolidation_low"  # the support whose break is signalled (setup invalidated)
 SUPPORT_ROLES = ("consolidation_low", "wider")
 REASONS = ("false_breakout", "low_rvol", "gap_too_large", "weak_market", "other")
 CENT = 0.005
@@ -47,7 +54,12 @@ replays_table = sa.Table(
     sa.Column("window_start", sa.String(10), nullable=False),
     sa.Column("window_end", sa.String(10), nullable=False),
     sa.Column("created_at", sa.String(32), nullable=False),
+    # a replay set aside (`trial`: opened before the protocol of the alerts, 24/12), kept as is
+    sa.Column("retired", sa.String(16), nullable=True),
+    sa.Column("retired_at", sa.String(32), nullable=True),
+    sa.Column("replaces", sa.String(40), nullable=True),  # the trial replay it replaces
 )
+REPLAY_ADDED_COLUMNS = ("retired", "retired_at", "replaces")
 reveals_table = sa.Table(
     "replay_reveals",
     metadata,
@@ -62,9 +74,27 @@ intraday_table = sa.Table(
     metadata,
     sa.Column("replay_id", sa.String(40), primary_key=True),
     sa.Column("session", sa.String(10), primary_key=True),
-    sa.Column("setup_mark_id", sa.Integer, nullable=False),
+    sa.Column("setup_mark_id", sa.Integer, nullable=False),  # the line of the alert
     sa.Column("opened_at", sa.String(32), nullable=False),
     sa.Column("closed_at", sa.String(32), nullable=True),
+    sa.Column("alert_id", sa.Integer, nullable=True),  # null: opened by a ready setup (trial)
+)
+INTRADAY_ADDED_COLUMNS = ("alert_id",)
+alerts_table = sa.Table(
+    "replay_alerts",
+    metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("replay_id", sa.String(40), nullable=False, index=True),
+    sa.Column("mark_id", sa.Integer, nullable=False),  # the line: resistance or support
+    sa.Column("direction", sa.String(4), nullable=False),  # up | down
+    sa.Column("armed_at", sa.String(32), nullable=False),
+    sa.Column("position", sa.Integer, nullable=False),  # window sessions revealed when armed
+    sa.Column("ended_at", sa.String(32), nullable=True),
+    sa.Column("ended", sa.String(16), nullable=True),  # triggered | disarmed | replaced | deleted
+    sa.Column("session", sa.String(10), nullable=True),  # of the crossing
+    sa.Column("time", sa.String(24), nullable=True),  # 5-minute candle of the crossing (UTC)
+    sa.Column("level", sa.Float, nullable=True),  # the line at the session of the crossing
+    sa.Column("threshold", sa.Float, nullable=True),  # the line passed by one tick
 )
 marks_table = sa.Table(
     "replay_marks",
@@ -116,6 +146,25 @@ class _Replay:
     marks: list[dict[str, Any]]  # active ones, in order
     intraday: dict[str, Any] | None  # the open 5-min session
     decision: dict[str, Any] | None  # its current decision
+    alerts: list[dict[str, Any]]  # all of them, in order
+
+    @property
+    def armed(self) -> list[dict[str, Any]]:
+        return [a for a in self.alerts if a["ended"] is None]
+
+    def crossed(self, day: date) -> list[dict[str, Any]]:
+        """Alerts triggered at the session `day`."""
+        return [
+            a for a in self.alerts if a["ended"] == "triggered" and a["session"] == day.isoformat()
+        ]
+
+    @property
+    def awaiting_decision(self) -> bool:
+        """The resistance was crossed in the open session: E or N before anything else."""
+        if self.intraday is None or self.decision is not None:
+            return False
+        day = date.fromisoformat(self.intraday["session"])
+        return any(a["direction"] == "up" for a in self.crossed(day))
 
     @property
     def id(self) -> str:
@@ -151,6 +200,8 @@ class ReplayStore:
         self._daily: dict[str, pl.DataFrame] = {}
         self._five: dict[tuple[str, date], list[dict[str, Any]]] = {}
         metadata.create_all(engine)
+        _add_missing_columns(engine, replays_table, REPLAY_ADDED_COLUMNS)
+        _add_missing_columns(engine, intraday_table, INTRADAY_ADDED_COLUMNS)
 
     # --- the draw --------------------------------------------------------------------------
 
@@ -180,11 +231,55 @@ class ReplayStore:
                 conn.execute(replays_table.insert(), rows)
         return len(rows)
 
+    def replace_trials(
+        self, trials: dict[str, rp.Window], dataset: str, seed: int
+    ) -> list[tuple[str, str]]:
+        """Sets each trial replay aside (`retired` = `trial`, nothing of it erased) and writes
+        the window that replaces it, in one transaction. Returns (trial, new) pairs; a trial
+        already set aside is left as is."""
+        now = self._now()
+        done: list[tuple[str, str]] = []
+        with self.engine.begin() as conn:
+            known = {r.id: r.retired for r in conn.execute(sa.select(replays_table))}
+            for old, w in trials.items():
+                if old not in known:
+                    raise ReplayNotFound(f"rejeu inconnu : {old}")
+                if known[old] is not None or w.id in known:
+                    continue
+                conn.execute(
+                    replays_table.update()
+                    .where(replays_table.c.id == old)
+                    .values(retired="trial", retired_at=now)
+                )
+                conn.execute(
+                    replays_table.insert().values(
+                        id=w.id,
+                        dataset=dataset,
+                        seed=seed,
+                        instrument_id=w.instrument_id,
+                        ticker=w.ticker,
+                        anchor=w.anchor.isoformat(),
+                        sa=w.sa,
+                        context_start=w.context_start.isoformat(),
+                        window_start=w.window_start.isoformat(),
+                        window_end=w.window_end.isoformat(),
+                        created_at=now,
+                        replaces=old,
+                    )
+                )
+                done.append((old, w.id))
+        return done
+
     # --- reading -----------------------------------------------------------------------------
 
     def list(self) -> list[dict[str, Any]]:
         with self.engine.begin() as conn:
-            rows = [r._asdict() for r in conn.execute(sa.select(replays_table))]
+            rows = [
+                r._asdict()
+                for r in conn.execute(
+                    sa.select(replays_table).where(replays_table.c.retired.is_(None))
+                )
+            ]
             counts = dict(
                 conn.execute(
                     sa.select(reveals_table.c.replay_id, sa.func.count())
@@ -229,60 +324,150 @@ class ReplayStore:
     def next(
         self, replay_id: str, revealed: int | None = None, intraday_revealed: int | None = None
     ) -> dict[str, Any]:
+        """One step (ADR 0107, § 5): one candle, daily or of 5 minutes."""
+        return self._move(replay_id, revealed, intraday_revealed, to_alert=False)
+
+    def advance(
+        self, replay_id: str, revealed: int | None = None, intraday_revealed: int | None = None
+    ) -> dict[str, Any]:
+        """« Avancer jusqu'à l'alerte » (§ 5): the 5-minute candles revealed one by one until
+        the first that crosses an armed alert, else to the end of the session, which closes and
+        shows its daily candle. The same whether the day crosses or not."""
+        return self._move(replay_id, revealed, intraday_revealed, to_alert=True)
+
+    def _move(
+        self, replay_id: str, revealed: int | None, intraday_revealed: int | None, to_alert: bool
+    ) -> dict[str, Any]:
         r = self._load(replay_id)
         open_bars = self._intraday_revealed(r)
         if (revealed is not None and revealed != r.revealed) or (
             intraday_revealed is not None and intraday_revealed != open_bars
         ):
             raise ReplayConflict("l'état a changé : rechargez le rejeu")
+        if r.row["retired"] is not None:
+            raise ReplayConflict("rejeu mis de côté (essai)")
+        if r.awaiting_decision:
+            raise ReplayConflict("la résistance est franchie : décidez d'abord (E ou N)")
+        now = self._now()
         with self.engine.begin() as conn:
-            self._step(conn, r, open_bars, self._now())
+            if r.intraday is None:
+                if to_alert:
+                    raise ReplayConflict("aucune séance en 5 minutes ouverte")
+                self._step_daily(conn, r, now)
+            elif r.decision is not None:  # decided: nothing more in 5 minutes (D90, a)
+                self._close_session(conn, r, now)
+            else:
+                self._reveal_five(conn, r, open_bars, now, to_alert)
         return self.state(replay_id)
 
-    def _step(self, conn: sa.Connection, r: _Replay, open_bars: int, now: str) -> None:
-        """Writes one step (ADR 0107, § 5)."""
-        if r.intraday is not None:
-            day = date.fromisoformat(r.intraday["session"])
-            if r.decision is None:
-                bars = self._five_bars(r, day)
-                if open_bars >= min(len(bars), rp.slots(self.calendar, day)):
-                    raise ReplayConflict("fin de la séance en 5 minutes : décidez d'abord")
-                conn.execute(
-                    reveals_table.insert().values(
-                        replay_id=r.id,
-                        kind="intraday",
-                        session=day.isoformat(),
-                        rank=open_bars,
-                        revealed_at=now,
-                    )
-                )
-            else:  # decided: closed, nothing more in 5 minutes, its daily bar revealed
-                conn.execute(
-                    intraday_table.update()
-                    .where(
-                        (intraday_table.c.replay_id == r.id)
-                        & (intraday_table.c.session == day.isoformat())
-                    )
-                    .values(closed_at=now)
-                )
-                self._reveal_daily(conn, r, now)
-            return
+    def _step_daily(self, conn: sa.Connection, r: _Replay, now: str) -> None:
+        """No session in 5 minutes open: an armed alert opens the next one, empty, at 09:30;
+        else its daily candle is revealed."""
         nxt = r.next_session
         if nxt is None:
             raise ReplayConflict("fin de la fenêtre")
-        setup = self._active(r, "setup_ready", r.last_shown)
-        if setup is not None and not self._intraday_done(conn, r, nxt):
+        armed = sorted(r.armed, key=lambda a: (a["direction"] != "up", a["id"]))
+        if armed and not self._intraday_done(conn, r, nxt):
             conn.execute(
                 intraday_table.insert().values(
                     replay_id=r.id,
                     session=nxt.isoformat(),
-                    setup_mark_id=setup["id"],
+                    setup_mark_id=armed[0]["mark_id"],
+                    alert_id=armed[0]["id"],
                     opened_at=now,
                     closed_at=None,
                 )
             )
         else:
             self._reveal_daily(conn, r, now)
+
+    def _reveal_five(
+        self, conn: sa.Connection, r: _Replay, open_bars: int, now: str, to_alert: bool
+    ) -> None:
+        """Reveals the next 5-minute candle (all of them up to a crossing with `to_alert`), each
+        checked against the armed alerts; past the last candle, the session closes."""
+        assert r.intraday is not None
+        day = date.fromisoformat(r.intraday["session"])
+        bars = self._five_bars(r, day)
+        available = min(len(bars), rp.slots(self.calendar, day))
+        armed = [(a, self._alert_level(r, a, day)) for a in r.armed]
+        rank = open_bars
+        while rank < available:
+            bar = bars[rank]
+            conn.execute(
+                reveals_table.insert().values(
+                    replay_id=r.id,
+                    kind="intraday",
+                    session=day.isoformat(),
+                    rank=rank,
+                    revealed_at=now,
+                )
+            )
+            rank += 1
+            minutes = self.calendar.minutes_since_open(_parse_utc(bar["time"]))
+            hit = False
+            for alert, level in armed:
+                if level is None or alert["ended"] is not None:
+                    continue
+                threshold = rp.alert_threshold(level, alert["direction"])
+                if rp.crosses(bar, alert["direction"], threshold, minutes):
+                    alert["ended"] = "triggered"
+                    conn.execute(
+                        alerts_table.update()
+                        .where(alerts_table.c.id == alert["id"])
+                        .values(
+                            ended_at=now,
+                            ended="triggered",
+                            session=day.isoformat(),
+                            time=bar["time"],
+                            level=round(level, 6),
+                            threshold=threshold,
+                        )
+                    )
+                    hit = True
+            if hit or not to_alert:
+                return
+        # the session is over without crossing: its alerts stay armed
+        self._close_session(conn, r, now)
+
+    def _close_session(self, conn: sa.Connection, r: _Replay, now: str) -> None:
+        """Closes the open session in 5 minutes and reveals its daily candle."""
+        assert r.intraday is not None
+        conn.execute(
+            intraday_table.update()
+            .where(
+                (intraday_table.c.replay_id == r.id)
+                & (intraday_table.c.session == r.intraday["session"])
+            )
+            .values(closed_at=now)
+        )
+        self._reveal_daily(conn, r, now)
+
+    def _alert_level(self, r: _Replay, alert: dict[str, Any], day: date) -> float | None:
+        """Value of the line of `alert` at `day` (an oblique line moves from day to day)."""
+        mark = next((m for m in r.marks if m["id"] == alert["mark_id"]), None)
+        if mark is None or "line" not in mark["payload"]:
+            return None
+        line = mark["payload"]["line"]
+        return rp.line_level(
+            self.calendar,
+            (date.fromisoformat(line["start"]["date"]), line["start"]["price"]),
+            (date.fromisoformat(line["end"]["date"]), line["end"]["price"]),
+            day,
+        )
+
+    def disarm(self, replay_id: str, alert_id: int) -> dict[str, Any]:
+        """The owner disarms an armed alert; its line stays in sight."""
+        r = self._load(replay_id)
+        if not any(a["id"] == alert_id for a in r.armed):
+            raise ReplayNotFound(f"pas d'alerte armée {alert_id} dans {replay_id}")
+        with self.engine.begin() as conn:
+            conn.execute(
+                alerts_table.update()
+                .where(alerts_table.c.id == alert_id)
+                .values(ended_at=self._now(), ended="disarmed")
+            )
+        return self.state(replay_id)
 
     def _reveal_daily(self, conn: sa.Connection, r: _Replay, now: str) -> None:
         nxt = r.next_session
@@ -313,6 +498,8 @@ class ReplayStore:
     def add_mark(self, replay_id: str, body: dict[str, Any]) -> dict[str, Any]:
         r = self._load(replay_id)
         kind: str = body["kind"]
+        if r.row["retired"] is not None:
+            raise ReplayRefused("rejeu mis de côté (essai)")
         if r.next_session is None and r.intraday is None:
             raise ReplayRefused("rejeu fini")
         if r.intraday is not None and kind != "note":
@@ -330,16 +517,16 @@ class ReplayStore:
             session = last
         payload: dict[str, Any] = {"comment": body.get("comment") or ""}
         line = body.get("line")
-        if kind in ("setup_ready", "support"):
+        if kind in ("resistance", "support"):
             if line is None:
                 raise ReplayRefused(f"{kind} : le trait manque")
             line_kind = line.get("kind") or "resistance"
-            if (kind == "setup_ready") != (line_kind == "resistance"):
+            if (kind == "resistance") != (line_kind == "resistance"):
                 raise ReplayRefused(f"{kind} : trait de type {line_kind} refusé")
             role = line.get("role")
             if kind == "support" and role not in SUPPORT_ROLES:
                 raise ReplayRefused(f"support : rôle {role!r} inconnu ({', '.join(SUPPORT_ROLES)})")
-            if kind == "setup_ready" and role is not None:
+            if kind == "resistance" and role is not None:
                 raise ReplayRefused("une résistance n'a pas de rôle")
             payload["line"] = self._line(line, line_kind, role, first, last)
         elif line is not None:
@@ -360,14 +547,30 @@ class ReplayStore:
         elif body.get("stop") is not None or body.get("entry") is not None:
             raise ReplayRefused(f"{kind} : ni stop ni entrée")
         now = self._now()
+        # the alert the line arms: a resistance (up), the low of the consolidation (down)
+        direction = (
+            "up"
+            if kind == "resistance"
+            else "down"
+            if kind == "support" and payload["line"]["role"] == ALERT_ROLE
+            else None
+        )
         with self.engine.begin() as conn:
             replaced = [
                 m["id"]
                 for m in r.marks
-                if m["session"] == session.isoformat()
-                and m["kind"] == kind
-                and kind in ("setup_ready", "anticipation", "support")
-                and (kind != "support" or m["payload"]["line"]["role"] == payload["line"]["role"])
+                if m["kind"] == kind
+                and (
+                    kind == "resistance"  # one resistance in sight: a new one replaces it
+                    or (
+                        m["session"] == session.isoformat()
+                        and kind in ("setup_ready", "anticipation", "support")
+                        and (
+                            kind != "support"
+                            or m["payload"]["line"]["role"] == payload["line"]["role"]
+                        )
+                    )
+                )
             ]
             if replaced:
                 conn.execute(
@@ -375,7 +578,7 @@ class ReplayStore:
                     .where(marks_table.c.id.in_(replaced))
                     .values(ended_at=now, ended="replaced")
                 )
-            conn.execute(
+            inserted = conn.execute(
                 marks_table.insert().values(
                     replay_id=r.id,
                     kind=kind,
@@ -384,26 +587,55 @@ class ReplayStore:
                     payload=json.dumps(payload, ensure_ascii=False),
                     created_at=now,
                 )
-            )
+            ).inserted_primary_key
+            assert inserted is not None
+            mark_id = int(inserted[0])
+            ended = [
+                a["id"]
+                for a in r.armed
+                if a["mark_id"] in replaced or (direction and a["direction"] == direction)
+            ]
+            if ended:
+                conn.execute(
+                    alerts_table.update()
+                    .where(alerts_table.c.id.in_(ended))
+                    .values(ended_at=now, ended="replaced")
+                )
+            if direction is not None:
+                conn.execute(
+                    alerts_table.insert().values(
+                        replay_id=r.id,
+                        mark_id=mark_id,
+                        direction=direction,
+                        armed_at=now,
+                        position=r.revealed,
+                    )
+                )
         return self.state(replay_id)
 
     def delete_mark(self, replay_id: str, mark_id: int) -> dict[str, Any]:
         r = self._load(replay_id)
         if not any(m["id"] == mark_id for m in r.marks):
             raise ReplayNotFound(f"pas de marque {mark_id} dans {replay_id}")
+        if r.intraday is not None and r.intraday["setup_mark_id"] == mark_id:
+            raise ReplayConflict(
+                f"la séance en 5 minutes du {r.intraday['session']} dépend de cette marque"
+            )
+        now = self._now()
         with self.engine.begin() as conn:
-            used = conn.execute(
-                sa.select(intraday_table.c.session).where(
-                    (intraday_table.c.replay_id == r.id)
-                    & (intraday_table.c.setup_mark_id == mark_id)
-                )
-            ).first()
-            if used is not None:
-                raise ReplayConflict(f"la séance en 5 minutes du {used[0]} dépend de cette marque")
             conn.execute(
                 marks_table.update()
                 .where(marks_table.c.id == mark_id)
-                .values(ended_at=self._now(), ended="deleted")
+                .values(ended_at=now, ended="deleted")
+            )
+            conn.execute(
+                alerts_table.update()
+                .where(
+                    (alerts_table.c.replay_id == r.id)
+                    & (alerts_table.c.mark_id == mark_id)
+                    & alerts_table.c.ended.is_(None)
+                )
+                .values(ended_at=now, ended="deleted")
             )
         return self.state(replay_id)
 
@@ -428,6 +660,8 @@ class ReplayStore:
 
     def decide(self, replay_id: str, body: dict[str, Any]) -> dict[str, Any]:
         r = self._load(replay_id)
+        if r.row["retired"] is not None:
+            raise ReplayRefused("rejeu mis de côté (essai)")
         if r.intraday is None:
             raise ReplayRefused("aucune séance en 5 minutes ouverte")
         day = date.fromisoformat(r.intraday["session"])
@@ -438,6 +672,12 @@ class ReplayStore:
             at = body.get("time")
             if isinstance(at, datetime):  # the instant, whatever its writing
                 at = at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+            crossing = next((a for a in r.crossed(day) if a["direction"] == "up"), None)
+            if at is None and body.get("price") is None and crossing is not None:
+                # « j'entre ici »: on the candle of the crossing, a buy stop at the threshold
+                at = crossing["time"]
+                bar = next(b for b in bars if b["time"] == at)
+                body = body | {"price": rp.entry_at(bar, crossing["threshold"])}
             if at is None or body.get("price") is None:
                 raise ReplayRefused("entrée : l'heure et le prix sont obligatoires")
             index = next((i for i, b in enumerate(bars) if b["time"] == at), None)
@@ -508,6 +748,14 @@ class ReplayStore:
                     .order_by(marks_table.c.id)
                 )
             ]
+            alerts = [
+                a._asdict()
+                for a in conn.execute(
+                    sa.select(alerts_table)
+                    .where(alerts_table.c.replay_id == replay_id)
+                    .order_by(alerts_table.c.id)
+                )
+            ]
             opened = conn.execute(
                 sa.select(intraday_table).where(
                     (intraday_table.c.replay_id == replay_id) & intraday_table.c.closed_at.is_(None)
@@ -537,6 +785,7 @@ class ReplayStore:
             marks,
             None if opened is None else opened._asdict(),
             decision,
+            alerts,
         )
 
     def _intraday_revealed(self, r: _Replay) -> int:
@@ -599,14 +848,18 @@ class ReplayStore:
             ]
             setup = next((m for m in r.marks if m["id"] == r.intraday["setup_mark_id"]), None)
             level = None
-            if setup is not None:
-                line = setup["payload"]["line"]
-                level = rp.line_level(
-                    self.calendar,
-                    (date.fromisoformat(line["start"]["date"]), line["start"]["price"]),
-                    (date.fromisoformat(line["end"]["date"]), line["end"]["price"]),
-                    day,
-                )
+            if setup is not None and "line" in setup["payload"]:
+                level = self._alert_level(r, {"mark_id": setup["id"]}, day)
+            crossings = [
+                {
+                    "alert_id": a["id"],
+                    "direction": a["direction"],
+                    "time": a["time"],
+                    "level": a["level"],
+                    "threshold": a["threshold"],
+                }
+                for a in r.crossed(day)
+            ]
             prev = daily[-1] if daily else None
             decision = None
             if r.decision is not None:
@@ -625,7 +878,29 @@ class ReplayStore:
                 "prev_close": None if prev is None else prev["close"],
                 "prev_high": None if prev is None else prev["high"],
                 "low_of_day": min((float(b["low"]) for b in bars), default=None),
+                "alert_id": r.intraday.get("alert_id"),
+                "crossings": crossings,
+                "awaiting_decision": r.awaiting_decision,
             }
+        watched = (
+            date.fromisoformat(r.intraday["session"]) if r.intraday is not None else r.next_session
+        )
+        alerts: list[dict[str, Any]] = []
+        for a in r.armed:
+            level = None if watched is None else self._alert_level(r, a, watched)
+            alerts.append(
+                {
+                    "id": a["id"],
+                    "mark_id": a["mark_id"],
+                    "direction": a["direction"],
+                    "armed_at": a["armed_at"],
+                    "position": a["position"],
+                    "level": None if level is None else round(level, 6),
+                    "threshold": None
+                    if level is None
+                    else rp.alert_threshold(level, a["direction"]),
+                }
+            )
         nxt = r.next_session
         return {
             "id": r.id,
@@ -638,6 +913,8 @@ class ReplayStore:
             "daily": daily,
             "marks": marks,
             "intraday": intraday,
+            "alerts": alerts,
+            "trial": r.row["retired"] == "trial",
         }
 
     def _now(self) -> str:
@@ -646,3 +923,18 @@ class ReplayStore:
 
 def _iso(at: datetime) -> str:
     return at.isoformat()
+
+
+def _parse_utc(text: str) -> datetime:
+    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+
+
+def _add_missing_columns(engine: Engine, table: sa.Table, names: tuple[str, ...]) -> None:
+    """Additive migration: SQLite adds a nullable column in place, the rows already there get
+    null; nothing is erased."""
+    with engine.begin() as conn:
+        present = {c["name"] for c in sa.inspect(conn).get_columns(table.name)}
+        for name in names:
+            if name not in present:
+                kind = table.c[name].type.compile(dialect=engine.dialect)
+                conn.execute(sa.text(f"ALTER TABLE {table.name} ADD COLUMN {name} {kind}"))

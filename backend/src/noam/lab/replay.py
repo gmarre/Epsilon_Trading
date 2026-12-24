@@ -29,6 +29,7 @@ from noam.core.calendar import TradingCalendar
 from noam.data.base.quality import read_clean_minute
 from noam.engine.pass_b import MINUTE_COLUMNS
 from noam.lab.day import daily_bars, store_rows
+from noam.strategy.blocks.management import ceil_tick, floor_tick
 
 WINDOW = 40  # sessions revealed one by one
 CONTEXT = 60  # sessions shown before the window
@@ -38,6 +39,9 @@ PER_YEAR = 12
 YEARS = (2018, 2019, 2020, 2021, 2022)
 FAVOURABLE_SA = 1.0
 SEED = 20261223
+REPLACEMENT_SEED = 20261225  # draw of the windows that replace the trial ones (24/12)
+SHOWN_AFTER = 60  # sessions after a window where no chart of the confirmation may end (ADR 0108)
+UP_FROM_MINUTES = 5  # the alert of a resistance stops on no candle before 09:35 (D68)
 AVERAGES = (10, 20, 50)
 BAR_MINUTES = 5
 
@@ -162,6 +166,80 @@ def _usable(
     return w
 
 
+def draw_replacements(
+    candidates: pl.DataFrame,
+    calendar: TradingCalendar,
+    first: date,
+    last: date,
+    has_split: Any,
+    wanted: Sequence[tuple[int, bool]],
+    used: set[str],
+    avoid: dict[str, list[date]],
+    seed: int = REPLACEMENT_SEED,
+) -> list[Window]:
+    """One window for each (year, favourable SA) of `wanted`, by the rules of the draw: same
+    year, same half of SA at the anchor, a stock not in `used` (once in the whole review),
+    without split, within `first`..`last`; and none of the sessions from its context to
+    SHOWN_AFTER sessions after it holds a D of `avoid` (instrument_id -> sessions D of the
+    charts to confirm, which must not have been seen in a replay)."""
+    rng = random.Random(seed)
+    found = anchors(candidates, calendar)
+    taken = set(used)
+    out: list[Window] = []
+    for year, favourable in sorted(wanted):
+        pool = [
+            r
+            for r in found.filter(pl.col("session").dt.year() == year)
+            .sort("session", "instrument_id")
+            .iter_rows(named=True)
+            if ((r["sa_d1"] or 0) >= FAVOURABLE_SA) == favourable
+        ]
+        rng.shuffle(pool)
+        for r in pool:
+            w = _usable(r, calendar, first, last, taken, has_split)
+            if w is None:
+                continue
+            until = calendar.session_offset(w.window_end, SHOWN_AFTER)
+            if any(w.context_start <= d <= until for d in avoid.get(w.instrument_id, [])):
+                continue
+            out.append(w)
+            taken.add(w.instrument_id)
+            break
+        else:
+            raise ReplayError(f"{year} : aucune fenêtre de remplacement")
+    return out
+
+
+# --- alerts ---------------------------------------------------------------------------------
+
+
+def tick_of(price: float) -> float:
+    """Tick of a US stock: a cent, a hundredth of a cent under one dollar."""
+    return 0.01 if price >= 1 else 0.0001
+
+
+def alert_threshold(level: float, direction: str) -> float:
+    """Price a 5-minute candle must reach: the line passed by at least one tick, up for a
+    resistance, down for the low of a consolidation."""
+    tick = tick_of(level)
+    if direction == "up":
+        return ceil_tick(level + tick, tick)
+    return floor_tick(level - tick, tick)
+
+
+def crosses(bar: dict[str, Any], direction: str, threshold: float, minutes: float) -> bool:
+    """`bar` reaches `threshold`; `minutes`: from the open to the start of the candle. A
+    resistance is never crossed before 09:35 (D68); a support is watched from 09:30."""
+    if direction == "up":
+        return minutes >= UP_FROM_MINUTES and float(bar["high"]) >= threshold - 1e-9
+    return float(bar["low"]) <= threshold + 1e-9
+
+
+def entry_at(bar: dict[str, Any], threshold: float) -> float:
+    """Entry « here », at the crossing: a buy stop at the threshold, at the open above it."""
+    return max(float(bar["open"]), threshold)
+
+
 # --- bars -----------------------------------------------------------------------------------
 
 
@@ -257,16 +335,37 @@ def no_split(store: Path) -> Any:
     return has_split
 
 
-def draw_from_dataset(
-    data_root: Path, name: str, calendar: TradingCalendar, last: date, seed: int = SEED
-) -> list[Window]:
-    """The draw on the dataset `name` (one row per stock and session of the widened funnel),
-    the context and the window ending by `last` (end of the training)."""
-    rows = (
+def _dataset_rows(data_root: Path, name: str) -> pl.DataFrame:
+    return (
         pl.scan_parquet(data_root / "dataset" / f"{name}.parquet")
         .select("session", "instrument_id", "ticker", "sa_d1")
         .unique(["session", "instrument_id"])
         .collect()
     )
+
+
+def replacements_from_dataset(
+    data_root: Path,
+    name: str,
+    calendar: TradingCalendar,
+    last: date,
+    wanted: Sequence[tuple[int, bool]],
+    used: set[str],
+    avoid: dict[str, list[date]],
+    seed: int = REPLACEMENT_SEED,
+) -> list[Window]:
+    """`draw_replacements` on the dataset `name`, with the bounds of the draw."""
+    first = date(min(YEARS) - 1, 1, 1)
+    has_split = no_split(dataset_store(data_root, name))
+    rows = _dataset_rows(data_root, name)
+    return draw_replacements(rows, calendar, first, last, has_split, wanted, used, avoid, seed)
+
+
+def draw_from_dataset(
+    data_root: Path, name: str, calendar: TradingCalendar, last: date, seed: int = SEED
+) -> list[Window]:
+    """The draw on the dataset `name` (one row per stock and session of the widened funnel),
+    the context and the window ending by `last` (end of the training)."""
+    rows = _dataset_rows(data_root, name)
     first = date(min(YEARS) - 1, 1, 1)  # the warm-up year (D62) may be shown as context
     return draw_windows(rows, calendar, first, last, no_split(dataset_store(data_root, name)), seed)

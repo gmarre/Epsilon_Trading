@@ -1195,8 +1195,15 @@ class ReviewCharts(Model):
 
 ReplayStatus = Literal["new", "started", "done"]
 ReplayMarkKind = Literal[
-    "consolidation_start", "setup_ready", "missed", "anticipation", "support", "note"
+    "consolidation_start",
+    "setup_ready",
+    "resistance",
+    "missed",
+    "anticipation",
+    "support",
+    "note",
 ]
+AlertDirection = Literal["up", "down"]
 SupportRole = Literal["consolidation_low", "wider"]
 NoEntryReason = Literal["false_breakout", "low_rvol", "gap_too_large", "weak_market", "other"]
 
@@ -1271,16 +1278,48 @@ class ReplayDecision(Model):
     created_at: datetime
 
 
+class ReplayCrossing(Model):
+    alert_id: int
+    direction: AlertDirection = Field(description="`up` : résistance ; `down` : bas de conso.")
+    time: datetime = Field(description="Bougie de 5 minutes du franchissement (UTC).")
+    level: float = Field(description="Le trait à cette séance.")
+    threshold: float = Field(description="Le trait dépassé d'un tick.")
+
+
+class ReplayAlert(Model):
+    id: int
+    mark_id: int = Field(description="Le trait qui l'arme.")
+    direction: AlertDirection
+    armed_at: datetime
+    position: int = Field(description="Séances de la fenêtre révélées quand elle a été armée.")
+    level: float | None = Field(
+        description="Le trait à la séance surveillée : en 5 minutes, ou « demain »."
+    )
+    threshold: float | None = Field(description="Le prix qui la déclenche (trait ± 1 tick).")
+
+
 class ReplayIntraday(Model):
     session: date
     setup_mark_id: int
     slots: int = Field(description="78 bougies une séance pleine, 42 une demi-séance.")
     bars: list[ReplayIntradayBar]
     decision: ReplayDecision | None
-    line_level: float | None = Field(description="Niveau du trait du « setup prêt » à la séance.")
+    line_level: float | None = Field(
+        description="Niveau à cette séance du trait qui l'a ouverte (la résistance, en général)."
+    )
     prev_close: float | None
     prev_high: float | None
     low_of_day: float | None = Field(description="Plus bas connu jusqu'à la dernière bougie.")
+    alert_id: int | None = Field(
+        default=None, description="Alerte qui a ouvert la séance ; `null` : « setup prêt » (essai)."
+    )
+    crossings: list[ReplayCrossing] = Field(
+        default_factory=lambda: list[ReplayCrossing](),
+        description="Alertes déclenchées dans la séance, à la bougie du franchissement.",
+    )
+    awaiting_decision: bool = Field(
+        default=False, description="Résistance franchie : E ou N avant tout autre pas."
+    )
 
 
 class ReplayState(Model):
@@ -1297,6 +1336,11 @@ class ReplayState(Model):
     )
     marks: list[ReplayMark]
     intraday: ReplayIntraday | None
+    alerts: list[ReplayAlert] = Field(
+        default_factory=lambda: list[ReplayAlert](),
+        description="Alertes armées : chaque séance où l'une l'est s'ouvre en 5 minutes.",
+    )
+    trial: bool = Field(default=False, description="Rejeu d'essai, mis de côté (24/12).")
 
 
 class ReplayNextIn(Model):

@@ -1128,10 +1128,35 @@ def get_replay(replay_id: str, request: Request) -> dict[str, Any]:
 def next_replay_step(
     replay_id: str, request: Request, body: s.ReplayNextIn | None = None
 ) -> dict[str, Any]:
-    """One step: a 5-minute bar, the close of a decided 5-minute session, the opening of
-    the session after a setup ready, or the next daily bar. Each reveal is timestamped here."""
+    """One step: a 5-minute bar, the close of a 5-minute session (decided, or over), the
+    opening in 5 minutes of a session watched by an armed alert, or the next daily bar. Each
+    reveal is timestamped here."""
     expected = body or s.ReplayNextIn()
     return _services(request).replays.next(replay_id, expected.revealed, expected.intraday_revealed)
+
+
+@lab.post("/replays/{replay_id}/advance", response_model=s.ReplayState, responses=_REPLAY_ERRORS)
+def advance_replay(
+    replay_id: str, request: Request, body: s.ReplayNextIn | None = None
+) -> dict[str, Any]:
+    """« Avancer jusqu'à l'alerte » in the open 5-minute session: the bars revealed one by
+    one up to the first that crosses an armed alert (a resistance passed by one tick, never
+    before 09:35; the low of the consolidation broken), else to the end of the session, which
+    closes and shows its daily bar. The answer does not say beforehand which happens."""
+    expected = body or s.ReplayNextIn()
+    return _services(request).replays.advance(
+        replay_id, expected.revealed, expected.intraday_revealed
+    )
+
+
+@lab.post(
+    "/replays/{replay_id}/alerts/{alert_id}/disarm",
+    response_model=s.ReplayState,
+    responses=_REPLAY_ERRORS,
+)
+def disarm_replay_alert(replay_id: str, alert_id: int, request: Request) -> dict[str, Any]:
+    """The owner disarms an armed alert (kept, with its end); its line stays in sight."""
+    return _services(request).replays.disarm(replay_id, alert_id)
 
 
 @lab.post("/replays/{replay_id}/marks", response_model=s.ReplayState, responses=_REPLAY_ERRORS)

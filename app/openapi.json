@@ -2892,7 +2892,7 @@
           "lab"
         ],
         "summary": "Next Replay Step",
-        "description": "One step: a 5-minute bar, the close of a decided 5-minute session, the opening of\nthe session after a setup ready, or the next daily bar. Each reveal is timestamped here.",
+        "description": "One step: a 5-minute bar, the close of a 5-minute session (decided, or over), the\nopening in 5 minutes of a session watched by an armed alert, or the next daily bar. Each\nreveal is timestamped here.",
         "operationId": "next_replay_step",
         "parameters": [
           {
@@ -2922,6 +2922,158 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayState"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "L'état a changé, ou ce pas n'est pas possible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Refusé par les règles du rejeu (ADR 0107).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/replays/{replay_id}/advance": {
+      "post": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Advance Replay",
+        "description": "« Avancer jusqu'à l'alerte » in the open 5-minute session: the bars revealed one by\none up to the first that crosses an armed alert (a resistance passed by one tick, never\nbefore 09:35; the low of the consolidation broken), else to the end of the session, which\ncloses and shows its daily bar. The answer does not say beforehand which happens.",
+        "operationId": "advance_replay",
+        "parameters": [
+          {
+            "name": "replay_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Replay Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ReplayNextIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayState"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "L'état a changé, ou ce pas n'est pas possible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Refusé par les règles du rejeu (ADR 0107).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/replays/{replay_id}/alerts/{alert_id}/disarm": {
+      "post": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Disarm Replay Alert",
+        "description": "The owner disarms an armed alert (kept, with its end); its line stays in sight.",
+        "operationId": "disarm_replay_alert",
+        "parameters": [
+          {
+            "name": "replay_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Replay Id"
+            }
+          },
+          {
+            "name": "alert_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Alert Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -6559,6 +6711,116 @@
         ],
         "title": "RegimeStats"
       },
+      "ReplayAlert": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "mark_id": {
+            "type": "integer",
+            "title": "Mark Id",
+            "description": "Le trait qui l'arme."
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Direction"
+          },
+          "armed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Armed At"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position",
+            "description": "Séances de la fenêtre révélées quand elle a été armée."
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level",
+            "description": "Le trait à la séance surveillée : en 5 minutes, ou « demain »."
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold",
+            "description": "Le prix qui la déclenche (trait ± 1 tick)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "mark_id",
+          "direction",
+          "armed_at",
+          "position",
+          "level",
+          "threshold"
+        ],
+        "title": "ReplayAlert"
+      },
+      "ReplayCrossing": {
+        "properties": {
+          "alert_id": {
+            "type": "integer",
+            "title": "Alert Id"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Direction",
+            "description": "`up` : résistance ; `down` : bas de conso."
+          },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Time",
+            "description": "Bougie de 5 minutes du franchissement (UTC)."
+          },
+          "level": {
+            "type": "number",
+            "title": "Level",
+            "description": "Le trait à cette séance."
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold",
+            "description": "Le trait dépassé d'un tick."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "alert_id",
+          "direction",
+          "time",
+          "level",
+          "threshold"
+        ],
+        "title": "ReplayCrossing"
+      },
       "ReplayDailyBar": {
         "properties": {
           "time": {
@@ -6921,7 +7183,7 @@
               }
             ],
             "title": "Line Level",
-            "description": "Niveau du trait du « setup prêt » à la séance."
+            "description": "Niveau à cette séance du trait qui l'a ouverte (la résistance, en général)."
           },
           "prev_close": {
             "anyOf": [
@@ -6956,6 +7218,32 @@
             ],
             "title": "Low Of Day",
             "description": "Plus bas connu jusqu'à la dernière bougie."
+          },
+          "alert_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alert Id",
+            "description": "Alerte qui a ouvert la séance ; `null` : « setup prêt » (essai)."
+          },
+          "crossings": {
+            "items": {
+              "$ref": "#/components/schemas/ReplayCrossing"
+            },
+            "type": "array",
+            "title": "Crossings",
+            "description": "Alertes déclenchées dans la séance, à la bougie du franchissement."
+          },
+          "awaiting_decision": {
+            "type": "boolean",
+            "title": "Awaiting Decision",
+            "description": "Résistance franchie : E ou N avant tout autre pas.",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -7147,6 +7435,7 @@
             "enum": [
               "consolidation_start",
               "setup_ready",
+              "resistance",
               "missed",
               "anticipation",
               "support",
@@ -7226,6 +7515,7 @@
             "enum": [
               "consolidation_start",
               "setup_ready",
+              "resistance",
               "missed",
               "anticipation",
               "support",
@@ -7393,6 +7683,20 @@
                 "type": "null"
               }
             ]
+          },
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/ReplayAlert"
+            },
+            "type": "array",
+            "title": "Alerts",
+            "description": "Alertes armées : chaque séance où l'une l'est s'ouvre en 5 minutes."
+          },
+          "trial": {
+            "type": "boolean",
+            "title": "Trial",
+            "description": "Rejeu d'essai, mis de côté (24/12).",
+            "default": false
           }
         },
         "additionalProperties": false,

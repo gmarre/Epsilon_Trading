@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import typer
 
 from noam.cli_support import FrenchCommand, fail, heavy, new_app
@@ -145,12 +147,20 @@ def explore(
 @lab_app.command(cls=FrenchCommand)
 def replays(
     name: str = typer.Option("candidates_v3", "--name", help="Jeu de données où tirer."),
-    seed: int | None = typer.Option(None, "--seed", help="Graine du tirage (20261223)."),
+    seed: int | None = typer.Option(
+        None, "--seed", help="Graine du tirage (20261223 ; 20261225 avec --trial)."
+    ),
+    trial: list[str] = typer.Option(
+        [], "--trial", help="Rejeu à mettre de côté comme essai et à remplacer (répétable)."
+    ),
 ) -> None:
     """Tire les fenêtres de la revue en rejeu (ADR 0107) et les écrit dans la base.
 
     60 fenêtres de 40 séances, 12 par an de 2018 à 2022, moitié en SA favorable à l'ancre ;
-    un titre une fois, sans split. Un tirage déjà écrit n'est pas réécrit."""
+    un titre une fois, sans split. Un tirage déjà écrit n'est pas réécrit. Avec `--trial`, ces
+    rejeux sont mis de côté (rien n'en est effacé) et chacun est remplacé par une fenêtre de la
+    même année et de la même moitié de SA, d'un titre jamais tiré, sans graphique de la
+    confirmation des cassures (ADR 0108) dans ses séances ni dans les 60 suivantes."""
     from noam.api.replays import ReplayStore
     from noam.api.setup_labels import TRAIN_END
     from noam.core.calendar import xnys
@@ -161,6 +171,9 @@ def replays(
 
     data_root = _data_root()
     calendar = xnys()
+    if trial:
+        _replace_trials(data_root, name, trial, seed)
+        return
     drawn_seed = SEED if seed is None else seed
     try:
         windows = draw_from_dataset(data_root, name, calendar, TRAIN_END, drawn_seed)
@@ -183,6 +196,64 @@ def replays(
         + ", ".join(f"{y} : {n}" for y, n in sorted(by_year.items()))
         + f" ; SA favorable à l'ancre : {good}"
     )
+
+
+def _replace_trials(data_root: Path, name: str, trials: list[str], seed: int | None) -> None:
+    from datetime import date
+
+    import sqlalchemy as sa
+
+    from noam.api.breakout_checks import samples_table
+    from noam.api.replays import ReplayStore, replays_table
+    from noam.api.setup_labels import TRAIN_END
+    from noam.core.calendar import xnys
+    from noam.core.clock import SystemClock
+    from noam.lab.replay import (
+        FAVOURABLE_SA,
+        REPLACEMENT_SEED,
+        ReplayError,
+        dataset_store,
+        replacements_from_dataset,
+    )
+    from noam.research.registry import default_db_url, open_engine
+
+    calendar = xnys()
+    engine = open_engine(default_db_url(data_root))
+    store = ReplayStore(
+        engine, SystemClock(), calendar, data_root, lambda n: dataset_store(data_root, n)
+    )
+    with engine.begin() as conn:
+        rows = {r.id: r for r in conn.execute(sa.select(replays_table))}
+        avoid: dict[str, list[date]] = {}
+        for r in conn.execute(sa.select(samples_table.c.instrument_id, samples_table.c.session)):
+            avoid.setdefault(r.instrument_id, []).append(date.fromisoformat(r.session))
+    unknown = [t for t in trials if t not in rows]
+    if unknown:
+        fail(f"rejeu inconnu : {', '.join(unknown)}")
+    todo = [t for t in trials if rows[t].retired is None]
+    wanted = [(int(rows[t].anchor[:4]), (rows[t].sa or 0) >= FAVOURABLE_SA) for t in todo]
+    drawn_seed = REPLACEMENT_SEED if seed is None else seed
+    try:
+        windows = replacements_from_dataset(
+            data_root,
+            name,
+            calendar,
+            TRAIN_END,
+            wanted,
+            {r.instrument_id for r in rows.values()},
+            avoid,
+            drawn_seed,
+        )
+    except (ReplayError, FileNotFoundError) as exc:
+        fail(str(exc))
+    # draw_replacements answers in the order of sorted(wanted)
+    order = sorted(range(len(todo)), key=lambda i: wanted[i])
+    done = store.replace_trials(
+        {todo[i]: w for i, w in zip(order, windows, strict=True)}, name, drawn_seed
+    )
+    for old, new in done:
+        typer.echo(f"{old} mis de côté (essai), remplacé par {new}")
+    typer.echo(f"{len(done)} remplacements, graine {drawn_seed}")
 
 
 @lab_app.command(cls=FrenchCommand)
