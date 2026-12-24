@@ -168,10 +168,10 @@ Effet mesuré sur la base actuelle, sans rien écrire (`scripts/data/one_row_rep
 - par année : 2017 306, 2018 292, 2019 275, 2020 79, 2021 48, 2022 20, 2023 20, 2025 21, 2026 4 ;
 - règle qui décide : symbole qui dure 754, univers 304, non when-issued 7 ; le volume et l'ordre alphabétique ne décident jamais.
 
-Cas à trancher avant d'appliquer :
+Choix du propriétaire (24/12) :
 
-- **When-issued dans l'univers** : six symboles de l'univers sont eux-mêmes when-issued, avec un suffixe que D48 ne reconnaît pas (`AIMCV`, `NMRKV`, `DISHV`, `FVEVV`, `ANGIV`, `FTV.WD` ; 39 séances). La règle les garde. `FVEVV` (2019-12-27, regroupement d'actions de FVE) crée alors un saut de 62 % sur une séance, contre 0,8 % avec `FVE`.
-- **`ZF` et `ZTR`** : deux fonds fermés distincts sous un même identifiant pendant 724 séances (2017-01 à 2019-11). La règle garde `ZTR` et retire l'historique de `ZF`. C'est un défaut d'attribution : `ZF` devrait être un titre à part.
-- **`TWO` le 2017-11-01** : saut de 47 % sur une séance, avec la ligne de l'univers comme avec l'autre. C'est la date du regroupement d'actions qui est en cause, pas la règle.
+- **When-issued** : le symbole normal passe avant celui de l'univers (`AIMCV`, `NMRKV`, `DISHV`, `FVEVV`, `ANGIV`, `FTV.WD` ; 39 séances), et la règle de D48 reconnaît désormais ces suffixes : quatre lettres et un `V` final (when-issued du Nasdaq), `.WD` et `.WI` (NYSE), en plus du `w` de Massive. Ces symboles ne sont plus dans l'univers. Contrôle sur l'univers 2017–2026 : les 44 symboles de cinq lettres finissant par `V` ont tous coté de 1 à 30 séances autour d'une scission ou d'un regroupement ; `MKC.V` (actions avec droit de vote de McCormick) contient un point et reste.
+- **`ZF` et `ZTR`** : perte de l'historique de `ZF` acceptée (fonds fermés, hors univers). Pas de correction de l'attribution : `ZF` reste mêlé à `ZTR` dans le référentiel, seule sa ligne en double disparaît de `daily_adj`.
+- **`TWO` le 2017-11-01** : noté pour plus tard. Le saut de 47 % sur une séance vient de la date du regroupement d'actions (1 pour 2), pas de la règle.
 
-Appliquer veut dire, l'un après l'autre (une commande lourde à la fois) : `noam data reference`, puis le magasin de features, puis `noam lab dataset --name candidates_v3` (l'exclusion provisoire ne trouve plus rien et les 199 lignes reviennent), et le contrôle de cohérence. Les runs du moteur (passe A sur ces titres) sont à refaire avec le prochain rejeu de référence.
+Appliquer veut dire, l'un après l'autre (une commande lourde à la fois) : `noam data build-reference` (`raw/massive/reference`, 82 Mo, rapatrié du stockage objet le 24/12), puis le magasin de features, puis `noam lab dataset --name candidates_v3` (l'exclusion provisoire ne trouve plus rien et les 199 lignes reviennent), et le contrôle de cohérence. Les runs du moteur (passe A sur ces titres) sont à refaire avec le prochain rejeu de référence.
