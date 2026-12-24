@@ -5,8 +5,9 @@ Three passes over daily_raw, one year at a time (memory):
 1. attribute every (session, symbol) to an instrument (snapshots, ADR 0008), then link the
    successor securities that take a symbol over on the next session (rule 5);
 2. map and check the splits against the attributed raw prices; cumulative factors F(s);
-3. write daily_adj (ADR 0009) and the MAR-001 universe, year by year; then keep one row
-   per (instrument, session) in daily_adj (one_row.py, data_issues.md § 14).
+3. write daily_adj (ADR 0009) and the MAR-001 universe, year by year, from one row per
+   (instrument, session), chosen over all the years after pass 2 (one_row.py,
+   data_issues.md § 14): the split-like jumps, the factors and the universe see that row only.
 
 Everything here is regenerable from raw/ and base/daily_raw.
 """
@@ -89,6 +90,7 @@ class YearStats:
     switch_unknown_rows: int = 0
     daily_adj_rows: int = 0
     duplicate_rows_dropped: int = 0  # one row per (instrument, session), one_row.py
+    universe_on_dropped: int = 0  # members whose symbol is that of a dropped row: 0 expected
 
 
 @dataclass
@@ -312,7 +314,11 @@ def build_reference(
     # pass 2: splits
     log.info("Passe 2 : splits…")
     checked = map_and_check(splits, all_trades)
+    # one row per (instrument, session) from here on (one_row.py, data_issues.md § 14),
+    # decided over all the years: the symbol an instrument keeps may show the next year
+    extra_rows = _extra_rows(all_trades)
     del all_trades
+    log.info("  lignes en double écartées : %d", extra_rows.height)
     steps = factor_steps(checked)
     status_counts = dict(checked.group_by("status").len().iter_rows())
     log.info("  %s : %s", split_path.name, status_counts)
@@ -348,6 +354,9 @@ def build_reference(
         attributed = attribute(_read_daily(data_root, year), snaps, boundaries).filter(
             pl.col("instrument_id").is_not_null()
         )
+        before = attributed.height
+        attributed = attributed.join(extra_rows, on=[*KEY, "ticker"], how="anti")
+        stats[year].duplicate_rows_dropped = before - attributed.height
         year_jumps, jump_carry = jumps.detect(attributed, jump_carry)
         found_jumps.append(jumps.unexplained(year_jumps, checked, index))
         adj = (
@@ -411,6 +420,10 @@ def build_reference(
             )
             .with_columns(pl.col("in_universe").fill_null(False))
         )
+        # the universe never names a symbol whose row was left out (one_row.py)
+        stats[year].universe_on_dropped = members.join(
+            extra_rows, on=[*KEY, "ticker"], how="semi"
+        ).height
         _write(
             members,
             UNIVERSE_SCHEMA,
@@ -434,12 +447,12 @@ def build_reference(
             s.members_max,
         )
 
-    log.info("Une ligne par titre et par séance dans daily_adj…")
-    dropped_rows = _one_row_daily_adj(data_root, years, meta)
-    for year, n in dropped_rows.items():
-        stats[year].daily_adj_rows -= n
-        stats[year].duplicate_rows_dropped = n
-    log.info("  lignes retirées : %s", dropped_rows or "aucune")
+    log.info(
+        "  lignes en double retirées : %s",
+        {y: s.duplicate_rows_dropped for y, s in stats.items() if s.duplicate_rows_dropped},
+    )
+    if off := {y: s.universe_on_dropped for y, s in stats.items() if s.universe_on_dropped}:
+        log.warning("  univers sur une ligne retirée (titre, séance) : %s", off)
 
     split_jumps = _jump_table(
         pl.concat(found_jumps), pl.concat(removed), index, split_jump_sessions
@@ -472,41 +485,18 @@ def build_reference(
     )
 
 
-def _one_row_daily_adj(
-    data_root: Path, years: Sequence[int], meta: dict[str, str]
-) -> dict[int, int]:
-    """Keep one row per (instrument, session) in the daily_adj partitions just written
-    (one_row.py, data_issues.md § 14); rows dropped per year. Run once every year is
-    written: the symbol an instrument keeps may only show in the next year."""
-    adj_paths = [daily_adj_partition(data_root, y) for y in years]
-    adj = pl.scan_parquet(adj_paths)
-    ids = adj.group_by(KEY).len().filter(pl.col("len") > 1).select("instrument_id").unique()
-    rows = adj.select(*KEY, "ticker", "volume").join(ids, on="instrument_id").collect()
-    if rows.height == 0:
-        return {}
-    universe = (
-        pl.scan_parquet([universe_partition(data_root, y) for y in years])
+def _extra_rows(trades: pl.DataFrame) -> pl.DataFrame:
+    """Rows (session, instrument_id, ticker) beyond the one kept for an (instrument, session)
+    that has several (one_row.py): a regular symbol before a when-issued one, then the symbol
+    the instrument keeps, then the first symbol. The universe cannot take part: it is built
+    from these rows."""
+    rows = trades.select(*KEY, "ticker", pl.lit(None, pl.Float64).alias("volume"))
+    kept = choose(rows, pl.DataFrame(schema={k: rows.schema[k] for k in (*KEY, "ticker")}))
+    return (
+        duplicated(rows)
+        .join(kept.select(*KEY, "ticker"), on=[*KEY, "ticker"], how="anti")
         .select(*KEY, "ticker")
-        .join(ids, on="instrument_id")
-        .collect()
     )
-    kept = choose(rows, universe)
-    drop = duplicated(rows).join(kept.select(*KEY, "ticker"), on=[*KEY, "ticker"], how="anti")
-    out: dict[int, int] = {}
-    for year, path in zip(years, adj_paths, strict=True):
-        part = drop.filter(pl.col("session").dt.year() == year).select(*KEY, "ticker")
-        if part.height == 0:
-            continue
-        adj_year = pl.read_parquet(path).join(part, on=[*KEY, "ticker"], how="anti")
-        _write(
-            adj_year,
-            DAILY_ADJ_SCHEMA,
-            path,
-            {**meta, "year": str(year), "rows": str(adj_year.height)},
-            row_group_size=DAILY_ADJ_ROW_GROUP_SIZE,
-        )
-        out[year] = part.height
-    return out
 
 
 def _jump_table(

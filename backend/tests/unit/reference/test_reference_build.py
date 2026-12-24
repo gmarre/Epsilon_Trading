@@ -345,3 +345,19 @@ def test_daily_adj_has_one_row_per_instrument_and_session(
     adj = pl.concat([pl.read_parquet(daily_adj_partition(root, y)) for y in YEARS])
     assert adj.select("instrument_id", "session").is_unique().all()
     assert sum(y.daily_adj_rows for y in result.years) == adj.height
+
+
+def test_two_builds_write_the_same_rows(built: tuple[Path, BuildResult], tmp_path: Path) -> None:
+    root, _ = built
+    build_reference_fixture(tmp_path)
+    build_reference(tmp_path, YEARS, log=LOG)
+    for part in ("daily_adj", "reference/universe"):
+        for year in YEARS:
+            name = f"{part}/year={year}/part.parquet"
+            a = pl.read_parquet(root / "base" / name)
+            b = pl.read_parquet(tmp_path / "base" / name)
+            assert a.equals(b), name
+    for name in ("instruments", "split_jumps", "listings"):
+        a = pl.read_parquet(root / "base" / "reference" / f"{name}.parquet")
+        b = pl.read_parquet(tmp_path / "base" / "reference" / f"{name}.parquet")
+        assert a.sort(a.columns).equals(b.sort(b.columns)), name
