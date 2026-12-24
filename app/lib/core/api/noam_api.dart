@@ -1,3 +1,4 @@
+import 'lab/breakout_api.dart';
 import 'lab/lab_api.dart';
 import 'lab/replay_api.dart';
 import 'models.dart';
@@ -19,6 +20,9 @@ abstract interface class NoamApi {
 
   /// The replay review (`/lab/replays`, D88, ADR 0106).
   ReplayApi get replay;
+
+  /// The confirmation of the breakouts of the inventory (`/lab/breakouts`, ADR 0108).
+  BreakoutCheckApi get breakouts;
 
   /// `GET /runs`, most recent first.
   Future<List<RunSummary>> listRuns();

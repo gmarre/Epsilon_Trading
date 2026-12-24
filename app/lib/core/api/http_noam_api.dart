@@ -6,6 +6,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'api_base.dart';
 import 'generated/noam_api_client.dart';
+import 'lab/breakout_api.dart';
 import 'lab/http_lab_api.dart';
 import 'lab/http_replay_api.dart';
 import 'lab/replay_api.dart';
@@ -42,6 +43,10 @@ class HttpNoamApi implements NoamApi {
   /// The replay review, served by the engine (ADR 0107).
   @override
   late final ReplayApi replay = HttpReplayApi(_client, _guard);
+
+  /// The confirmation of the breakouts of the inventory (ADR 0108).
+  @override
+  late final BreakoutCheckApi breakouts = HttpBreakoutCheckApi(_client, _guard);
 
   /// Runs [call], turning the errors of the client into the exceptions of [NoamApi].
   Future<T> _guard<T>(Future<T> Function() call) async {

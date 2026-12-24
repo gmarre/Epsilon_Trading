@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/breakout_check/presentation/breakout_check_page.dart';
 import '../../features/blind_replay/presentation/replay_review_page.dart';
 import '../../features/compare/presentation/compare_page.dart';
 import '../../features/data/presentation/data_page.dart';
@@ -196,6 +197,11 @@ GoRouter buildRouter({String initialLocation = '/runs'}) {
             path: ReplayReviewPage.path,
             pageBuilder: (context, state) =>
                 page(state, ReplayReviewPage(id: state.uri.queryParameters['id'])),
+          ),
+          GoRoute(
+            path: BreakoutCheckPage.path,
+            pageBuilder: (context, state) =>
+                page(state, BreakoutCheckPage(id: state.uri.queryParameters['id'])),
           ),
           GoRoute(
             path: MonthsPage.path,

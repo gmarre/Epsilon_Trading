@@ -234,7 +234,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final page in ['mesures', 'titre', 'revue', 'regime']) {
+  for (final page in ['mesures', 'titre', 'revue', 'regime', 'cassures']) {
     testWidgets('/labo/$page is usable on a phone', (tester) async {
       await pumpApp(tester, location: '/labo/$page', size: phone);
       expect(tester.takeException(), isNull);

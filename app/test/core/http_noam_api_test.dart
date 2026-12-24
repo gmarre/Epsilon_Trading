@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:noam_app/core/api/generated/noam_api_client.dart';
 import 'package:noam_app/core/api/http_noam_api.dart';
+import 'package:noam_app/core/api/lab/breakout_api.dart';
 import 'package:noam_app/core/api/lab/lab_models.dart';
 import 'package:noam_app/core/api/lab/replay_models.dart';
 import 'package:noam_app/core/api/models.dart';
@@ -643,5 +644,51 @@ void main() {
       'stop': 10.8,
     });
     await expectLater(replay.deleteMark('20190315-ABC', '7'), throwsA(isA<RefusedException>()));
+  });
+
+  test('the confirmation of the breakouts never shows a candle after D (ADR 0108)', () async {
+    final seen = <http.Request>[];
+    Map<String, Object?> bar(String day) => {
+      'time': day,
+      'open': 10.0,
+      'high': 10.5,
+      'low': 9.8,
+      'close': 10.2,
+      'volume': 1000,
+      'ma10': null,
+      'ma20': 10.0,
+      'ma50': null,
+    };
+    final check = {
+      'id': 'c0123456789',
+      'ticker': 'ABC',
+      'session': '2019-03-15',
+      'consolidation_first': '2019-03-08',
+      'consolidation_last': '2019-03-14',
+      'bars': [bar('2019-03-14'), bar('2019-03-15'), bar('2019-03-18')],
+      'verdict': 'unsure',
+      'note': null,
+    };
+    final breakouts = _api({
+      'GET /lab/breakouts': (
+        200,
+        {
+          'items': [
+            {'id': 'c0123456789', 'ticker': 'ABC', 'session': '2019-03-15', 'verdict': null},
+          ],
+        },
+      ),
+      'GET /lab/breakouts/c0123456789': (200, check),
+      'PUT /lab/breakouts/c0123456789/verdict': (200, {...check, 'verdict': 'yes'}),
+    }, seen: seen).breakouts;
+    final [item] = await breakouts.listChecks();
+    expect((item.symbol, item.verdict), ('ABC', null));
+    final read = await breakouts.getCheck(item.id);
+    expect(read.bars.map((b) => b.bar.time.day), [14, 15]); // the 18th is dropped
+    expect(read.verdict, BreakoutVerdict.unsure);
+    expect(read.bars.first.ma20, 10.0);
+    final answered = await breakouts.setVerdict(item.id, BreakoutVerdict.yes, note: 'nette');
+    expect(answered.verdict, BreakoutVerdict.yes);
+    expect(jsonDecode(seen.last.body), {'verdict': 'yes', 'note': 'nette'});
   });
 }

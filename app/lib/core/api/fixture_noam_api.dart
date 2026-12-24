@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' show FlutterError;
 
+import 'lab/breakout_api.dart';
 import 'lab/fabricated_replay_api.dart';
 import 'lab/fixture_lab_api.dart';
 import 'models.dart';
@@ -42,6 +43,9 @@ class FixtureNoamApi implements NoamApi {
 
   @override
   late final FabricatedReplayApi replay = FabricatedReplayApi(latency: latency);
+
+  @override
+  late final BreakoutCheckApi breakouts = FabricatedBreakoutCheckApi(latency: latency);
 
   @override
   Future<List<RunSummary>> listRuns() async {
