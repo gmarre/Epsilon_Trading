@@ -183,3 +183,71 @@ def replays(
         + ", ".join(f"{y} : {n}" for y, n in sorted(by_year.items()))
         + f" ; SA favorable à l'ancre : {good}"
     )
+
+
+@lab_app.command(cls=FrenchCommand)
+def breakouts(
+    name: str = typer.Option("candidates_v3", "--name", help="Jeu de données à inventorier."),
+    draw: bool = typer.Option(
+        False, "--draw", help="Tirer l'échantillon à confirmer et l'écrire dans la base."
+    ),
+    seed: int | None = typer.Option(None, "--seed", help="Graine du tirage (20261224)."),
+) -> None:
+    """Inventaire des cassures de consolidation (D90, D91, ADR 0108), en comptes seulement.
+
+    Écrit `<name>_cassures.md` et `.json` dans `DATA_ROOT/dataset/` : cassures des
+    définitions A, B et C et contre-exemples, par année et par SA à 09:30 et 09:35. Avec
+    `--draw`, tire environ 150 cassures et 150 contre-exemples, hors des fenêtres du rejeu,
+    et les écrit dans la base pour l'écran de confirmation. Aucun résultat de trade."""
+    import json
+    from datetime import date
+
+    import sqlalchemy as sa
+
+    from noam.api.breakout_checks import BreakoutCheckStore
+    from noam.api.replays import replays_table
+    from noam.core.calendar import xnys
+    from noam.core.clock import SystemClock
+    from noam.engine.cli import _data_root  # pyright: ignore[reportPrivateUsage]
+    from noam.lab import breakouts as bk
+    from noam.lab.replay import dataset_store
+    from noam.research.registry import default_db_url, open_engine
+
+    data_root = _data_root()
+    try:
+        store = dataset_store(data_root, name)
+        rows = bk.inventory(data_root, name, store)
+    except FileNotFoundError as exc:
+        fail(str(exc))
+    table = bk.counts(rows)
+    folder = data_root / "dataset"
+    (folder / f"{name}_cassures.json").write_text(
+        json.dumps(table, ensure_ascii=False, indent=1), "utf-8"
+    )
+    (folder / f"{name}_cassures.md").write_text(bk.report(name, table), "utf-8")
+    typer.echo(bk.report(name, table))
+    if not draw:
+        return
+    calendar = xnys()
+    engine = open_engine(default_db_url(data_root))
+    checks = BreakoutCheckStore(
+        engine, SystemClock(), calendar, lambda n: dataset_store(data_root, n)
+    )
+    with engine.begin() as conn:
+        spans = [
+            (r.instrument_id, date.fromisoformat(r.context_start), date.fromisoformat(r.window_end))
+            for r in conn.execute(sa.select(replays_table))
+        ]
+    # a chart of 60 sessions up to D must not show any session of a replay window
+    excluded = [
+        (iid, lo, calendar.session_offset(hi, bk.SHOWN_AFTER_REPLAY)) for iid, lo, hi in spans
+    ]
+    drawn_seed = bk.SEED if seed is None else seed
+    sample = bk.draw_sample(rows, calendar, excluded, drawn_seed)
+    added = checks.add_sample(sample, name, drawn_seed)
+    per = dict(sample.group_by("stratum").len().sort("stratum").iter_rows())
+    typer.echo(
+        f"Échantillon : {sample.height} lignes ({added} nouvelles) ; "
+        + ", ".join(f"{k} : {v}" for k, v in per.items())
+        + f" ; {len(spans)} fenêtres du rejeu écartées"
+    )

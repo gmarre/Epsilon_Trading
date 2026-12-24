@@ -11,6 +11,9 @@ abstract final class ApiEnums {
   static const barSeriesPrices = <String>['session', 'adjusted', 'raw'];
   static const barSeriesTf = <String>['1d', '5m', '1m'];
   static const baseVerdictVerdict = <String>['TRUE', 'FALSE', 'UNKNOWN', 'NOT_APPLICABLE'];
+  static const breakoutCheckVerdict = <String>['yes', 'no', 'unsure'];
+  static const breakoutCheckItemVerdict = <String>['yes', 'no', 'unsure'];
+  static const breakoutVerdictInVerdict = <String>['yes', 'no', 'unsure'];
   static const companionProfileProfile = <String>['constant_risk', 'defensive'];
   static const drawnLineEnded = <String>['replaced', 'deleted'];
   static const drawnLineKind = <String>['resistance', 'support'];
@@ -443,6 +446,21 @@ class NoamApiClient {
     'DELETE',
     '/lab/drawn-lines/${Uri.encodeComponent(session.toString())}/${Uri.encodeComponent(instrumentId.toString())}',
     query: {'kind': kind, 'role': role},
+    json: true,
+  );
+
+  /// `GET /lab/breakouts`: List Breakout Checks.
+  Future<Object?> listBreakoutChecks() => _send('GET', '/lab/breakouts', json: true);
+
+  /// `GET /lab/breakouts/{check_id}`: Get Breakout Check.
+  Future<Object?> getBreakoutCheck({required String checkId}) =>
+      _send('GET', '/lab/breakouts/${Uri.encodeComponent(checkId.toString())}', json: true);
+
+  /// `PUT /lab/breakouts/{check_id}/verdict`: Set Breakout Verdict.
+  Future<Object?> setBreakoutVerdict({required String checkId, required Object body}) => _send(
+    'PUT',
+    '/lab/breakouts/${Uri.encodeComponent(checkId.toString())}/verdict',
+    body: body,
     json: true,
   );
 

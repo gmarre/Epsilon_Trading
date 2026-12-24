@@ -33,6 +33,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from noam import __version__
 from noam.api import run_profiles as rp
 from noam.api import schemas as s
+from noam.api.breakout_checks import BreakoutCheckStore, CheckNotFound
 from noam.api.data_status import DataNotFound, DataViews
 from noam.api.drawn_lines import DrawnLine, DrawnLineStore, LineRefused, Point
 from noam.api.instruments import InstrumentNotFound, InstrumentViews, Prices, Timeframe
@@ -104,6 +105,7 @@ class Services:
     reveals: RevealStore
     lab: LabViews
     replays: ReplayStore
+    breakout_checks: BreakoutCheckStore
 
 
 def _services(request: Request) -> Services:
@@ -1084,6 +1086,32 @@ _REPLAY_ERRORS: dict[int | str, dict[str, Any]] = {
 }
 
 
+@lab.get("/breakouts", response_model=s.BreakoutCheckList)
+def list_breakout_checks(request: Request) -> dict[str, Any]:
+    """The sample of the inventory of the breakouts to confirm, mixed and blind (ADR 0108)."""
+    return {"items": _services(request).breakout_checks.list()}
+
+
+@lab.get(
+    "/breakouts/{check_id}", response_model=s.BreakoutCheck, responses={404: {"model": s.ApiError}}
+)
+def get_breakout_check(check_id: str, request: Request) -> dict[str, Any]:
+    """The daily bars up to the session D included, never after."""
+    return _services(request).breakout_checks.state(check_id)
+
+
+@lab.put(
+    "/breakouts/{check_id}/verdict",
+    response_model=s.BreakoutCheck,
+    responses={404: {"model": s.ApiError}},
+)
+def set_breakout_verdict(
+    check_id: str, body: s.BreakoutVerdictIn, request: Request
+) -> dict[str, Any]:
+    """The owner's answer; a changed answer ends the previous one, kept."""
+    return _services(request).breakout_checks.set_verdict(check_id, body.verdict, body.note)
+
+
 @lab.get("/replays", response_model=s.ReplayList)
 def list_replays(request: Request) -> dict[str, Any]:
     """The replays drawn on the widened funnel, training only, with their progress."""
@@ -1155,6 +1183,9 @@ def create_app(config: ApiConfig) -> FastAPI:
             config.data_root,
             lambda n: dataset_store(config.data_root, n),
         ),
+        BreakoutCheckStore(
+            engine, config.clock, xnys(), lambda n: dataset_store(config.data_root, n)
+        ),
     )
     app = FastAPI(
         # operationId = name of the route function: names of the generated Dart client
@@ -1182,6 +1213,7 @@ def create_app(config: ApiConfig) -> FastAPI:
 
     app.add_exception_handler(LabNotFound, lab_not_found)
     app.add_exception_handler(ReplayNotFound, lab_not_found)
+    app.add_exception_handler(CheckNotFound, lab_not_found)
 
     def replay_refused(request: Request, exc: Exception) -> JSONResponse:
         return JSONResponse({"detail": str(exc)}, status_code=422)

@@ -2663,6 +2663,144 @@
         }
       }
     },
+    "/lab/breakouts": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "List Breakout Checks",
+        "description": "The sample of the inventory of the breakouts to confirm, mixed and blind (ADR 0108).",
+        "operationId": "list_breakout_checks",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreakoutCheckList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/breakouts/{check_id}": {
+      "get": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Get Breakout Check",
+        "description": "The daily bars up to the session D included, never after.",
+        "operationId": "get_breakout_check",
+        "parameters": [
+          {
+            "name": "check_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Check Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreakoutCheck"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lab/breakouts/{check_id}/verdict": {
+      "put": {
+        "tags": [
+          "lab"
+        ],
+        "summary": "Set Breakout Verdict",
+        "description": "The owner's answer; a changed answer ends the previous one, kept.",
+        "operationId": "set_breakout_verdict",
+        "parameters": [
+          {
+            "name": "check_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Check Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BreakoutVerdictIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BreakoutCheck"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/lab/replays": {
       "get": {
         "tags": [
@@ -3422,6 +3560,253 @@
           "cagr"
         ],
         "title": "Benchmark"
+      },
+      "BreakoutCheck": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "session": {
+            "type": "string",
+            "format": "date",
+            "title": "Session",
+            "description": "Séance D : la dernière bougie montrée."
+          },
+          "consolidation_first": {
+            "type": "string",
+            "format": "date",
+            "title": "Consolidation First",
+            "description": "Première des 5 séances avant D."
+          },
+          "consolidation_last": {
+            "type": "string",
+            "format": "date",
+            "title": "Consolidation Last",
+            "description": "Dernière des 5 séances avant D (D-1)."
+          },
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/BreakoutDailyBar"
+            },
+            "type": "array",
+            "title": "Bars",
+            "description": "60 séances jusqu'à D comprise, rien après."
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "yes",
+                  "no",
+                  "unsure"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "ticker",
+          "session",
+          "consolidation_first",
+          "consolidation_last",
+          "bars",
+          "verdict",
+          "note"
+        ],
+        "title": "BreakoutCheck"
+      },
+      "BreakoutCheckItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "ticker": {
+            "type": "string",
+            "title": "Ticker"
+          },
+          "session": {
+            "type": "string",
+            "format": "date",
+            "title": "Session",
+            "description": "Séance D à juger."
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "yes",
+                  "no",
+                  "unsure"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict",
+            "description": "Réponse en cours ; `null` à faire."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "ticker",
+          "session",
+          "verdict"
+        ],
+        "title": "BreakoutCheckItem"
+      },
+      "BreakoutCheckList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BreakoutCheckItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Échantillon mêlé, cassures et contre-exemples sans distinction."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "BreakoutCheckList"
+      },
+      "BreakoutDailyBar": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "format": "date",
+            "title": "Time"
+          },
+          "open": {
+            "type": "number",
+            "title": "Open"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "volume": {
+            "type": "number",
+            "title": "Volume"
+          },
+          "ma10": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma10"
+          },
+          "ma20": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma20"
+          },
+          "ma50": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ma50"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "time",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "ma10",
+          "ma20",
+          "ma50"
+        ],
+        "title": "BreakoutDailyBar"
+      },
+      "BreakoutVerdictIn": {
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "unsure"
+            ],
+            "title": "Verdict",
+            "description": "`yes` : D casse une consolidation ; `no` : non ; `unsure` : douteux."
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "verdict"
+        ],
+        "title": "BreakoutVerdictIn"
       },
       "CompanionProfile": {
         "properties": {

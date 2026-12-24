@@ -1332,3 +1332,51 @@ class ReplayDecisionIn(Model):
         description="Par défaut : plus bas du jour connu jusqu'à la bougie d'entrée.",
     )
     reason: NoEntryReason | None = None
+
+
+# --- inventory of the breakouts: the owner's confirmation (ADR 0108) ---------------------------
+
+BreakoutVerdict = Literal["yes", "no", "unsure"]
+
+
+class BreakoutCheckItem(Model):
+    id: str
+    ticker: str
+    session: date = Field(description="Séance D à juger.")
+    verdict: BreakoutVerdict | None = Field(description="Réponse en cours ; `null` à faire.")
+
+
+class BreakoutCheckList(Model):
+    items: list[BreakoutCheckItem] = Field(
+        description="Échantillon mêlé, cassures et contre-exemples sans distinction."
+    )
+
+
+class BreakoutDailyBar(Model):
+    time: date
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+    ma10: float | None
+    ma20: float | None
+    ma50: float | None
+
+
+class BreakoutCheck(Model):
+    id: str
+    ticker: str
+    session: date = Field(description="Séance D : la dernière bougie montrée.")
+    consolidation_first: date = Field(description="Première des 5 séances avant D.")
+    consolidation_last: date = Field(description="Dernière des 5 séances avant D (D-1).")
+    bars: list[BreakoutDailyBar] = Field(description="60 séances jusqu'à D comprise, rien après.")
+    verdict: BreakoutVerdict | None
+    note: str | None
+
+
+class BreakoutVerdictIn(Model):
+    verdict: BreakoutVerdict = Field(
+        description="`yes` : D casse une consolidation ; `no` : non ; `unsure` : douteux."
+    )
+    note: str | None = None
